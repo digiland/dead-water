@@ -270,7 +270,7 @@ fn upload_body(bin: [f32], b: Book, topo: [u32], mut mem: [f32], who: u64) -> Ve
         let shirt = fine[v * 7 + 5] > 2.5
         fixed.push(if shirt { 0.0 } else { fine[v * 7 + 5] })
         let k = pocket(p)
-        let hole = if k < 400 { smooth(0.05, 0.12, front[k] - p.z) } else { 0.0 }
+        let hole = if k < 400 { smooth(0.035, 0.085, front[k] - p.z) } else { 0.0 }
         fixed.push(std.f32.max(hole, std.f32.max(fine[v * 7 + 6], 0.0)))
         // The body is only there to hang the shirt on; its skin never shows. Below zero: the wet edge of the lids.
         fixed.push(if shirt { 1.0 } else { std.f32.min(fine[v * 7 + 6], 0.0) })

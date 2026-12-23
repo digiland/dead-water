@@ -212,8 +212,8 @@ fn first_drops(t: f32) -> Take {
     m.act.pupil = 0.26
     let k = t / 4.4
     m.eye = vec(mix(1.75, 1.45, k), -0.32, mix(8.7, 8.0, k))
-    m.aim = vec(-0.06, -0.15, -0.3)
-    m.fov = 16.6
+    m.aim = vec(-0.10, -0.10, -0.3)
+    m.fov = 18.6
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.2))
     m.lens = 0.080
     hold(mut m, t, 3.0, 1.0)
