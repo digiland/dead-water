@@ -50,7 +50,7 @@ bash runcast.sh     # web/runner.bin
 ./make.sh video     # out/heartwood.mp4
 ```
 
-A frame is five exposures averaged together, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
+A frame is six exposures averaged together, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
 
 ## Status
