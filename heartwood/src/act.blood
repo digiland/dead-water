@@ -138,6 +138,10 @@ fn muscles(a: Act) -> [f32; 64] {
         (TENSE, STRETCH_L, 0.22), (TENSE, STRETCH_R, 0.22), (TENSE, JAW_FORWARD, 0.18),
     ]
     for (from, to, k) in g { f[to] = f[to] + a.face[from] * k }
+    // At rest the lids cover the top of the iris and brush the bottom of it.
+    let easy = clamp01(1.0 - 0.8 * std.f32.max(f[WIDE_L], f[WIDE_R]))
+    let idle: [(u64, f32); 4] = [(SHUT_L, 0.13), (SHUT_R, 0.13), (SLIT_L, 0.22), (SLIT_R, 0.22)]
+    for (m, k) in idle { f[m] = f[m] + k * easy }
     let open = 1.0 - std.f32.max(f[SHUT_L], f[SHUT_R])
     let down = std.f32.max(0.0 - a.look_y, 0.0) / 0.50
     let up = std.f32.max(a.look_y, 0.0) / 0.45
@@ -145,7 +149,9 @@ fn muscles(a: Act) -> [f32; 64] {
     let right = std.f32.max(0.0 - a.look_x, 0.0) / 0.55
     let eyes: [(u64, f32); 8] = [(GAZE_DOWN_L, down), (GAZE_DOWN_R, down), (GAZE_UP_L, up), (GAZE_UP_R, up), (GAZE_OUT_L, left), (GAZE_IN_R, left), (GAZE_IN_L, right), (GAZE_OUT_R, right)]
     for (m, k) in eyes { f[m] = f[m] + k * open }
-    for m in [SHUT_L, SHUT_R] { f[m] = std.f32.min(f[m], 1.0) }
+    // The movement was measured on average eyes. Larger ones have further to close.
+    for m in [SHUT_L, SHUT_R] { f[m] = std.f32.min(f[m], 1.0) * (if a.who == 0 { 1.30 } else { 1.06 }) }
+    for m in [SLIT_L, SLIT_R] { f[m] = f[m] * (1.0 - std.f32.min(f[SHUT_L], 1.0)) }
     f
 }
 
@@ -194,17 +200,17 @@ pub fn feel(mut a: Act, mood: u32, k: f32) {
         // Listening hard: brows drawn a little together, lids taut, lips just parted.
         1 => [(FROWN_L, 0.34), (FROWN_R, 0.46), (SLIT_L, 0.22), (SLIT_R, 0.30), (PART, 0.10), (FLARE_L, 0.25), (FLARE_R, 0.25), (BROW_L, 0.18)],
         // Fear: brows up and pulled together, upper lids high, mouth stretched back, neck corded.
-        2 => [(GRIEF_L, 0.74), (GRIEF_R, 0.62), (BROW_L, 0.42), (BROW_R, 0.34), (FROWN_L, 0.16), (FROWN_R, 0.20), (WIDE_L, 1.05), (WIDE_R, 0.98), (STRETCH, 0.34), (OPEN, 0.15), (PART, 0.35), (TENSE, 0.38), (FLARE_L, 0.55), (FLARE_R, 0.55)],
+        2 => [(GRIEF_L, 0.74), (GRIEF_R, 0.62), (BROW_L, 0.42), (BROW_R, 0.34), (FROWN_L, 0.16), (FROWN_R, 0.20), (WIDE_L, 0.72), (WIDE_R, 0.66), (STRETCH, 0.34), (OPEN, 0.15), (PART, 0.35), (TENSE, 0.38), (FLARE_L, 0.55), (FLARE_R, 0.55)],
         // Grief: inner brows lifted, lids heavy, corners of the mouth dragged down, chin pushed up.
         3 => [(GRIEF_L, 0.92), (GRIEF_R, 0.80), (FROWN_L, 0.25), (FROWN_R, 0.30), (SLIT_L, 0.30), (SLIT_R, 0.36), (SAD, 0.42), (STRETCH, 0.12), (PART, 0.22), (TENSE, 0.20), (SNEER_L, 0.12)],
         // Resolve: brows low and hard, jaw set, lips pressed, eyes narrowed but steady.
         4 => [(FROWN_L, 0.74), (FROWN_R, 0.88), (SLIT_L, 0.26), (SLIT_R, 0.32), (PRESS, 0.46), (FLARE_L, 0.40), (FLARE_R, 0.45), (SNEER_R, 0.10), (SAD, 0.10)],
         // Relief: brows loosen, a smile begins on one side and reaches the lower lids.
-        5 => [(SMILE, 0.86), (SLIT_L, 0.30), (SLIT_R, 0.24), (GRIEF_L, 0.30), (GRIEF_R, 0.20), (BROW_L, 0.14), (BROW_R, 0.10), (PART, 0.05)],
+        5 => [(SMILE, 0.72), (SLIT_L, 0.30), (SLIT_R, 0.24), (GRIEF_L, 0.30), (GRIEF_R, 0.20), (BROW_L, 0.14), (BROW_R, 0.10), (PART, 0.05)],
         // Effort: everything screwed tight, teeth showing.
         6 => [(FROWN_L, 0.90), (FROWN_R, 0.90), (SLIT_L, 0.62), (SLIT_R, 0.70), (SNEER_L, 0.45), (SNEER_R, 0.55), (STRETCH, 0.45), (PART, 0.50), (TENSE, 0.60), (FLARE_L, 0.6), (FLARE_R, 0.6)],
         // Dread: stillness; a fixed wide stare, brows barely lifted, breath held behind parted lips.
-        7 => [(WIDE_L, 0.52), (WIDE_R, 0.44), (GRIEF_L, 0.34), (GRIEF_R, 0.24), (PART, 0.24), (OPEN, 0.07), (SAD, 0.14), (TENSE, 0.16), (FLARE_L, 0.35), (FLARE_R, 0.3)],
+        7 => [(WIDE_L, 0.30), (WIDE_R, 0.24), (GRIEF_L, 0.34), (GRIEF_R, 0.24), (PART, 0.24), (OPEN, 0.07), (SAD, 0.14), (TENSE, 0.16), (FLARE_L, 0.35), (FLARE_R, 0.3)],
         _ => [],
     }
     for (m, x) in f { a.face[m] = a.face[m] + x * k }

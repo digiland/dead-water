@@ -144,7 +144,7 @@ fn root_at(topo: [u32], n: Net, mem: [f32], s: u64) -> Root {
 /// patch, resting root, two random numbers. Guides come first, then locks, then hairs.
 pub fn sow(topo: [u32], b: Book, fixed: [f32], mut mem: [f32]) {
     let n = net(topo, FINE)
-    let body = b.counts[0] * 16
+    let body = b.counts[0] * 4
     // Running total of scalp area, for even picking.
     let sum: Vec<f32> = Vec.filled(body, 0.0)
     let all: f32 = 0.0
@@ -154,7 +154,7 @@ pub fn sow(topo: [u32], b: Book, fixed: [f32], mut mem: [f32]) {
         if c.y > -0.9 && c.z < 0.42 && fixed[i[0] + 5] < 0.5 {
             let d = get3(fixed, i[2]).sub(get3(fixed, i[0])).cross(get3(fixed, i[3]).sub(get3(fixed, i[1])))
             let edge = c.y - hairline(c, 0) + 0.03 * std.f32.sin(c.x * 23.0) + 0.02 * std.f32.sin(c.x * 51.0 + 1.0)
-            all += d.length() * smooth(0.0, 0.16, edge) * (1.0 - smooth(0.2, 0.5, fixed[i[0] + 5]))
+            all += d.length() * smooth(-0.03, 0.15, edge) * (1.0 - smooth(0.2, 0.5, fixed[i[0] + 5]))
         }
         sum[f] = all
     }

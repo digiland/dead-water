@@ -110,10 +110,14 @@ fn off_lips(rest: Vec<math.Vec3>, v: math.Vec3) -> f32 {
     if inside { 0.0 - best } else { best }
 }
 
+fn near_eye(v: math.Vec3) -> bool { v.z > 0.02 && v.y.abs() < 0.14 && v.x.abs() > 0.16 && v.x.abs() < 0.50 }
+
 pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
     let rest = points("generic_neutral_mesh")?
     let parts: Vec<Vec<u64>> = [[], [], [], []]
-    let face_edges: Vec<(u64, u64)> = []
+    // Sides of face polygons near the eyes, and which of those points also belong to a socket.
+    let sides: Vec<(u64, u64)> = []
+    let seam: Vec<bool> = Vec.filled(HEAD_VERTS, false)
     let f: u64 = 0
     for line in std.sys.Fs.read_text("$HEAD/generic_neutral_mesh.obj")?.lines() {
         if !line.starts_with("f ") { continue }
@@ -122,8 +126,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         if q.len() == 3 { q.push(q[2]) }
         let part = part_of(f)
         if part < 9 { for i in q { parts[part].push(i) } }
-        // The lids' edges: sides of face polygons round the eyes that meet the sockets.
-        if f >= 13226 && f < 14034 { for k in 0..4u64 { if q[k] < 9409 && q[(k + 1) % 4] < 9409 { face_edges.push((q[k], q[(k + 1) % 4])) } } }
+        if f < 9230 { for k in 0..4u64 { if near_eye(rest[q[k]]) && near_eye(rest[q[(k + 1) % 4]]) { sides.push((q[k], q[(k + 1) % 4])) } } }
+        if f >= 13226 && f < 14034 { for k in q { if k < 9409 { seam[k] = true } } }
         f += 1
     }
     // The body: MakeHuman's torso without its head and neck, numbered after the head.
@@ -153,9 +157,32 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     put(mut out, 0.0)
     for list in parts { for i in list { put(mut out, new_of[i].to_f32()) } }
 
-    // Maps of the face, 0 to 1: lips (0.5 at their edge), lids, ears, nose, cheeks, inside the mouth.
+    // Maps of the face, 0 to 1: lips (0.5 at their edge), lids, ears, nose, cheeks, inside the mouth (and, below zero, the lids' wet inner edge).
+    // Step outward from the sockets over the thickness of the lids. Four steps out is where lashes root.
+    let step: Vec<u64> = Vec.filled(HEAD_VERTS, 99)
+    for i in 0..HEAD_VERTS { if seam[i] { step[i] = 0 } }
+    for k in 0..4u64 { for (a, b) in sides { if step[a] == k && step[b] == 99 { step[b] = k + 1 }; if step[b] == k && step[a] == 99 { step[a] = k + 1 } } }
+    let rings: Vec<Vec<u64>> = []
+    for side in 0..2u64 {
+        let ring: Vec<u64> = []
+        let c = math.Vec3.new(if side == 0 { 0.325 } else { -0.325 }, -0.012, 0.1)
+        let at: Vec<f32> = []
+        for i in 0..HEAD_VERTS { if step[i] == 4 && (rest[i].x > 0.0) == (side == 0) { ring.push(i); at.push(std.f32.atan2((rest[i].y - c.y) * 2.6, rest[i].x - c.x)) } }
+        for i in 1..ring.len() { let j = i; while j > 0 && at[j] < at[j - 1] { let t = ring[j]; ring[j] = ring[j - 1]; ring[j - 1] = t; let w = at[j]; at[j] = at[j - 1]; at[j - 1] = w; j -= 1 } }
+        rings.push(ring)
+    }
+    // The lids' map is that line, fading out within a few millimetres.
     let lid: Vec<f32> = Vec.filled(HEAD_VERTS, 0.0)
-    for name in ["eyeBlink_L", "eyeBlink_R"] { let d = points(name)?; for i in 0..HEAD_VERTS { lid[i] = std.f32.max(lid[i], d[i].sub(rest[i]).length() / 0.14) } }
+    for i in 0..9409u64 {
+        if !near_eye(rest[i]) { continue }
+        for ring in rings { for k in 0..ring.len() {
+            let a = rest[ring[k]]
+            let e = rest[ring[(k + 1) % ring.len()]].sub(a)
+            let u = std.f32.clamp(rest[i].sub(a).dot(e) / std.f32.max(e.dot(e), 0.0000001), 0.0, 1.0)
+            let out = (a.x.abs() - 0.325) / 0.135
+            lid[i] = std.f32.max(lid[i], smooth(0.026, 0.004, rest[i].distance(a.add(e.scale(u)))) * (if a.y > -0.012 - 0.022 * out { 1.0 } else { 0.35 }))
+        } }
+    }
     for map in 0..6u64 {
         for i in old_of {
             let x: f32 = 0.0
@@ -169,6 +196,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
                     3 => smooth(0.26, 0.08, v.distance(math.Vec3.new(0.0, -0.36, 0.40))),
                     4 => smooth(0.34, 0.05, v.distance(math.Vec3.new(if v.x < 0.0 { -0.42 } else { 0.42 }, -0.30, 0.14))),
                     _ => if i >= 11248 && i < 13294 { 1.0 } else { 0.0 },
+                }
+                if map == 5 && ((i >= 13294 && i < 14062) || step[i] < 3) { x = -1.0
                 }
             }
             put(mut out, x)
@@ -196,17 +225,11 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     // The average person, on whom every map is laid out.
     for i in old_of { put3(mut out, if i < HEAD_VERTS { rest[i] } else { bodies[0][i - HEAD_VERTS] }) }
 
-    // The edge of each eye's lids, in order round the eye.
-    for side in 0..2u64 {
-        let ring: Vec<u64> = []
-        for (a, _) in face_edges { if (rest[a].x > 0.0) == (side == 0) { let known = false; for r in ring { if r == a { known = true } }; if !known { ring.push(a) } } }
-        let c = math.Vec3.new(if side == 0 { 0.315 } else { -0.315 }, -0.01, 0.1)
-        let at: Vec<f32> = []
-        for v in ring { at.push(std.f32.atan2((rest[v].y - c.y) * 2.6, rest[v].x - c.x)) }
-        for i in 1..ring.len() { let j = i; while j > 0 && at[j] < at[j - 1] { let t = ring[j]; ring[j] = ring[j - 1]; ring[j - 1] = t; let w = at[j]; at[j] = at[j - 1]; at[j - 1] = w; j -= 1 } }
+    // Where the lashes root, in order round each eye.
+    for ring in rings {
         put(mut out, ring.len().to_f32())
         for v in ring { put(mut out, new_of[v].to_f32()) }
-        std.sys.Stdio.eprintln("lid edge $side: ${ring.len()} points")
+        std.sys.Stdio.eprintln("lashes root along ${ring.len()} points")
     }
 
     let heads: Vec<Vec<math.Vec3>> = [rest.clone(), rest.clone()]

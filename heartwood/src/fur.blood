@@ -5,14 +5,14 @@ namespace wood
 pub fn hairline(p: math.Vec3, who: u64) -> f32 {
     let az = std.f32.atan2(p.x.abs(), p.z + 0.65)
     let her = who == 0
-    let y = (if her { 0.74 } else { 0.79 }) - 0.10 * smooth(0.25, 0.60, az) + 0.12 * smooth(0.40, 0.62, az) * smooth(0.95, 0.66, az) * (if her { 0.25 } else { 1.0 })
+    let y = (if her { 0.69 } else { 0.78 }) - 0.10 * smooth(0.25, 0.60, az) + 0.12 * smooth(0.40, 0.62, az) * smooth(0.95, 0.66, az) * (if her { 0.25 } else { 1.0 })
     y = mix(y, if her { 0.05 } else { -0.06 }, if her { smooth(0.90, 1.14, az) } else { smooth(0.84, 1.24, az) })
     y = mix(y, 0.16, smooth(1.35, 1.55, az))
     mix(y, -0.74, smooth(1.65, 2.35, az))
 }
 
 /// The middle of the brow's arch at `u` along it, from the nose out.
-fn arch(u: f32) -> f32 { 0.212 + 0.060 * std.f32.sin(clamp01(u * 1.05) * 2.7) - 0.070 * u * u }
+fn arch(u: f32) -> f32 { 0.200 + 0.060 * std.f32.sin(clamp01(u * 1.05) * 2.7) - 0.070 * u * u }
 fn along_brow(ax: f32) -> f32 { (ax - 0.095) / 0.49 }
 
 /// Where a beard grows on the average face.
@@ -171,11 +171,11 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
             let p1 = get3(mem, COARSE + v1 * 3)
             let mid = r0.lerp(r1, 0.5)
             // How far along the lid, from the nose (-1) to the outer corner (1), and above or below.
-            let out = (if side == 0 { mid.x } else { 0.0 - mid.x }) - 0.322
-            let fan = out / 0.125
+            let out = (if side == 0 { mid.x } else { 0.0 - mid.x }) - 0.325
+            let fan = out / 0.135
             if fan < -0.93 { continue }
             let upper = mid.y > -0.012 - 0.022 * fan
-            let many = r0.distance(r1) * (if upper { 270.0 } else { 80.0 }) * (if a.who == 0 { 1.0 } else { 0.62 })
+            let many = r0.distance(r1) * (if upper { 190.0 } else { 62.0 }) * (if a.who == 0 { 1.0 } else { 0.62 })
             let seed = ((side * 64 + i) * 997).to_u32()
             let n_ = (many + rand(seed)).to_u64()
             for j in 0..n_ {
@@ -183,14 +183,14 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
                 let s = seed + (j * 11).to_u32()
                 let t = (j.to_f32() + rand(s)) / n_.to_f32()
                 let away = p0.lerp(p1, t).sub(c)
-                let root = c.add(away.normalize_or_zero().scale(std.f32.max(away.length(), ball.r * 1.05) + 0.004 + 0.012 * rand(s + 1u32)))
+                let root = c.add(away.normalize_or_zero().scale(away.length() - 0.003)).add(swing(a, vec(0.0, (if upper { 0.010 } else { -0.006 }) * rand(s + 1u32), 0.0), 1.0))
                 let up: f32 = if upper { 1.0 } else { -1.0 }
                 let wide = fan * (if side == 0 { 1.0 } else { -1.0 })
                 let across = swing(a, vec(wide * 0.60 + (rand(s + 2u32) - 0.5) * 0.26, up * (if upper { 0.10 } else { 0.45 }), 0.75), 1.0)
                 let dir = away.normalize_or_zero().scale(0.55).add(across).normalize_or_zero()
                 let bend = swing(a, vec(wide * 0.14, up * (if upper { 0.66 } else { 0.25 }), 0.0), 1.0)
-                let size = (if upper { 0.105 } else { 0.042 }) * (0.65 + 0.45 * rand(s + 3u32)) * (0.62 + 0.38 * smooth(-1.0, 0.5, fan)) * (if a.who == 0 { 1.0 } else { 0.72 })
-                write_fibre(mut mem, FUR + at * 12, root, size, dir, if upper { 0.0058 } else { 0.0030 }, bend, 0.5 + rand(s + 4u32) * 0.5)
+                let size = (if upper { 0.088 } else { 0.036 }) * (0.50 + 0.60 * rand(s + 3u32)) * (0.62 + 0.38 * smooth(-1.0, 0.5, fan)) * (if a.who == 0 { 1.0 } else { 0.72 })
+                write_fibre(mut mem, FUR + at * 12, root, size, dir, if upper { 0.0040 } else { 0.0024 }, bend, 0.5 + rand(s + 4u32) * 0.5)
                 at += 1
             }
         }
