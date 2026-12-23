@@ -1,0 +1,223 @@
+namespace wood
+
+// The sound of HEARTWOOD: insects and birds, breath and heartbeat, first drops, the storm, and
+// what is left when it passes. Every sound is computed here.
+
+const RATE: f32 = 48000.0
+const TAU: f32 = 6.2831853
+const LENGTH: f32 = 24.6
+
+fn ns(s: f32) -> u64 { (s.to_f64() * 1000000000.0).to_u64() }
+fn ramp(a: f32, b: f32, t: f32) -> f32 { let x = std.f32.clamp((t - a) / (b - a), 0.0, 1.0); x * x * (3.0 - 2.0 * x) }
+
+/// Cheap white noise.
+struct Hiss { state: u32 }
+fn Hiss.next(mut h: Hiss) -> f32 {
+    h.state = h.state ^ h.state.wrapping_mul(8192u32)
+    h.state = h.state ^ (h.state >> 17u32)
+    h.state = h.state ^ h.state.wrapping_mul(32u32)
+    h.state.to_f32() / 2147483648.0 - 1.0
+}
+
+/// A one-pole low-pass filter.
+struct Soft { y: f32 = 0.0 }
+fn Soft.pass(mut f: Soft, x: f32, hz: f32) -> f32 {
+    f.y += (x - f.y) * (1.0 - std.f32.exp(-TAU * hz / RATE))
+    f.y
+}
+
+/// A resonance: rings at one pitch when struck by noise.
+struct Ring { a: f32 = 0.0, b: f32 = 0.0 }
+fn Ring.pass(mut f: Ring, x: f32, hz: f32, q: f32) -> f32 {
+    let g = std.f32.min(TAU * hz / RATE, 1.2)
+    f.a += g * (x - f.a / q - f.b)
+    f.b += g * f.a
+    f.a / q
+}
+
+fn add(mut mix: Vec<f32>, t: f32, i: u64, x: f32, pan: f32) {
+    let j = ((t * RATE).to_u64() + i) * 2
+    if j + 1 >= mix.len() { return }
+    mix[j] += x * std.f32.sqrt(0.5 - 0.5 * pan)
+    mix[j + 1] += x * std.f32.sqrt(0.5 + 0.5 * pan)
+}
+
+/// How hard it is raining at each moment, as in the picture.
+fn rain_at(t: f32) -> f32 {
+    if t < 12.4 { return 0.16 * ramp(8.2, 12.3, t) }
+    if t < 18.2 { return 0.75 + 0.25 * ramp(12.4, 13.4, t) }
+    0.42 * (1.0 - ramp(18.2, 21.6, t)) + 0.05 * (1.0 - ramp(22.0, 24.4, t))
+}
+
+/// Insects, leaves, rain and the low air under it all.
+fn forest(mut mix: Vec<f32>) {
+    let hiss = Hiss { state: 99991 }
+    let bugs: Vec<Ring> = [Ring {}, Ring {}, Ring {}, Ring {}]
+    let air: Vec<Soft> = [Soft {}, Soft {}, Soft {}, Soft {}, Soft {}, Soft {}]
+    let near: Vec<Ring> = [Ring {}, Ring {}]
+    let patter: [f32; 2] = [0.0; 2]
+    for i in 0..mix.len() / 2 {
+        let t = i.to_f32() / RATE
+        // The forest goes quiet when she does, and stays quiet through the storm.
+        let life = ramp(0.0, 0.9, t) * (1.0 - 0.88 * ramp(2.1, 2.7, t)) + 0.55 * ramp(20.0, 22.0, t)
+        let life_ = life * (1.0 - ramp(23.2, 24.5, t))
+        let r = rain_at(t)
+        for c in 0..2u64 {
+            let n = hiss.next()
+            let far = if c == 0 { 1.0 } else { 0.93 }
+            let sing = 0.5 + 0.5 * std.f32.sin(t * TAU * (31.0 * far)) * (0.6 + 0.4 * std.f32.sin(t * 0.9 + c.to_f32()))
+            let chirr = bugs[c].pass(n, 4300.0 * far, 14.0) * sing * 0.55 + bugs[c + 2].pass(n, 6100.0 * far, 22.0) * (if std.f32.fract(t * 2.3 + c.to_f32() * 0.4) < 0.45 { 0.9 } else { 0.05 }) * 0.40
+            let hum = air[c].pass(n, 160.0) * 0.55 * (0.7 + 0.3 * std.f32.sin(t * 0.7 + c.to_f32() * 2.0))
+            let sheet = (n - air[c + 2].pass(n, 420.0)) * 0.5
+            let wash = air[c + 4].pass(sheet, 1800.0 + 4200.0 * r)
+            // Single drops hitting leaves close by.
+            if hiss.next() > 1.0 - 0.0011 * r - 0.00016 * ramp(18.0, 19.0, t) * (1.0 - ramp(23.0, 24.4, t)) { patter[c] = 0.5 + 0.5 * hiss.next().abs() }
+            patter[c] = patter[c] * 0.9935
+            let tick = near[c].pass(hiss.next() * patter[c], 1500.0 + 700.0 * std.f32.sin(t * 37.0), 2.2)
+            mix[i * 2 + c] += chirr * life_ * 0.46 + hum * 0.32 * (1.0 - ramp(23.2, 24.5, t)) + wash * std.f32.pow(r, 1.15) * 0.62 + tick * 1.1 * std.f32.min(r * 3.0 + 0.4, 1.0)
+        }
+    }
+}
+
+/// A bird: a few falling whistles.
+fn bird(mut mix: Vec<f32>, at: f32, hz: f32, notes: u32, pan: f32, loud: f32) {
+    for k in 0..notes {
+        let start = at + k.to_f32() * 0.17
+        let phase: f32 = 0.0
+        let len = (0.13 * RATE).to_u64()
+        for i in 0..len {
+            let u = i.to_f32() / len.to_f32()
+            let f = hz * (1.0 + 0.22 * std.f32.sin(u * 3.14159) - 0.10 * k.to_f32() * u)
+            phase += TAU * f / RATE
+            let e = std.f32.sin(u * 3.14159)
+            let x = (std.f32.sin(phase) + 0.18 * std.f32.sin(phase * 2.0)) * e * e * loud
+            add(mut mix, start, i, x, pan)
+            // Echo off the trees.
+            add(mut mix, start + 0.19, i, x * 0.28, -pan)
+            add(mut mix, start + 0.41, i, x * 0.12, pan * 0.4)
+        }
+    }
+}
+
+/// One breath: `inward` is brighter and narrower than the way out.
+fn breath(mut mix: Vec<f32>, at: f32, long: f32, inward: bool, loud: f32, seed: u32) {
+    let hiss = Hiss { state: seed * 7919 + 31 }
+    let a = Ring {}
+    let b = Ring {}
+    let s = Soft {}
+    let len = (long * RATE).to_u64()
+    for i in 0..len {
+        let u = i.to_f32() / len.to_f32()
+        let e = if inward { ramp(0.0, 0.65, u) * (1.0 - ramp(0.80, 1.0, u)) } else { ramp(0.0, 0.14, u) * std.f32.exp(-u * 2.6) * (1.0 - ramp(0.8, 1.0, u)) }
+        let n = s.pass(hiss.next(), 5200.0)
+        // A little shake in the air.
+        let shake = 1.0 + 0.16 * std.f32.sin(u * long * 52.0)
+        let x = a.pass(n, if inward { 1750.0 } else { 900.0 + 250.0 * (1.0 - u) }, 2.2) * 0.9 + b.pass(n, if inward { 3300.0 } else { 2300.0 }, 2.8) * 0.5
+        add(mut mix, at, i, x * e * shake * loud, 0.04)
+    }
+}
+
+fn heart(mut mix: Vec<f32>, at: f32, loud: f32) {
+    for k in 0..2u32 {
+        let phase: f32 = 0.0
+        for i in 0..14000u64 {
+            let t = i.to_f32() / RATE
+            phase += TAU * (44.0 + 46.0 * std.f32.exp(-t * 42.0)) / RATE
+            add(mut mix, at + k.to_f32() * 0.17, i, std.f32.sin(phase) * std.f32.exp(-t * 17.0) * std.f32.min(t * 300.0, 1.0) * loud * (if k == 0 { 1.0 } else { 0.62 }), 0.0)
+        }
+    }
+}
+
+/// Thunder: a tear, then rolls that arrive one after another, each duller.
+fn thunder(mut mix: Vec<f32>, at: f32, loud: f32, seed: u32) {
+    let hiss = Hiss { state: seed * 104729 + 7 }
+    let l = Soft {}
+    let r = Soft {}
+    let d = Soft {}
+    for i in 0..(5.2 * RATE).to_u64() {
+        let t = i.to_f32() / RATE
+        let roll: f32 = 0.0
+        for k in 0..6u32 {
+            let s = k.to_f32() * 0.46 + 0.16 * std.f32.sin(k.to_f32() * 2.7 + seed.to_f32())
+            if t > s { roll += std.f32.exp(-(t - s) * 2.4) * std.f32.min((t - s) * 14.0, 1.0) * (1.0 - 0.11 * k.to_f32()) }
+        }
+        let cut = 90.0 + 2600.0 * std.f32.exp(-t * 6.0) + 260.0 * std.f32.exp(-t * 0.8)
+        let a = l.pass(hiss.next(), cut) * roll
+        let b = r.pass(hiss.next(), cut * 0.9) * roll
+        let low = d.pass(a + b, 62.0) * 3.4
+        let j = ((at * RATE).to_u64() + i) * 2
+        if j + 1 >= mix.len() { return }
+        let fade = 1.0 - ramp(4.0, 5.2, t)
+        mix[j] += std.f32.tanh((a * 2.2 + low) * 1.4) * loud * fade
+        mix[j + 1] += std.f32.tanh((b * 2.2 + low) * 1.4) * loud * fade
+    }
+}
+
+/// Very little music: a low drone, a plucked figure, and voices when the rain comes.
+fn music() -> audio.Buffer {
+    let sc = audio.Score.new(audio.Groove.straight(72.0), audio.Key.d_minor(), ns(LENGTH))
+    sc.space(4.8, 30.0, 0.50, 1.0)
+    sc.master_target(-20.0, -3.0)
+    // Low, slow drums: one at each turn of the story.
+    for h in [(4.42f32, 0.55f32), (5.42f32, 0.95f32), (12.42f32, 1.0f32), (14.4f32, 0.7f32), (16.25f32, 0.95f32), (22.35f32, 1.0f32)] {
+        sc.boom(audio.BoomSpec { at_ns: ns(h.0), midi: 26.0, vel: h.1, decay_ms: 1700.0, punch: 0.55, grit: 0.25, room: 0.9 })
+    }
+    // Voices, close and wordless. D minor through the storm; the last chord turns to the light.
+    for c in [
+        (0.3f32, 4.2f32, 38u8, 3i32, 7i32, 0.32f32), (4.4f32, 3.7f32, 38u8, 3i32, 8i32, 0.45f32), (8.0f32, 4.4f32, 36u8, 4i32, 7i32, 0.42f32),
+        (12.4f32, 2.1f32, 38u8, 3i32, 7i32, 0.95f32), (14.4f32, 2.0f32, 46u8, 4i32, 7i32, 0.95f32), (16.2f32, 2.2f32, 41u8, 4i32, 7i32, 1.0f32),
+        (18.2f32, 4.2f32, 46u8, 4i32, 7i32, 0.70f32), (22.2f32, 2.3f32, 41u8, 4i32, 7i32, 0.80f32),
+    ] {
+        sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2, c.3, c.4, 12, 4u8), .U, .O, c.5, 16.0)
+        if c.0 > 12.0 { sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2 + 12u8, c.3, c.4, 12, 4u8), .O, .A, c.5 * 0.62, 24.0) }
+    }
+    // The plucked figure: four notes, then again with the storm on top of it.
+    for p in [
+        (0.9f32, 62.0f32, 0.42f32), (1.55f32, 65.0f32, 0.36f32), (2.2f32, 69.0f32, 0.40f32), (3.4f32, 68.0f32, 0.34f32),
+        (8.6f32, 62.0f32, 0.36f32), (9.45f32, 60.0f32, 0.36f32), (10.3f32, 57.0f32, 0.38f32), (11.3f32, 58.0f32, 0.36f32),
+        (13.2f32, 62.0f32, 0.50f32), (13.62f32, 65.0f32, 0.50f32), (14.04f32, 69.0f32, 0.54f32), (15.1f32, 70.0f32, 0.52f32), (15.7f32, 69.0f32, 0.50f32), (16.25f32, 72.0f32, 0.56f32), (17.1f32, 69.0f32, 0.52f32),
+        (19.0f32, 65.0f32, 0.40f32), (19.8f32, 70.0f32, 0.40f32), (20.7f32, 74.0f32, 0.42f32), (22.35f32, 65.0f32, 0.44f32), (22.75f32, 72.0f32, 0.40f32), (23.2f32, 77.0f32, 0.36f32),
+    ] {
+        sc.string_pluck(audio.PluckSpec { at_ns: ns(p.0), midi: p.1, vel: p.2, pan: if p.1 > 66.0 { 0.22 } else { -0.22 }, damping: 0.30, bright: 0.45, pick_pos: 0.20, room: 0.65 })
+        sc.string_pluck(audio.PluckSpec { at_ns: ns(p.0 + 0.012), midi: p.1 - 12.0, vel: p.2 * 0.7, pan: 0.0, damping: 0.35, bright: 0.35, pick_pos: 0.25, room: 0.65 })
+    }
+    for s in [5.4f32, 12.4f32, 16.2f32, 22.3f32] { sc.swell(audio.SwellCue { end_ns: ns(s), len_ns: 1700000000u64, midi: 50.0, gain_db: -9.0, bright: 0.5, breath: 0.85, t60_s: 3.5 }) }
+    sc.tail_fade(ns(LENGTH - 1.4))
+    sc.bounce(audio.KitBank.empty())
+}
+
+/// When each bird calls, how high, how many notes, from which side, and how loud.
+const BIRDS: [(f32, f32, u32, f32, f32); 5] = [(0.35f32, 2600.0f32, 3u32, -0.6f32, 0.075f32), (1.02f32, 3350.0f32, 2u32, 0.65f32, 0.055f32), (1.38f32, 2100.0f32, 1u32, 0.8f32, 0.090f32), (20.55f32, 2450.0f32, 3u32, 0.6f32, 0.055f32), (21.7f32, 3050.0f32, 2u32, -0.65f32, 0.050f32)]
+
+/// Each breath: when, how long, in or out, how loud.
+const BREATHS: [(f32, f32, bool, f32); 16] = [
+        (0.55f32, 0.75f32, true, 0.20f32), (1.45f32, 0.70f32, false, 0.16f32), (2.35f32, 0.40f32, true, 0.26f32),
+        (5.40f32, 0.34f32, true, 0.55f32), (6.05f32, 0.42f32, false, 0.42f32), (6.55f32, 0.40f32, true, 0.44f32), (7.05f32, 0.42f32, false, 0.42f32), (7.55f32, 0.36f32, true, 0.42f32),
+        (13.7f32, 0.45f32, true, 0.60f32), (14.3f32, 0.60f32, false, 0.55f32), (15.0f32, 0.50f32, true, 0.50f32), (15.65f32, 0.60f32, false, 0.48f32), (16.9f32, 0.65f32, true, 0.42f32),
+        (18.4f32, 0.80f32, true, 0.52f32), (19.35f32, 1.35f32, false, 0.66f32), (21.0f32, 0.7f32, true, 0.20f32),
+]
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { audio.Error, std.sys.IoError } {
+    let score = music()
+    let near: Vec<f32> = Vec.filled(score.samples.len(), 0.0)
+    forest(mut near)
+    for b in BIRDS { bird(mut near, b.0, b.1, b.2, b.3, b.4 * 2.1) }
+    // Her breath follows the acting: held in the first shot, quick once she has seen it, let go at the end.
+    let n: u32 = 1
+    for b in BREATHS { breath(mut near, b.0, b.1, b.2, b.3 * 0.55, n); n += 1 }
+    // Heartbeat, once the forest has gone quiet; faster when she sees it.
+    let at: f32 = 2.75
+    while at < 8.0 { heart(mut near, at, 0.20 + 0.36 * ramp(4.2, 5.6, at) ); at += 0.92 - 0.34 * ramp(4.8, 6.4, at) }
+    thunder(mut near, 11.2, 0.34, 3)
+    thunder(mut near, 12.42, 0.62, 1)
+    thunder(mut near, 16.2, 0.46, 2)
+    let out = audio.Buffer.silent(48000, score.frames())
+    for i in 0..score.frames() {
+        let t = i.to_f32() / RATE
+        let voices = 0.80 + 0.30 * ramp(12.0, 12.6, t) * (1.0 - ramp(18.0, 19.0, t))
+        for c in 0..2u64 { out.samples[i * 2 + c] = score.samples[i * 2 + c] * voices + near[i * 2 + c] * 0.95 }
+    }
+    let final_mix = audio.master_buffer_lufs(out, -16.0, -2.0)
+    std.sys.Fs.write("out/soundtrack.wav", audio.encode_wav_i16(final_mix)?)?
+    std.sys.Stdio.eprintln("out/soundtrack.wav")
+}

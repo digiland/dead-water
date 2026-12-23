@@ -1,0 +1,97 @@
+namespace wood
+
+/// Covers the screen with one triangle.
+pub const VS_FULL: str = r#"
+out vec2 uv;
+void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,1.,1.); }
+"#
+
+/// Adds a texture to what is there, scaled.
+pub const FS_COPY: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain; void main(){ vec4 c=texture(uTex,uv); o=vec4(min(c.rgb,vec3(400.))*uGain,c.a); }
+"#
+
+pub const FS_DOWN: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst;
+vec3 s(vec2 k){ vec3 c=texture(uTex,uv+k*uPx).rgb; return uFirst>.5?c/(1.+max(c.r,max(c.g,c.b))*.02):c; }
+void main(){ o=vec4(s(vec2(0))*.25+(s(vec2(1,1))+s(vec2(-1,1))+s(vec2(1,-1))+s(vec2(-1,-1)))*.125+(s(vec2(2,0))+s(vec2(-2,0))+s(vec2(0,2))+s(vec2(0,-2)))*.0625,1.); }
+"#
+
+pub const FS_UP: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uGain;
+void main(){ vec3 c=vec3(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=texture(uTex,uv+vec2(x,y)*uPx).rgb*float((2-abs(x))*(2-abs(y))); o=vec4(c/16.*uGain,1.); }
+"#
+
+/// The lens and the lab: bloom, the grade, grain and titles.
+pub const FS_FILM: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex,uBloom,uStreak,uSoft,uCard; uniform vec4 uSunPos,uLook,uCardP,uShake; uniform vec2 uSize; uniform float uTime;
+float hash(vec3 p){ p=fract(p*.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+vec3 aces(vec3 c){ c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
+void main(){
+  vec2 c=uv-.5; float r2=dot(c*vec2(1.,.42),c*vec2(1.,.42)); float ex=uLook.x;
+  vec2 ca=c*r2*.010; vec3 k=vec3(texture(uTex,uv-ca).r,texture(uTex,uv).g,texture(uTex,uv+ca).b);
+  k=mix(k,texture(uBloom,uv).rgb*.42,.10);
+  if(false){
+    vec2 s=uSunPos.xy; vec3 sh=vec3(0.); vec2 st=(s-uv)/28.; vec2 p=uv+st*hash(vec3(gl_FragCoord.xy,uTime)); float w=1.; for(int i=0;i<28;i++){ sh+=max(texture(uSoft,p).rgb-vec3(2.),0.)*w*step(0.,p.y)*step(p.y,1.); w*=.955; p+=st; } k+=sh/28.*uSunPos.z*.10*vec3(1.,.78,.52);
+    vec3 gh=vec3(0.); vec2 ax=vec2(.5)-s; for(int i=0;i<5;i++){ float t=float(i)*.46+.55; vec2 g=s+ax*t*1.25; float rad=.018+.026*float((i*3)%4); vec2 e=(uv-g)*vec2(1.,.42)/rad; float d=length(e); vec3 h=i%2==0?vec3(.25,.6,1.):vec3(1.,.55,.2); gh+=h*(smoothstep(1.,.86,d)*.35+smoothstep(.14,.0,abs(d-.93))*.4)*(.5+.5*float(i%3)); }
+    k+=gh*uSunPos.w*.16;
+  }
+  k*=ex; k+=vec3(1.,.80,.55)*uLook.y; 
+  float v=1.-smoothstep(.10,.50,r2*1.5)*.62; k*=v;
+  // Deep green shade, warm skin.
+  float l=dot(k,vec3(.2126,.7152,.0722)); float lo=1./(1.+l*9.); k=mix(vec3(l),k,1.06); k*=mix(vec3(1.04,1.,.94),vec3(.86,1.02,1.02),lo); k=max(k,0.); k=pow(k/.18,vec3(1.08))*.18;
+  k=aces(k*1.35); k=pow(k,vec3(1./2.2));
+  float gr=hash(vec3(gl_FragCoord.xy,floor(uTime*24.)))-.5; k+=gr*.022*(1.-l*.4); k*=uLook.z;
+if(uCardP.x>0.){ vec2 q=(uv-.5)/uCardP.y+.5; vec4 t=texture(uCard,q); float grain=.86+.14*sin(q.y*260.+7.*sin(q.x*9.)+3.*sin(q.x*23.)); float sw=exp(-pow((uv.x-uCardP.z)*3.2,2.)); vec3 m=mix(vec3(.62,.50,.34),vec3(.97,.91,.78),smoothstep(.38,.62,uv.y))*grain*(.70+.36*sw); k=mix(k,m,t.r*uCardP.x); k+=vec3(.20,.17,.06)*t.g*uCardP.x*(.10+.22*sw)*(1.-t.r); }
+  o=vec4(k,1.);
+}
+"#
+
+/// The rainforest as light: canopy with holes to the sky, misty depths, trunks, dark floor. Baked
+/// once per shot as a panorama that lights faces, shines in eyes and stands behind everyone.
+pub const FS_ENV: str = r#"
+in vec2 uv; out vec4 o; uniform sampler3D uNoise; uniform vec3 uKey; uniform vec4 uWood;
+float n(vec3 p){ return texture(uNoise,p).r; } float b(vec3 p){ return texture(uNoise,p).g; } float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+void main(){
+  float az=(uv.x-.5)*6.2831853,el=(uv.y-.5)*3.14159265; vec3 d=vec3(cos(el)*sin(az),sin(el),cos(el)*cos(az)); float sd=uWood.x;
+  vec3 q=d*vec3(1.,1.5,1.); float big=n(q*.55+sd),mid=n(q*1.7+sd*2.),fin=b(q*3.1+sd),tiny=b(q*8.3);
+  float up=smoothstep(-.05,.95,d.y),k=max(dot(d,uKey),0.);
+  // Leaves: dark ones in shade, thin ones glowing where the sky is behind them.
+  float leaf=mid*.5+fin*.35+tiny*.25; float glow=smoothstep(.42,.75,big*.55+mid*.3+up*.30+pow(k,6.)*.25);
+  vec3 c=mix(vec3(.010,.022,.008),vec3(.035,.075,.018),leaf)*(.6+1.4*up);
+  c+=vec3(.20,.42,.055)*glow*(.25+1.3*leaf*leaf)*uWood.y;
+  float gap=smoothstep(.70,.80,big*.42+mid*.30+tiny*.20+up*.17+pow(k,9.)*.42); c=mix(c,vec3(.80,.97,1.02)*6.5*uWood.y,gap*smoothstep(-.02,.28,d.y));
+  c+=vec3(1.,.90,.70)*pow(k,60.)*22.*uWood.y;
+  // Mist in the distance, thick and pale, with undergrowth in front of it.
+  float hz=exp(-abs(d.y-.10)*3.6); vec3 mist=mix(vec3(.16,.27,.17),vec3(.62,.66,.42),pow(k,2.5))*uWood.y; c=mix(c,mist*(.55+.8*big),hz*.72);
+  // Trunks, three depths of them, the nearest darkest.
+  for(int i=0;i<3;i++){ float f=float(i),m=9.+f*8.; float x=(uv.x+f*.137)*m+.10*(n(vec3(uv.x*2.,d.y*.35,f*.3))-.5)*m*.12; float id=mod(floor(x),m); float r=h(vec2(id,f*7.+sd*90.)); float w=(.05+.13*r*r); float e=abs(fract(x)-.5+.30*(h(vec2(id,f+3.))-.5)); float t=smoothstep(w,w*.86,e)*step(.38,r)*smoothstep(-.46,-.30,d.y)*smoothstep(1.05,.5,d.y); float lit=smoothstep(-w,w,(fract(x)-.5+.30*(h(vec2(id,f+3.))-.5))*(fract(uKey.x*3.)>.5?1.:-1.)); c=mix(c,mix(vec3(.020,.022,.015)*(1.+2.2*lit*fin),mist*.42,f*.36),t*.94); }
+  // Leaves at eye height: dark clumps, and clumps the sun has found.
+  float bush=smoothstep(.50,.60,n(vec3(az*.52,d.y*1.5+sd,sd*3.))*.70+mid*.30+.10*smoothstep(.1,-.4,d.y)); float sunny=smoothstep(.50,.66,n(vec3(az*.80+.4,d.y*2.1,sd+.6)))*(.25+pow(k,1.5)); vec3 lf=mix(vec3(.014,.030,.010)*(.6+fin),vec3(.36,.52,.075)*uWood.y*(.35+1.5*fin*fin),sunny); c=mix(c,lf,bush*.88*smoothstep(.75,.3,abs(d.y)));
+  // Points of sky showing between the leaves behind everyone.
+  float pin=smoothstep(.62,.72,tiny*.6+fin*.45)*smoothstep(.45,.62,n(q*1.1+.7))*exp(-abs(d.y-.22)*3.); c+=mix(vec3(.75,1.,.55),vec3(1.,.93,.72),pow(k,2.))*pin*3.2*uWood.y;
+  // The floor: ferns, litter, and coins of sunlight.
+  float g=smoothstep(-.18,-.5,d.y); float coin=smoothstep(.60,.70,n(q*1.9+.2))*.8; c=mix(c,mix(vec3(.030,.040,.016),vec3(.10,.115,.040),fin*fin*1.6)*(1.-.4*smoothstep(-.5,-1.,d.y))+vec3(.34,.33,.12)*coin*uWood.y,g);
+  o=vec4(c,1.);
+}
+"#
+
+/// What stands behind the people, far out of focus: the panorama, with every bright gap spread
+/// into the disc a wide-open lens makes of it.
+pub const FS_BACK: str = r#"
+in vec2 uv; out vec4 o; uniform mat4 uInv; uniform vec4 uBlur;
+float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+void main(){
+  vec4 a=uInv*vec4(uv*2.-1.,-1.,1.),b=uInv*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(b.xyz/b.w-a.xyz/a.w);
+  // Take in more of the forest than this long lens would, so the picture has depth to it.
+  vec4 m0=uInv*vec4(0.,0.,-1.,1.),m1=uInv*vec4(0.,0.,1.,1.); vec3 f=normalize(m1.xyz/m1.w-m0.xyz/m0.w); d=normalize(f+(d-f*dot(d,f))*uBlur.w);
+  vec2 e=envUv(d); vec3 c=envM(d,uBlur.x)*.70+envM(d,uBlur.x+1.3)*.30; float a0=atan(f.x,f.z),da=mod(atan(d.x,d.z)-a0+3.14159265,6.2831853)-3.14159265; vec2 ang=vec2(a0+da+3.14159265,e.y*3.14159265);
+  // Discs: gaps in the leaves, each spread to the shape of the lens opening.
+  for(int l=0;l<4;l++){
+    float s=uBlur.y*uBlur.w*(.55+float(l)*.42); vec2 g=ang/s+float(l)*17.3; vec2 id=floor(g);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); vec2 j=vec2(h1(q),h1(q+7.7)); vec2 ce=(q+.5+(j-.5)*.9-float(l)*17.3)*s; vec2 euv=vec2(ce.x/2.,ce.y)/3.14159; float on=h1(q+11.3);
+      vec3 li=textureLod(uEnv,euv,3.6).rgb; float lum=dot(li,vec3(.3,.6,.1)); if(on>.10+.60*smoothstep(.10,.9,lum)) continue; vec2 dd=(ang-ce)/s/(.34+.20*h1(q+3.1)); float r=length(dd); float disc=smoothstep(1.,.86,r)*(.86+.16*smoothstep(.5,.95,r)); c+=mix(li/max(lum,.05),vec3(1.,.95,.75),.45)*disc*(.03+.50*min(lum,1.4))*(.35+.65*h1(q+5.)); }
+  }
+  o=vec4(c*uBlur.z,0.);
+}
+"#

@@ -1,0 +1,389 @@
+namespace wood
+
+// Long hair. A few hundred guide hairs move under gravity, the head's motion and their own
+// stiffness; thousands of drawn hairs follow the locks between them. Water makes hair heavy, lays
+// it against the skull and draws the locks together.
+
+pub const NODES: u64 = 20
+const GUIDES: u64 = 460
+const CLUMPS: u64 = 1500
+pub const MANY: u64 = 15000
+
+const NX: u64 = 72
+const NY: u64 = 88
+const NZ: u64 = 72
+const CELL: f32 = 0.06
+const FX: f32 = -2.13
+const FY: f32 = -3.9
+const FZ: f32 = -2.75
+
+fn cell_at(x: u64, y: u64, z: u64) -> math.Vec3 { vec(FX + x.to_f32() * CELL, FY + y.to_f32() * CELL, FZ + z.to_f32() * CELL) }
+
+/// Fills the field with the distance from each cell to the resting body, negative inside.
+pub fn measure(count: u64, mut mem: [f32]) {
+    let who: Vec<u32> = Vec.filled(NX * NY * NZ, NONE)
+    let far: Vec<f32> = Vec.filled(NX * NY * NZ, 1.0e9)
+    for v in 0..count {
+        let p = get3(mem, FLOW + v * 6)
+        let x = ((p.x - FX) / CELL + 0.5).to_i64()
+        let y = ((p.y - FY) / CELL + 0.5).to_i64()
+        let z = ((p.z - FZ) / CELL + 0.5).to_i64()
+        if x < 0 || y < 0 || z < 0 || x >= NX.to_i64() || y >= NY.to_i64() || z >= NZ.to_i64() { continue }
+        let k = (z.to_u64() * NY + y.to_u64()) * NX + x.to_u64()
+        let d = cell_at(x.to_u64(), y.to_u64(), z.to_u64()).distance(p)
+        if d < far[k] { far[k] = d; who[k] = v.to_u32() }
+    }
+    // Pass the nearest point on from neighbour to neighbour, forward then back, twice.
+    for round in 0..4u64 {
+        for n in 0..NX * NY * NZ {
+            let k = if round % 2 == 0 { n } else { NX * NY * NZ - 1 - n }
+            let x = k % NX
+            let y = k / NX % NY
+            let z = k / (NX * NY)
+            let here = cell_at(x, y, z)
+            let steps: [u64; 3] = [1, NX, NX * NY]
+            let at: [u64; 3] = [x, y, z]
+            let size: [u64; 3] = [NX, NY, NZ]
+            for a in 0..3u64 {
+                if at[a] > 0 { closer(mem, here, k, k - steps[a], mut who, mut far) }
+                if at[a] + 1 < size[a] { closer(mem, here, k, k + steps[a], mut who, mut far) }
+            }
+            if x > 0 && y > 0 && z > 0 { closer(mem, here, k, k - 1 - NX - NX * NY, mut who, mut far) }
+            if x + 1 < NX && y + 1 < NY && z + 1 < NZ { closer(mem, here, k, k + 1 + NX + NX * NY, mut who, mut far) }
+        }
+    }
+    for k in 0..NX * NY * NZ {
+        let v = who[k].to_u64()
+        let d = cell_at(k % NX, k / NX % NY, k / (NX * NY)).sub(get3(mem, FLOW + v * 6))
+        let side = d.dot(get3(mem, FLOW + v * 6 + 3))
+        // Close by, distance along the normal is smoother than distance to a point.
+        mem[FIELD + k] = if far[k] < 0.08 { side } else { if side < 0.0 { 0.0 - far[k] } else { far[k] } }
+    }
+}
+
+fn closer(mem: [f32], here: math.Vec3, k: u64, from: u64, mut who: Vec<u32>, mut far: Vec<f32>) {
+    let v = who[from]
+    if v == NONE || v == who[k] { return }
+    let d = here.distance(get3(mem, FLOW + v.to_u64() * 6))
+    if d < far[k] { far[k] = d; who[k] = v }
+}
+
+/// Distance and direction out of the body at a resting-space point, as (direction, distance).
+fn outward(mem: [f32], p: math.Vec3) -> math.Vec4 {
+    let x = (p.x - FX) / CELL
+    let y = (p.y - FY) / CELL
+    let z = (p.z - FZ) / CELL
+    if x < 0.0 || y < 0.0 || z < 0.0 || x >= NX.to_f32() - 1.01 || y >= NY.to_f32() - 1.01 || z >= NZ.to_f32() - 1.01 { return math.Vec4.new(0.0, 1.0, 0.0, 9.0) }
+    let i = x.to_u64()
+    let j = y.to_u64()
+    let k = z.to_u64()
+    let u = x - i.to_f32()
+    let v = y - j.to_f32()
+    let w = z - k.to_f32()
+    let o = FIELD + (k * NY + j) * NX + i
+    let r = NX * NY
+    let a = mem[o]
+    let b = mem[o + 1]
+    let c = mem[o + NX]
+    let d = mem[o + NX + 1]
+    let e = mem[o + r]
+    let f = mem[o + r + 1]
+    let g = mem[o + r + NX]
+    let h = mem[o + r + NX + 1]
+    let gx = mix(mix(b - a, d - c, v), mix(f - e, h - g, v), w)
+    let gy = mix(mix(c - a, d - b, u), mix(g - e, h - f, u), w)
+    let gz = mix(mix(e - a, f - b, u), mix(g - c, h - d, u), v)
+    let s = mix(mix(mix(a, b, u), mix(c, d, u), v), mix(mix(e, f, u), mix(g, h, u), v), w)
+    let n = vec(gx, gy, gz).normalize_or_zero()
+    math.Vec4.new(n.x, n.y, n.z, s)
+}
+
+/// Moves a point until it is at least `gap` clear of the posed body.
+fn clear_of(mem: [f32], a: Act, p: math.Vec3, gap: f32) -> math.Vec3 {
+    let k = follow(p.y, p.z)
+    let q = unturn(a, p, k)
+    let o = outward(mem, q)
+    if o.w >= gap { return p }
+    p.add(swing(a, vec(o.x, o.y, o.z), k).scale(std.f32.min(gap - o.w, 0.25)))
+}
+
+/// Where the hair parts: a little to one side, and never quite straight.
+fn parting(z: f32) -> f32 { -0.10 + 0.020 * std.f32.sin(z * 9.0) + 0.012 * std.f32.sin(z * 23.0 + 1.0) }
+
+/// Places along the front hairline where a lock has slipped forward onto the face.
+fn slipped(p: math.Vec3) -> bool {
+    let spots: [(f32, f32); 2] = [(-0.455, 0.045), (0.505, 0.045)]
+    if p.z < -0.30 { return false }
+    for (x, r) in spots { if (p.x - x).abs() < r && p.y < hairline(p, 0) + 0.115 { return true } }
+    false
+}
+
+/// Whether two roots belong to hair that falls the same way.
+fn apart(p: math.Vec3, q: math.Vec3) -> f32 {
+    (if (p.x < parting(p.z)) != (q.x < parting(q.z)) { 1.0 } else { 0.0 }) + (if slipped(p) != slipped(q) { 1.0 } else { 0.0 })
+}
+
+struct Root { p: math.Vec3, n: math.Vec3 }
+
+fn root_at(topo: [u32], n: Net, mem: [f32], s: u64) -> Root {
+    let f = mem[s].to_u64()
+    let u = mem[s + 1]
+    let v = mem[s + 2]
+    let w: [f32; 4] = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v]
+    let p = vec(0.0, 0.0, 0.0)
+    let d = p
+    for k in 0..4u64 {
+        let at = FLOW + topo[n.q + f * 4 + k].to_u64() * 6
+        p = p.add(get3(mem, at).scale(w[k]))
+        d = d.add(get3(mem, at + 3).scale(w[k]))
+    }
+    Root { p, n: d.normalize_or_zero() }
+}
+
+/// Chooses where every guide, lock and drawn hair grows. Eight numbers each: patch, place on the
+/// patch, resting root, two random numbers. Guides come first, then locks, then hairs.
+pub fn sow(topo: [u32], b: Book, fixed: [f32], mut mem: [f32]) {
+    let n = net(topo, 2)
+    let body = b.counts[0] * 16
+    // Running total of scalp area, for even picking.
+    let sum: Vec<f32> = Vec.filled(body, 0.0)
+    let all: f32 = 0.0
+    for f in 0..body {
+        let i: [u64; 4] = [topo[n.q + f * 4].to_u64() * 11, topo[n.q + f * 4 + 1].to_u64() * 11, topo[n.q + f * 4 + 2].to_u64() * 11, topo[n.q + f * 4 + 3].to_u64() * 11]
+        let c = get3(fixed, i[0]).add(get3(fixed, i[2])).scale(0.5)
+        if c.y > -0.9 && c.z < 0.42 && fixed[i[0] + 5] < 0.5 {
+            let d = get3(fixed, i[2]).sub(get3(fixed, i[0])).cross(get3(fixed, i[3]).sub(get3(fixed, i[1])))
+            let edge = c.y - hairline(c, 0) + 0.03 * std.f32.sin(c.x * 23.0) + 0.02 * std.f32.sin(c.x * 51.0 + 1.0)
+            all += d.length() * smooth(0.0, 0.16, edge) * (1.0 - smooth(0.2, 0.5, fixed[i[0] + 5]))
+        }
+        sum[f] = all
+    }
+    let total = GUIDES + CLUMPS + MANY
+    for i in 0..total {
+        // A stride through the scalp by the golden ratio spreads each group evenly.
+        let g = if i < GUIDES { i } else { if i < GUIDES + CLUMPS { i - GUIDES } else { i - GUIDES - CLUMPS } }
+        let m = if i < GUIDES { GUIDES } else { if i < GUIDES + CLUMPS { CLUMPS } else { MANY } }
+        let want = (g.to_f32() + rand((i * 3).to_u32())) / m.to_f32() * all
+        let lo: u64 = 0
+        let hi = body - 1
+        while lo < hi { let mid = (lo + hi) / 2; if sum[mid] < want { lo = mid + 1 } else { hi = mid } }
+        let o = root_slot(i)
+        mem[o] = lo.to_f32()
+        mem[o + 1] = rand((i * 3 + 1).to_u32())
+        mem[o + 2] = rand((i * 3 + 2).to_u32())
+        let r = root_at(topo, n, mem, o)
+        set3at(mut mem, o + 3, r.p)
+        mem[o + 6] = rand((i * 5 + 70001).to_u32())
+        mem[o + 7] = rand((i * 5 + 70002).to_u32())
+    }
+    grow_guides(topo, mut mem, 0.0, GUIDE)
+    grow_guides(topo, mut mem, 1.0, GUIDE + GUIDES * NODES * 3)
+    choose_locks(mut mem)
+}
+
+fn root_slot(i: u64) -> u64 { if i < GUIDES + CLUMPS { ROOTS + i * 8 } else { HAIRS + (i - GUIDES - CLUMPS) * 12 } }
+
+/// Grows each guide's resting shape: combed off the parting, falling over the skull and shoulders.
+fn grow_guides(topo: [u32], mut mem: [f32], wet: f32, to: u64) {
+    let n = net(topo, 2)
+    let still = Act {}
+    for g in 0..GUIDES {
+        let r = root_at(topo, n, mem, ROOTS + g * 8)
+        let q = mem[ROOTS + g * 8 + 6]
+        let side: f32 = if r.p.x < parting(r.p.z) { -1.0 } else { 1.0 }
+        let front = smooth(-0.35, 0.25, r.p.z)
+        let comb = vec(side * (0.75 + 0.35 * front), -0.10, -0.95 + 0.40 * (1.0 - front))
+        // Some of the hair at the front has slipped forward; wet, more of it does, and it sticks.
+        let loose = slipped(r.p)
+        if loose { comb = vec(side * 0.42, -0.95, 0.25) }
+        comb = comb.sub(r.n.scale(comb.dot(r.n))).normalize_or_zero()
+        let d = comb.add(r.n.scale(mix(0.34 + 0.40 * front, 0.16 + 0.22 * front, wet))).normalize_or_zero()
+        let p = r.p
+        let step = mix(0.150, 0.185, mem[ROOTS + g * 8 + 7])
+        let layer = if loose { mix(0.034, 0.018, wet) } else { mix(0.036 + 0.085 * q * smooth(0.0, 0.7, r.p.y), 0.018 + 0.022 * q, wet) }
+        set3at(mut mem, to + g * NODES * 3, p)
+        for i in 1..NODES {
+            let s = i.to_f32() / NODES.to_f32()
+            let fall = mix(0.46, 0.60, wet) * smooth(0.0, 0.10, s) + 0.25 * smooth(-0.9, -1.3, p.z)
+            // Dry hair turns in a little at the ends.
+            let curl = vec(0.0 - p.x * 0.14, 0.0, 0.05 + 0.16 * smooth(-1.0, -1.5, p.z)).scale((1.0 - wet) * smooth(0.55, 1.0, s))
+            d = d.scale(0.80).add(vec(0.0, 0.0 - fall, 0.0)).add(curl).normalize_or_zero()
+            let was = p
+            p = p.add(d.scale(step))
+            for _ in 0..3 { p = clear_of(mem, still, p, layer * smooth(0.0, 0.12, s) + 0.012) }
+            // Keep it off the face: hair in front slides back past the cheekbone.
+            if p.z > (if p.y > -1.0 { -0.12 } else { -0.75 }) && p.y < 0.55 && p.y > -2.6 { let ax = p.x.abs(); let clear = if loose { 0.60 + 0.07 * q } else { 0.66 - 0.06 * smooth(-1.0, -1.5, p.y) }; if ax < clear { p = vec((if p.x < 0.0 { 0.0 - 1.0 } else { 1.0 }) * mix(ax, clear, 0.55), p.y, if loose { p.z } else { p.z - 0.03 }) } }
+            // Hair from the nape stays behind the neck.
+            if p.y < -0.75 && p.x.abs() < 0.62 && p.z > -1.25 && !loose { if r.p.z < -0.45 { p = vec(p.x, p.y, mix(p.z, -1.25, 0.6)) } }
+            d = p.sub(was).normalize_or_zero()
+            p = was.add(d.scale(step))
+            set3at(mut mem, to + (g * NODES + i) * 3, p)
+        }
+    }
+}
+
+/// Ties every lock to its three nearest guides on the same side of the parting, and every hair to
+/// its nearest lock; locks also learn which larger lock they join when wet.
+fn choose_locks(mut mem: [f32]) {
+    for c in 0..CLUMPS {
+        let p = get3(mem, ROOTS + (GUIDES + c) * 8 + 3)
+        let best: [f32; 3] = [99.0, 99.0, 99.0]
+        let who: [u64; 3] = [0, 0, 0]
+        for g in 0..GUIDES {
+            let q = get3(mem, ROOTS + g * 8 + 3)
+            let d = p.sub(q).dot(p.sub(q))
+            d += apart(p, q)
+            if d < best[0] { best = [d, best[0], best[1]]; who = [g, who[0], who[1]] } else {
+                if d < best[1] { best = [best[0], d, best[1]]; who = [who[0], g, who[1]] } else { if d < best[2] { best[2] = d; who[2] = g } }
+            }
+        }
+        let o = LOCKS + c * 8
+        let sum: f32 = 0.0
+        for k in 0..3u64 { let w = 1.0 / (best[k] + 0.0006); mem[o + k] = who[k].to_f32(); mem[o + 3 + k] = w; sum += w }
+        for k in 0..3u64 { mem[o + 3 + k] = mem[o + 3 + k] / sum }
+        // One lock in nine leads its neighbours.
+        let near: f32 = 99.0
+        let lead: u64 = c
+        for l in 0..CLUMPS / 9 {
+            let q = get3(mem, ROOTS + (GUIDES + l * 9) * 8 + 3)
+            let d = p.sub(q).dot(p.sub(q))
+            d += apart(p, q)
+            if d < near { near = d; lead = l * 9 }
+        }
+        mem[o + 6] = lead.to_f32()
+    }
+    for h in 0..MANY {
+        let o = HAIRS + h * 12
+        let p = get3(mem, o + 3)
+        let near: f32 = 99.0
+        for c in 0..CLUMPS {
+            let q = get3(mem, ROOTS + (GUIDES + c) * 8 + 3)
+            let d = p.sub(q).dot(p.sub(q))
+            // A few hairs near the parting fall the other way, which hides the scalp.
+            if (p.x + (mem[o + 6] - 0.5) * 0.085 < parting(p.z)) != (q.x < parting(q.z)) { d += 1.0 }
+            if slipped(p) != slipped(q) { d += 1.0 }
+            if d < near { near = d; mem[o + 8] = c.to_f32() }
+        }
+    }
+}
+
+const NOW: u64 = GUIDE + GUIDES * NODES * 6
+const WAS: u64 = NOW + GUIDES * NODES * 3
+
+/// Sets the guides at rest for a pose, before a shot begins.
+pub fn settle(a: Act, mut mem: [f32]) {
+    for i in 0..GUIDES * NODES {
+        let p = aim_for(a, mem, i)
+        set3at(mut mem, NOW + i * 3, p)
+        set3at(mut mem, WAS + i * 3, p)
+    }
+}
+
+/// Where a guide's point would rest: between its dry and wet shapes, carried by the head but
+/// hanging straight down again further along.
+fn aim_for(a: Act, mem: [f32], i: u64) -> math.Vec3 {
+    let p = get3(mem, GUIDE + i * 3).lerp(get3(mem, GUIDE + (GUIDES * NODES + i) * 3), clamp01(a.wet))
+    turn(a, p, follow(p.y, p.z))
+}
+
+/// Moves the guides on by `dt` seconds.
+pub fn sway(a: Act, dt: f32, wind: math.Vec3, mut mem: [f32]) {
+    let wet = clamp01(a.wet)
+    let keep = std.f32.exp(0.0 - dt * mix(3.2, 4.6, wet))
+    for g in 0..GUIDES {
+        let base = g * NODES
+        let layer = mix(0.018 + 0.05 * mem[ROOTS + g * 8 + 6], 0.014, wet)
+        for i in 0..NODES {
+            let k = (base + i) * 3
+            let goal = aim_for(a, mem, base + i)
+            if i < 2 { set3at(mut mem, WAS + k, get3(mem, NOW + k)); set3at(mut mem, NOW + k, goal); continue }
+            let s = i.to_f32() / NODES.to_f32()
+            let p = get3(mem, NOW + k)
+            let v = p.sub(get3(mem, WAS + k)).scale(keep)
+            let firm = mix(mix(90.0, 26.0, s), mix(70.0, 16.0, s), wet)
+            let gust = wind.scale((1.0 - 0.7 * wet) * s)
+            set3at(mut mem, WAS + k, p)
+            set3at(mut mem, NOW + k, p.add(v).add(goal.sub(p).scale(std.f32.min(firm * dt * dt * 6.0, 0.5))).add(gust.scale(dt * dt)))
+        }
+        for _ in 0..3 {
+            for i in 2..NODES {
+                let k = NOW + (base + i) * 3
+                let r = GUIDE + (base + i) * 3
+                let long = get3(mem, r).distance(get3(mem, r - 3))
+                let up = get3(mem, k - 3)
+                let p = get3(mem, k)
+                let d = p.sub(up)
+                let e = d.scale((d.length() - long) / std.f32.max(d.length(), 0.0001))
+                if i > 2 { set3at(mut mem, k - 3, up.add(e.scale(0.35))); set3at(mut mem, k, p.sub(e.scale(0.65))) } else { set3at(mut mem, k, p.sub(e)) }
+            }
+        }
+        for i in 2..NODES { let k = NOW + (base + i) * 3; set3at(mut mem, k, clear_of(mem, a, get3(mem, k), layer)) }
+    }
+}
+
+/// Lays every drawn hair along its lock and writes them all for the shader: four numbers a node.
+pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
+    let n = net(topo, 2)
+    let wet = clamp01(a.wet)
+    let lock: Vec<f32> = Vec.filled(CLUMPS * NODES * 3, 0.0)
+    for c in 0..CLUMPS {
+        let o = LOCKS + c * 8
+        let r = root_at(topo, n, mem, ROOTS + (GUIDES + c) * 8)
+        for i in 0..NODES {
+            let p = r.p
+            for k in 0..3u64 { let g = NOW + mem[o + k].to_u64() * NODES * 3; p = p.add(get3(mem, g + i * 3).sub(get3(mem, g)).scale(mem[o + 3 + k])) }
+            set3at(mut lock, (c * NODES + i) * 3, p)
+        }
+    }
+    let was = lock.clone()
+    for c in 0..CLUMPS {
+        let lead = mem[LOCKS + c * 8 + 6].to_u64()
+        let r = mem[ROOTS + (GUIDES + c) * 8 + 6]
+        let q = mem[ROOTS + (GUIDES + c) * 8 + 7]
+        let r_side = mem[ROOTS + (GUIDES + c) * 8 + 3] * 2.0 + mem[ROOTS + (GUIDES + c) * 8 + 5] * 1.5
+        for i in 1..NODES {
+            let s = i.to_f32() / (NODES - 1).to_f32()
+            let k = (c * NODES + i) * 3
+            let join = wet * (if r > 0.86 { 0.25 } else { 0.86 + 0.14 * r }) * smooth(0.02, 0.36, s) + (1.0 - wet) * 0.38 * smooth(0.2, 1.0, s)
+            let p = get3(was, k).lerp(get3(was, (lead * NODES + i) * 3), join)
+            // A natural wave, which water pulls out.
+            // Neighbours wave together, so the hair falls in broad shapes.
+            let lq = mem[ROOTS + (GUIDES + lead) * 8 + 7]
+            let w = (1.0 - 0.55 * wet) * 0.085 * smooth(0.10, 0.6, s)
+            let th = s * (9.5 + 2.0 * r) + lq * 2.4 + q * 0.9 + r_side
+            p = p.add(vec(std.f32.cos(th), 0.25 * std.f32.sin(th * 0.7), std.f32.sin(th)).scale(w))
+            p = clear_of(mem, a, p, mix(0.036, 0.030, wet) + 0.016 * r)
+            set3at(mut lock, k, p)
+        }
+    }
+    for h in 0..MANY {
+        let o = HAIRS + h * 12
+        let c = mem[o + 8].to_u64()
+        let r = root_at(topo, n, mem, o)
+        let r1 = mem[o + 6]
+        let r2 = mem[o + 7]
+        let off = r.p.sub(get3(lock, c * NODES * 3))
+        let stray = (if r1 > 0.955 { 1.0 } else { 0.10 }) * (1.0 - 0.88 * wet)
+        let th = r2 * TAU
+        let ph = r1 * 40.0
+        let cut = 0.66 + 0.16 * r2 + 0.18 * mem[ROOTS + (GUIDES + c) * 8 + 6]
+        // Thickness of the lock this hair belongs to, once water has gathered it.
+        let tube = vec(std.f32.cos(th), 0.0, std.f32.sin(th)).scale(0.004 + mix(0.024, 0.017, wet) * std.f32.sqrt(r1))
+        // Which way this hair faces on the outside of its lock.
+        let out = get3(lock, (c * NODES + 6) * 3).sub(vec(0.0, 0.1, -0.6))
+        let face = vec(std.f32.cos(th), 0.0, std.f32.sin(th)).scale(0.9).add(vec(out.x, 0.0, out.z).normalize_or_zero()).normalize_or_zero()
+        for i in 0..NODES {
+            let s = i.to_f32() / (NODES - 1).to_f32()
+            let x = s * cut * (NODES - 1).to_f32()
+            let j = if x.to_u64() + 1 < NODES { x.to_u64() } else { NODES - 2 }
+            let p = get3(lock, (c * NODES + j) * 3).lerp(get3(lock, (c * NODES + j + 1) * 3), x - j.to_f32())
+            let open = mix(mix(1.0, 0.62, s), 1.0 - smooth(0.0, 0.26, s), wet)
+            p = p.add(off.scale(open)).add(tube.scale(smooth(0.0, 0.3, s) * mix(1.3, 1.0 - 0.7 * s, wet)))
+            let f = stray * smooth(0.05, 1.0, s)
+            p = p.add(vec(std.f32.sin(s * 7.0 + ph) + 0.4 * std.f32.sin(s * 19.0 + ph * 1.7), 0.5 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(f * 0.17))
+            let t = STRANDS + (h * NODES + i) * 4
+            set3at(mut mem, t, if i == 0 { r.p.sub(r.n.scale(0.004)) } else { p })
+            mem[t + 3] = if i == 0 { r1 } else { if i == 1 { face.x } else { if i == 2 { face.y } else { face.z } } }
+        }
+    }
+}

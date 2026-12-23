@@ -1,0 +1,64 @@
+namespace wood
+
+// The look of the characters: a smooth reshaping of a real face into a drawn one. It is applied
+// after the muscles have moved, so every expression still works, only larger and clearer.
+
+/// How much larger each person's eyes are drawn.
+fn grow(who: u64) -> f32 { if who == 0 { 0.25 } else { 0.24 } }
+
+/// Slides both eyes outward and back a little as they grow, to keep the bridge of the nose.
+fn shove(who: u64, side: f32) -> math.Vec3 { if who == 0 { vec(side * 0.018, -0.004, -0.018) } else { vec(side * -0.008, 0.0, -0.018) } }
+
+/// Reshapes one point of a face. `ex` is how far each eye sits from the middle; `k` is 0 for the plain face.
+pub fn style(p: math.Vec3, who: u64, ex: f32, k: f32) -> math.Vec3 {
+    if k <= 0.0 { return p }
+    let her = who == 0
+    let q = p
+    // A smaller, cleaner nose, drawn in toward the face.
+    let n = q.sub(if her { vec(0.0, -0.27, 0.22) } else { vec(0.0, -0.32, 0.20) })
+    let near = smooth(0.40, 0.10, n.length())
+    q = q.add(vec(n.x * (if her { -0.20 } else { 0.04 }), n.y * (if her { -0.14 } else { -0.03 }), n.z * (if her { -0.20 } else { 0.02 })).scale(near))
+    // Larger eyes, lids and all.
+    for s in [-1.0f32, 1.0f32] {
+        let d = q.sub(vec(s * ex, 0.0, 0.0))
+        let f = smooth(if her { 0.50 } else { 0.46 }, 0.17, d.length())
+        q = q.add(d.scale(grow(who) * f)).add(shove(who, s).scale(f))
+    }
+    // Equal thirds: the nose rises to shorten the middle of the face, and the mouth follows part way.
+    let face = smooth(-0.75, -0.15, p.z)
+    let rise = smooth(-0.04, -0.40, p.y) * (1.0 - (if her { 0.80 } else { 0.70 }) * smooth(-0.50, -0.95, p.y))
+    q = vec(q.x, q.y + (if her { 0.095 } else { 0.105 }) * rise * face, q.z)
+    // The mouth: wider and set back for her, narrower and thinner-lipped for him.
+    let lips = if her { -0.595 } else { -0.74 }
+    let m = smooth(0.40, 0.10, vec(p.x * 0.85, (p.y - lips) * 1.25, 0.0).length()) * smooth(-0.15, 0.10, p.z)
+    q = vec(q.x * (1.0 + m * (if her { 0.20 } else { -0.10 })), q.y - (p.y - lips) * m * (if her { 0.04 } else { 0.24 }), q.z - m * (if her { 0.030 } else { 0.015 }))
+    // A chin that holds its own in profile.
+    let chin = smooth(0.42, 0.05, vec(p.x * 0.8, p.y - (if her { -0.90 } else { -1.05 }), 0.0).length()) * smooth(-0.30, 0.05, p.z)
+    q = vec(q.x, q.y, q.z + chin * (if her { 0.060 } else { 0.045 }))
+    // The jaw tapers to a small, firm chin; his widens and squares off.
+    let front = smooth(-1.05, -0.35, p.z)
+    let jaw = smooth(-0.30, -0.92, p.y) * smooth(-1.40, -1.02, p.y)
+    q = vec(q.x * (1.0 + jaw * front * (if her { -0.06 } else { -0.055 })), q.y, q.z + jaw * front * (if her { -0.015 } else { 0.05 }))
+    // Shorter from nose to chin, and everything below comes up with it.
+    let up = smooth(-0.36, -0.98, p.y)
+    q = vec(q.x, q.y + up * (if her { 0.010 } else { 0.05 }), q.z)
+    // A slim neck for her, a bull neck for him.
+    let neck = smooth(-0.92, -1.15, p.y) * smooth(-1.78, -1.36, p.y)
+    let thin = 1.0 + neck * (if her { -0.13 } else { 0.10 })
+    q = vec(q.x * thin, q.y, (q.z + 0.62) * thin - 0.62)
+    // Shoulders sit higher, so the neck is not a stalk.
+    q = vec(q.x, q.y + smooth(-1.12, -1.60, p.y) * (if her { 0.15 } else { 0.05 }), q.z)
+    // A little more skull above the brow, as animators draw it.
+    let crown = smooth(0.15, 0.85, p.y) * (if her { 0.040 } else { 0.02 })
+    q = vec(q.x * (1.0 + crown), q.y * (1.0 + crown * 0.6), (q.z + 0.45) * (1.0 + crown) - 0.45)
+    p.lerp(q, k)
+}
+
+/// An eyeball: where it sits when the head is straight, and its radius.
+pub struct Globe { c: math.Vec3, r: f32 }
+
+pub fn globe(bin: [f32], b: Book, a: Act, side: u64) -> Globe {
+    let e = person_at(bin, b, a.who) + b.verts * 3
+    let c = get3(bin, e + side * 4).sub(vec(0.0, bin[e + 1], bin[e + 2]))
+    Globe { c: c.add(shove(a.who, if c.x < 0.0 { -1.0 } else { 1.0 }).scale(a.style)), r: bin[e + 3] * (1.0 + grow(a.who) * a.style) }
+}

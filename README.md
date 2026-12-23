@@ -46,3 +46,7 @@ node tools/still.js 640 268 2 20 43.6   # one frame, at 43.6 s, into out/
 - The page switches to the recorded video when live drawing is too slow.
 
 The title font is Anton, under the SIL Open Font License (`web/anton-LICENSE.txt`).
+
+## Heartwood
+
+[`heartwood/`](heartwood) is the second film: a character piece set in a rainforest hunt, about faces, hair, sweat and rain. It is still being made.

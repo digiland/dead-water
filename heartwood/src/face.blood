@@ -1,0 +1,162 @@
+namespace wood
+
+/// Where things are in `people.bin`, which `cast` writes.
+pub struct Book {
+    verts: u64
+    moves: u64
+    /// Faces of the body, teeth, tongue, upper and lower lashes, one after another.
+    counts: [u64; 5]
+    faces: u64
+    regions: u64
+    people: u64
+}
+
+pub fn read_book(bin: [f32]) -> Book {
+    let counts: [u64; 5] = [bin[2].to_u64(), bin[3].to_u64(), bin[4].to_u64(), bin[5].to_u64(), bin[6].to_u64()]
+    let all = counts[0] + counts[1] + counts[2] + counts[3] + counts[4]
+    let verts = bin[0].to_u64()
+    Book { verts, moves: bin[1].to_u64(), counts, faces: 7, regions: 7 + all * 4, people: 7 + all * 4 + verts * 5 }
+}
+
+/// Where one person's data starts. Their movements are lists of different lengths, so walk past them.
+pub fn person_at(bin: [f32], b: Book, who: u64) -> u64 {
+    let at = b.people
+    for _ in 0..who {
+        at += b.verts * 3 + 8
+        for _ in 0..b.moves { at += 1 + bin[at].to_u64() * 4 }
+    }
+    at
+}
+
+/// The surface at one level of smoothing. `q` and `e` are where its faces and edges sit in the topology buffer.
+pub struct Net { nv: u64, nq: u64, ne: u64, q: u64, e: u64 }
+
+pub const NONE: u32 = 4294967295u32
+const NETS: u64 = 16
+
+pub fn net(topo: [u32], level: u64) -> Net {
+    let k = level * 5
+    Net { nv: topo[k].to_u64(), nq: topo[k + 1].to_u64(), ne: topo[k + 2].to_u64(), q: topo[k + 3].to_u64(), e: topo[k + 4].to_u64() }
+}
+
+fn write_net(mut topo: [u32], level: u64, n: Net) {
+    let k = level * 5
+    topo[k] = n.nv.to_u32()
+    topo[k + 1] = n.nq.to_u32()
+    topo[k + 2] = n.ne.to_u32()
+    topo[k + 3] = n.q.to_u32()
+    topo[k + 4] = n.e.to_u32()
+}
+
+/// Lists every edge once with the one or two faces beside it. Returns how many there are, and
+/// leaves each face's four edges in `side`.
+fn find_edges(mut topo: [u32], q: u64, nq: u64, nv: u64, e: u64, mut side: Vec<u32>) -> u64 {
+    // Edges chained by their lower vertex.
+    let head: Vec<u32> = Vec.filled(nv, NONE)
+    let next: Vec<u32> = []
+    let ne: u64 = 0
+    for f in 0..nq {
+        for k in 0..4u64 {
+            let a = topo[q + f * 4 + k]
+            let b = topo[q + f * 4 + (k + 1) % 4]
+            let lo = if a < b { a } else { b }
+            let hi = if a < b { b } else { a }
+            let at = head[lo.to_u64()]
+            while at != NONE && topo[e + at.to_u64() * 4 + 1] != hi { at = next[at.to_u64()] }
+            if at == NONE {
+                at = ne.to_u32()
+                topo[e + ne * 4] = lo
+                topo[e + ne * 4 + 1] = hi
+                topo[e + ne * 4 + 2] = f.to_u32()
+                topo[e + ne * 4 + 3] = NONE
+                next.push(head[lo.to_u64()])
+                head[lo.to_u64()] = at
+                ne += 1
+            } else { topo[e + at.to_u64() * 4 + 3] = f.to_u32() }
+            side.push(at)
+        }
+    }
+    ne
+}
+
+/// Works out how the surface divides, twice over. The first level's faces come from `bin`.
+pub fn build_nets(bin: [f32], b: Book, mut topo: [u32]) {
+    let nq = b.counts[0] + b.counts[1] + b.counts[2]
+    let nv = b.verts
+    let q = NETS
+    for i in 0..nq * 4 { topo[q + i] = bin[b.faces + i].to_u32() }
+    for level in 0..3u64 {
+        let e = q + nq * 4
+        let side: Vec<u32> = []
+        let ne = if level < 2 { find_edges(mut topo, q, nq, nv, e, mut side) } else { 0 }
+        write_net(mut topo, level, Net { nv, nq, ne, q, e })
+        if level == 2 { return }
+        let next = e + ne * 4
+        for f in 0..nq {
+            for k in 0..4u64 {
+                let at = next + (f * 4 + k) * 4
+                topo[at] = topo[q + f * 4 + k]
+                topo[at + 1] = nv.to_u32() + side[f * 4 + k]
+                topo[at + 2] = (nv + ne + f).to_u32()
+                topo[at + 3] = nv.to_u32() + side[f * 4 + (k + 3) % 4]
+            }
+        }
+        q = next
+        nv = nv + ne + nq
+        nq = nq * 4
+    }
+}
+
+/// One step of Catmull-Clark smoothing for values with `w` numbers per vertex.
+pub fn divide(topo: [u32], n: Net, w: u64, from: [f32], mut to: [f32], mut fans: [f32]) {
+    let fe = n.nv * w
+    let ff = (n.nv + n.ne) * w
+    for i in 0..n.nv * (w + 1) { fans[i] = 0.0 }
+    for i in 0..n.nv * w { to[i] = 0.0 }
+    for f in 0..n.nq {
+        for c in 0..w {
+            let s: f32 = 0.0
+            for k in 0..4u64 { s += from[topo[n.q + f * 4 + k].to_u64() * w + c] }
+            s = s * 0.25
+            to[ff + f * w + c] = s
+            for k in 0..4u64 { to[topo[n.q + f * 4 + k].to_u64() * w + c] += s }
+        }
+        for k in 0..4u64 { fans[topo[n.q + f * 4 + k].to_u64()] += 1.0 }
+    }
+    // `to` now holds the sum of face points round each vertex; `fans` its number of faces, then edge sums.
+    let sums = n.nv
+    for i in 0..n.ne {
+        let a = topo[n.e + i * 4].to_u64()
+        let b = topo[n.e + i * 4 + 1].to_u64()
+        let f0 = topo[n.e + i * 4 + 2].to_u64()
+        let f1 = topo[n.e + i * 4 + 3]
+        for c in 0..w {
+            let m = (from[a * w + c] + from[b * w + c]) * 0.5
+            to[fe + i * w + c] = if f1 == NONE { m } else { m * 0.5 + (to[ff + f0 * w + c] + to[ff + f1.to_u64() * w + c]) * 0.25 }
+            fans[sums + a * w + c] += m
+            fans[sums + b * w + c] += m
+        }
+        // Vertices on an open edge stay where they are.
+        if f1 == NONE { fans[a] = -1000.0; fans[b] = -1000.0 }
+    }
+    for v in 0..n.nv {
+        let k = fans[v]
+        for c in 0..w {
+            to[v * w + c] = if k < 3.0 { from[v * w + c] } else { (to[v * w + c] / k + 2.0 * fans[sums + v * w + c] / k + (k - 3.0) * from[v * w + c]) / k }
+        }
+    }
+}
+
+/// Smooth normals from the faces round each vertex, written after each position: x y z nx ny nz.
+pub fn finish(topo: [u32], n: Net, at: [f32], mut flow: [f32]) {
+    for v in 0..n.nv {
+        set3at(mut flow, v * 6, get3(at, v * 3))
+        set3at(mut flow, v * 6 + 3, vec(0.0, 0.0, 0.0))
+    }
+    for f in 0..n.nq {
+        let i: [u64; 4] = [topo[n.q + f * 4].to_u64(), topo[n.q + f * 4 + 1].to_u64(), topo[n.q + f * 4 + 2].to_u64(), topo[n.q + f * 4 + 3].to_u64()]
+        let d = get3(at, i[2] * 3).sub(get3(at, i[0] * 3)).cross(get3(at, i[3] * 3).sub(get3(at, i[1] * 3)))
+        for k in i { set3at(mut flow, k * 6 + 3, get3(flow, k * 6 + 3).add(d)) }
+    }
+    for v in 0..n.nv { set3at(mut flow, v * 6 + 3, get3(flow, v * 6 + 3).normalize_or_zero()) }
+}

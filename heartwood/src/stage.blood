@@ -1,0 +1,723 @@
+namespace wood
+
+const P_SOLID: u32 = 1
+const P_ENV: u32 = 2
+const P_BACK: u32 = 3
+const P_SHADE: u32 = 4
+const P_SOAK: u32 = 5
+const P_SKIN: u32 = 6
+const P_EYE: u32 = 7
+const P_FUR: u32 = 8
+const P_FURSHADE: u32 = 9
+const P_HAIR: u32 = 10
+const P_HAIRSHADE: u32 = 11
+const P_CLOTH: u32 = 12
+const P_COPY: u32 = 13
+const P_DOWN: u32 = 14
+const P_UP: u32 = 15
+const P_FILM: u32 = 16
+const P_FURDEPTH: u32 = 17
+const P_HAIRDEPTH: u32 = 18
+const P_RAIN: u32 = 19
+const P_PROP: u32 = 20
+const P_LEAF: u32 = 21
+
+const R_ENV: u32 = 1
+const R_SHADE: u32 = 2
+const R_SOAK: u32 = 3
+const R_SCENE: u32 = 7
+const R_SUM: u32 = 8
+const R_BACK: u32 = 9
+const R_BLOOM: u32 = 20
+const R_RISE: u32 = 30
+const BLOOMS: u32 = 6
+const T_NOISE: u32 = 50
+const T_FUR: u32 = 51
+const T_HAIR: u32 = 52
+const T_CARD: u32 = 60
+const S_BODY: u32 = 1
+const M_EYE: u32 = 1
+const M_KIT: u32 = 2
+const M_DROP: u32 = 3
+const SHADE: u32 = 2048
+
+/// Fibres in one row of the short-hair table, and strands in one row of the long-hair table.
+const FUR_ROW: u64 = 512
+const HAIR_ROW: u64 = 60
+
+extern service Page { fn card(text: [u8]) -> () = "gl_card"; }
+
+extern service Skin {
+    /// Fixed vertex data (11 numbers each: rest position, then eight tags) and triangles.
+    fn body(id: u32, fixed: [f32], indices: [u32]) -> () = "gl_body";
+    /// This instant's positions and normals.
+    fn flow(id: u32, now: [f32]) -> () = "gl_flow";
+    fn show(id: u32) -> () = "gl_show";
+    /// The same body with a quarter of the faces, for soft shadows.
+    fn lean(id: u32, indices: [u32]) -> () = "gl_lean";
+    fn show_lean(id: u32) -> () = "gl_show_lean";
+    fn table(id: u32, w: u32, h: u32, values: [f32]) -> () = "gl_table";
+    fn strands(count: u32, corners: u32) -> () = "gl_strands";
+    /// Draws into part of the current target.
+    fn part(x: u32, y: u32, w: u32, h: u32) -> () = "gl_part";
+}
+
+@export("wood_start")
+pub fn wood_start(bin: [f32], mut topo: [u32], mut mem: [f32]) {
+    provide { Gl, Skin } {
+        let b = read_book(bin)
+        build_nets(bin, b, mut topo)
+        program(P_ENV, VS_FULL, FS_ENV)
+        program(P_BACK, VS_FULL, "$LIGHT$FS_BACK")
+        program(P_SHADE, VS_BODY, FS_SHADE)
+        program(P_SOAK, VS_BODY, "$LIGHT$SKIN$FS_SKINLIGHT")
+        program(P_SKIN, VS_BODY, "$LIGHT$SKIN$FS_SKIN")
+        program(P_EYE, VS_EYE, "$LIGHT$FS_EYE")
+        program(P_FUR, VS_FUR, "$LIGHT$HAIRLIGHT$FS_FUR")
+        program(P_FURSHADE, VS_FUR, FS_FURSHADE)
+        program(P_HAIR, VS_HAIR, "$LIGHT$HAIRLIGHT$FS_FUR")
+        program(P_HAIRSHADE, VS_HAIR, FS_FURSHADE)
+        program(P_FURDEPTH, VS_FUR, FS_FURDEPTH)
+        program(P_HAIRDEPTH, VS_HAIR, FS_FURDEPTH)
+        program(P_CLOTH, VS_BODY, "$LIGHT$FS_CLOTH")
+        program(P_RAIN, VS_RAIN, FS_RAIN)
+        program(P_PROP, VS_PROP, "$LIGHT$FS_PROP")
+        program(P_LEAF, VS_FULL, "$LIGHT$FS_LEAF")
+        program(P_COPY, VS_FULL, FS_COPY)
+        program(P_DOWN, VS_FULL, FS_DOWN)
+        program(P_UP, VS_FULL, FS_UP)
+        program(P_FILM, VS_FULL, FS_FILM)
+        Gl.volume(T_NOISE, 64, noise_volume())
+        Gl.target(R_SHADE, SHADE, SHADE, 5)
+        eyeball()
+        kit()
+        for w in 0..2u64 {
+            let who = 1 - w
+            let fixed = upload_body(bin, b, topo, mut mem, who)
+            if who == 0 { measure(net(topo, 1).nv, mut mem) }
+            plant(topo, b, who, fixed, mut mem)
+            if who == 0 { sow(topo, b, fixed, mut mem) }
+        }
+    }
+}
+
+/// Adds one round-sided piece: rings of (centre, radius) joined up.
+fn tube(mut v: Vec<f32>, mut t: Vec<u32>, rings: [(math.Vec3, f32)], along: math.Vec3, kind: f32) {
+    let x = along.cross(vec(0.3, 0.1, 0.9)).normalize_or_zero()
+    let y = along.cross(x)
+    let n: u32 = 14
+    let first = (v.len() / 8).to_u32()
+    for (c, r) in rings {
+        for j in 0..n + 1 {
+            let a = j.to_f32() / n.to_f32() * TAU
+            let d = x.scale(std.f32.cos(a)).add(y.scale(std.f32.sin(a)))
+            let p = c.add(d.scale(r))
+            for q in [p.x, p.y, p.z, d.x, d.y, d.z, kind, 0.0] { v.push(q) }
+        }
+    }
+    for i in 0..rings.len().to_u32() - 1 {
+        for j in 0..n {
+            let k = first + i * (n + 1) + j
+            for q in [k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2] { t.push(q) }
+        }
+    }
+}
+
+/// The quiver on a hunter's back, with its arrows, and a drop of water.
+fn kit() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let up = vec(0.0, 1.0, 0.0)
+    tube(mut v, mut t, [(vec(0.0, -3.0, 0.0), 0.26), (vec(0.0, 0.0, 0.0), 0.32), (vec(0.0, 0.03, 0.0), 0.345), (vec(0.0, 0.10, 0.0), 0.345), (vec(0.0, 0.12, 0.0), 0.31), (vec(0.0, -0.2, 0.0), 0.29)], up, 2.0)
+    for i in 0..6u32 {
+        let a = i.to_f32() * 2.4
+        let r = 0.07 + 0.026 * i.to_f32()
+        let lean = vec(std.f32.cos(a) * 0.10 + (rand(i + 5) - 0.5) * 0.10, 1.0, std.f32.sin(a) * 0.10 + (rand(i + 9) - 0.5) * 0.10).normalize_or_zero()
+        let foot = vec(std.f32.cos(a) * r, -0.3, std.f32.sin(a) * r)
+        let long = 1.18 + 0.30 * rand(i + 20)
+        let tip = foot.add(lean.scale(long))
+        tube(mut v, mut t, [(foot, 0.020), (tip, 0.020), (tip.add(lean.scale(0.03)), 0.026), (tip.add(lean.scale(0.075)), 0.024), (tip.add(lean.scale(0.08)), 0.004)], lean, 0.0)
+        // Three feathers, cut high at the back.
+        let x = lean.cross(vec(0.3, 0.1, 0.9)).normalize_or_zero()
+        let y = lean.cross(x)
+        for k in 0..3u32 {
+            let b = k.to_f32() * TAU / 3.0 + i.to_f32()
+            let d = x.scale(std.f32.cos(b)).add(y.scale(std.f32.sin(b)))
+            let side = lean.cross(d)
+            let first = (v.len() / 8).to_u32()
+            let steps: u32 = 10
+            for j in 0..steps + 1 {
+                let s = j.to_f32() / steps.to_f32()
+                let high = 0.095 * std.f32.pow(s, 0.7) * (1.0 - 0.55 * smooth(0.88, 1.0, s)) + 0.006
+                let base = tip.sub(lean.scale(0.05 + 0.46 * (1.0 - s))).add(d.scale(0.018))
+                let far = base.add(d.scale(high)).sub(lean.scale(high * 0.35)).add(side.scale(high * 0.12))
+                let ends: [(math.Vec3, f32); 2] = [(base, 0.0), (far, 1.0)]
+                for (p, e) in ends { for q in [p.x, p.y, p.z, side.x, side.y, side.z, 1.0, e] { v.push(q) } }
+                if j < steps { let m = first + j * 2; for q in [m, m + 1, m + 2, m + 2, m + 1, m + 3] { t.push(q) } }
+            }
+        }
+    }
+    Gl.mesh(M_KIT, v, t)
+    let dv: Vec<f32> = []
+    let dt: Vec<u32> = []
+    let rings: Vec<(math.Vec3, f32)> = []
+    for i in 0..11u32 { let a = i.to_f32() / 10.0 * 3.14159; rings.push((vec(0.0, 0.0 - std.f32.cos(a) + 0.55 * smooth(2.0, 3.14, a), 0.0), std.f32.sin(a) * (1.0 - 0.18 * a / 3.14) + 0.002)) }
+    tube(mut dv, mut dt, rings, up, 3.0)
+    Gl.mesh(M_DROP, dv, dt)
+}
+
+/// A ball with the bulge of the cornea in front.
+fn eyeball() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let rings: u32 = 56
+    let round: u32 = 72
+    for i in 0..rings + 1 {
+        for j in 0..round + 1 {
+            // Rings crowd toward the front, where all the detail is.
+            let u = i.to_f32() / rings.to_f32()
+            let th = std.f32.pow(u, 1.35) * 3.14159
+            let ph = j.to_f32() / round.to_f32() * TAU
+            let s = std.f32.sin(th)
+            let p = bulge(vec(s * std.f32.cos(ph), s * std.f32.sin(ph), std.f32.cos(th)))
+            let e: f32 = 0.004
+            let a = bulge(vec(std.f32.sin(th + e) * std.f32.cos(ph), std.f32.sin(th + e) * std.f32.sin(ph), std.f32.cos(th + e)))
+            let n = a.sub(p).normalize_or_zero()
+            let round_ = vec(0.0 - std.f32.sin(ph), std.f32.cos(ph), 0.0)
+            let nn = n.cross(round_).normalize_or_zero()
+            for x in [p.x, p.y, p.z, nn.x, nn.y, nn.z, 0.0, 0.0] { v.push(x) }
+            if i < rings && j < round {
+                let k = i * (round + 1) + j
+                for x in [k, k + round + 1, k + 1, k + 1, k + round + 1, k + round + 2] { t.push(x) }
+            }
+        }
+    }
+    Gl.mesh(M_EYE, v, t)
+}
+
+fn bulge(p: math.Vec3) -> math.Vec3 {
+    let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
+    if p.z < 0.0 { return p }
+    let k = smooth(0.58, 0.40, r)
+    let cap = 0.36 + std.f32.sqrt(std.f32.max(0.60 * 0.60 - r * r, 0.0)) * 1.18
+    vec(p.x, p.y, mix(p.z, std.f32.max(p.z, cap), k))
+}
+
+/// How much bigger the drawn eyeball is than the one the mesh was made round.
+const BALL: f32 = 1.05
+
+/// Smooths `mem[COARSE..]` twice, into positions and normals at `FLOW`, keeping lids clear of the eyes.
+fn smooth_body(bin: [f32], b: Book, topo: [u32], a: Act, mut mem: [f32]) {
+    let n0 = net(topo, 0)
+    let n1 = net(topo, 1)
+    let n2 = net(topo, 2)
+    let fans: Vec<f32> = Vec.filled((n1.nv + 1) * 4, 0.0)
+    let one: Vec<f32> = Vec.filled(n1.nv * 3, 0.0)
+    let two: Vec<f32> = Vec.filled(n2.nv * 3, 0.0)
+    divide(topo, n0, 3, mem[COARSE..COARSE + n0.nv * 3], mut one, mut fans)
+    divide(topo, n1, 3, one, mut two, mut fans)
+    let rad = globe(bin, b, a, 0).r * BALL
+    let front = swing(a, vec(0.0, 0.0, 1.0), 1.0)
+    for side in 0..2u64 {
+        let c = turn(a, globe(bin, b, a, side).c, 1.0)
+        let f = swing(a, gaze(a, side), 1.0)
+        for v in 0..n2.nv {
+            let d = get3(two, v * 3).sub(c)
+            let len = d.length()
+            if len > rad * 1.25 || d.dot(front) < 0.0 - rad * 0.2 { continue }
+            // The cornea's bulge pushes the lid out where it passes.
+            let want = rad * (1.055 + 0.070 * smooth(0.80, 0.98, d.dot(f) / len))
+            if len < want { set3at(mut two, v * 3, c.add(d.scale(want / len))) }
+        }
+    }
+    finish(topo, n2, two, mut mem[FLOW..FLOW + n2.nv * 6])
+}
+
+/// Where one eye points, in the head's own space. The eyes turn in slightly to meet at arm's length.
+fn gaze(a: Act, side: u64) -> math.Vec3 {
+    let x = a.look_x + (if side == 0 { -0.022 } else { 0.022 })
+    vec(std.f32.sin(x) * std.f32.cos(a.look_y), std.f32.sin(a.look_y), std.f32.cos(x) * std.f32.cos(a.look_y))
+}
+
+/// Which square of a grid over the nose and mouth a point falls in, or 1600 for none.
+fn pocket(mem: [f32], v: u64) -> u64 {
+    let x = (mem[FLOW + v * 6] + 0.38) / 0.019
+    let y = (mem[FLOW + v * 6 + 1] + 1.0) / 0.019
+    if x < 0.0 || y < 0.0 || x >= 40.0 || y >= 40.0 || mem[FLOW + v * 6 + 2] < -0.7 { return 1600 }
+    y.to_u64() * 40 + x.to_u64()
+}
+
+fn upload_body(bin: [f32], b: Book, topo: [u32], mut mem: [f32], who: u64) -> Vec<f32> needs { Skin } {
+    // Every map of the face (lips, brows, hairline, sweat) is laid out on the plain face.
+    let still = Act { who, style: 0.0 }
+    pose(bin, b, still, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, still, mut mem)
+    let n0 = net(topo, 0)
+    let n1 = net(topo, 1)
+    let n2 = net(topo, 2)
+    // Tags: lips, lids, ears, nose, cheeks, then which part of the body.
+    let tags: Vec<f32> = Vec.filled(n0.nv * 6, 0.0)
+    for v in 0..b.verts { for r in 0..5u64 { tags[v * 6 + r] = bin[b.regions + r * b.verts + v] } }
+    for part in 1..3u64 {
+        let first = if part == 1 { b.counts[0] } else { b.counts[0] + b.counts[1] }
+        for f in first..first + b.counts[part] { for k in 0..4u64 { tags[bin[b.faces + f * 4 + k].to_u64() * 6 + 5] = part.to_f32() } }
+    }
+    let fans: Vec<f32> = Vec.filled(n1.nv * 7, 0.0)
+    let t1: Vec<f32> = Vec.filled(n1.nv * 6, 0.0)
+    let t2: Vec<f32> = Vec.filled(n2.nv * 6, 0.0)
+    divide(topo, n0, 6, tags, mut t1, mut fans)
+    divide(topo, n1, 6, t1, mut t2, mut fans)
+    // Inside the mouth and nostrils: anything well behind the front of the face at the same place.
+    let front: Vec<f32> = Vec.filled(40 * 40, -9.0)
+    for v in 0..n2.nv { let k = pocket(mem, v); if k < 1600 { front[k] = std.f32.max(front[k], mem[FLOW + v * 6 + 2]) } }
+    let fixed: Vec<f32> = []
+    for v in 0..n2.nv {
+        for c in 0..3u64 { fixed.push(mem[FLOW + v * 6 + c]) }
+        for c in 0..6u64 { fixed.push(t2[v * 6 + c]) }
+        let k = pocket(mem, v)
+        fixed.push(if k < 1600 { smooth(0.05, 0.13, front[k] - mem[FLOW + v * 6 + 2]) * smooth(0.36, 0.30, mem[FLOW + v * 6].abs()) } else { 0.0 })
+        fixed.push(0.0)
+    }
+    let tri: Vec<u32> = []
+    for f in 0..n2.nq {
+        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { tri.push(topo[n2.q + f * 4 + k]) }
+    }
+    Skin.body(S_BODY + who.to_u32(), fixed, tri)
+    // One step of smoothing keeps the earlier points first, so its faces fit the same points.
+    let few: Vec<u32> = []
+    for f in 0..n1.nq {
+        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { few.push(topo[n1.q + f * 4 + k]) }
+    }
+    Skin.lean(S_BODY + who.to_u32(), few)
+    let drawn = Act { who }
+    pose(bin, b, drawn, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, drawn, mut mem)
+    fixed
+}
+
+@export("wood_resize")
+pub fn wood_resize(w: u32, h: u32, sky: u32) {
+    provide { Gl } {
+        Gl.target(R_ENV, sky, sky / 2, COLOR_MIPS)
+        Gl.target(R_SOAK, (w + 1) / 2, (h + 1) / 2, COLOR_DEPTH)
+        Gl.target(R_SCENE, w, h, COLOR_DEPTH)
+        Gl.target(R_SUM, w, h, COLOR)
+        Gl.target(R_BACK, w / 2, h / 2, COLOR)
+        for i in 0..BLOOMS {
+            Gl.target(R_BLOOM + i, larger(w >> (i + 1), 2), larger(h >> (i + 1), 2), COLOR)
+            Gl.target(R_RISE + i, larger(w >> (i + 1), 2), larger(h >> (i + 1), 2), COLOR)
+        }
+    }
+}
+
+struct Sky { m: [math.Mat4; 10], d: [f32; 32] }
+
+/// The two strong lights and eight directions of forest light, each looking at the head.
+fn lights(m: Take, sub: u32) -> Sky {
+    let c = vec(0.0, -0.35, -0.55)
+    let id = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let s = Sky { m: [id, id, id, id, id, id, id, id, id, id], d: [0.0; 32] }
+    for i in 0..10u64 {
+        let d = m.key
+        let reach: f32 = 2.05
+        if i == 1 { d = m.rim }
+        if i >= 2 {
+            // Even spirals over most of the sphere, turned a little for every exposure.
+            let k = (i - 2).to_f32() + std.f32.fract(sub.to_f32() * 0.618034 + 0.31)
+            let y = 1.0 - k / 8.0 * 1.32
+            let az = k * 2.399963 + sub.to_f32() * 1.23
+            let r = std.f32.sqrt(std.f32.max(1.0 - y * y, 0.0))
+            d = vec(r * std.f32.cos(az), y, r * std.f32.sin(az))
+            reach = 2.3
+        } else {
+            // Soft edges: the light comes from a patch of sky, not a point.
+            let a = sub.to_f32() * 2.399963
+            let e = std.f32.sqrt(std.f32.fract(sub.to_f32() * 0.618034 + 0.2)) * (if i == 0 { 0.035 } else { 0.06 })
+            d = d.add(vec(std.f32.cos(a), std.f32.sin(a), std.f32.sin(a + 1.0)).scale(e)).normalize_or_zero()
+        }
+        let up = if d.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+        s.m[i] = math.Mat4.orthographic_rh_no(-reach, reach, -reach, reach, 0.0, 10.0).mul(math.Mat4.look_to_rh(c.add(d.scale(5.0)), d.neg(), up))
+        if i >= 2 { let k = (i - 2) * 4; s.d[k] = d.x; s.d[k + 1] = d.y; s.d[k + 2] = d.z; s.d[k + 3] = TAU * 1.32 / 8.0 * m.fill }
+    }
+    s
+}
+
+fn shine(m: Take, s: Sky, eye: math.Vec3, t: f32, jit: f32) needs { Gl } {
+    set3("uEye", eye)
+    set3("uKey", m.key)
+    set3("uKeyCol", m.key_col)
+    set3("uRim", m.rim)
+    set3("uRimCol", m.rim_col)
+    set1("uTime", t)
+    set1("uJit", jit)
+    set("uDap", m.dap)
+    let all: Vec<f32> = []
+    for x in s.m { for f in floats(x) { all.push(f) } }
+    set("uSM", all)
+    set("uSkyD", s.d)
+    tex("uEnv", 0, R_ENV)
+    tex("uShade", 1, R_SHADE + DEPTH)
+    tex("uNoise", 2, T_NOISE)
+}
+
+fn person(m: Take, t: f32) needs { Gl } {
+    let a = m.act
+    let her = a.who == 0
+    set("uTone", if her { [0.50, 0.285, 0.185, 0.80] } else { [0.300, 0.165, 0.105, 0.70] })
+    set("uAge", if her { [0.06, 0.0, 9.0, 0.0] } else { [1.0, 1.0, 9.0, 1.0] })
+    set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet) * 0.9)])
+    let f = a.face
+    set("uFaceA", [
+        clamp01((f[BROW_L] + f[BROW_R] + f[GRIEF_L] + f[GRIEF_R]) * 0.4), clamp01((f[FROWN_L] + f[FROWN_R]) * 0.5 + (f[GRIEF_L] + f[GRIEF_R]) * 0.22),
+        clamp01((f[SLIT_L] + f[SLIT_R]) * 0.6), clamp01(f[SMILE]),
+    ])
+    set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), if her { 0.7 } else { 0.9 }, if her { 0.78 } else { 0.25 }, 0.0])
+    set("uTone2", if her { [0.257, 0.18, 0.0, 0.0] } else { [0.292, 0.30, 0.0, 0.0] })
+    set("uRoot", if her { [0.022, 0.010, 0.006, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
+    set("uPaint", [0.012, 0.055, 0.050, 0.0])
+    set("uMud", [m.mud, if her { 1.0 } else { -1.0 }, 0.0, 0.0])
+}
+
+/// The guides' clock: which shot they are playing and how many steps in.
+const CLOCK: u64 = NOTE + 100
+
+fn keep_up(shot: u32, t: f32, mut mem: [f32]) {
+    let step: f32 = 1.0 / 96.0
+    let want = (t / step + 0.5).to_u32()
+    let done = mem[CLOCK + 1].to_u32()
+    if mem[CLOCK] != shot.to_f32() + 1.0 || done > want { settle(play(shot, 0.0).act, mut mem); mem[CLOCK] = shot.to_f32() + 1.0; done = 0 }
+    while done < want {
+        done += 1
+        let m = play(shot, done.to_f32() * step)
+        sway(m.act, step, m.wind, mut mem)
+    }
+    mem[CLOCK + 1] = want.to_f32()
+}
+
+/// Draws all the hair with one pair of programs: once to find what is in front, once to light it.
+fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: math.Vec3, t: f32, jit: f32, vp: math.Mat4) needs { Gl, Skin } {
+    let a = m.act
+    let her = a.who == 0
+    let wet = clamp01(a.wet)
+    Gl.use_program(short)
+    shine(m, sky, eye, t, jit)
+    set_mat("uProj", vp)
+    set1("uPx", px)
+    tex("uFur", 3, T_FUR)
+    for kind in 0..5u64 {
+        let count = mem[note(a.who, kind) + 1].to_u32()
+        if count == 0 { continue }
+        let steps: f32 = if kind == CROP { 5.0 } else { 6.0 }
+        let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.35 } else { if kind == LASH { 0.0 } else { 0.62 } } }
+        set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
+        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { [0.016, 0.0075, 0.0040, 0.42] } else { [0.060, 0.052, 0.046, 0.42] } })
+        set("uFurB", [grey, if kind == DOWN { 0.22 } else { 1.0 }, wet, 0.0])
+        Skin.strands(count, (steps.to_u32() + 1) * 2)
+    }
+    if !her { return }
+    Gl.use_program(long)
+    shine(m, sky, eye, t, jit)
+    set_mat("uProj", vp)
+    set1("uPx", px)
+    tex("uFur", 3, T_HAIR)
+    set("uFurA", [32.0, NODES.to_f32(), 0.0068, 1.0])
+    let k = 1.0 - 0.62 * wet
+    set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.34, 0.24, wet)])
+    set("uFurB", [0.0, 1.0, wet, 1.0 - 0.6 * wet])
+    Skin.strands(MANY.to_u32(), 66)
+}
+
+/// Exposes one instant of a frame.
+@export("wood_sub")
+pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, bin: [f32], topo: [u32], mut mem: [f32]) {
+    provide { Gl, Skin } {
+        let b = read_book(bin)
+        let now = t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0
+        let m = play(shot, now)
+        if m.fade <= 0.0 {
+            Gl.bind(R_SUM)
+            Gl.clear(0.0, 0.0, 0.0, 1.0)
+            return
+        }
+        let a = m.act
+        let her = a.who == 0
+        if her { keep_up(shot, now, mut mem) }
+        pose(bin, b, a, mut mem[COARSE..COARSE + b.verts * 3])
+        smooth_body(bin, b, topo, a, mut mem)
+        let body = S_BODY + a.who.to_u32()
+        Skin.flow(body, mem[FLOW..FLOW + net(topo, 2).nv * 6])
+        let fur = groom(bin, topo, b, a, mut mem)
+        let rows = (fur + FUR_ROW - 1) / FUR_ROW
+        Skin.table(T_FUR, FUR_ROW.to_u32() * 3, (FUR_MAX / FUR_ROW + 1).to_u32(), mem[FUR..FUR + (FUR_MAX / FUR_ROW + 1) * FUR_ROW * 12])
+        let _ = rows
+        if her {
+            comb(topo, a, mut mem)
+            Skin.table(T_HAIR, (HAIR_ROW * NODES).to_u32(), (MANY / HAIR_ROW).to_u32(), mem[STRANDS..STRANDS + MANY * NODES * 4])
+        }
+        let jit = std.f32.fract((frame * 17 + sub).to_f32() * 0.754877)
+
+        // The forest, once a frame.
+        if sub == 0 {
+            Gl.bind(R_ENV)
+            Gl.state(0, OPAQUE)
+            Gl.use_program(P_ENV)
+            tex("uNoise", 2, T_NOISE)
+            set3("uKey", m.key)
+            set("uWood", m.env)
+            Gl.fill()
+            Gl.mips(R_ENV)
+        }
+
+        // Camera, moved about inside the lens opening so only one distance stays sharp.
+        let s = sub.to_f32()
+        let ang = s * 2.399963 + 0.7
+        let open = m.lens * std.f32.sqrt((s + 0.5) / subs.to_f32())
+        let dir = m.aim.sub(m.eye).normalize_or_zero()
+        let right = dir.cross(vec(std.f32.sin(m.tilt), std.f32.cos(m.tilt), 0.0)).normalize_or_zero()
+        let up = right.cross(dir)
+        let sharp = m.eye.add(dir.scale(m.focus))
+        let eye = m.eye.add(right.scale(std.f32.cos(ang) * open)).add(up.scale(std.f32.sin(ang) * open))
+        let look = m.eye.add(dir.scale(m.focus)).sub(eye)
+        let _ = sharp
+        let view = math.Mat4.look_to_rh(eye, dir, up)
+        let aspect = w.to_f32() / h.to_f32()
+        let proj = math.Mat4.perspective_rh_no(m.fov * DEG, aspect, 0.6, 60.0)
+        // Slide the picture back so the sharp plane lines up, then nudge by part of a pixel.
+        let high = std.f32.tan(m.fov * DEG * 0.5) * m.focus
+        let jx = (std.f32.fract(0.5 + s * 0.754877) - 0.5) * 2.0 / w.to_f32()
+        let jy = (std.f32.fract(0.5 + s * 0.569840) - 0.5) * 2.0 / h.to_f32()
+        let slide = math.Mat4.from_translation(vec(0.0 - look.dot(right) / (high * aspect) + jx, 0.0 - look.dot(up) / high + jy, 0.0))
+        let vp = slide.mul(proj).mul(view)
+        let px = 2.0 * std.f32.tan(m.fov * DEG * 0.5) / h.to_f32()
+        let sky = lights(m, sub)
+
+        // Shadows for the key, the rim and eight patches of forest.
+        Gl.bind(R_SHADE)
+        Gl.state(1, OPAQUE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        for i in 0..10u32 {
+            let half = SHADE / 2
+            let q = SHADE / 4
+            if i < 2 { Skin.part(i * half, 0, half, half) } else { Skin.part((i - 2) % 4 * q, half + (i - 2) / 4 * q, q, q) }
+            Gl.use_program(P_SHADE)
+            set_mat("uProj", sky.m[i.to_u64()])
+            set1("uPuff", 0.0)
+            if i < 2 { Skin.show(body) } else { Skin.show_lean(body) }
+            if her {
+                let skip: u32 = if i < 2 { 5 } else { 10 }
+                let hair_steps: u32 = if i < 2 { 15 } else { 9 }
+                Gl.use_program(P_HAIRSHADE)
+                set_mat("uProj", sky.m[i.to_u64()])
+                set3("uEye", m.key.scale(if i == 0 { 60.0 } else { 0.0 }).add(if i == 1 { m.rim.scale(60.0) } else { if i == 0 { vec(0.0, 0.0, 0.0) } else { let k = ((i - 2) * 4).to_u64(); vec(sky.d[k], sky.d[k + 1], sky.d[k + 2]).scale(60.0) } }))
+                set1("uPx", 0.0)
+                tex("uFur", 3, T_HAIR)
+                set("uFurA", [hair_steps.to_f32(), NODES.to_f32(), 0.0068 * skip.to_f32() * 0.55, skip.to_f32()])
+                Skin.strands(MANY.to_u32() / skip, (hair_steps + 1) * 2)
+            } else {
+                Gl.use_program(P_FURSHADE)
+                set_mat("uProj", sky.m[i.to_u64()])
+                set3("uEye", vec(0.0, 0.0, 60.0))
+                set1("uPx", 0.0)
+                tex("uFur", 3, T_FUR)
+                set("uFurA", [2.0, 0.0, 0.0, mem[note(a.who, CROP)]])
+                Skin.strands(mem[note(a.who, CROP) + 1].to_u32(), 6)
+            }
+        }
+
+        // Light arriving at the skin.
+        Gl.bind(R_SOAK)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.use_program(P_SHADE)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        Skin.show(body)
+        Gl.use_program(P_SOAK)
+        shine(m, sky, eye, now, jit)
+        person(m, now)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        Skin.show(body)
+
+        // The picture.
+        // Everything behind is so soft that once a frame, at half size, is plenty.
+        Gl.state(0, OPAQUE)
+        if sub == 0 {
+            Gl.bind(R_BACK)
+            Gl.use_program(P_BACK)
+            shine(m, sky, eye, now, jit)
+            set_mat("uInv", vp.try_inverse() ?? vp)
+            set("uBlur", m.blur)
+            Gl.fill()
+        }
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.state(0, OPAQUE)
+        Gl.use_program(P_COPY)
+        tex("uTex", 2, R_BACK)
+        set1("uGain", 1.0)
+        Gl.fill()
+        Gl.state(1, OPAQUE)
+        // Find what is in front before lighting anything.
+        Gl.use_program(P_SHADE)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        Skin.show(body)
+        fibres(P_FURDEPTH, P_HAIRDEPTH, m, mem, px, sky, eye, now, jit, vp)
+        Gl.use_program(P_CLOTH)
+        shine(m, sky, eye, now, jit)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.075)
+        set("uCloth", if her { [0.115, 0.120, 0.070, clamp01(0.25 + a.wet)] } else { [0.150, 0.115, 0.075, clamp01(0.25 + a.rain)] })
+        set("uCut", if her { [-1.62, 0.42, 0.0, 0.0] } else { [-1.55, 0.50, 0.0, 0.0] })
+        Skin.show(body)
+
+        Gl.use_program(P_SKIN)
+        shine(m, sky, eye, now, jit)
+        person(m, now)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        tex("uSoak", 3, R_SOAK)
+        set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set1("uScale", 1.0 / px)
+        set3("uEyeL", turn(a, globe(bin, b, a, 0).c, 1.0))
+        set3("uEyeR", turn(a, globe(bin, b, a, 1).c, 1.0))
+        set1("uBall", globe(bin, b, a, 0).r * BALL)
+        Skin.show(body)
+        // Eyes.
+        Gl.use_program(P_EYE)
+        shine(m, sky, eye, now, jit)
+        set_mat("uProj", vp)
+        set("uIris", if her { [0.22, 0.092, 0.022, 0.61] } else { [0.085, 0.140, 0.165, 0.56] })
+        set("uIris2", if her { [0.40, 0.165, 0.030, 0.0] } else { [0.24, 0.22, 0.13, 0.0] })
+        set1("uPupil", a.pupil)
+        set1("uRed", a.red + (if her { 0.15 } else { 0.45 }))
+        set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
+        for side in 0..2u64 {
+            let c = turn(a, globe(bin, b, a, side).c, 1.0)
+            let z = swing(a, gaze(a, side), 1.0)
+            let x = swing(a, vec(0.0, 1.0, 0.0), 1.0).cross(z).normalize_or_zero()
+            let y = z.cross(x)
+            let r = globe(bin, b, a, side).r * BALL
+            Gl.draw(M_EYE, floats(math.Mat4.from_cols(x.scale(r).extend(0.0), y.scale(r).extend(0.0), z.scale(r).extend(0.0), c.extend(1.0))))
+        }
+
+        // Quiver, arrows, and water dripping from the ends of soaked hair.
+        Gl.use_program(P_PROP)
+        shine(m, sky, eye, now, jit)
+        set_mat("uProj", vp)
+        set1("uDamp", clamp01(std.f32.max(a.rain, a.wet)))
+        let lie_ = if her { math.Mat4.from_translation(vec(-1.02, -1.62, -1.62)).mul(math.Mat4.from_rotation_z(0.42)).mul(math.Mat4.from_rotation_x(-0.10)) } else { math.Mat4.from_translation(vec(1.12, -1.55, -1.75)).mul(math.Mat4.from_rotation_z(-0.40)).mul(math.Mat4.from_rotation_x(-0.10)) }
+        Gl.draw(M_KIT, floats(lie_.mul(math.Mat4.from_translation(vec(0.0, a.breath * 0.03, 0.0)))))
+        if her && a.wet > 0.35 {
+            let drops: Vec<f32> = []
+            for i in 0..46u32 {
+                let tip = get3(mem, STRANDS + ((i.to_u64() * 647 + 13) % MANY * NODES + NODES - 1) * 4)
+                let every = 0.55 + 1.3 * rand(i * 3 + 1)
+                let u = std.f32.fract(now / every + rand(i * 3 + 2)) * every
+                // It gathers at the tip, then lets go.
+                let wait = every * 0.62
+                let grow = smooth(0.0, wait, u)
+                let fall = std.f32.max(u - wait, 0.0)
+                let r = (0.010 + 0.008 * rand(i * 3 + 3)) * grow * smooth(0.35, 0.7, a.wet)
+                place(mut drops, math.Mat4.from_translation(vec(tip.x, tip.y - 49.0 * fall * fall, tip.z)).mul(math.Mat4.from_scale(vec(r, r * (1.1 + fall * 14.0), r))))
+            }
+            Gl.draw(M_DROP, drops)
+        }
+
+        // Only the very hairs the first pass kept.
+        Gl.state(3, OPAQUE)
+        fibres(P_FUR, P_HAIR, m, mem, px, sky, eye, now, jit, vp)
+
+        if m.rain > 0.0 {
+            let count = (1500.0 * m.rain).to_u32()
+            Gl.state(2, ADD)
+            Gl.use_program(P_RAIN)
+            set_mat("uProj", vp)
+            set3("uEye", eye)
+            set3("uAim", m.aim)
+            set("uFall", [count.to_f32(), 0.10 + m.wind.x * 0.003, 0.5 / 24.0 / subs.to_f32(), m.focus])
+            set1("uTime", now)
+            set1("uPx", px)
+            set3("uRainCol", m.rim_col.scale(0.018).add(vec(0.035, 0.045, 0.042)))
+            Skin.strands(count, 4)
+        }
+        if m.leaf[0] > 0.0 {
+            Gl.state(0, OVER)
+            Gl.use_program(P_LEAF)
+            shine(m, sky, eye, now, jit)
+            set("uLeaf", m.leaf)
+            set1("uAspect", aspect)
+            Gl.fill()
+        }
+
+        Gl.bind(R_SUM)
+        if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
+        Gl.state(0, ADD)
+        Gl.use_program(P_COPY)
+        tex("uTex", 2, R_SCENE)
+        set1("uGain", 1.0 / subs.to_f32())
+        Gl.fill()
+    }
+}
+
+/// Develops the exposed frame onto the screen.
+@export("wood_develop")
+pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
+    provide { Gl, Page } {
+        let m = play(shot, t)
+        Gl.state(0, OPAQUE)
+        let from = R_SUM
+        for i in 0..BLOOMS {
+            Gl.bind(R_BLOOM + i)
+            Gl.use_program(P_DOWN)
+            tex("uTex", 2, from)
+            set("uPx", [1.0 / larger(w >> i, 2).to_f32(), 1.0 / larger(h >> i, 2).to_f32()])
+            set1("uFirst", if i == 0 { 1.0 } else { 0.0 })
+            Gl.fill()
+            from = R_BLOOM + i
+        }
+        let below = R_BLOOM + BLOOMS - 1
+        for n in 1..BLOOMS {
+            let i = BLOOMS - 1 - n
+            Gl.bind(R_RISE + i)
+            Gl.state(0, OPAQUE)
+            Gl.use_program(P_COPY)
+            tex("uTex", 2, R_BLOOM + i)
+            set1("uGain", 0.35)
+            Gl.fill()
+            Gl.state(0, ADD)
+            Gl.use_program(P_UP)
+            tex("uTex", 2, below)
+            set("uPx", [1.0 / larger(w >> (i + 2), 2).to_f32(), 1.0 / larger(h >> (i + 2), 2).to_f32()])
+            set1("uGain", 0.65)
+            Gl.fill()
+            below = R_RISE + i
+        }
+        Gl.state(0, OPAQUE)
+        Gl.bind(0)
+        if m.card > 0.0 { Page.card(std.bytes.of_str("0.22 HEARTWOOD").view_of()) }
+        Gl.use_program(P_FILM)
+        tex("uTex", 2, R_SUM)
+        tex("uBloom", 3, R_RISE)
+        tex("uCard", 6, T_CARD)
+        set("uLook", [m.exposure, 0.0, m.fade, 0.0])
+        set("uCardP", [m.card, 1.0 + 0.012 * t, 0.62, 0.0])
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set1("uTime", frame.to_f32() / 24.0)
+        Gl.fill()
+    }
+}
+
+/// Shows one of the working pictures on screen, for checking.
+@export("wood_peek")
+pub fn wood_peek(id: u32, gain: f32) {
+    provide { Gl } {
+        Gl.bind(0)
+        Gl.state(0, OPAQUE)
+        Gl.use_program(P_COPY)
+        tex("uTex", 2, id)
+        set1("uGain", gain)
+        Gl.fill()
+    }
+}

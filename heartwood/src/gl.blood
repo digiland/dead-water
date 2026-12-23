@@ -1,0 +1,59 @@
+namespace wood
+
+/// The page's thin WebGL2 layer. Resources are numbered by the caller. A render target's colour is
+/// the texture of the same number, and its depth is that number plus `DEPTH`.
+extern service Gl {
+    fn program(id: u32, vs: [u8], fs: [u8]) -> () = "gl_program";
+    fn use_program(id: u32) -> () = "gl_use";
+    fn uniform(name: [u8], values: [f32]) -> () = "gl_uniform";
+    fn sampler(name: [u8], unit: u32, texture: u32) -> () = "gl_sampler";
+    fn target(id: u32, w: u32, h: u32, kind: u32) -> () = "gl_target";
+    fn bind(id: u32) -> () = "gl_bind";
+    fn clear(r: f32, g: f32, b: f32, a: f32) -> () = "gl_clear";
+    fn mips(id: u32) -> () = "gl_mips";
+    fn volume(id: u32, side: u32, rgba: [f32]) -> () = "gl_volume";
+    fn image(id: u32, side: u32, rgba: [f32]) -> () = "gl_image";
+    fn mesh(id: u32, vertices: [f32], indices: [u32]) -> () = "gl_mesh";
+    fn draw(mesh: u32, transforms: [f32]) -> () = "gl_draw";
+    fn points(count: u32) -> () = "gl_points";
+    fn fill() -> () = "gl_fill";
+    fn state(depth: u32, blend: u32) -> () = "gl_state";
+}
+
+pub const DEPTH: u32 = 100
+
+// Render target kinds.
+pub const COLOR: u32 = 0
+pub const COLOR_DEPTH: u32 = 1
+pub const COLOR_MIPS: u32 = 2
+pub const SHADOW: u32 = 3
+pub const REPEAT_MIPS: u32 = 4
+
+// Blending.
+pub const OPAQUE: u32 = 0
+pub const ADD: u32 = 1
+/// Colour is already multiplied by coverage; alpha is how much of the background survives.
+pub const OVER: u32 = 2
+
+pub fn set(name: str, values: [f32]) needs { Gl } { Gl.uniform(std.bytes.of_str(name).view_of(), values) }
+pub fn set1(name: str, x: f32) needs { Gl } { set(name, [x]) }
+pub fn set3(name: str, v: math.Vec3) needs { Gl } { set(name, [v.x, v.y, v.z]) }
+pub fn tex(name: str, unit: u32, texture: u32) needs { Gl } { Gl.sampler(std.bytes.of_str(name).view_of(), unit, texture) }
+
+pub fn floats(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w, m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w, m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+pub fn set_mat(name: str, m: math.Mat4) needs { Gl } { set(name, floats(m)) }
+
+pub fn program(id: u32, vs: str, fs: str) needs { Gl } {
+    let head = "#version 300 es\nprecision highp float;precision highp int;precision highp sampler3D;precision highp sampler2DShadow;\n"
+    let v = "$head$vs"
+    let f = "$head$fs"
+    Gl.program(id, std.bytes.of_str(v).view_of(), std.bytes.of_str(f).view_of())
+}
+
+/// Appends one instance transform.
+pub fn place(mut list: Vec<f32>, m: math.Mat4) { for x in floats(m) { list.push(x) } }

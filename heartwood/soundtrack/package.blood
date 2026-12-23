@@ -1,0 +1,10 @@
+/// `soundtrack`: the sound of "HEARTWOOD", timed to its cuts.
+Package {
+    name: "soundtrack"
+    src: "src"
+    entry: "wood.main"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+    ]
+}

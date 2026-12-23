@@ -1,0 +1,28 @@
+namespace wood
+
+// The page lends one long run of numbers; this is where everything sits in it.
+pub const COARSE: u64 = 0
+pub const NOTE: u64 = 40000
+pub const FLOW: u64 = 100000
+pub const SEEDS: u64 = 1000000
+pub const FUR: u64 = 2300000
+pub const FIELD: u64 = 2900000
+pub const ROOTS: u64 = 3300000
+pub const GUIDE: u64 = 3400000
+pub const LOCKS: u64 = 3600000
+pub const HAIRS: u64 = 3900000
+pub const STRANDS: u64 = 4300000
+
+/// How many fibres one person's short hair may use, and how many numbers describe each.
+pub const FUR_MAX: u64 = 40000
+pub const SEED: u64 = 16
+
+/// Kinds of short hair, in the order they are planted.
+pub const BROW: u64 = 0
+pub const BEARD: u64 = 1
+pub const CROP: u64 = 2
+pub const DOWN: u64 = 3
+pub const LASH: u64 = 4
+
+/// Where the count and first number of a kind of fibre are noted for a person.
+pub fn note(who: u64, kind: u64) -> u64 { NOTE + who * 16 + kind * 2 }

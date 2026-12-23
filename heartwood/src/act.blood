@@ -1,0 +1,171 @@
+namespace wood
+
+// Facial movements, in the order `cast` packs them. Left is the person's left.
+pub const SHUT_L: u64 = 0
+pub const SHUT_R: u64 = 1
+pub const WIDE_L: u64 = 2
+pub const WIDE_R: u64 = 3
+pub const SLIT_L: u64 = 4
+pub const SLIT_R: u64 = 5
+pub const FROWN_L: u64 = 6
+pub const FROWN_R: u64 = 7
+pub const BROW_L: u64 = 8
+pub const BROW_R: u64 = 9
+pub const GRIEF_L: u64 = 10
+pub const GRIEF_R: u64 = 11
+pub const ARCH_L: u64 = 12
+pub const ARCH_R: u64 = 13
+pub const OPEN: u64 = 14
+pub const SMILE: u64 = 15
+pub const SAD: u64 = 16
+pub const PRESS: u64 = 18
+pub const STRETCH: u64 = 19
+pub const PART: u64 = 20
+pub const POUT: u64 = 22
+pub const SNEER_L: u64 = 31
+pub const SNEER_R: u64 = 32
+pub const FLARE_L: u64 = 29
+pub const FLARE_R: u64 = 30
+pub const CURL: u64 = 25
+pub const TENSE: u64 = 33
+
+/// Everything about a person at one instant. Angles are in radians.
+pub struct Act {
+    who: u64 = 0
+    face: [f32; 34] = [0.0; 34]
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    roll: f32 = 0.0
+    /// Where the eyes point, relative to the head.
+    look_x: f32 = 0.0
+    look_y: f32 = 0.0
+    pupil: f32 = 0.30
+    breath: f32 = 0.0
+    /// 0 is dry hair, 1 is soaked.
+    wet: f32 = 0.0
+    sweat: f32 = 0.6
+    rain: f32 = 0.0
+    /// Bloodshot eyes.
+    red: f32 = 0.0
+    /// 1 for the drawn face, 0 for the plain one it is made from.
+    style: f32 = 1.0
+}
+
+/// How much of the head's turn a point follows: none at the collar, all of it above the jaw.
+pub fn follow(y: f32, z: f32) -> f32 { smooth(-1.95, -0.75, y - z * 0.25) }
+
+/// Turns `p` with the head. `k` is how much of the turn to use.
+pub fn turn(a: Act, p: math.Vec3, k: f32) -> math.Vec3 {
+    if k <= 0.0 { return p }
+    let pivot = vec(0.0, -0.95, -0.95)
+    let q = p.sub(pivot)
+    let cr = std.f32.cos(a.roll * k)
+    let sr = std.f32.sin(a.roll * k)
+    q = vec(q.x * cr - q.y * sr, q.x * sr + q.y * cr, q.z)
+    let cp = std.f32.cos(a.pitch * k)
+    let sp = std.f32.sin(a.pitch * k)
+    q = vec(q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp)
+    let cy = std.f32.cos(a.yaw * k)
+    let sy = std.f32.sin(a.yaw * k)
+    q = vec(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy)
+    q.add(pivot)
+}
+
+/// The same turn for a direction.
+pub fn swing(a: Act, d: math.Vec3, k: f32) -> math.Vec3 {
+    let pivot = vec(0.0, -0.95, -0.95)
+    turn(a, pivot.add(d), k).sub(pivot)
+}
+
+/// Undoes `turn`.
+pub fn unturn(a: Act, p: math.Vec3, k: f32) -> math.Vec3 {
+    if k <= 0.0 { return p }
+    let pivot = vec(0.0, -0.95, -0.95)
+    let q = p.sub(pivot)
+    let cy = std.f32.cos(a.yaw * k)
+    let sy = std.f32.sin(a.yaw * k)
+    q = vec(q.x * cy - q.z * sy, q.y, q.z * cy + q.x * sy)
+    let cp = std.f32.cos(a.pitch * k)
+    let sp = std.f32.sin(a.pitch * k)
+    q = vec(q.x, q.y * cp + q.z * sp, q.z * cp - q.y * sp)
+    let cr = std.f32.cos(a.roll * k)
+    let sr = std.f32.sin(a.roll * k)
+    vec(q.x * cr + q.y * sr, q.y * cr - q.x * sr, q.z).add(pivot)
+}
+
+/// The point midway between a person's eyes, in the mesh's own coordinates.
+pub fn middle(bin: [f32], b: Book, who: u64) -> math.Vec3 {
+    let e = person_at(bin, b, who) + b.verts * 3
+    vec(0.0, bin[e + 1], bin[e + 2])
+}
+
+/// Poses one person's coarse mesh: facial movement, breath, then the head's turn. The point between
+/// the eyes sits at the origin when the head is straight.
+pub fn pose(bin: [f32], b: Book, a: Act, mut out: [f32]) {
+    let at = person_at(bin, b, a.who)
+    let eyes = at + b.verts * 3
+    let mid = vec(0.0, bin[eyes + 1], bin[eyes + 2])
+    for v in 0..b.verts { set3at(mut out, v * 3, get3(bin, at + v * 3)) }
+    let list = eyes + 8
+    for m in 0..b.moves {
+        let n = bin[list].to_u64()
+        let k = a.face[m]
+        if k != 0.0 {
+            for i in 0..n {
+                let e = list + 1 + i * 4
+                let v = bin[e].to_u64()
+                set3at(mut out, v * 3, get3(out, v * 3).add(get3(bin, e + 1).scale(k)))
+            }
+        }
+        list += 1 + n * 4
+    }
+    for v in 0..b.verts {
+        let p = get3(out, v * 3).sub(mid)
+        let rest = get3(bin, at + v * 3).sub(mid)
+        // Breath lifts the chest and shoulders.
+        let chest = smooth(-1.6, -2.6, rest.y)
+        p = vec(p.x * (1.0 + a.breath * chest * 0.010), p.y + a.breath * chest * 0.055, p.z + a.breath * chest * 0.050)
+        p = style(p, a.who, bin[eyes], a.style)
+        set3at(mut out, v * 3, turn(a, p, follow(rest.y, rest.z)))
+    }
+}
+
+// Feelings, as the muscles that show them. Real faces are never even, so one side always leads.
+pub const EASE: u32 = 0
+pub const HEED: u32 = 1
+pub const FEAR: u32 = 2
+pub const GRIEF: u32 = 3
+pub const WILL: u32 = 4
+pub const RELIEF: u32 = 5
+pub const STRAIN: u32 = 6
+pub const DREAD: u32 = 7
+
+/// Adds `k` of a feeling to a face. Mixing two feelings in small amounts reads truer than all of one.
+pub fn feel(mut a: Act, mood: u32, k: f32) {
+    let f: Vec<(u64, f32)> = match mood {
+        // Listening hard: brows drawn a little together, lids taut, lips just parted.
+        1 => [(FROWN_L, 0.34), (FROWN_R, 0.46), (SLIT_L, 0.22), (SLIT_R, 0.30), (PART, 0.10), (FLARE_L, 0.25), (FLARE_R, 0.25), (ARCH_L, 0.18)],
+        // Fear: brows up and pulled together, upper lids high, mouth stretched back, neck corded.
+        2 => [(GRIEF_L, 0.74), (GRIEF_R, 0.62), (BROW_L, 0.42), (BROW_R, 0.34), (FROWN_L, 0.16), (FROWN_R, 0.20), (WIDE_L, 1.05), (WIDE_R, 0.98), (STRETCH, 0.34), (OPEN, 0.15), (PART, 0.35), (TENSE, 0.38), (FLARE_L, 0.55), (FLARE_R, 0.55)],
+        // Grief: inner brows lifted, lids heavy, corners of the mouth dragged down, chin pushed up.
+        3 => [(GRIEF_L, 0.92), (GRIEF_R, 0.80), (FROWN_L, 0.25), (FROWN_R, 0.30), (SLIT_L, 0.30), (SLIT_R, 0.36), (SAD, 0.42), (STRETCH, 0.12), (PART, 0.22), (TENSE, 0.20), (SNEER_L, 0.12)],
+        // Resolve: brows low and hard, jaw set, lips pressed, eyes narrowed but steady.
+        4 => [(FROWN_L, 0.74), (FROWN_R, 0.88), (SLIT_L, 0.26), (SLIT_R, 0.32), (PRESS, 0.46), (FLARE_L, 0.40), (FLARE_R, 0.45), (SNEER_R, 0.10), (SAD, 0.10)],
+        // Relief: brows loosen, a smile begins on one side and reaches the lower lids.
+        5 => [(SMILE, 0.86), (SLIT_L, 0.30), (SLIT_R, 0.24), (GRIEF_L, 0.30), (GRIEF_R, 0.20), (BROW_L, 0.14), (BROW_R, 0.10), (PART, 0.05)],
+        // Effort: everything screwed tight, teeth showing.
+        6 => [(FROWN_L, 0.90), (FROWN_R, 0.90), (SLIT_L, 0.62), (SLIT_R, 0.70), (SNEER_L, 0.45), (SNEER_R, 0.55), (STRETCH, 0.45), (PART, 0.50), (TENSE, 0.60), (FLARE_L, 0.6), (FLARE_R, 0.6)],
+        // Dread: stillness; a fixed wide stare, brows barely lifted, breath held behind parted lips.
+        7 => [(WIDE_L, 0.52), (WIDE_R, 0.44), (GRIEF_L, 0.34), (GRIEF_R, 0.24), (PART, 0.24), (OPEN, 0.07), (SAD, 0.14), (TENSE, 0.16), (FLARE_L, 0.35), (FLARE_R, 0.3)],
+        _ => [],
+    }
+    for (m, x) in f { a.face[m] = a.face[m] + x * k }
+}
+
+/// Closes the lids: 0 open, 1 shut.
+pub fn blink(mut a: Act, k: f32) {
+    a.face[SHUT_L] = std.f32.max(a.face[SHUT_L], k)
+    a.face[SHUT_R] = std.f32.max(a.face[SHUT_R], k * 0.985)
+    // Lids cannot be both wide and shut.
+    for m in [WIDE_L, WIDE_R, SLIT_L, SLIT_R] { a.face[m] = a.face[m] * (1.0 - k) }
+}

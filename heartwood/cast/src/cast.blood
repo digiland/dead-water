@@ -1,0 +1,170 @@
+namespace casting
+
+/// The first vertex that belongs to a helper shape instead of the body.
+const BODY_END: u64 = 13380
+/// Everything below this height is cut away: the camera never sees it.
+const CUT: f32 = 3.4
+
+/// One shape from MakeHuman and how much of it to use.
+struct Pinch { file: str, amount: f32 }
+
+fn p(file: str, amount: f32) -> Pinch { Pinch { file: file.clone(), amount } }
+
+/// The tracker: a woman of about thirty.
+fn tracker() -> Vec<Pinch> {
+    let out: Vec<Pinch> = [
+        p("macrodetails/asian-female-young", 0.36), p("macrodetails/caucasian-female-young", 0.40), p("macrodetails/african-female-young", 0.24),
+        p("macrodetails/universal-female-young-averagemuscle-averageweight", 0.70), p("macrodetails/universal-female-young-maxmuscle-minweight", 0.12),
+        p("macrodetails/universal-female-young-averagemuscle-minweight", 0.18),
+        p("cheek/l-cheek-bones-incr", 0.72), p("cheek/r-cheek-bones-incr", 0.68),
+        p("cheek/l-cheek-inner-decr", 0.22), p("cheek/r-cheek-inner-decr", 0.24),
+        p("cheek/l-cheek-trans-up", 0.25), p("cheek/r-cheek-trans-up", 0.23),
+        p("head/head-scale-horiz-decr", 0.34), p("head/head-oval", 0.30), p("head/head-age-incr", 0.10), p("forehead/forehead-scale-vert-decr", 0.18), p("head/head-fat-decr", 0.30),
+        p("chin/chin-width-decr", 0.16), p("chin/chin-prominent-incr", 0.32), p("chin/chin-bones-incr", 0.40),
+        p("nose/nose-hump-decr", 0.20), p("nose/nose-point-width-decr", 0.35), p("nose/nose-point-up", 0.14), p("nose/nose-nostrils-width-decr", 0.40), p("nose/nose-scale-vert-decr", 0.05), p("nose/nose-width2-decr", 0.30),
+        p("mouth/mouth-lowerlip-volume-decr", 0.16), p("mouth/mouth-upperlip-volume-decr", 0.22), p("mouth/mouth-cupidsbow-incr", 0.35), p("mouth/mouth-angles-up", 0.42), p("mouth/mouth-scale-horiz-decr", 0.18),
+        p("eyes/l-eye-scale-incr", 0.34), p("eyes/r-eye-scale-incr", 0.31),
+        p("eyes/l-eye-corner2-up", 0.30), p("eyes/r-eye-corner2-up", 0.26),
+        p("eyes/l-eye-bag-decr", 0.40), p("eyes/r-eye-bag-decr", 0.37),
+        p("eyes/l-eye-eyefold-up", 0.20), p("eyes/r-eye-eyefold-up", 0.16),
+        p("eyes/l-eye-height2-incr", 0.22), p("eyes/r-eye-height2-incr", 0.20),
+        p("eyebrows/eyebrows-trans-backward", 0.55), p("eyebrows/eyebrows-angle-up", 0.35),
+    ]
+    out
+}
+
+/// The old hunter: a man in his late fifties.
+fn hunter() -> Vec<Pinch> {
+    let out: Vec<Pinch> = [
+        p("macrodetails/african-male-young", 0.42), p("macrodetails/african-male-old", 0.20), p("macrodetails/caucasian-male-old", 0.22), p("macrodetails/asian-male-old", 0.16),
+        p("macrodetails/universal-male-young-averagemuscle-averageweight", 0.62), p("macrodetails/universal-male-old-averagemuscle-averageweight", 0.24),
+        p("macrodetails/universal-male-old-maxmuscle-averageweight", 0.14),
+        p("nose/nose-scale-horiz-incr", 0.22), p("nose/nose-hump-incr", 0.20), p("nose/nose-trans-in", 0.10),
+        p("cheek/l-cheek-bones-incr", 0.45), p("cheek/r-cheek-bones-incr", 0.48),
+        p("cheek/l-cheek-volume-incr", 0.12), p("cheek/r-cheek-volume-incr", 0.11),
+        p("chin/chin-width-incr", 0.15), p("chin/chin-prominent-incr", 0.25), p("head/head-square", 0.12), p("neck/neck-scale-horiz-incr", 0.4),
+        p("eyes/l-eye-bag-incr", 0.12), p("eyes/r-eye-bag-incr", 0.10),
+        p("eyes/l-eye-height2-incr", 0.30), p("eyes/r-eye-height2-incr", 0.26),
+        p("eyes/l-eye-scale-incr", 0.15), p("eyes/r-eye-scale-incr", 0.14),
+        p("mouth/mouth-laugh-lines-in", 0.15), p("mouth/mouth-angles-up", 0.25), p("mouth/mouth-upperlip-volume-decr", 0.60), p("mouth/mouth-lowerlip-volume-decr", 0.60),
+        p("eyebrows/eyebrows-trans-backward", 0.12), p("eyebrows/eyebrows-angle-up", 0.25),
+    ]
+    out
+}
+
+/// Facial movements, in the order `face.blood` numbers them.
+const MOVES: [str; 34] = [
+    "eye-left-closure", "eye-right-closure", "eye-left-opened-up", "eye-right-opened-up", "eye-left-slit", "eye-right-slit",
+    "eyebrows-left-down", "eyebrows-right-down", "eyebrows-left-up", "eyebrows-right-up", "eyebrows-left-inner-up", "eyebrows-right-inner-up",
+    "eyebrows-left-extern-up", "eyebrows-right-extern-up", "mouth-open", "mouth-corner-puller", "mouth-depression", "mouth-depression-retraction",
+    "mouth-compression", "mouth-retraction", "mouth-parling", "mouth-part-later", "mouth-protusion", "mouth-pursing",
+    "mouth-elevation", "mouth-upward-retraction", "mouth-eversion", "nose-compression", "nose-depression", "nose-left-dilatation",
+    "nose-right-dilatation", "nose-left-elevation", "nose-right-elevation", "neck-platysma",
+]
+
+/// Shapes whose reach marks out a region of the face: lips, eyelids, ears, nose, cheeks.
+const REGIONS: [[str; 2]; 5] = [
+    ["mouth/mouth-upperlip-volume-incr", "mouth/mouth-lowerlip-volume-incr"],
+    ["expression/units/caucasian/eye-left-closure", "expression/units/caucasian/eye-right-closure"],
+    ["ears/l-ear-scale-incr", "ears/r-ear-scale-incr"],
+    ["nose/nose-point-up", "nose/nose-scale-horiz-incr"],
+    ["cheek/l-cheek-volume-incr", "cheek/r-cheek-volume-incr"],
+]
+
+fn number(s: str) -> f32 fails { std.Malformed, std.Overflow } { std.num.parse_f64(s)?.to_f32() }
+
+/// How far each vertex moves in one MakeHuman shape.
+fn shape(file: str) -> Vec<math.Vec3> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let out: Vec<math.Vec3> = Vec.filled(19158, math.Vec3.new(0.0, 0.0, 0.0))
+    for line in std.sys.Fs.read_text("data/targets/$file.target")?.lines() {
+        if line.len == 0 || line.starts_with("#") { continue }
+        let w = std.text.split_whitespace(line)
+        if w.len() < 4 { continue }
+        out[std.text.parse_u64(w[0])?] = math.Vec3.new(number(w[1])?, number(w[2])?, number(w[3])?)
+    }
+    out
+}
+
+fn put(mut out: Vec<u8>, x: f32) {
+    let b = std.f32.to_bits(x)
+    for s in [0u32, 8u32, 16u32, 24u32] { out.push(((b >> s) & 255u32).to_u8()) }
+}
+fn put3(mut out: Vec<u8>, v: math.Vec3) { put(mut out, v.x); put(mut out, v.y); put(mut out, v.z) }
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let rest: Vec<math.Vec3> = []
+    // Faces by part: body, teeth, tongue, upper lashes, lower lashes.
+    let parts: Vec<Vec<u64>> = [[], [], [], [], []]
+    let part: u64 = 9
+    for line in std.sys.Fs.read_text("data/base.obj")?.lines() {
+        if line.starts_with("v ") {
+            let w = std.text.split_whitespace(line)
+            rest.push(math.Vec3.new(number(w[1])?, number(w[2])?, number(w[3])?))
+        } else if line.starts_with("g ") {
+            part = if line == "g body" { 0 } else if line.contains("teeth") { 1 } else if line.contains("tongue") && line.contains("helper") { 2 } else if line.contains("eyelashes-2") { 3 } else if line.contains("eyelashes-1") { 4 } else { 9 }
+        } else if part < 5 && line.starts_with("f ") {
+            let q: Vec<u64> = []
+            for c in std.text.split_whitespace(line[2..].clone()) { q.push(std.text.parse_u64(c.split("/")[0])? - 1) }
+            let keep = true
+            if part == 0 { for i in q { if rest[i].y < CUT { keep = false } } }
+            if keep { for i in q { parts[part].push(i) } }
+        }
+    }
+    // Renumber the vertices that are left.
+    let new_of: Vec<u64> = Vec.filled(rest.len(), 99999)
+    let old_of: Vec<u64> = []
+    for list in parts { for i in list { if new_of[i] == 99999 { new_of[i] = old_of.len(); old_of.push(i) } } }
+
+    let out: Vec<u8> = []
+    put(mut out, old_of.len().to_f32())
+    put(mut out, MOVES.len().to_f32())
+    for list in parts { put(mut out, (list.len() / 4).to_f32()) }
+    for list in parts { for i in list { put(mut out, new_of[i].to_f32()) } }
+
+    // Region maps: 0 to 1, from how strongly each shape pulls.
+    for pair in REGIONS {
+        let pull: Vec<f32> = Vec.filled(rest.len(), 0.0)
+        for file in pair {
+            let d = shape(file)?
+            let most: f32 = 0.0
+            for v in d { most = std.f32.max(most, v.length()) }
+            for i in 0..rest.len() { pull[i] = std.f32.max(pull[i], d[i].length() / most) }
+        }
+        for i in old_of { put(mut out, pull[i]) }
+    }
+
+    for who in 0..2u64 {
+        let at = rest.clone()
+        for pinch in if who == 0 { tracker() } else { hunter() } {
+            let d = shape(pinch.file)?
+            for i in 0..at.len() { at[i] = at[i].add(d[i].scale(pinch.amount)) }
+        }
+        for i in old_of { put3(mut out, at[i]) }
+        // The eyes' centres and size, from the helper eyeballs.
+        for first in [14598u64, 14670u64] {
+            let c = math.Vec3.new(0.0, 0.0, 0.0)
+            for i in 0..72u64 { c = c.add(at[first + i].scale(1.0 / 72.0)) }
+            let r: f32 = 0.0
+            for i in 0..72u64 { r += at[first + i].distance(c) / 72.0 }
+            put3(mut out, c)
+            put(mut out, r)
+            std.sys.Stdio.eprintln("person $who eye at ${c.x} ${c.y} ${c.z}, radius $r")
+        }
+        let mix: [f32; 3] = if who == 0 { [0.40, 0.36, 0.24] } else { [0.22, 0.16, 0.62] }
+        for name in MOVES {
+            let sum: Vec<math.Vec3> = Vec.filled(rest.len(), math.Vec3.new(0.0, 0.0, 0.0))
+            let race: u64 = 0
+            for folder in ["caucasian", "asian", "african"] {
+                let d = shape("expression/units/$folder/$name")?
+                for i in 0..sum.len() { sum[i] = sum[i].add(d[i].scale(mix[race])) }
+                race += 1
+            }
+            let moved: u64 = 0
+            for i in old_of { if sum[i].length() > 0.0004 { moved += 1 } }
+            put(mut out, moved.to_f32())
+            for i in old_of { if sum[i].length() > 0.0004 { put(mut out, new_of[i].to_f32()); put3(mut out, sum[i]) } }
+        }
+    }
+    std.sys.Fs.write("web/people.bin", out)?
+    std.sys.Stdio.eprintln("${old_of.len()} vertices, ${parts[0].len() / 4} skin faces, ${out.len()} bytes")
+}

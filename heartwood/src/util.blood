@@ -1,0 +1,21 @@
+namespace wood
+
+pub const TAU: f32 = 6.2831853
+pub const DEG: f32 = 0.0174532925
+
+pub fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn clamp01(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp01((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn larger(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
+/// A random number in 0..1 for each seed.
+pub fn rand(seed: u32) -> f32 {
+    let x = seed.wrapping_mul(747796405u32).wrapping_add(2891336453u32)
+    x = ((x >> ((x >> 28u32) + 4u32)) ^ x).wrapping_mul(277803737u32)
+    x = (x >> 22u32) ^ x
+    (x >> 8u32).to_f32() / 16777216.0
+}
+
+pub fn get3(a: [f32], i: u64) -> math.Vec3 { vec(a[i], a[i + 1], a[i + 2]) }
+pub fn set3at(mut a: [f32], i: u64, v: math.Vec3) { a[i] = v.x; a[i + 1] = v.y; a[i + 2] = v.z }

@@ -1,0 +1,206 @@
+namespace wood
+
+/// Height of the hairline round the head, in the resting pose: high over the forehead, down in
+/// front of the ear, low at the nape.
+pub fn hairline(p: math.Vec3, who: u64) -> f32 {
+    let az = std.f32.atan2(p.x.abs(), p.z + 0.60)
+    let front = if who == 0 { 0.60 } else { 0.64 }
+    let y = front - 0.10 * smooth(0.25, 0.60, az) + 0.16 * smooth(0.40, 0.62, az) * smooth(0.95, 0.66, az) * (if who == 0 { 0.25 } else { 1.0 })
+    y = mix(y, if who == 0 { 0.02 } else { -0.10 }, if who == 0 { smooth(0.86, 1.10, az) } else { smooth(0.80, 1.30, az) })
+    y = mix(y, if who == 0 { 0.12 } else { 0.02 }, smooth(1.35, 1.55, az))
+    mix(y, -0.72, smooth(1.65, 2.35, az))
+}
+
+/// How thickly hair of one kind grows at a resting point, in fibres per square unit.
+fn growth(kind: u64, who: u64, p: math.Vec3, lips: f32, lids: f32, ears: f32) -> f32 {
+    let ax = p.x.abs()
+    if kind == BROW {
+        if p.z < -0.15 { return 0.0 }
+        let u = (ax - 0.085) / 0.46
+        if u < 0.0 || u > 1.0 { return 0.0 }
+        let mid = 0.172 + 0.058 * std.f32.sin(clamp01(u * 1.05) * 2.7) - 0.034 * u * u
+        let half = (if who == 0 { 0.040 } else { 0.060 }) * smooth(-0.08, 0.16, u) * (1.0 - 0.72 * smooth(0.45, 1.0, u))
+        return (if who == 0 { 9500.0 } else { 6000.0 }) * smooth(half, half * 0.35, (p.y - mid).abs())
+    }
+    if kind == BEARD {
+        if who == 0 { return 0.0 }
+        let jaw = smooth(-0.26, -0.42, p.y - 0.42 * smooth(0.42, 0.60, ax) - 0.30 * smooth(0.58, 0.72, ax)) * smooth(-1.32, -1.02, p.y - 0.10 * ax)
+        let bare = smooth(0.10, 0.02, ax) * smooth(-0.42, -0.40, p.y) + smooth(0.10, 0.30, lips) + smooth(0.06, 0.03, (p.y + 0.80).abs()) * 0.0
+        let back = smooth(-0.78, -0.62, p.z)
+        let cheek = smooth(0.28, 0.40, ax + (-0.42 - p.y) * 0.9)
+        let lip = smooth(-0.44, -0.47, p.y) * smooth(0.42, 0.30, ax)
+        return 2300.0 * jaw * back * clamp01(1.0 - bare) * std.f32.max(std.f32.max(cheek, lip), smooth(-0.76, -0.80, p.y)) * (1.0 - smooth(0.1, 0.3, ears))
+    }
+    if kind == CROP {
+        if who == 0 { return 0.0 }
+        let top = smooth(0.0, 0.10, p.y - hairline(p, 1) + 0.02 * std.f32.sin(p.x * 31.0 + p.z * 23.0))
+        return 2600.0 * top * (1.0 - smooth(0.25, 0.4, ears))
+    }
+    if kind == DOWN {
+        if p.y > 0.75 || p.y < -1.5 || p.z < -0.75 { return 0.0 }
+        return 0.0
+    }
+    0.0
+}
+
+/// Which way a fibre lies at a resting point.
+fn lie(kind: u64, p: math.Vec3, r: f32) -> math.Vec3 {
+    let side: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+    let ax = p.x.abs()
+    if kind == BROW {
+        // Upright by the nose, sweeping outward; the top edge combs down, the bottom edge up.
+        let u = clamp01((ax - 0.085) / 0.46)
+        let mid = 0.172 + 0.058 * std.f32.sin(clamp01(u * 1.05) * 2.7) - 0.034 * u * u
+        let lean = mix(1.15, -0.30, smooth(0.0, 0.55, u)) - (p.y - mid) * 14.0
+        return vec(side * mix(0.55, 1.0, smooth(0.0, 0.3, u)), lean + (r - 0.5) * 0.30, -0.3 * u)
+    }
+    if kind == BEARD { return vec(side * 0.18 * ax + (r - 0.5) * 0.45, -1.0, 0.12) }
+    if kind == CROP { return vec(p.x * 0.7 + (r - 0.5) * 0.5, if p.y > 0.6 { -0.05 } else { -1.0 }, if p.y > 0.6 { 0.75 - (0.0 - p.z) * 0.3 } else { -0.35 }) }
+    vec(side * 0.8 + (r - 0.5) * 0.4, -0.8, -0.3)
+}
+
+/// Plants short hair over one person's resting face. Each fibre remembers the patch it grows from.
+pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
+    let n = net(topo, 2)
+    let at: u64 = 0
+    let body = b.counts[0] * 16
+    for kind in 0..4u64 {
+        let first = at
+        for f in 0..body {
+            let c = vec(0.0, 0.0, 0.0)
+            let q: [u64; 4] = [topo[n.q + f * 4].to_u64() * 11, topo[n.q + f * 4 + 1].to_u64() * 11, topo[n.q + f * 4 + 2].to_u64() * 11, topo[n.q + f * 4 + 3].to_u64() * 11]
+            for k in q { c = c.add(get3(fixed, k).scale(0.25)) }
+            if c.y < -1.6 { continue }
+            // Skip the inside of the mouth, nose and sockets.
+            let d = get3(fixed, q[2]).sub(get3(fixed, q[0])).cross(get3(fixed, q[3]).sub(get3(fixed, q[1])))
+            let rate = growth(kind, who, c, fixed[q[0] + 3], fixed[q[0] + 4], fixed[q[0] + 5])
+            if rate <= 0.0 { continue }
+            let want = rate * d.length() * 0.5
+            let seed = (f * 53 + kind * 7919 + who * 104729).to_u32()
+            let count = (want + rand(seed)).to_u64()
+            for i in 0..count {
+                if at >= FUR_MAX { break }
+                let s = seed.wrapping_mul(31u32).wrapping_add((i * 9 + 1).to_u32())
+                let r: [f32; 6] = [rand(s), rand(s + 1u32), rand(s + 2u32), rand(s + 3u32), rand(s + 4u32), rand(s + 5u32)]
+                let o = SEEDS + (who * FUR_MAX + at) * SEED
+                mem[o] = f.to_f32()
+                mem[o + 1] = r[0]
+                mem[o + 2] = r[1]
+                set3at(mut mem, o + 3, lie(kind, c, r[2]))
+                let len: f32 = 0.05
+                let width: f32 = 0.0016
+                let lift: f32 = 0.35
+                let bend: f32 = 0.0
+                if kind == BROW {
+                    let u = clamp01((c.x.abs() - 0.085) / 0.46)
+                    len = (if who == 0 { 0.095 } else { 0.125 }) * (0.55 + 0.6 * r[3]) * (1.0 - 0.35 * u) * smooth(-0.15, 0.25, u)
+                    lift = 0.16 + 0.18 * r[4]
+                    width = if who == 0 { 0.0044 } else { 0.0062 }
+                    bend = -0.35
+                }
+                if kind == BEARD { len = (0.10 + 0.10 * r[3]) * (1.0 + 0.9 * smooth(-0.72, -0.95, c.y) * smooth(0.45, 0.15, c.x.abs())); lift = 0.45 + 0.5 * r[4]; width = 0.0075; bend = -0.5 }
+                if kind == CROP { len = mix(0.09, 0.30, smooth(0.25, 0.8, c.y)) * (0.7 + 0.5 * r[3]); lift = 0.42 + 0.5 * r[4]; width = 0.0070; bend = -0.55 }
+                if kind == DOWN { len = 0.018 + 0.022 * r[3]; lift = 0.35; width = 0.00045; bend = -0.3 }
+                mem[o + 6] = len
+                mem[o + 7] = width
+                mem[o + 8] = lift
+                mem[o + 9] = bend
+                mem[o + 10] = r[5]
+                // How far this fibre follows the head when it turns.
+                mem[o + 11] = follow(c.y, c.z)
+                at += 1
+            }
+        }
+        mem[note(who, kind)] = first.to_f32()
+        mem[note(who, kind) + 1] = (at - first).to_f32()
+    }
+}
+
+fn write_fibre(mut mem: [f32], o: u64, root: math.Vec3, len: f32, dir: math.Vec3, width: f32, bend: math.Vec3, r: f32) {
+    set3at(mut mem, o, root)
+    mem[o + 3] = len
+    set3at(mut mem, o + 4, dir)
+    mem[o + 7] = width
+    set3at(mut mem, o + 8, bend)
+    mem[o + 11] = r
+}
+
+/// Stands every short fibre on the moving face, then sets the lashes along the lids. Returns how
+/// many fibres there are.
+pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
+    let n = net(topo, 2)
+    let total: u64 = 0
+    let laid = clamp01(a.wet)
+    for kind in 0..4u64 { total += mem[note(a.who, kind) + 1].to_u64() }
+    for i in 0..total {
+        let s = SEEDS + (a.who * FUR_MAX + i) * SEED
+        let f = mem[s].to_u64()
+        let u = mem[s + 1]
+        let v = mem[s + 2]
+        let w: [f32; 4] = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v]
+        let root = vec(0.0, 0.0, 0.0)
+        let nrm = root
+        for k in 0..4u64 {
+            let at = FLOW + topo[n.q + f * 4 + k].to_u64() * 6
+            root = root.add(get3(mem, at).scale(w[k]))
+            nrm = nrm.add(get3(mem, at + 3).scale(w[k]))
+        }
+        nrm = nrm.normalize_or_zero()
+        let d = swing(a, get3(mem, s + 3), mem[s + 11])
+        d = d.sub(nrm.scale(d.dot(nrm))).normalize_or_zero()
+        let lift = mem[s + 8] * (1.0 - 0.55 * laid)
+        let dir = d.add(nrm.scale(lift)).normalize_or_zero()
+        let bend = nrm.scale(mem[s + 9] * lift * (1.0 - 0.6 * laid)).add(vec(0.0, -0.25 * laid, 0.0))
+        let r = mem[s + 10]
+        write_fibre(mut mem, FUR + i * 12, root.sub(nrm.scale(0.002)), mem[s + 6], dir, mem[s + 7], bend, r)
+    }
+    // Lashes grow from the lid's edge: the outer side of the first row of lash quads.
+    let at = total
+    let first = b.counts[0] + b.counts[1] + b.counts[2]
+    let who_at = person_at(bin, b, a.who)
+    let e = who_at + b.verts * 3
+    for f in first..first + b.counts[3] + b.counts[4] {
+        let upper = f < first + b.counts[3]
+        let q: [u64; 4] = [bin[b.faces + f * 4].to_u64(), bin[b.faces + f * 4 + 1].to_u64(), bin[b.faces + f * 4 + 2].to_u64(), bin[b.faces + f * 4 + 3].to_u64()]
+        let left = bin[who_at + q[0] * 3] > 0.0
+        let c = if left { get3(bin, e) } else { get3(bin, e + 4) }
+        let rad = bin[e + 3]
+        let near: u64 = 0
+        let far: Vec<u64> = []
+        let d: [f32; 4] = [0.0; 4]
+        let least: f32 = 9.0
+        for k in 0..4u64 { d[k] = get3(bin, who_at + q[k] * 3).distance(c) / rad; if d[k] < least { least = d[k]; near = k } }
+        if least > 1.035 { continue }
+        // The far edge is the pair of neighbours with the larger sum.
+        let best: f32 = 0.0
+        let edge: u64 = 0
+        for k in 0..4u64 { let s = d[k] + d[(k + 1) % 4]; if s > best { best = s; edge = k } }
+        let _ = near
+        let p0 = get3(mem, COARSE + q[edge] * 3)
+        let p1 = get3(mem, COARSE + q[(edge + 1) % 4] * 3)
+        let i0 = get3(mem, COARSE + q[(edge + 3) % 4] * 3)
+        let i1 = get3(mem, COARSE + q[(edge + 2) % 4] * 3)
+        let ball = turn(a, globe(bin, b, a, if left { 0 } else { 1 }).c, 1.0)
+        let count = (p0.distance(p1) * (if upper { 210.0 } else { 60.0 }) * (if a.who == 0 { 1.0 } else { 0.62 }) + rand(f.to_u32())).to_u64()
+        for i in 0..count {
+            if at >= FUR_MAX { break }
+            let s = (f * 997 + i * 11).to_u32()
+            let t = (i.to_f32() + rand(s)) / count.to_f32()
+            let root = p0.lerp(p1, t).lerp(i0.lerp(i1, t), 0.12 + 0.22 * rand(s + 1u32))
+            let out = root.sub(ball).normalize_or_zero()
+            let rest = get3(bin, who_at + q[edge] * 3).lerp(get3(bin, who_at + q[(edge + 1) % 4] * 3), t).sub(c)
+            // They fan outward: most at the outer corner.
+            let fan = rest.x / rad
+            let up: f32 = if upper { 1.0 } else { -1.0 }
+            let across = swing(a, vec(fan * 0.55 + (rand(s + 2u32) - 0.5) * 0.30, up * (if upper { 0.10 } else { 0.45 }), 0.75), 1.0)
+            let dir = out.scale(0.75).add(across).normalize_or_zero()
+            let bend = swing(a, vec(fan * 0.12, up * (if upper { 0.62 } else { 0.25 }), 0.0), 1.0)
+            let size = (if upper { 0.105 } else { 0.040 }) * (0.65 + 0.45 * rand(s + 3u32)) * (0.72 + 0.28 * smooth(-1.0, 0.4, if left { fan } else { 0.0 - fan })) * (if a.who == 0 { 1.0 } else { 0.72 })
+            write_fibre(mut mem, FUR + at * 12, root, size, dir, if upper { 0.0058 } else { 0.0030 }, bend, 0.5 + rand(s + 4u32) * 0.5)
+            at += 1
+        }
+    }
+    mem[note(a.who, LASH)] = total.to_f32()
+    mem[note(a.who, LASH) + 1] = (at - total).to_f32()
+    at
+}

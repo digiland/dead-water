@@ -1,0 +1,3 @@
+<!doctype html><canvas id=c></canvas><script type=module>
+import {open} from './shell.js'; const get=async f=>(await fetch(f)).arrayBuffer(); window.boot=(async()=>{ const face=new FontFace('Anton','url(anton.woff2)'); document.fonts.add(await face.load()); window.film=await open(document.getElementById('c'),await get('wood.wasm'),await get('people.bin')); return 1; })();
+</script>

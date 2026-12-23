@@ -1,0 +1,11 @@
+/// `wood`: "HEARTWOOD", a rainforest hunt. Faces, hair, rain and light, all in Blood.
+Package {
+    name: "wood"
+    src: "src"
+    deps: [Dep { name: "math", source: .Blood }]
+    // `wood_*` are called by the page; the page answers `gl_*`.
+    ffi: Ffi {
+        symbols: ["wood_*", "gl_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

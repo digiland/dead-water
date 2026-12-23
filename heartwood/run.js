@@ -1,0 +1,9 @@
+// node run.js W H "js expression per tile" ... -> out/sheet.jpg ; each expression draws one picture with `film`
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path');
+const [W,H,...ex]=process.argv.slice(2),dir=__dirname+'/web',out=process.env.OUT||'sheet',cols=+(process.env.COLS||3);
+const s=http.createServer((q,r)=>{const f=path.join(dir,q.url.slice(1)||'lab.html');if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.js':'text/javascript','.html':'text/html','.wasm':'application/wasm'}[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(0,async()=>{
+ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage();p.on('console',m=>/stall/.test(m.text())||console.log('page:',m.text().slice(0,1200)));p.on('pageerror',e=>console.log('ERR',e.message.slice(0,1800)));
+ await p.goto(`http://localhost:${s.address().port}/lab.html`);let t0=Date.now();await p.evaluate(()=>window.boot);console.log('boot',Date.now()-t0);await p.evaluate(([w,h])=>film.resize(w,h),[+W,+H]);const shots=[];
+ for(const e of ex){t0=Date.now();const [g,u]=await p.evaluate(e=>{eval(e);const g=film.gl.getError();return [g,document.getElementById('c').toDataURL('image/png')]},e);shots.push(u);console.log(e.slice(0,60),'gl',g,Date.now()-t0,'ms')}
+ const q=await p.evaluate(async([u,w,h,cols])=>{const c=document.createElement('canvas');c.width=w*Math.min(cols,u.length);c.height=h*Math.ceil(u.length/cols);const x=c.getContext('2d');for(let i=0;i<u.length;i++){const m=new Image();m.src=u[i];await m.decode();x.drawImage(m,i%cols*w,(i/cols|0)*h)}return c.toDataURL('image/jpeg',.93)},[shots,+W,+H,cols]);
+ fs.writeFileSync(`${__dirname}/out/${out}.jpg`,Buffer.from(q.split(',')[1],'base64'));await b.close();s.close()});

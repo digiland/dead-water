@@ -1,0 +1,7 @@
+/// `cast`: mixes the film's two people from MakeHuman's public-domain shapes and packs them for `web/`.
+Package {
+    name: "cast"
+    src: "src"
+    entry: "casting.main"
+    deps: [Dep { name: "math", source: .Blood }]
+}
