@@ -48,20 +48,20 @@ const STORM_WINGS: [f32; 6] = [S21 + 4.11, S21 + 4.38, S21 + 4.65, S21 + 5.46, S
 /// First drops on the hunter: on leaves, then on cloth and skin.
 const HUNTER_DROPS: [f32; 9] = [S2 + 0.55, S2 + 1.20, S2 + 1.62, S2 + 2.20, S2 + 2.55, S2 + 3.02, S2 + 3.35, S2 + 3.80, S2 + 4.10]
 /// Drops landing in the puddle.
-const PUDDLE: [f32; 13] = [S30 + 0.40, S30 + 1.05, S30 + 1.50, S30 + 1.95, S30 + 2.20, S30 + 2.62, S30 + 2.90, S30 + 3.25, S30 + 3.50, S30 + 3.85, S30 + 4.15, S30 + 4.48, S30 + 4.75]
+const PUDDLE: [f32; 13] = [S30 + 0.62, S30 + 1.47, S30 + 1.95, S30 + 2.43, S30 + 3.01, S30 + 3.30, S30 + 3.52, S30 + 3.72, S30 + 3.93, S30 + 4.12, S30 + 4.34, S30 + 4.55, S30 + 4.75]
 /// His steps: the first, heard coming, and the time between them. Drums and strings keep the same beat.
 const STEP_FIRST: f32 = S30 + 3.80
 const STEP_GAP: f32 = 0.35714286
 const RUN_FIRST: f32 = S31 + 0.10
 /// The boot in the puddle, and when the water comes back down.
-const SPLASH: f32 = S32 + 1.05
-const SPLASH_BACK: f32 = S32 + 3.0
+const SPLASH: f32 = S32 + 0.78
+const SPLASH_BACK: f32 = S32 + 3.1
 /// Thunder over her, and lightning's crack just before.
 const SKY_OPENS: f32 = S3 + 0.05
 const SECOND_CLAP: f32 = S3 + 3.7
 /// He bursts through; then his steps slow to a stop.
-const CRASH: f32 = S33 + 1.0
-const SLOWING: [f32; 6] = [S33 + 0.28, S33 + 0.64, S33 + 1.22, S33 + 1.70, S33 + 2.30, S33 + 3.05]
+const CRASH: f32 = S33 + 0.12
+const SLOWING: [f32; 7] = [S33 + 0.41, S33 + 0.74, S33 + 1.11, S33 + 1.55, S33 + 2.08, S33 + 2.68, S33 + 3.25]
 /// The frog in the rain.
 const DROP_HIT: f32 = S12 + 1.40
 const HOP: f32 = S12 + 3.50
@@ -464,7 +464,7 @@ fn close(mut b: Layer, grains: Vec<Vec<f32>>) {
 
     // Through the leaves, and slowing.
     crash(mut b, grains, CRASH, 1.6, 0.46)
-    for q in 0..6u64 { boot(mut b, grains, SLOWING[q], [0.26f32, 0.32, 0.40, 0.32, 0.25, 0.18][q], if q % 2 == 0 { -0.10 } else { 0.12 }, 0.45, 60 + q.to_u32()) }
+    for q in 0..7u64 { boot(mut b, grains, SLOWING[q], [0.26f32, 0.32, 0.40, 0.32, 0.25, 0.18, 0.12][q], if q % 2 == 0 { -0.10 } else { 0.12 }, 0.45, 60 + q.to_u32()) }
     rustle(mut b, S33 + 2.35, 0.5, 0.060, 0.0)
 
     for x in BREATHS { breath(mut b, x.0, x.1, x.2, x.3 * 1.5, x.4, 0.03) }

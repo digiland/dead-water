@@ -1,0 +1,7 @@
+/// `runcast`: dresses and rigs the running hunter for `web/runner.bin`.
+Package {
+    name: "runcast"
+    src: "src"
+    entry: "runcast.main"
+    deps: [Dep { name: "math", source: .Blood }]
+}
