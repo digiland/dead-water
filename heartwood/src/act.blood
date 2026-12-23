@@ -206,7 +206,7 @@ pub fn feel(mut a: Act, mood: u32, k: f32) {
         // Resolve: brows low and hard, jaw set, lips pressed, eyes narrowed but steady.
         4 => [(FROWN_L, 0.74), (FROWN_R, 0.88), (SLIT_L, 0.26), (SLIT_R, 0.32), (PRESS, 0.46), (FLARE_L, 0.40), (FLARE_R, 0.45), (SNEER_R, 0.10), (SAD, 0.10)],
         // Relief: brows loosen, a smile begins on one side and reaches the lower lids.
-        5 => [(SMILE, 0.72), (SLIT_L, 0.30), (SLIT_R, 0.24), (GRIEF_L, 0.30), (GRIEF_R, 0.20), (BROW_L, 0.14), (BROW_R, 0.10), (PART, 0.05)],
+        5 => [(SMILE, 0.72), (SLIT_L, 0.52), (SLIT_R, 0.44), (SHUT_L, 0.06), (SHUT_R, 0.06), (GRIEF_L, 0.30), (GRIEF_R, 0.20), (BROW_L, 0.14), (BROW_R, 0.10), (PART, 0.05)],
         // Effort: everything screwed tight, teeth showing.
         6 => [(FROWN_L, 0.90), (FROWN_R, 0.90), (SLIT_L, 0.62), (SLIT_R, 0.70), (SNEER_L, 0.45), (SNEER_R, 0.55), (STRETCH, 0.45), (PART, 0.50), (TENSE, 0.60), (FLARE_L, 0.6), (FLARE_R, 0.6)],
         // Dread: stillness; a fixed wide stare, brows barely lifted, breath held behind parted lips.

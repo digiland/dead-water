@@ -484,8 +484,8 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         let proj = math.Mat4.perspective_rh_no(m.fov * DEG, aspect, 0.6, 60.0)
         // Slide the picture back so the sharp plane lines up, then nudge by part of a pixel.
         let high = std.f32.tan(m.fov * DEG * 0.5) * m.focus
-        let jx = (std.f32.fract(0.5 + s * 0.754877) - 0.5) * 2.0 / w.to_f32()
-        let jy = (std.f32.fract(0.5 + s * 0.569840) - 0.5) * 2.0 / h.to_f32()
+        let jx = (std.f32.fract(0.5 + s * 0.754877) - 0.5) * 3.0 / w.to_f32()
+        let jy = (std.f32.fract(0.5 + s * 0.569840) - 0.5) * 3.0 / h.to_f32()
         let slide = math.Mat4.from_translation(vec(0.0 - look.dot(right) / (high * aspect) + jx, 0.0 - look.dot(up) / high + jy, 0.0))
         let vp = slide.mul(proj).mul(view)
         let px = 2.0 * std.f32.tan(m.fov * DEG * 0.5) / h.to_f32()

@@ -252,7 +252,7 @@ void main(){
   int n=int(uFurA.y),per=textureSize(uFur,0).x/n,i=gl_InstanceID*int(uFurA.w); ivec2 at=ivec2(i%per*n,i/per); int j=gl_VertexID/2; float s=float(j)/uFurA.x,side=float(gl_VertexID&1)*2.-1.;
   float x=s*float(n-1); int k=min(int(x),n-2); float t=x-float(k); vec4 a=texelFetch(uFur,at+ivec2(max(k-1,0),0),0),b=texelFetch(uFur,at+ivec2(k,0),0),c=texelFetch(uFur,at+ivec2(k+1,0),0),d=texelFetch(uFur,at+ivec2(min(k+2,n-1),0),0);
   vec3 p=.5*(2.*b.xyz+(c.xyz-a.xyz)*t+(2.*a.xyz-5.*b.xyz+4.*c.xyz-d.xyz)*t*t+(3.*b.xyz-a.xyz-3.*c.xyz+d.xyz)*t*t*t); vec3 tg=.5*((c.xyz-a.xyz)+2.*(2.*a.xyz-5.*b.xyz+4.*c.xyz-d.xyz)*t+3.*(3.*b.xyz-a.xyz-3.*c.xyz+d.xyz)*t*t);
-  vec3 T=normalize(tg+vec3(1e-6)); vec3 V=normalize(uEye-p); vec3 w=normalize(cross(T,V)+vec3(1e-6)); float wd=uFurA.z*(1.-.7*smoothstep(.6,1.,s)); float px=distance(uEye,p)*uPx; float ww=max(wd,px*.95); thin=wd/ww; along=s; rnd=texelFetch(uFur,at,0).a; nn=vec3(texelFetch(uFur,at+ivec2(1,0),0).a,texelFetch(uFur,at+ivec2(2,0),0).a,texelFetch(uFur,at+ivec2(3,0),0).a); wp=p; tn=T;
+  vec3 T=normalize(tg+vec3(1e-6)); vec3 V=normalize(uEye-p); vec3 w=normalize(cross(T,V)+vec3(1e-6)); float wd=uFurA.z*(1.-.7*smoothstep(.6,1.,s))*(.25+.75*smoothstep(0.,.05,s)); float px=distance(uEye,p)*uPx; float ww=max(wd,px*.95); thin=wd/ww; along=s; rnd=texelFetch(uFur,at,0).a; nn=vec3(texelFetch(uFur,at+ivec2(1,0),0).a,texelFetch(uFur,at+ivec2(2,0),0).a,texelFetch(uFur,at+ivec2(3,0),0).a); wp=p; tn=T;
   sd=side; gl_Position=uProj*vec4(p+w*side*ww*.5,1.);
 }
 "#
