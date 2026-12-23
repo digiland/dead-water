@@ -69,7 +69,7 @@ pub fn wood_start(bin: [f32], mut topo: [u32], mut mem: [f32]) {
         build_nets(bin, b, mut topo)
         program(P_ENV, VS_FULL, FS_ENV)
         program(P_BACK, VS_FULL, "$LIGHT$FS_BACK")
-        program(P_SHADE, VS_BODY, FS_SHADE)
+        program(P_SHADE, VS_BODY, FS_BODYSHADE)
         program(P_SOAK, VS_BODY, "$LIGHT$SKIN$FS_SKINLIGHT")
         program(P_SKIN, VS_BODY, "$LIGHT$SKIN$FS_SKIN")
         program(P_EYE, VS_EYE, "$LIGHT$FS_EYE")

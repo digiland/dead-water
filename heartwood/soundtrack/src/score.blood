@@ -31,7 +31,7 @@ const DAWN_CALL: f32 = S20 + 4.95
 const DEW: [f32; 5] = [S10 + 0.55, S10 + 1.45, S10 + 2.70, S10 + 3.95, S10 + 4.55]
 const THROAT: [f32; 5] = [S10 + 1.05, S10 + 1.23, S10 + 2.15, S10 + 3.40, S10 + 3.56]
 const WAKE_CROAK: f32 = S10 + 2.95
-const LEAP: f32 = S10 + 5.20
+const LEAP: f32 = S10 + 5.40
 const LEAP_LONG: f32 = 0.95
 /// She stops.
 const TWIG: f32 = S0 + 0.60
@@ -39,8 +39,8 @@ const HEART_FROM: f32 = S0 + 1.35
 /// Her eyes: the sting.
 const STING: f32 = S1 + 1.0
 /// The frogs on the log: when each jumps, and when each lands wet.
-const SCATTER: [f32; 2] = [S11 + 1.30, S11 + 2.10]
-const SCATTER_LAND: [f32; 2] = [S11 + 1.72, S11 + 2.54]
+const SCATTER: [f32; 2] = [S11 + 1.95, S11 + 2.80]
+const SCATTER_LAND: [f32; 2] = [S11 + 2.50, S11 + 3.34]
 /// The storm front.
 const ROLL_A: f32 = S21 + 3.0
 const ROLL_B: f32 = S21 + 6.0
@@ -63,10 +63,10 @@ const SECOND_CLAP: f32 = S3 + 3.7
 const CRASH: f32 = S33 + 1.0
 const SLOWING: [f32; 6] = [S33 + 0.28, S33 + 0.64, S33 + 1.22, S33 + 1.70, S33 + 2.30, S33 + 3.05]
 /// The frog in the rain.
-const DROP_HIT: f32 = S12 + 1.55
-const HOP: f32 = S12 + 2.75
-const HOP_SPLASH: f32 = S12 + 3.20
-const HOPE_CROAK: f32 = S12 + 4.05
+const DROP_HIT: f32 = S12 + 1.40
+const HOP: f32 = S12 + 3.50
+const HOP_SPLASH: f32 = S12 + 4.00
+const HOPE_CROAK: f32 = S12 + 4.55
 /// The storm breaks: a wing glide passes.
 const GLIDE: f32 = S22 + 3.0
 const GLIDE_CALL: f32 = S22 + 5.35
