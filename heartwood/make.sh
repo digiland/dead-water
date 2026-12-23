@@ -16,7 +16,7 @@ sound)
   ./out/sound ;;
 frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume.
   n=${2:-2}; pids=()
-  for ((i = 0; i < n; i++)); do node farm.js 1280 536 5 "$i" "$n" & pids+=($!); done
+  for ((i = 0; i < n; i++)); do node farm.js 1280 536 6 "$i" "$n" & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p"; done ;;
 video)
   ffmpeg -loglevel error -y -framerate 24 -i frames/%05d.jpg -i out/soundtrack.wav -t 96 -c:v libx264 -preset slow -crf 17 -maxrate 9M -bufsize 18M \

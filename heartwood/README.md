@@ -1,6 +1,8 @@
 # HEARTWOOD
 
 A short rainforest film, about a minute and a half, written in [Blood](https://github.com/vincentkoc/blood-anything) and drawn with WebGL 2.
+Watch [`heartwood.mp4`](heartwood.mp4).
+
 A young tracker hears something. A storm comes over the ridge, and the old hunter runs to find her.
 
 Every frame and every sound is computed. There are no photographs, textures or recordings.
@@ -53,6 +55,8 @@ bash runcast.sh     # web/runner.bin
 A frame is six exposures averaged together, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
 
-## Status
+## Known limits
 
-All the scenes are in. The final render is under way.
+- The people are stylised, and the close-ups are head and shoulders only.
+- In the middle of the splash the edge of the water can look like a drawn outline for a few frames.
+- Small highlights on wet leaves can sparkle.

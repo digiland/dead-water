@@ -49,4 +49,4 @@ The title font is Anton, under the SIL Open Font License (`web/anton-LICENSE.txt
 
 ## Heartwood
 
-[`heartwood/`](heartwood) is the second film: a character piece set in a rainforest hunt, about faces, hair, sweat and rain. It is still being made.
+[`heartwood/`](heartwood) is the second film: 96 seconds in a rainforest, with two hunters, a storm, a macaw and some frogs. Watch [`heartwood.mp4`](heartwood/heartwood.mp4).
