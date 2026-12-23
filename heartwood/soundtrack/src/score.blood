@@ -25,7 +25,7 @@ const LENGTH: f32 = S6 + 6.4
 
 // ---- The cues. Shift any of these to follow the picture. ----
 /// Wing beats of the great bird in the dawn, and its call.
-const DAWN_WINGS: [f32; 7] = [S20 + 2.55, S20 + 3.05, S20 + 3.56, S20 + 4.08, S20 + 4.62, S20 + 6.35, S20 + 6.90]
+const DAWN_WINGS: [f32; 7] = [S20 + 1.45, S20 + 1.80, S20 + 2.14, S20 + 3.87, S20 + 4.21, S20 + 4.55, S20 + 4.90]
 const DAWN_CALL: f32 = S20 + 4.95
 /// The waking frog: dew falling, throat clicks, one soft croak, the leap in slow motion.
 const DEW: [f32; 5] = [S10 + 0.55, S10 + 1.45, S10 + 2.70, S10 + 3.95, S10 + 4.55]
@@ -44,7 +44,7 @@ const SCATTER_LAND: [f32; 2] = [S11 + 1.72, S11 + 2.54]
 /// The storm front.
 const ROLL_A: f32 = S21 + 3.0
 const ROLL_B: f32 = S21 + 6.0
-const STORM_WINGS: [f32; 6] = [S21 + 0.95, S21 + 1.38, S21 + 1.80, S21 + 2.22, S21 + 2.64, S21 + 3.08]
+const STORM_WINGS: [f32; 6] = [S21 + 4.11, S21 + 4.38, S21 + 4.65, S21 + 5.46, S21 + 5.73, S21 + 6.00]
 /// First drops on the hunter: on leaves, then on cloth and skin.
 const HUNTER_DROPS: [f32; 9] = [S2 + 0.55, S2 + 1.20, S2 + 1.62, S2 + 2.20, S2 + 2.55, S2 + 3.02, S2 + 3.35, S2 + 3.80, S2 + 4.10]
 /// Drops landing in the puddle.
@@ -388,7 +388,7 @@ const BREATHS: [(f32, f32, bool, f32, f32); 27] = [
 /// Everything close to the camera.
 fn close(mut b: Layer, grains: Vec<Vec<f32>>) {
     // Dawn: the great bird goes by beneath us, calls once, and is gone.
-    for q in 0..7u64 { let f = q.to_f32() / 6.0; wingbeat(mut b, DAWN_WINGS[q] - 0.10, 0.38 * (1.0 - 0.65 * std.f32.abs(f - 0.35)), blend(-0.55, 0.55, f), blend(-0.45, 0.65, f), 1.0, q.to_u32()) }
+    for q in 0..7u64 { let f = q.to_f32() / 6.0; wingbeat(mut b, DAWN_WINGS[q] - 0.10, 0.38 * (1.0 - 0.75 * f), blend(-0.55, 0.55, f), blend(-0.45, 0.65, f), 1.0, q.to_u32()) }
     eagle(mut b, DAWN_CALL, 1.05, 0.070, 0.30, 1.0)
     eagle(mut b, DAWN_CALL + 1.22, 0.62, 0.034, 0.42, 0.97)
 
@@ -427,7 +427,7 @@ fn close(mut b: Layer, grains: Vec<Vec<f32>>) {
     croak(mut b, SCATTER[0] + 0.30, 700.0, 2, 24.0, 0.060, 0.25, 0.35)
 
     // The storm front: wings hurrying past.
-    for q in 0..6u64 { let f = q.to_f32() / 5.0; wingbeat(mut b, STORM_WINGS[q] - 0.09, 0.42 * (1.0 - 0.60 * std.f32.abs(f - 0.4)), blend(0.7, -0.6, f), blend(0.5, -0.8, f), 0.88, 20 + q.to_u32()) }
+    for q in 0..6u64 { let f = q.to_f32() / 5.0; wingbeat(mut b, STORM_WINGS[q] - 0.09, 0.42 * (0.25 + 0.75 * f), blend(0.7, -0.6, f), blend(0.5, -0.8, f), 0.88, 20 + q.to_u32()) }
     eagle(mut b, S21 + 2.05, 0.60, 0.045, -0.35, 1.0)
 
     // First drops on the hunter. Every third one finds his shoulder.
@@ -483,8 +483,8 @@ fn close(mut b: Layer, grains: Vec<Vec<f32>>) {
 
     // The bird again, gliding through the light.
     whoosh(mut b, GLIDE - 0.9, 2.6, 0.45, 180.0, 620.0, 0.24, -0.9, 0.9)
-    wingbeat(mut b, GLIDE + 1.75, 0.13, 0.55, 0.75, 1.05, 50)
-    wingbeat(mut b, GLIDE + 2.30, 0.10, 0.70, 0.85, 1.05, 51)
+    wingbeat(mut b, GLIDE + 0.52, 0.13, 0.55, 0.75, 1.05, 50)
+    wingbeat(mut b, GLIDE + 0.87, 0.10, 0.70, 0.85, 1.05, 51)
     eagle(mut b, GLIDE_CALL, 1.00, 0.055, 0.55, 1.0)
 }
 

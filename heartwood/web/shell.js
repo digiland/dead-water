@@ -78,7 +78,9 @@ export async function open(canvas, wasm, people, extra = []) {
     gl_draw(id, p, n) { const m = meshes[id]; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, places); gl.bufferData(gl.ARRAY_BUFFER, f32(p, n), gl.STREAM_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0, n / 16); },
     gl_points(n) { gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, n * 6); },
     gl_fill() { if (skip.has(now)) return; gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 3); },
+    // Adding 8 to `depth` leaves out faces turned away from the lens.
     gl_state(depth, blend) {
+      if (depth & 8) { gl.enable(gl.CULL_FACE); depth &= 7; } else gl.disable(gl.CULL_FACE);
       if (depth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(depth === 3 ? gl.EQUAL : gl.LEQUAL); gl.depthMask(depth === 1); } else { gl.disable(gl.DEPTH_TEST); gl.depthMask(false); }
       if (blend) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, blend === 1 ? gl.ONE : gl.SRC_ALPHA, gl.ZERO, gl.ONE); } else gl.disable(gl.BLEND);
     },
