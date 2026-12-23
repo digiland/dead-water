@@ -1,0 +1,299 @@
+namespace wood
+
+// The players: bowed strings, a wooden flute, low horns, a harp, a marimba and skin drums.
+// Notes are given as rows of four numbers: start, length, pitch (MIDI), strength 0..1.
+
+/// How a section of strings plays.
+struct Bow { players: u32 = 5, pan: f32 = 0.0, wide: f32 = 0.25, bright: f32 = 1.0, attack: f32 = 0.16, release: f32 = 0.28, vibrato: f32 = 13.0, shiver: f32 = 0.0, air: f32 = 0.05, glide: f32 = 0.018, gain: f32 = 1.0 }
+
+/// A bow on a string is a sawtooth; this rounds the corner of its jump so it does not alias.
+fn corner(p: f32, d: f32) -> f32 {
+    if p < d { let x = p / d; return x + x - x * x - 1.0 }
+    if p > 1.0 - d { let x = (p - 1.0) / d; return x * x + x + x + 1.0 }
+    0.0
+}
+
+/// Plays one line of notes with a section of strings. Each player has their own tuning, timing, vibrato and hand.
+fn bowed(mut out: Vec<f32>, notes: [f32], b: Bow, seed: u32) {
+    let count = notes.len() / 4
+    let last = (count - 1) * 4
+    let end = notes[last] + notes[last + 1] + b.release * 5.0
+    for p in 0..b.players {
+        let h = Hiss.seed(seed * 97 + p)
+        let side = if b.players > 1 { b.pan + b.wide * (p.to_f32() / (b.players - 1).to_f32() * 2.0 - 1.0) } else { b.pan }
+        let level = b.gain / std.f32.sqrt(b.players.to_f32())
+        let where_ = spot(level, side, 0.0, 0.0)
+        let tune = if b.players > 1 { h.next() * 5.5 } else { 0.0 }
+        let late = if b.players > 1 { h.unit() * 0.030 } else { 0.0 }
+        let rate = h.between(4.9, 6.0)
+        let sway = h.unit() * TAU
+        let shake = h.unit()
+        let phase = h.unit()
+        let start = at(notes[0] + late)
+        let drift: f32 = 0.0
+        let swell: f32 = 0.0
+        let slow1: f32 = 0.0
+        let amp: f32 = 0.0
+        let pitch: f32 = notes[2]
+        let k: u64 = 0
+        let filter = Band {}
+        let up = 1.0 - std.f32.exp(0.0 - STEP.to_f32() / RATE / (b.attack * 0.45))
+        let down = 1.0 - std.f32.exp(0.0 - STEP.to_f32() / RATE / (b.release * 0.45))
+        let slide = 1.0 - std.f32.exp(0.0 - STEP.to_f32() / RATE / b.glide)
+        let blocks = (at(end) - at(notes[0])) / STEP
+        for m in 0..blocks {
+            let t = notes[0] + (m * STEP).to_f32() / RATE
+            while k + 1 < count && t >= notes[(k + 1) * 4] { k += 1 }
+            let into = t - notes[k * 4]
+            let long = notes[k * 4 + 1]
+            let aim: f32 = 0.0
+            if into < long {
+                // A long note opens a little and then settles; a new bow starts with a small dip.
+                let u = into / long
+                aim = notes[k * 4 + 3] * (0.80 + 0.20 * std.f32.sin(3.14159 * clamp01(u * 0.9 + 0.05))) * (1.0 - 0.45 * std.f32.exp(-into * 26.0))
+            }
+            if amp < 0.003 && slow1 < 0.003 { pitch = notes[k * 4 + 2] }
+            let g = if aim > amp { up } else { down }
+            slow1 += (aim - slow1) * g
+            let before = amp
+            amp += (slow1 - amp) * g
+            pitch += (notes[k * 4 + 2] - pitch) * slide
+            drift += h.next() * 0.022 - drift * 0.0025
+            swell += h.next() * 0.010 - swell * 0.0020
+            let vib = b.vibrato * ramp(0.10, 0.70, into) * std.f32.sin(TAU * rate * t + sway + drift * 2.0)
+            let hz = hertz(pitch + (tune + drift * 5.0 + vib) * 0.01)
+            let d = hz / RATE
+            filter.tune(std.f32.min(400.0 + hz * 1.7 + 4300.0 * b.bright * std.f32.pow(std.f32.max(amp, 0.0001), 0.75), 11000.0), 0.62)
+            let shiver = if b.shiver > 0.0 { shake += b.shiver * STEP.to_f32() / RATE * (1.0 + 0.25 * h.next()); 0.35 + 0.65 * std.f32.abs(std.f32.sin(shake * 3.14159)) } else { 1.0 }
+            let to = amp * (1.0 + swell) * shiver
+            let from = before * (1.0 + swell) * shiver
+            let i0 = start + m * STEP
+            for i in 0..STEP {
+                phase += d
+                if phase >= 1.0 { phase -= 1.0 }
+                let saw = 2.0 * phase - 1.0 - corner(phase, d)
+                let hair = h.next() * b.air * (0.35 + phase)
+                let x = filter.low(saw * 0.5 + hair) * (from + (to - from) * i.to_f32() / 32.0)
+                let j = (i0 + i) * 2
+                if j + 1 < out.len() { out[j] += x * where_.l; out[j + 1] += x * where_.r }
+            }
+        }
+    }
+}
+
+/// The wooden body of a string instrument, as an impulse: many short resonances. `size` 1 is a violin, 2.7 a cello.
+fn body(size: f32, seed: u32) -> Vec<f32> {
+    let n: u64 = 4096
+    let out: Vec<f32> = Vec.filled(n, 0.0)
+    out[0] = 0.85
+    let h = Hiss.seed(77)
+    let ear = Hiss.seed(seed)
+    for k in 0..52u32 {
+        let hz = 265.0 / size * std.f32.pow(1.066, k.to_f32()) * (1.0 + 0.03 * h.next())
+        if hz > 9000.0 { continue }
+        let f = hz * size
+        // Air note, two wood notes, a dip, the bridge hill, then a long fall.
+        let shape = 0.55 * std.f32.exp(0.0 - std.f32.pow((f - 285.0) / 40.0, 2.0)) + 0.8 * std.f32.exp(0.0 - std.f32.pow((f - 500.0) / 110.0, 2.0)) + 0.30 + 0.45 * std.f32.exp(0.0 - std.f32.pow((f - 2600.0) / 900.0, 2.0))
+        let fall = 1.0 / (1.0 + std.f32.pow(f / 4200.0, 2.0))
+        let q = h.between(14.0, 30.0)
+        let turn = if hz > 700.0 { ear.unit() * TAU } else { h.unit() * TAU }
+        let w = shape * fall * TAU * hz / RATE / q * 2.2
+        for i in 0..n {
+            let t = i.to_f32() / RATE
+            out[i] += w * std.f32.sin(TAU * hz * t + turn) * std.f32.exp(0.0 - 3.14159 * hz / q * t)
+        }
+    }
+    for i in 3500u64..n { out[i] *= (n - i).to_f32() / 596.0 }
+    out
+}
+
+/// A wooden flute playing one line: a nearly pure tone, breath around it, a slide into notes.
+fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
+    let count = notes.len() / 4
+    let last = (count - 1) * 4
+    let blocks = at(notes[last] + notes[last + 1] - notes[0] + 0.8) / STEP
+    let h = Hiss.seed(seed)
+    let s = spot(gain, pan, 0.0, far)
+    let start = at(notes[0])
+    let phase: f32 = 0.0
+    let k: u64 = 0
+    let amp: f32 = 0.0
+    let slow1: f32 = 0.0
+    let chiff: f32 = 0.0
+    let pitch = notes[2] - 0.7
+    let drift: f32 = 0.0
+    let wander: f32 = 0.0
+    let tube = Band {}
+    let tube2 = Band {}
+    let edge = band(3200.0, 0.8)
+    for m in 0..blocks {
+        let t = notes[0] + (m * STEP).to_f32() / RATE
+        while k + 1 < count && t >= notes[(k + 1) * 4] { k += 1; chiff = if amp < 0.25 { 1.0 } else { 0.35 } }
+        if m == 0 { chiff = 1.0 }
+        let into = t - notes[k * 4]
+        let long = notes[k * 4 + 1]
+        let aim = if into < long { notes[k * 4 + 3] * (0.86 + 0.14 * std.f32.sin(3.14159 * clamp01(into / long))) * (1.0 - 0.30 * std.f32.exp(-into * 30.0)) } else { 0.0 }
+        let g = if aim > amp { 0.026 } else { 0.011 }
+        slow1 += (aim - slow1) * g
+        let before = amp
+        amp += (slow1 - amp) * g
+        // Each note is reached from a touch below.
+        pitch += (notes[k * 4 + 2] - 0.25 * std.f32.exp(-into * 18.0) - pitch) * 0.046
+        drift += h.next() * 0.022 - drift * 0.0025
+        wander += h.next() * 0.03 - wander * 0.006
+        chiff *= 0.982
+        let deep = ramp(0.25, 0.95, into)
+        let wave = std.f32.sin(TAU * 4.7 * t + drift * 3.0)
+        let hz = hertz(pitch + (drift * 5.0 + 11.0 * deep * wave) * 0.01)
+        tube.tune(hz, 9.0)
+        tube2.tune(hz * 2.0, 9.0)
+        let lift = 1.0 + 0.13 * deep * wave + wander * 0.4
+        let a = amp * lift
+        let from = before * lift
+        let h2 = 0.10 + 0.22 * a
+        let h3 = 0.05 + 0.14 * a
+        let puff = (0.10 + 0.55 * chiff) * std.f32.sqrt(std.f32.max(a, 0.0))
+        for i in 0..STEP {
+            phase += hz / RATE
+            if phase >= 1.0 { phase -= 1.0 }
+            let w = TAU * phase
+            let n = h.next()
+            let tone = std.f32.sin(w) + h2 * std.f32.sin(2.0 * w + 0.4) + h3 * std.f32.sin(3.0 * w + 1.1) + 0.025 * std.f32.sin(4.0 * w)
+            let breath_ = tube.mid(n) * 1.1 + tube2.mid(n) * 0.6 + edge.mid(n) * 0.10
+            b.put(start + m * STEP + i, tone * 0.42 * (from + (a - from) * i.to_f32() / 32.0) + breath_ * puff * 0.30, s)
+        }
+    }
+}
+
+/// Low horns: they grow brighter as they grow louder.
+fn horns(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
+    let count = notes.len() / 4
+    let last = (count - 1) * 4
+    let blocks = at(notes[last] + notes[last + 1] - notes[0] + 1.2) / STEP
+    for p in 0..3u32 {
+        let h = Hiss.seed(seed * 31 + p)
+        let s = spot(gain * 0.58, pan + 0.18 * (p.to_f32() - 1.0), 0.0, far)
+        let start = at(notes[0] + h.unit() * 0.03)
+        let tune = h.next() * 4.0
+        let phase = h.unit()
+        let k: u64 = 0
+        let amp: f32 = 0.0
+        let slow1: f32 = 0.0
+        let pitch = notes[2]
+        let drift: f32 = 0.0
+        let f1 = Band {}
+        let f2 = Band {}
+        for m in 0..blocks {
+            let t = notes[0] + (m * STEP).to_f32() / RATE
+            while k + 1 < count && t >= notes[(k + 1) * 4] { k += 1 }
+            let into = t - notes[k * 4]
+            let long = notes[k * 4 + 1]
+            let aim = if into < long { notes[k * 4 + 3] * (0.72 + 0.28 * ramp(0.0, long * 0.7, into)) * (1.0 - 0.35 * std.f32.exp(-into * 20.0)) } else { 0.0 }
+            let g = if aim > amp { 0.0085 } else { 0.0070 }
+            slow1 += (aim - slow1) * g
+            let before = amp
+            amp += (slow1 - amp) * g
+            pitch += (notes[k * 4 + 2] - pitch) * 0.035
+            drift += h.next() * 0.022 - drift * 0.0025
+            let hz = hertz(pitch + (tune + drift * 6.0) * 0.01)
+            let cut = hz * 1.2 + 120.0 + 1500.0 * amp * amp
+            f1.tune(cut, 0.75)
+            f2.tune(cut * 1.6, 0.6)
+            let d = hz / RATE
+            for i in 0..STEP {
+                phase += d
+                if phase >= 1.0 { phase -= 1.0 }
+                let saw = 2.0 * phase - 1.0 - corner(phase, d)
+                b.put(start + m * STEP + i, f2.low(f1.low(saw * 0.8 + h.next() * 0.02)) * (before + (amp - before) * i.to_f32() / 32.0), s)
+            }
+        }
+    }
+}
+
+/// Harp: a plucked string, its high partials dying first.
+fn harp(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32) {
+    for q in 0..notes.len() / 4 {
+        let midi = notes[q * 4 + 2]
+        let hz = hertz(midi)
+        let v = notes[q * 4 + 3]
+        let i0 = at(notes[q * 4])
+        let s = spot(gain * v, pan + (midi - 66.0) * 0.012, 0.0, far)
+        let n = at(std.f32.min(notes[q * 4 + 1], 4.0))
+        let part: f32 = 1.0
+        while part < 13.0 && hz * part < 9000.0 {
+            let f = hz * part * std.f32.sqrt(1.0 + 0.00012 * part * part)
+            let w = std.f32.sin(part * 3.14159 * 0.31) / std.f32.pow(part, 1.75 - 0.35 * v) * 0.55
+            let die = keep(1.9 * std.f32.pow(220.0 / hz, 0.45) / (1.0 + 0.22 * part * part * 0.6))
+            let e: f32 = 1.0
+            let turn = part * 1.7
+            for i in 0..n {
+                let x = std.f32.sin(TAU * f * i.to_f32() / RATE + turn) * e * w
+                e *= die
+                let on = std.f32.min(i.to_f32() / 60.0, 1.0)
+                let off = std.f32.min((n - i).to_f32() / 2400.0, 1.0)
+                b.put(i0 + i, x * on * off, s)
+            }
+            part += 1.0
+        }
+    }
+}
+
+/// Marimba: a struck wooden bar over a tube.
+fn marimba(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32) {
+    let h = Hiss.seed(4242)
+    for q in 0..notes.len() / 4 {
+        let midi = notes[q * 4 + 2]
+        let hz = hertz(midi)
+        let v = notes[q * 4 + 3]
+        let i0 = at(notes[q * 4])
+        let s = spot(gain * v, pan + (midi - 62.0) * 0.016, 0.0, far)
+        let t1 = 0.42 * std.f32.pow(220.0 / hz, 0.5)
+        let e1: f32 = 1.0
+        let e2: f32 = 0.20 * v
+        let e3: f32 = 0.10 * v * v
+        let e4: f32 = 0.5 * v
+        let k1 = keep(t1)
+        let k2 = keep(t1 * 0.28)
+        let k3 = keep(t1 * 0.12)
+        let k4 = keep(0.004)
+        let felt = band(700.0, 0.8)
+        for i in 0..at(t1 * 7.0) {
+            let w = TAU * hz * i.to_f32() / RATE
+            let x = std.f32.sin(w) * e1 + std.f32.sin(w * 3.98) * e2 + std.f32.sin(w * 10.1) * e3 + felt.mid(h.next()) * e4
+            e1 *= k1; e2 *= k2; e3 *= k3; e4 *= k4
+            b.put(i0 + i, x * std.f32.min(i.to_f32() / 40.0, 1.0) * 0.6, s)
+        }
+    }
+}
+
+/// A big skin drum: the ringing modes of a round skin, a falling pitch, and the thump of the beater.
+fn skin(mut b: Layer, t: f32, hz: f32, v: f32, pan: f32, long: f32, far: f32, seed: u32) {
+    let modes: [f32; 6] = [1.0, 1.593, 2.135, 2.295, 2.917, 3.598]
+    let h = Hiss.seed(seed * 13 + 5)
+    let s = spot(v, pan, 0.0, far)
+    let i0 = at(t)
+    let e: [f32; 6] = [0.0; 6]
+    let k: [f32; 6] = [0.0; 6]
+    let p: [f32; 6] = [0.0; 6]
+    for m in 0..6u64 {
+        e[m] = (if m == 0 { 1.0 } else { 0.55 * std.f32.pow(0.72, m.to_f32()) }) * h.between(0.85, 1.15)
+        k[m] = keep(long / (1.0 + 1.3 * m.to_f32()))
+    }
+    let slap = band(900.0 + 900.0 * v, 0.7)
+    let hit = v
+    let hk = keep(0.011)
+    for i in 0..at(long * 6.0) {
+        let u = i.to_f32() / RATE
+        let bend = 1.0 + 0.30 * std.f32.exp(-u * 30.0)
+        let x: f32 = 0.0
+        for m in 0..6u64 {
+            p[m] += hz * modes[m] * bend / RATE
+            if p[m] >= 1.0 { p[m] -= 1.0 }
+            x += std.f32.sin(TAU * p[m]) * e[m]
+            e[m] *= k[m]
+        }
+        let y = x * 0.55 + slap.low(h.next()) * hit * 0.9
+        hit *= hk
+        b.put(i0 + i, std.f32.tanh(y * 1.2) * std.f32.min(i.to_f32() / 30.0, 1.0), s)
+    }
+}

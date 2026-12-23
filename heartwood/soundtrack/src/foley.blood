@@ -1,0 +1,235 @@
+namespace wood
+
+// Things that happen close to the camera: breath, hearts, feet, leaves and water.
+
+/// One breath through nose or mouth. `size` below 1 is a bigger chest.
+fn breath(mut b: Layer, t: f32, long: f32, inward: bool, v: f32, size: f32, pan: f32) {
+    let h = Hiss.seed((t * 531.0).to_u32() + 11)
+    let a = band(1.0, 1.0)
+    let c = band(1.0, 1.0)
+    let d = band(5200.0 * size, 0.8)
+    let s = spot(v, pan, 0.10, 0.0)
+    let n = at(long)
+    let shake: f32 = 0.0
+    let i0 = at(t)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 {
+            shake += h.next() * 0.05 - shake * 0.02
+            if inward { a.tune(size * (1250.0 + 500.0 * u), 1.7); c.tune(size * 2900.0, 2.4) } else { a.tune(size * (1050.0 - 330.0 * u), 1.5); c.tune(size * (2300.0 - 400.0 * u), 2.0) }
+        }
+        let e = if inward { ramp(0.0, 0.60, u) * (1.0 - ramp(0.78, 1.0, u)) } else { ramp(0.0, 0.13, u) * std.f32.exp(-u * 2.4) * (1.0 - ramp(0.75, 1.0, u)) }
+        let x = h.next()
+        let y = a.mid(x) * 0.9 + c.mid(x) * (if inward { 0.55 } else { 0.38 }) + d.mid(x) * (if inward { 0.16 } else { 0.09 })
+        b.put(i0 + i, y * e * (1.0 + 0.6 * shake), s)
+    }
+}
+
+fn heart(mut b: Layer, t: f32, v: f32) {
+    for k in 0..2u32 {
+        let phase: f32 = 0.0
+        let i0 = at(t + k.to_f32() * 0.19)
+        let s = spot(v * (if k == 0 { 1.0 } else { 0.62 }), 0.0, 0.0, 0.04)
+        for i in 0..13000u64 {
+            let u = i.to_f32() / RATE
+            phase += TAU * (48.0 + 40.0 * std.f32.exp(-u * 40.0)) / RATE
+            // A second partial lets small speakers hear it.
+            b.put(i0 + i, (std.f32.sin(phase) + 0.35 * std.f32.sin(2.0 * phase) * std.f32.exp(-u * 20.0)) * std.f32.exp(-u * 17.0) * std.f32.min(u * 260.0, 1.0), s)
+        }
+    }
+}
+
+/// A dry twig giving way under a foot.
+fn twig(mut b: Layer, t: f32, v: f32, pan: f32) {
+    let h = Hiss.seed(313)
+    let gaps: [f32; 6] = [0.0, 0.011, 0.019, 0.034, 0.060, 0.075]
+    let loud: [f32; 6] = [0.55, 1.0, 0.45, 0.6, 0.22, 0.14]
+    for k in 0..6u64 {
+        let f = band(h.between(1100.0, 2300.0), 3.0)
+        let g = band(h.between(3000.0, 4800.0), 1.4)
+        let e: f32 = 1.0
+        let die = keep(h.between(0.0022, 0.0050))
+        let i0 = at(t + gaps[k])
+        for i in 0..1800u64 {
+            let x = h.next()
+            b.put(i0 + i, (f.mid(x) * 2.0 + g.mid(x) * 0.8) * e * std.f32.min(i.to_f32() / 8.0, 1.0), spot(v * loud[k], pan, 0.45, 0.10))
+            e *= die
+        }
+    }
+}
+
+/// Air moving past something quick or slow: the pitch of the rush climbs and falls.
+fn whoosh(mut b: Layer, t: f32, long: f32, peak: f32, lo: f32, hi: f32, v: f32, pan0: f32, pan1: f32) {
+    let h = Hiss.seed((t * 311.0).to_u32() + 5)
+    let f = Band {}
+    let g = Band {}
+    let n = at(long)
+    let i0 = at(t)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let e = if u < peak { std.f32.pow(ramp(0.0, peak, u), 1.6) } else { std.f32.pow(1.0 - ramp(peak, 1.0, u), 1.3) }
+        if i % STEP == 0 { f.tune(blend(lo, hi, e), 1.1); g.tune(blend(lo, hi, e) * 2.3, 0.8) }
+        let x = h.next()
+        b.put(i0 + i, (f.mid(x) + 0.30 * g.mid(x)) * e, spot(v, blend(pan0, pan1, u), 0.25, 0.10))
+    }
+}
+
+/// A springy leaf let go: a snap, then a flutter that slows and dies.
+fn leaf_flick(mut b: Layer, t: f32, v: f32, pan: f32, beat: f32) {
+    let h = Hiss.seed((t * 97.0).to_u32() + 1)
+    let f = band(1700.0, 1.0)
+    let g = band(4200.0, 0.8)
+    let i0 = at(t)
+    let phase: f32 = 0.0
+    for i in 0..at(0.75) {
+        let u = i.to_f32() / RATE
+        phase += TAU * beat / RATE
+        let snap = std.f32.exp(-u * 210.0) * 1.2
+        let wag = std.f32.pow(0.5 + 0.5 * std.f32.cos(phase), 3.0) * std.f32.exp(-u * 6.5) * 0.5
+        let x = h.next()
+        b.put(i0 + i, (f.mid(x) + 0.5 * g.mid(x)) * (snap + wag) * std.f32.min(u * 3000.0, 1.0) + std.f32.sin(TAU * 130.0 * u) * std.f32.exp(-u * 38.0) * 0.35 * std.f32.min(u * 600.0, 1.0), spot(v, pan, 0.35, 0.06))
+    }
+}
+
+/// A small wet body meeting wood or leaf.
+fn slap(mut b: Layer, t: f32, v: f32, pan: f32, hz: f32) {
+    let h = Hiss.seed((t * 211.0).to_u32() + 2)
+    let f = Band {}
+    let g = band(3000.0, 0.7)
+    let i0 = at(t)
+    for i in 0..at(0.16) {
+        let u = i.to_f32() / RATE
+        if i % STEP == 0 { f.tune(hz * (1.0 + 1.3 * std.f32.exp(-u * 60.0)), 1.6) }
+        let x = h.next()
+        b.put(i0 + i, (f.mid(x) * 1.5 * std.f32.exp(-u * 42.0) + g.mid(x) * 0.7 * std.f32.exp(-u * 120.0) + std.f32.sin(TAU * hz * 0.27 * u) * std.f32.exp(-u * 45.0) * 0.4) * std.f32.min(u * 1500.0, 1.0), spot(v, pan, 0.35, 0.05))
+    }
+    plink(mut b, t + 0.022, hz * 2.1, v * 0.35, pan, 0.3, 0.008)
+}
+
+/// A boot in wet earth: weight, mud, and the suck of it coming free. `wet` adds thrown water.
+fn boot(mut b: Layer, grains: Vec<Vec<f32>>, t: f32, v: f32, pan: f32, wet: f32, seed: u32) {
+    let h = Hiss.seed(seed * 53 + 3)
+    let mud = Band {}
+    let mud2 = Band {}
+    let grit = band(h.between(2400.0, 3400.0), 0.6)
+    let base = h.between(48.0, 58.0)
+    let tone = h.between(0.85, 1.2)
+    let phase: f32 = 0.0
+    let i0 = at(t)
+    let s = spot(v, pan, 0.22, 0.04)
+    for i in 0..at(0.34) {
+        let u = i.to_f32() / RATE
+        if i % STEP == 0 {
+            mud.tune(tone * (260.0 + 480.0 * ramp(0.02, 0.20, u)), 1.6)
+            mud2.tune(tone * (900.0 + 1400.0 * ramp(0.05, 0.22, u)), 2.4)
+        }
+        phase += TAU * (base + 60.0 * std.f32.exp(-u * 55.0)) / RATE
+        let x = h.next()
+        let thud = std.f32.sin(phase) * std.f32.exp(-u * 24.0) * 1.0
+        let press = std.f32.exp(-u * 34.0)
+        let suck = 0.55 * ramp(0.07, 0.14, u) * (1.0 - ramp(0.16, 0.30, u)) * (0.6 + 0.4 * std.f32.sin(TAU * 38.0 * u))
+        b.put(i0 + i, (thud + mud.mid(x) * (press * 1.1 + suck) + mud2.mid(x) * (press * 0.35 + suck * 0.6) * (0.4 + 0.6 * wet) + grit.mid(x) * std.f32.exp(-u * 70.0) * 0.45) * std.f32.min(u * 700.0, 1.0), s)
+    }
+    for _ in 0..(6.0 + 40.0 * wet).to_u32() {
+        let w = h.unit()
+        let g = if h.unit() < 0.6 { (h.unit() * 35.9).to_u64() } else { 36 + (h.unit() * 27.9).to_u64() }
+        b.drop(grains[g], t + 0.02 + 0.26 * w, spot(v * h.between(0.05, 0.28) * (1.0 - 0.7 * w), pan + h.next() * 0.35, 0.25, 0.0))
+    }
+}
+
+/// Cloth and straps moving with a running body.
+fn rustle(mut b: Layer, t: f32, long: f32, v: f32, pan: f32) {
+    let h = Hiss.seed((t * 401.0).to_u32() + 8)
+    let f = band(h.between(1500.0, 2600.0), 0.7)
+    let fold: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 { fold += h.next() * 0.4 - fold * 0.12 }
+        let e = std.f32.sin(3.14159 * u)
+        b.put(at(t) + i, f.mid(h.next()) * e * e * std.f32.max(0.7 + 0.6 * fold, 0.0), spot(v, pan, 0.15, 0.0))
+    }
+}
+
+/// Breaking through leaves: hundreds of them brushing, slapping and springing back.
+fn crash(mut b: Layer, grains: Vec<Vec<f32>>, t: f32, long: f32, v: f32) {
+    let h = Hiss.seed(515)
+    let body_ = Band {}
+    let hiss_ = Band {}
+    let flap: f32 = 0.0
+    let n = at(long)
+    let lead = 0.22
+    let i0 = at(t - lead)
+    for i in 0..n {
+        let u = i.to_f32() / RATE - lead
+        let e = if u < 0.0 { 0.30 * ramp(-lead, 0.0, u) } else { 0.30 + 0.70 * ramp(0.0, 0.03, u) * std.f32.exp(-u * 3.6) - 0.30 * ramp(0.1, long - lead, u) }
+        if i % STEP == 0 {
+            flap += h.next() * 0.5 - flap * 0.10
+            body_.tune(520.0 + 500.0 * std.f32.exp(-std.f32.max(u, 0.0) * 5.0), 0.8)
+            hiss_.tune(2300.0 + 1500.0 * std.f32.exp(-std.f32.max(u, 0.0) * 4.0), 0.6)
+        }
+        let x = h.next()
+        b.put(i0 + i, (body_.mid(x) * 0.55 + hiss_.mid(x) * 0.65) * std.f32.max(e, 0.0) * std.f32.max(1.0 + 0.55 * flap, 0.05), spot(v, 0.25 * std.f32.sin(u * 5.0), 0.30, 0.08))
+    }
+    for k in 0..260u32 {
+        let w = 0.0 - std.f32.ln(h.unit() * 0.98 + 0.02) * 0.24
+        let g = if k % 3 == 0 { 36 + (h.unit() * 17.9).to_u64() } else { (h.unit() * 35.9).to_u64() }
+        b.drop(grains[g], t - 0.05 + w, spot(v * h.between(0.10, 0.65) * std.f32.exp(0.0 - w * 1.5), h.next() * 0.8, 0.35, 0.05))
+    }
+    for k in 0..5u32 { leaf_flick(mut b, t + 0.02 + 0.13 * k.to_f32() + 0.05 * h.unit(), v * h.between(0.25, 0.55), h.next() * 0.7, h.between(17.0, 26.0)) }
+}
+
+/// The boot in the puddle, slowed right down. The hit lands at `t`; the water goes up, hangs, and rains back.
+fn great_splash(mut b: Layer, grains: Vec<Vec<f32>>, t: f32, back: f32, v: f32) {
+    let h = Hiss.seed(9090)
+    // The weight: a long note falling out of hearing.
+    let phase: f32 = 0.0
+    let i0 = at(t)
+    for i in 0..at(4.2) {
+        let u = i.to_f32() / RATE
+        phase += TAU * (31.0 + 46.0 * std.f32.exp(-u * 3.2)) / RATE
+        let e = std.f32.exp(-u * 1.35) * std.f32.min(u * 220.0, 1.0) * (1.0 - ramp(3.0, 4.2, u))
+        let x = std.f32.sin(phase) + 0.40 * std.f32.sin(2.0 * phase + 0.3) * std.f32.exp(-u * 1.8) + 0.18 * std.f32.sin(3.0 * phase) * std.f32.exp(-u * 3.0)
+        b.put(i0 + i, std.f32.tanh(x * 1.1) * e, spot(v * 0.62, 0.0, 0.0, 0.18))
+    }
+    // The burst: a wall of water that opens bright and closes dull.
+    for c in 0..2u32 {
+        let n = Hiss.seed(71 + c)
+        let slow = Hiss.seed(81 + c)
+        let f1 = Band {}
+        let f2 = Band {}
+        let low = band(210.0, 0.7)
+        let floor = band(130.0, 0.7)
+        let churn: f32 = 0.0
+        let s = spot(v, if c == 0 { -0.75 } else { 0.75 }, 0.22, 0.16)
+        for i in 0..at(3.4) {
+            let u = i.to_f32() / RATE
+            if i % STEP == 0 {
+                churn += slow.next() * 0.22 - churn * 0.035
+                f1.tune(500.0 + 5200.0 * std.f32.exp(-u * 1.7), 0.6)
+                f2.tune(1100.0 + 9500.0 * std.f32.exp(-u * 1.3), 0.6)
+            }
+            let e = std.f32.min(u * 160.0, 1.0) * (0.45 * std.f32.exp(-u * 5.0) + 0.75 * std.f32.exp(-u * 1.35)) * (1.0 - ramp(2.4, 3.4, u))
+            let x = n.next()
+            let y = floor.high(f2.low(f1.low(x))) * 1.0 + low.mid(x) * 1.1 * std.f32.exp(-u * 3.0)
+            b.put(i0 + i, y * e * std.f32.max(1.0 + 0.30 * churn, 0.1), s)
+        }
+    }
+    // Bubbles and strings of drops inside it, low and large at first.
+    for _ in 0..420u32 {
+        let w = std.f32.pow(h.unit(), 1.8) * 1.9
+        let hz = h.between(240.0, 950.0) + 900.0 * h.unit() * clamp01(w)
+        plink(mut b, t + 0.01 + w, hz, v * h.between(0.02, 0.13) * std.f32.exp(0.0 - w * 0.8), h.next() * 0.85, 0.35, h.unit() * 0.02)
+    }
+    for _ in 0..900u32 {
+        let w = std.f32.pow(h.unit(), 1.5) * 1.6
+        b.drop(grains[(h.unit() * 53.9).to_u64()], t + w, spot(v * h.between(0.03, 0.17) * std.f32.exp(0.0 - w * 1.2), h.next() * 0.9, 0.35, 0.05))
+    }
+    // It comes down again: a thickening patter, then the last few.
+    for _ in 0..360u32 {
+        let w = (h.unit() + h.unit() + h.unit()) * 0.72 + 1.3 * std.f32.pow(h.unit(), 5.0)
+        let close = std.f32.pow(h.unit(), 4.0)
+        let pan = h.next() * 0.9
+        if h.unit() < 0.45 { plink(mut b, back + w - 0.4, h.between(420.0, 1900.0), v * (0.035 + 0.28 * close), pan, 0.40, h.between(0.004, 0.02)) } else { b.drop(grains[(h.unit() * 63.9).to_u64()], back + w - 0.4, spot(v * (0.04 + 0.36 * close), pan, 0.35, 0.05)) }
+    }
+}

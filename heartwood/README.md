@@ -30,7 +30,7 @@ Everything after that is this project's own: acting, skin, eyes, hair, sweat, ra
 | `src/stage.blood` | Runs the passes for each exposure |
 | `src/frogs.blood`, `src/sky.blood`, `src/runner.blood` | The scenes without faces |
 | `web/edit.js` | The cut: which shot runs, and for how long |
-| `soundtrack/` | Insects, breath, heartbeat, storm and music |
+| `soundtrack/` | The five-note theme, players, storm, forest and close-up effects, all synthesised |
 
 JavaScript only passes WebGL calls through (`web/shell.js`) and saves frames (`farm.js`).
 

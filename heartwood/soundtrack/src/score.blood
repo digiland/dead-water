@@ -1,223 +1,546 @@
 namespace wood
 
-// The sound of HEARTWOOD: insects and birds, breath and heartbeat, first drops, the storm, and
-// what is left when it passes. Every sound is computed here.
+// The sound of HEARTWOOD: the forest, the storm, the people in it, and one simple tune.
+// Everything is computed here; nothing is recorded.
 
-const RATE: f32 = 48000.0
-const TAU: f32 = 6.2831853
-const LENGTH: f32 = 24.6
+// ---- The cut. Shot lengths as in web/edit.js; each S is the second at which that shot begins. ----
+const S20: f32 = 0.0          // 8.0 dawn, the bird over the canopy
+const S10: f32 = S20 + 8.0    // 7.0 a frog wakes and leaps
+const S0: f32 = S10 + 7.0     // 4.4 she stops
+const S1: f32 = S0 + 4.4      // 3.6 her eyes
+const S11: f32 = S1 + 3.6     // 4.0 frogs scatter
+const S21: f32 = S11 + 4.0    // 8.0 the storm front
+const S2: f32 = S21 + 8.0     // 4.4 first drops on the hunter
+const S30: f32 = S2 + 4.4     // 5.0 the puddle
+const S31: f32 = S30 + 5.0    // 6.0 he runs
+const S32: f32 = S31 + 6.0    // 6.0 the splash
+const S3: f32 = S32 + 6.0     // 5.8 the sky opens on her
+const S33: f32 = S3 + 5.8     // 5.0 he comes through the leaves
+const S4: f32 = S33 + 5.0     // 5.0 he has found her
+const S5: f32 = S4 + 5.0      // 4.4 she has seen him
+const S12: f32 = S5 + 4.4     // 5.0 a frog in the rain
+const S22: f32 = S12 + 5.0    // 8.0 the storm breaks
+const S6: f32 = S22 + 8.0     // 6.4 she lets the breath go; the title
+const LENGTH: f32 = S6 + 6.4
 
-fn ns(s: f32) -> u64 { (s.to_f64() * 1000000000.0).to_u64() }
-fn ramp(a: f32, b: f32, t: f32) -> f32 { let x = std.f32.clamp((t - a) / (b - a), 0.0, 1.0); x * x * (3.0 - 2.0 * x) }
+// ---- The cues. Shift any of these to follow the picture. ----
+/// Wing beats of the great bird in the dawn, and its call.
+const DAWN_WINGS: [f32; 7] = [S20 + 2.55, S20 + 3.05, S20 + 3.56, S20 + 4.08, S20 + 4.62, S20 + 6.35, S20 + 6.90]
+const DAWN_CALL: f32 = S20 + 4.95
+/// The waking frog: dew falling, throat clicks, one soft croak, the leap in slow motion.
+const DEW: [f32; 5] = [S10 + 0.55, S10 + 1.45, S10 + 2.70, S10 + 3.95, S10 + 4.55]
+const THROAT: [f32; 5] = [S10 + 1.05, S10 + 1.23, S10 + 2.15, S10 + 3.40, S10 + 3.56]
+const WAKE_CROAK: f32 = S10 + 2.95
+const LEAP: f32 = S10 + 5.20
+const LEAP_LONG: f32 = 0.95
+/// She stops.
+const TWIG: f32 = S0 + 0.60
+const HEART_FROM: f32 = S0 + 1.35
+/// Her eyes: the sting.
+const STING: f32 = S1 + 1.0
+/// The frogs on the log: when each jumps, and when each lands wet.
+const SCATTER: [f32; 2] = [S11 + 1.30, S11 + 2.10]
+const SCATTER_LAND: [f32; 2] = [S11 + 1.72, S11 + 2.54]
+/// The storm front.
+const ROLL_A: f32 = S21 + 3.0
+const ROLL_B: f32 = S21 + 6.0
+const STORM_WINGS: [f32; 6] = [S21 + 0.95, S21 + 1.38, S21 + 1.80, S21 + 2.22, S21 + 2.64, S21 + 3.08]
+/// First drops on the hunter: on leaves, then on cloth and skin.
+const HUNTER_DROPS: [f32; 9] = [S2 + 0.55, S2 + 1.20, S2 + 1.62, S2 + 2.20, S2 + 2.55, S2 + 3.02, S2 + 3.35, S2 + 3.80, S2 + 4.10]
+/// Drops landing in the puddle.
+const PUDDLE: [f32; 13] = [S30 + 0.40, S30 + 1.05, S30 + 1.50, S30 + 1.95, S30 + 2.20, S30 + 2.62, S30 + 2.90, S30 + 3.25, S30 + 3.50, S30 + 3.85, S30 + 4.15, S30 + 4.48, S30 + 4.75]
+/// His steps: the first, heard coming, and the time between them. Drums and strings keep the same beat.
+const STEP_FIRST: f32 = S30 + 3.80
+const STEP_GAP: f32 = 0.35714286
+const RUN_FIRST: f32 = S31 + 0.10
+/// The boot in the puddle, and when the water comes back down.
+const SPLASH: f32 = S32 + 1.05
+const SPLASH_BACK: f32 = S32 + 3.0
+/// Thunder over her, and lightning's crack just before.
+const SKY_OPENS: f32 = S3 + 0.05
+const SECOND_CLAP: f32 = S3 + 3.7
+/// He bursts through; then his steps slow to a stop.
+const CRASH: f32 = S33 + 1.0
+const SLOWING: [f32; 6] = [S33 + 0.28, S33 + 0.64, S33 + 1.22, S33 + 1.70, S33 + 2.30, S33 + 3.05]
+/// The frog in the rain.
+const DROP_HIT: f32 = S12 + 1.55
+const HOP: f32 = S12 + 2.75
+const HOP_SPLASH: f32 = S12 + 3.20
+const HOPE_CROAK: f32 = S12 + 4.05
+/// The storm breaks: a wing glide passes.
+const GLIDE: f32 = S22 + 3.0
+const GLIDE_CALL: f32 = S22 + 5.35
+/// The end.
+const EXHALE: f32 = S6 + 1.0
+const TITLE: f32 = S6 + 4.1
 
-/// Cheap white noise.
-struct Hiss { state: u32 }
-fn Hiss.next(mut h: Hiss) -> f32 {
-    h.state = h.state ^ h.state.wrapping_mul(8192u32)
-    h.state = h.state ^ (h.state >> 17u32)
-    h.state = h.state ^ h.state.wrapping_mul(32u32)
-    h.state.to_f32() / 2147483648.0 - 1.0
+/// Two rooms: scattered echoes off near trees, and a wide valley that music and thunder share.
+struct Rooms { nl: Vec<f32>, nr: Vec<f32>, fl: Vec<f32>, fr: Vec<f32> }
+
+/// Adds a string section to the music through its wooden bodies, with its send to the valley.
+fn seat(mut music: Layer, raw: Vec<f32>, size: f32, gain: f32, far: f32) {
+    let out: Vec<f32> = Vec.filled(raw.len(), 0.0)
+    ring(mut out, raw, body(size, 5), body(size, 6), gain)
+    for i in 0..out.len() { music.dry[i] += out[i]; music.far[i] += out[i] * far }
 }
 
-/// A one-pole low-pass filter.
-struct Soft { y: f32 = 0.0 }
-fn Soft.pass(mut f: Soft, x: f32, hz: f32) -> f32 {
-    f.y += (x - f.y) * (1.0 - std.f32.exp(-TAU * hz / RATE))
-    f.y
-}
-
-/// A resonance: rings at one pitch when struck by noise.
-struct Ring { a: f32 = 0.0, b: f32 = 0.0 }
-fn Ring.pass(mut f: Ring, x: f32, hz: f32, q: f32) -> f32 {
-    let g = std.f32.min(TAU * hz / RATE, 1.2)
-    f.a += g * (x - f.a / q - f.b)
-    f.b += g * f.a
-    f.a / q
-}
-
-fn add(mut mix: Vec<f32>, t: f32, i: u64, x: f32, pan: f32) {
-    let j = ((t * RATE).to_u64() + i) * 2
-    if j + 1 >= mix.len() { return }
-    mix[j] += x * std.f32.sqrt(0.5 - 0.5 * pan)
-    mix[j + 1] += x * std.f32.sqrt(0.5 + 0.5 * pan)
-}
-
-/// How hard it is raining at each moment, as in the picture.
-fn rain_at(t: f32) -> f32 {
-    if t < 12.4 { return 0.16 * ramp(8.2, 12.3, t) }
-    if t < 18.2 { return 0.75 + 0.25 * ramp(12.4, 13.4, t) }
-    0.42 * (1.0 - ramp(18.2, 21.6, t)) + 0.05 * (1.0 - ramp(22.0, 24.4, t))
-}
-
-/// Insects, leaves, rain and the low air under it all.
-fn forest(mut mix: Vec<f32>) {
-    let hiss = Hiss { state: 99991 }
-    let bugs: Vec<Ring> = [Ring {}, Ring {}, Ring {}, Ring {}]
-    let air: Vec<Soft> = [Soft {}, Soft {}, Soft {}, Soft {}, Soft {}, Soft {}]
-    let near: Vec<Ring> = [Ring {}, Ring {}]
-    let patter: [f32; 2] = [0.0; 2]
-    for i in 0..mix.len() / 2 {
-        let t = i.to_f32() / RATE
-        // The forest goes quiet when she does, and stays quiet through the storm.
-        let life = ramp(0.0, 0.9, t) * (1.0 - 0.88 * ramp(2.1, 2.7, t)) + 0.55 * ramp(20.0, 22.0, t)
-        let life_ = life * (1.0 - ramp(23.2, 24.5, t))
-        let r = rain_at(t)
-        for c in 0..2u64 {
-            let n = hiss.next()
-            let far = if c == 0 { 1.0 } else { 0.93 }
-            let sing = 0.5 + 0.5 * std.f32.sin(t * TAU * (31.0 * far)) * (0.6 + 0.4 * std.f32.sin(t * 0.9 + c.to_f32()))
-            let chirr = bugs[c].pass(n, 4300.0 * far, 14.0) * sing * 0.55 + bugs[c + 2].pass(n, 6100.0 * far, 22.0) * (if std.f32.fract(t * 2.3 + c.to_f32() * 0.4) < 0.45 { 0.9 } else { 0.05 }) * 0.40
-            let hum = air[c].pass(n, 160.0) * 0.55 * (0.7 + 0.3 * std.f32.sin(t * 0.7 + c.to_f32() * 2.0))
-            let sheet = (n - air[c + 2].pass(n, 420.0)) * 0.5
-            let wash = air[c + 4].pass(sheet, 1800.0 + 4200.0 * r)
-            // Single drops hitting leaves close by.
-            if hiss.next() > 1.0 - 0.0011 * r - 0.00016 * ramp(18.0, 19.0, t) * (1.0 - ramp(23.0, 24.4, t)) { patter[c] = 0.5 + 0.5 * hiss.next().abs() }
-            patter[c] = patter[c] * 0.9935
-            let tick = near[c].pass(hiss.next() * patter[c], 1500.0 + 700.0 * std.f32.sin(t * 37.0), 2.2)
-            mix[i * 2 + c] += chirr * life_ * 0.46 + hum * 0.32 * (1.0 - ramp(23.2, 24.5, t)) + wash * std.f32.pow(r, 1.15) * 0.62 + tick * 1.1 * std.f32.min(r * 3.0 + 0.4, 1.0)
+/// Five-part string chords, low to high. Rows of: start, length, strength, then five pitches.
+fn chords(mut high: Vec<f32>, mut low: Vec<f32>, rows: [f32], bright: f32, soft_in: f32, seed: u32) {
+    for q in 0..rows.len() / 8 {
+        let t = rows[q * 8]
+        let d = rows[q * 8 + 1]
+        let v = rows[q * 8 + 2]
+        for k in 0..5u64 {
+            let m = rows[q * 8 + 3 + k]
+            if m < 1.0 { continue }
+            let id = seed + q.to_u32() * 5 + k.to_u32()
+            let weight = [0.85f32, 0.62, 0.50, 0.50, 0.54][k]
+            let b = Bow { players: [2u32, 4, 4, 5, 6][k], pan: [0.10f32, 0.28, 0.14, -0.10, -0.36][k], wide: [0.08f32, 0.15, 0.25, 0.25, 0.28][k], bright: bright * 0.75, attack: soft_in, release: 0.42, vibrato: [5.0f32, 9.0, 10.0, 11.0, 12.0][k], gain: weight }
+            if k < 3 { bowed(mut low, [t, d, m, v], b, id) } else { bowed(mut high, [t, d, m, v], b, id) }
         }
     }
 }
 
-/// A bird: a few falling whistles.
-fn bird(mut mix: Vec<f32>, at: f32, hz: f32, notes: u32, pan: f32, loud: f32) {
-    for k in 0..notes {
-        let start = at + k.to_f32() * 0.17
-        let phase: f32 = 0.0
-        let len = (0.13 * RATE).to_u64()
-        for i in 0..len {
-            let u = i.to_f32() / len.to_f32()
-            let f = hz * (1.0 + 0.22 * std.f32.sin(u * 3.14159) - 0.10 * k.to_f32() * u)
-            phase += TAU * f / RATE
-            let e = std.f32.sin(u * 3.14159)
-            let x = (std.f32.sin(phase) + 0.18 * std.f32.sin(phase * 2.0)) * e * e * loud
-            add(mut mix, start, i, x, pan)
-            // Echo off the trees.
-            add(mut mix, start + 0.19, i, x * 0.28, -pan)
-            add(mut mix, start + 0.41, i, x * 0.12, pan * 0.4)
+/// A tune for a whole section, with its own bows and slurs.
+fn tune(mut out: Vec<f32>, notes: [f32], players: u32, pan: f32, bright: f32, gain: f32, seed: u32) {
+    bowed(mut out, notes, Bow { players, pan, wide: if players > 1 { 0.30 } else { 0.0 }, bright, attack: 0.10, release: 0.34, vibrato: if players > 1 { 15.0 } else { 19.0 }, glide: 0.030, gain: gain * 1.45 }, seed)
+}
+
+/// The music. The tune is five notes: up a fifth, one step more, back, and down home.
+fn play(mut m: Layer) {
+    let n = m.dry.len()
+    let high: Vec<f32> = Vec.filled(n, 0.0)
+    let low: Vec<f32> = Vec.filled(n, 0.0)
+
+    // Dawn, in D major: the tune on a wooden flute over slow strings.
+    let a = S20
+    chords(mut high, mut low, [
+        a + 0.10, 2.35, 0.36, 38.0, 45.0, 54.0, 57.0, 62.0,
+        a + 2.25, 2.10, 0.40, 43.0, 50.0, 55.0, 59.0, 62.0,
+        a + 4.15, 2.00, 0.42, 35.0, 47.0, 54.0, 59.0, 62.0,
+        a + 5.95, 1.35, 0.38, 33.0, 45.0, 52.0, 57.0, 62.0,
+        a + 7.00, 1.50, 0.34, 33.0, 45.0, 52.0, 57.0, 61.0,
+    ], 0.75, 0.55, 100)
+    flute(mut m, [
+        a + 0.85, 0.62, 74.0, 0.55, a + 1.40, 1.15, 81.0, 0.72, a + 2.50, 1.00, 83.0, 0.78, a + 3.45, 0.50, 81.0, 0.62,
+        a + 3.92, 1.60, 78.0, 0.70, a + 5.75, 0.34, 74.0, 0.42, a + 6.05, 1.70, 76.0, 0.60,
+    ], 0.36, -0.12, 0.60, 21)
+    harp(mut m, [a + 0.12, 4.0, 50.0, 0.40, a + 2.27, 4.0, 55.0, 0.36, a + 4.17, 4.0, 47.0, 0.38, a + 4.62, 4.0, 66.0, 0.24, a + 5.97, 4.0, 57.0, 0.34], 0.20, 0.30, 0.50)
+
+    // The frog: little wooden notes, high still strings, and a lift under the leap.
+    let b = S10
+    chords(mut high, mut low, [
+        b + 0.30, 4.30, 0.24, 0.0, 0.0, 50.0, 57.0, 69.0,
+        b + 4.40, 1.00, 0.34, 43.0, 50.0, 59.0, 62.0, 69.0,
+        LEAP + 0.05, 1.75, 0.46, 38.0, 45.0, 57.0, 66.0, 76.0,
+    ], 0.55, 0.60, 160)
+    marimba(mut m, [b + 0.90, 1.0, 62.0, 0.42, b + 1.35, 1.0, 69.0, 0.46, b + 2.02, 1.0, 71.0, 0.44, b + 2.47, 1.0, 69.0, 0.38, b + 3.60, 1.0, 66.0, 0.42, b + 4.27, 1.0, 64.0, 0.40, b + 4.72, 1.0, 62.0, 0.36], 0.22, -0.10, 0.45)
+    harp(mut m, [LEAP - 0.02, 4.0, 62.0, 0.50, LEAP + 0.10, 4.0, 69.0, 0.52, LEAP + 0.22, 4.0, 74.0, 0.52, LEAP + 0.35, 4.0, 78.0, 0.50, LEAP + 0.49, 4.0, 81.0, 0.48, LEAP + 0.65, 4.0, 88.0, 0.40], 0.20, 0.10, 0.60)
+
+    // She stops: one low note holds, one high one hangs over it.
+    let c = S0
+    bowed(mut low, [c + 0.15, 4.0, 38.0, 0.30, c + 4.2, 1.1, 38.0, 0.36], Bow { players: 3, pan: 0.2, attack: 0.9, release: 0.5, bright: 0.5, vibrato: 3.0 }, 200)
+    bowed(mut high, [c + 0.8, 3.7, 74.0, 0.13], Bow { players: 3, pan: -0.3, attack: 1.1, release: 0.7, bright: 0.4, vibrato: 4.0, gain: 0.7 }, 201)
+
+    // The sting: strings bite a semitone apart and shiver away.
+    let d = STING
+    for p in [(75.0f32, -0.45f32), (74.0f32, -0.2f32), (69.0f32, 0.1f32), (68.0f32, 0.3f32)] {
+        bowed(mut high, [d - 0.015, 0.16, p.0, 0.95, d + 0.15, 1.6, p.0, 0.20], Bow { players: 4, pan: p.1, attack: 0.022, release: 0.75, bright: 0.85, vibrato: 6.0, shiver: 13.0, air: 0.10, gain: 0.52 }, 210 + p.0.to_u32())
+    }
+    bowed(mut low, [d - 0.015, 0.35, 38.0, 1.0, d + 0.35, 2.4, 38.0, 0.34], Bow { players: 4, pan: 0.1, attack: 0.03, release: 0.6, bright: 0.8, vibrato: 3.0, gain: 0.9 }, 220)
+    skin(mut m, d, 52.0, 0.42, 0.0, 0.55, 0.45, 1)
+
+    // Frogs away: a plucked scamper after each, over a held low string that begins to grow.
+    let e = S11
+    for q in 0..2u64 {
+        let t = SCATTER[q]
+        let up = q.to_f32() * 3.0
+        marimba(mut m, [t, 1.0, 50.0 + up, 0.75, t + 0.105, 1.0, 57.0 + up, 0.60, t + 0.21, 1.0, 62.0 + up, 0.62, t + 0.315, 1.0, 65.0 + up, 0.62, t + 0.42, 1.0, 69.0 + up, 0.55], 0.26, -0.2 + 0.4 * q.to_f32(), 0.35)
+        skin(mut m, t, 96.0, 0.20, -0.2 + 0.4 * q.to_f32(), 0.20, 0.35, 11 + q.to_u32())
+    }
+    bowed(mut low, [e + 0.1, 3.9, 38.0, 0.30], Bow { players: 3, pan: 0.2, attack: 1.4, release: 0.5, bright: 0.6, vibrato: 3.0 }, 230)
+    bowed(mut low, [e + 2.7, 1.5, 45.0, 0.36], Bow { players: 4, pan: 0.3, attack: 0.9, release: 0.4, bright: 0.7, vibrato: 4.0, shiver: 12.0 }, 231)
+
+    // The storm front: the tune turned to minor in low horns, rising.
+    let f = S21
+    chords(mut high, mut low, [
+        f + 0.10, 2.05, 0.45, 38.0, 45.0, 53.0, 57.0, 62.0,
+        f + 2.05, 2.00, 0.55, 34.0, 46.0, 53.0, 58.0, 62.0,
+        f + 4.00, 2.05, 0.66, 31.0, 43.0, 50.0, 58.0, 67.0,
+        f + 6.00, 1.95, 0.80, 33.0, 45.0, 52.0, 61.0, 69.0,
+    ], 0.85, 0.40, 240)
+    horns(mut m, [f + 0.35, 0.70, 50.0, 0.46, f + 1.00, 1.05, 57.0, 0.60, f + 2.05, 1.30, 58.0, 0.70, f + 3.35, 0.65, 57.0, 0.62, f + 4.00, 1.95, 53.0, 0.80, f + 6.00, 1.90, 52.0, 0.92], 0.32, -0.15, 0.55, 3)
+    horns(mut m, [f + 0.10, 1.90, 38.0, 0.44, f + 2.05, 1.90, 34.0, 0.56, f + 4.00, 1.95, 31.0, 0.72, f + 6.00, 1.90, 33.0, 0.90], 0.34, 0.20, 0.50, 4)
+    horns(mut m, [f + 4.00, 1.95, 46.0, 0.62, f + 6.00, 1.90, 45.0, 0.84], 0.26, 0.05, 0.55, 5)
+    for h in [(0.10f32, 0.34f32), (2.05f32, 0.42f32), (4.00f32, 0.55f32), (5.40f32, 0.30f32), (5.70f32, 0.36f32), (6.00f32, 0.68f32), (7.00f32, 0.34f32), (7.50f32, 0.42f32)] { skin(mut m, f + h.0, 47.0, h.1, 0.05, 0.60, 0.45, (h.0 * 10.0).to_u32()) }
+
+    // First drops: a lone low string wonders.
+    let g = S2
+    chords(mut high, mut low, [g + 0.0, 4.6, 0.24, 38.0, 45.0, 0.0, 0.0, 0.0], 0.45, 0.7, 280)
+    tune(mut low, [g + 0.55, 0.75, 50.0, 0.50, g + 1.25, 1.35, 57.0, 0.62, g + 2.65, 0.85, 58.0, 0.62, g + 3.45, 1.25, 55.0, 0.52], 1, 0.12, 0.60, 0.46, 290)
+
+    // The puddle: harp answers the drops; the drums hear him coming.
+    let p = S30
+    harp(mut m, [PUDDLE[0] + 0.02, 3.0, 74.0, 0.34, PUDDLE[1] + 0.02, 3.0, 69.0, 0.34, PUDDLE[3] + 0.02, 3.0, 70.0, 0.34, PUDDLE[5] + 0.02, 3.0, 69.0, 0.32, PUDDLE[7] + 0.02, 3.0, 65.0, 0.32], 0.17, 0.0, 0.60)
+    bowed(mut low, [p + 0.2, 4.7, 38.0, 0.26], Bow { players: 3, pan: 0.2, attack: 1.0, release: 0.12, bright: 0.5, vibrato: 3.0 }, 300)
+    bowed(mut high, [p + 2.9, 2.1, 62.0, 0.42], Bow { players: 5, pan: -0.2, attack: 1.5, release: 0.12, bright: 0.7, vibrato: 4.0, shiver: 12.0, gain: 0.7 }, 301)
+    for k in 0..4u32 { skin(mut m, STEP_FIRST + k.to_f32() * STEP_GAP, 62.0, 0.12 + 0.07 * k.to_f32(), 0.0, 0.30, 0.45, 40 + k) }
+
+    // The run: drums on his steps, low strings digging, the minor tune shouted over the top; cut dead.
+    run(mut m, mut high, mut low)
+
+    // After the splash: almost nothing, one far high note, and the next chord drawn in.
+    let s = SPLASH
+    bowed(mut high, [s + 0.9, 3.9, 81.0, 0.12], Bow { players: 4, pan: -0.2, attack: 1.4, release: 0.5, bright: 0.35, vibrato: 5.0, gain: 0.8 }, 340)
+    bowed(mut high, [s + 1.7, 3.2, 74.0, 0.14], Bow { players: 4, pan: 0.2, attack: 1.3, release: 0.4, bright: 0.35, vibrato: 5.0, gain: 0.8 }, 341)
+    bowed(mut low, [S3 - 1.5, 1.5, 45.0, 0.45, S3, 0.2, 38.0, 0.7], Bow { players: 5, pan: 0.2, attack: 1.0, release: 0.2, bright: 0.7, vibrato: 6.0 }, 342)
+
+    // The sky opens: all the strings, the tune in minor and high, reaching further than before.
+    let u = S3
+    chords(mut high, mut low, [
+        u + 0.05, 1.50, 0.80, 38.0, 45.0, 53.0, 62.0, 69.0,
+        u + 1.50, 1.50, 0.82, 34.0, 46.0, 53.0, 62.0, 70.0,
+        u + 2.95, 1.45, 0.88, 41.0, 48.0, 57.0, 60.0, 69.0,
+        u + 4.35, 1.55, 0.84, 36.0, 48.0, 55.0, 64.0, 67.0,
+        S33 + 0.05, 1.10, 0.74, 34.0, 46.0, 53.0, 62.0, 65.0,
+        S33 + 1.05, 2.10, 0.46, 31.0, 43.0, 50.0, 58.0, 62.0,
+        S33 + 3.05, 1.95, 0.30, 33.0, 45.0, 52.0, 57.0, 62.0,
+    ], 1.0, 0.22, 350)
+    let cry: [f32; 48] = [
+        u + 0.15, 0.55, 74.0, 0.80, u + 0.62, 0.95, 81.0, 0.95, u + 1.55, 0.95, 82.0, 0.98, u + 2.45, 0.55, 81.0, 0.88,
+        u + 2.95, 0.95, 84.0, 1.00, u + 3.85, 0.50, 82.0, 0.90, u + 4.35, 1.45, 79.0, 0.94, S33 + 0.05, 1.05, 77.0, 0.80,
+        S33 + 1.10, 0.80, 74.0, 0.52, S33 + 1.90, 1.15, 77.0, 0.44, S33 + 3.05, 0.95, 76.0, 0.34, S33 + 4.00, 0.90, 76.0, 0.20,
+    ]
+    tune(mut high, cry, 8, -0.30, 1.0, 1.08, 370)
+    tune(mut high, lower(cry, 12.0), 5, 0.12, 0.9, 0.74, 371)
+    horns(mut m, [u + 0.05, 1.45, 38.0, 0.66, u + 1.50, 1.45, 34.0, 0.68, u + 2.95, 1.40, 41.0, 0.70, u + 4.35, 1.45, 36.0, 0.66, S33 + 0.05, 1.0, 34.0, 0.60], 0.24, 0.20, 0.55, 6)
+    for h in [(0.05f32, 0.72f32), (1.50f32, 0.46f32), (2.95f32, 0.60f32), (4.35f32, 0.46f32), (5.08f32, 0.28f32), (5.45f32, 0.36f32), (5.85f32, 0.55f32)] { skin(mut m, u + h.0, 47.0, h.1, 0.0, 0.62, 0.45, 60 + (h.0 * 10.0).to_u32()) }
+    skin(mut m, CRASH, 50.0, 0.55, 0.0, 0.55, 0.5, 70)
+
+    // He has found her: the tune comes home to major, very quietly, on one flute.
+    let v = S4
+    chords(mut high, mut low, [
+        v + 0.00, 2.60, 0.24, 38.0, 45.0, 54.0, 57.0, 62.0,
+        v + 2.50, 1.35, 0.27, 43.0, 50.0, 55.0, 59.0, 62.0,
+        v + 3.75, 1.45, 0.31, 42.0, 50.0, 57.0, 62.0, 66.0,
+    ], 0.55, 0.55, 400)
+    flute(mut m, [v + 0.55, 0.62, 62.0, 0.50, v + 1.12, 1.20, 69.0, 0.62, v + 2.40, 0.82, 71.0, 0.66, v + 3.20, 0.55, 69.0, 0.56, v + 3.75, 1.25, 66.0, 0.56], 0.38, 0.05, 0.60, 22)
+
+    // She has seen him: the strings take it from the flute and climb.
+    let w = S5
+    chords(mut high, mut low, [
+        w + 0.00, 1.45, 0.48, 35.0, 47.0, 54.0, 62.0, 66.0,
+        w + 1.40, 1.75, 0.60, 43.0, 50.0, 59.0, 62.0, 67.0,
+        w + 3.05, 1.45, 0.62, 45.0, 52.0, 57.0, 64.0, 69.0,
+        S12 + 0.05, 2.20, 0.34, 38.0, 45.0, 54.0, 62.0, 66.0,
+        S12 + 2.15, 1.65, 0.28, 43.0, 50.0, 55.0, 62.0, 67.0,
+        S12 + 3.70, 1.40, 0.48, 33.0, 45.0, 52.0, 61.0, 67.0,
+    ], 0.85, 0.35, 420)
+    let sees: [f32; 28] = [w + 0.12, 0.52, 74.0, 0.62, w + 0.60, 0.85, 81.0, 0.78, w + 1.42, 0.85, 83.0, 0.84, w + 2.24, 0.85, 86.0, 0.92, w + 3.05, 0.72, 85.0, 0.84, w + 3.75, 0.75, 81.0, 0.66, S12 + 0.08, 1.60, 81.0, 0.30]
+    tune(mut high, sees, 8, -0.30, 0.9, 0.85, 440)
+    tune(mut high, lower(sees, 12.0), 5, 0.15, 0.8, 0.55, 441)
+    skin(mut m, w + 1.40, 47.0, 0.26, 0.0, 0.6, 0.5, 80)
+
+    // The frog in the rain: the tune in small wooden notes and harp.
+    let x = S12
+    marimba(mut m, [x + 0.62, 1.0, 62.0, 0.42, x + 0.97, 1.0, 69.0, 0.46, DROP_HIT, 1.0, 71.0, 0.48, x + 1.95, 1.0, 69.0, 0.42, x + 2.35, 1.0, 66.0, 0.42], 0.24, 0.1, 0.45)
+    harp(mut m, [x + 0.62, 4.0, 74.0, 0.26, DROP_HIT, 4.0, 83.0, 0.28, HOP, 4.0, 62.0, 0.44, HOP + 0.11, 4.0, 67.0, 0.44, HOP + 0.22, 4.0, 71.0, 0.44, HOP + 0.33, 4.0, 74.0, 0.42], 0.20, -0.15, 0.60)
+    skin(mut m, S22 - 1.05, 47.0, 0.16, 0.0, 0.5, 0.5, 81)
+    skin(mut m, S22 - 0.52, 47.0, 0.26, 0.0, 0.5, 0.5, 82)
+
+    // The storm breaks: the whole tune, everyone, in the sun. Its last notes wait for the title.
+    let y = S22
+    chords(mut high, mut low, [
+        y + 0.02, 1.98, 0.78, 38.0, 45.0, 57.0, 66.0, 69.0,
+        y + 1.92, 1.40, 0.80, 43.0, 50.0, 59.0, 62.0, 67.0,
+        y + 3.27, 1.40, 0.82, 35.0, 47.0, 54.0, 62.0, 66.0,
+        y + 4.58, 1.40, 0.82, 33.0, 45.0, 52.0, 61.0, 64.0,
+        y + 5.89, 1.30, 0.90, 38.0, 45.0, 54.0, 62.0, 66.0,
+        y + 7.10, 1.05, 0.80, 43.0, 50.0, 59.0, 62.0, 67.0,
+    ], 0.95, 0.26, 460)
+    let sun: [f32; 40] = [
+        y + 0.05, 0.62, 74.0, 0.80, y + 0.62, 1.32, 81.0, 0.94, y + 1.92, 0.95, 83.0, 0.96, y + 2.82, 0.50, 81.0, 0.84, y + 3.27, 1.36, 78.0, 0.90,
+        y + 4.58, 1.34, 76.0, 0.88, y + 5.89, 0.46, 74.0, 0.84, y + 6.30, 0.84, 81.0, 0.96, y + 7.10, 0.45, 83.0, 0.96, y + 7.50, 0.62, 86.0, 0.98,
+    ]
+    tune(mut high, sun, 8, -0.32, 0.95, 0.88, 480)
+    tune(mut high, lower(sun, 12.0), 6, 0.10, 0.9, 0.62, 481)
+    tune(mut low, [y + 0.62, 1.30, 57.0, 0.60, y + 1.92, 0.70, 59.0, 0.62, y + 2.60, 0.68, 62.0, 0.66, y + 3.27, 0.70, 62.0, 0.66, y + 3.95, 0.66, 59.0, 0.60, y + 4.58, 0.70, 57.0, 0.62, y + 5.26, 0.64, 61.0, 0.66, y + 5.89, 1.20, 62.0, 0.70, y + 7.10, 0.90, 59.0, 0.60], 4, 0.22, 0.8, 0.70, 482)
+    horns(mut m, [y + 0.05, 1.85, 50.0, 0.62, y + 1.92, 1.30, 55.0, 0.64, y + 3.27, 1.28, 54.0, 0.62, y + 4.58, 1.28, 52.0, 0.62, y + 5.89, 1.18, 57.0, 0.70, y + 7.10, 0.85, 59.0, 0.62], 0.24, 0.22, 0.60, 7)
+    flute(mut m, [y + 2.0, 0.30, 86.0, 0.40, y + 2.28, 0.30, 88.0, 0.42, y + 2.56, 0.68, 90.0, 0.50, y + 3.95, 0.30, 86.0, 0.40, y + 4.25, 0.32, 88.0, 0.42, y + 4.58, 1.0, 85.0, 0.46], 0.13, 0.35, 0.70, 23)
+    let roll: [f32; 24] = [0.02, 50.0, 0.12, 57.0, 0.22, 62.0, 0.33, 66.0, 1.92, 55.0, 2.03, 62.0, 2.14, 67.0, 3.27, 47.0, 3.38, 54.0, 3.49, 62.0, 4.58, 45.0, 4.69, 52.0]
+    for q in 0..12u64 { harp(mut m, [y + roll[q * 2], 4.0, roll[q * 2 + 1], 0.50], 0.20, 0.25, 0.55) }
+    harp(mut m, [y + 5.89, 4.0, 50.0, 0.5, y + 6.0, 4.0, 57.0, 0.5, y + 6.1, 4.0, 66.0, 0.5, y + 7.10, 4.0, 55.0, 0.44, y + 7.2, 4.0, 62.0, 0.44], 0.20, 0.25, 0.55)
+    for h in [(0.02f32, 0.62f32), (1.92f32, 0.30f32), (3.27f32, 0.36f32), (4.58f32, 0.34f32), (5.24f32, 0.24f32), (5.89f32, 0.50f32), (7.10f32, 0.28f32)] { skin(mut m, y + h.0, 47.0, h.1, 0.0, 0.70, 0.5, 90 + (h.0 * 10.0).to_u32()) }
+
+    // She breathes out; the tune settles, and its home note arrives with the title.
+    let z = S6
+    chords(mut high, mut low, [
+        z + 0.00, 2.35, 0.36, 43.0, 50.0, 55.0, 59.0, 66.0,
+        z + 2.25, 1.90, 0.28, 45.0, 52.0, 57.0, 61.0, 64.0,
+        TITLE, 1.05, 0.30, 38.0, 45.0, 54.0, 57.0, 62.0,
+    ], 0.55, 0.50, 520)
+    tune(mut high, [z + 0.02, 1.10, 81.0, 0.42, z + 1.10, 0.80, 78.0, 0.30], 6, -0.25, 0.6, 0.8, 540)
+    flute(mut m, [z + 1.70, 0.60, 74.0, 0.42, z + 2.28, 0.95, 78.0, 0.50, z + 3.20, 0.88, 76.0, 0.46, TITLE - 0.02, 1.15, 74.0, 0.46], 0.30, -0.05, 0.65, 24)
+    // The deep note under the title.
+    deep(mut m, TITLE)
+    harp(mut m, [TITLE, 4.0, 38.0, 0.62, TITLE + 0.03, 4.0, 50.0, 0.50, TITLE + 0.10, 4.0, 62.0, 0.40], 0.24, 0.0, 0.60)
+
+    seat(mut m, high, 1.0, 0.36, 0.42)
+    seat(mut m, low, 2.4, 0.46, 0.34)
+}
+
+/// The same tune, lower.
+fn lower(notes: [f32], by: f32) -> Vec<f32> {
+    let out = notes.to_vec()
+    for i in 0..out.len() / 4 { out[i * 4 + 2] -= by }
+    out
+}
+
+/// One soft low note, rounded so that small speakers find it too.
+fn deep(mut m: Layer, t: f32) {
+    let s = spot(0.26, 0.0, 0.0, 0.40)
+    for i in 0..at(LENGTH - t) {
+        let u = i.to_f32() / RATE
+        let w = TAU * hertz(26.0) * u
+        let e = ramp(0.0, 0.06, u) * std.f32.exp(-u * 1.1)
+        m.put(at(t) + i, (std.f32.sin(w) + 0.45 * std.f32.sin(2.0 * w) + 0.14 * std.f32.sin(3.0 * w)) * e, s)
+    }
+}
+
+/// The chase.
+fn run(mut m: Layer, mut high: Vec<f32>, mut low: Vec<f32>) {
+    let steps = ((S32 - RUN_FIRST) / STEP_GAP).to_u64()
+    let accents: [f32; 8] = [1.0, 0.30, 0.42, 0.85, 0.34, 0.46, 0.80, 0.50]
+    let roots: [f32; 17] = [38.0, 38.0, 38.0, 38.0, 34.0, 34.0, 34.0, 34.0, 36.0, 36.0, 36.0, 36.0, 33.0, 33.0, 33.0, 33.0, 33.0]
+    let turns: [f32; 8] = [0.0, 12.0, 7.0, 12.0, 0.0, 12.0, 7.0, 12.0]
+    for k in 0..steps {
+        let t = RUN_FIRST + k.to_f32() * STEP_GAP
+        let grow = 0.62 + 0.38 * k.to_f32() / steps.to_f32()
+        skin(mut m, t, 47.0, 0.62 * accents[k % 8] * grow, 0.0, 0.34, 0.30, 100 + k.to_u32())
+        skin(mut m, t + STEP_GAP * 0.5, 98.0, 0.20 * grow * (if k % 2 == 1 { 1.2 } else { 0.7 }), 0.35, 0.16, 0.35, 130 + k.to_u32())
+        if k % 4 == 3 { skin(mut m, t + STEP_GAP * 0.75, 82.0, 0.22 * grow, -0.35, 0.18, 0.35, 160 + k.to_u32()) }
+        // Two short bows to each step.
+        for j in 0..2u64 {
+            let note = roots[k] + turns[(k * 2 + j) % 8]
+            bowed(mut low, [t + j.to_f32() * STEP_GAP * 0.5, 0.085, note, (if j == 0 { 0.95 } else { 0.70 }) * grow], Bow { players: 4, pan: 0.25, attack: 0.020, release: 0.075, bright: 0.95, vibrato: 0.0, air: 0.10, gain: 1.05 }, 310 + (k * 2 + j).to_u32())
         }
     }
+    let r = RUN_FIRST
+    let g = STEP_GAP
+    let end = S32 - 0.10 - r
+    let shout: [f32; 24] = [r + 1.0 * g, 1.0 * g, 62.0, 0.70, r + 2.0 * g, 2.8 * g, 69.0, 0.86, r + 5.0 * g, 2.8 * g, 70.0, 0.90, r + 8.0 * g, 1.9 * g, 72.0, 0.92, r + 10.0 * g, 1.9 * g, 70.0, 0.90, r + 12.0 * g, end - 12.0 * g, 73.0, 1.0]
+    tune(mut high, shout, 6, -0.30, 1.0, 0.50, 330)
+    horns(mut m, lower(shout, 12.0), 0.20, -0.10, 0.40, 8)
+    horns(mut m, [r, 3.9 * g, 38.0, 0.62, r + 4.0 * g, 3.9 * g, 34.0, 0.66, r + 8.0 * g, 3.9 * g, 36.0, 0.72, r + 12.0 * g, end - 12.0 * g, 33.0, 0.90], 0.26, 0.20, 0.35, 9)
 }
 
-/// One breath: `inward` is brighter and narrower than the way out.
-fn breath(mut mix: Vec<f32>, at: f32, long: f32, inward: bool, loud: f32, seed: u32) {
-    let hiss = Hiss { state: seed * 7919 + 31 }
-    let a = Ring {}
-    let b = Ring {}
-    let s = Soft {}
-    let len = (long * RATE).to_u64()
-    for i in 0..len {
-        let u = i.to_f32() / len.to_f32()
-        let e = if inward { ramp(0.0, 0.65, u) * (1.0 - ramp(0.80, 1.0, u)) } else { ramp(0.0, 0.14, u) * std.f32.exp(-u * 2.6) * (1.0 - ramp(0.8, 1.0, u)) }
-        let n = s.pass(hiss.next(), 5200.0)
-        // A little shake in the air.
-        let shake = 1.0 + 0.16 * std.f32.sin(u * long * 52.0)
-        let x = a.pass(n, if inward { 1750.0 } else { 900.0 + 250.0 * (1.0 - u) }, 2.2) * 0.9 + b.pass(n, if inward { 3300.0 } else { 2300.0 }, 2.8) * 0.5
-        add(mut mix, at, i, x * e * shake * loud, 0.04)
+/// The world: everything that is not music and not close by.
+fn world(mut b: Layer, grains: Vec<Vec<f32>>) {
+    wind(mut b, [
+        S20, 0.42, S20 + 3.0, 0.58, S10 - 0.15, 0.50, S10 + 0.10, 0.11, S0, 0.12, S0 + 1.2, 0.07, S1 + 0.3, 0.035, S11, 0.10, S11 + 3.0, 0.22, S21 - 0.1, 0.34, S21 + 0.15, 0.60, S21 + 5.0, 1.05, S21 + 7.6, 1.15,
+        S2 - 0.05, 1.0, S2 + 0.20, 0.46, S30 - 0.05, 0.34, S30 + 0.15, 0.18, S31, 0.30, S32 - 0.05, 0.45, S32 + 0.10, 0.06, S3 - 0.6, 0.08, S3 + 0.1, 0.70, S33, 0.55, S4, 0.30, S4 + 1.0, 0.15, S5, 0.14, S12, 0.13, S22, 0.24, S22 + 3.0, 0.42, S6 - 0.1, 0.36, S6 + 0.2, 0.13, TITLE, 0.09, LENGTH - 0.4, 0.0,
+    ])
+    insects(mut b, [S20, 0.10, S20 + 1.0, 0.26, S10 - 0.2, 0.28, S10 + 0.3, 0.95, TWIG - 0.1, 0.95, TWIG + 0.35, 0.30, S0 + 3.0, 0.12, S1, 0.0, S11 + 0.4, 0.0, S11 + 1.0, 0.24, S21, 0.12, S21 + 1.2, 0.0, S22 + 3.0, 0.0, S22 + 6.0, 0.36, S6 + 1.0, 0.75, TITLE, 0.60, LENGTH - 0.9, 0.20, LENGTH - 0.6, 0.0])
+    chorus(mut b, [S20, 0.0, S20 + 5.0, 0.10, S10 + 0.4, 0.55, S0 + 0.3, 0.45, TWIG + 0.2, 0.0, S11, 0.0, S11 + 0.6, 0.15, SCATTER[0] - 0.1, 0.15, SCATTER[0] + 0.1, 0.0, S5, 0.0, S12 + 0.8, 0.40, S22, 0.32, S22 + 3.0, 0.20, S6 + 0.6, 0.50, TITLE, 0.40, LENGTH - 1.2, 0.0], 0.030)
+    for q in 0..15u64 { let d = DAWN[q]; songbird(mut b, d.0, d.1, d.2, d.3) }
+    rain(mut b, grains, [
+        S2, 0.0, S2 + 1.0, 0.012, S2 + 4.0, 0.06, S30 + 0.1, 0.05, S30 + 3.0, 0.10, S31, 0.22, S31 + 5.8, 0.62, S32 - 0.02, 0.62, S32 + 0.12, 0.20, SPLASH, 0.12, SPLASH_BACK, 0.20, S3 - 0.35, 0.34, S3 + 0.05, 1.0, S33 - 0.05, 1.0, S33 + 0.1, 0.80, S33 + 3.5, 0.62,
+        S4 - 0.05, 0.55, S4 + 0.8, 0.30, S5, 0.27, S5 + 0.1, 0.34, S12, 0.34, S12 + 0.1, 0.27, S22 - 0.1, 0.20, S22 + 0.6, 0.12, S22 + 3.0, 0.035, S22 + 5.0, 0.008, S6, 0.0,
+    ], [S32 - 0.02, 0.0, S32 + 0.12, 0.85, S3 - 0.4, 0.80, S3 + 0.02, 0.0, S4, 0.0, S4 + 0.9, 0.42, S5 + 0.1, 0.30, S12, 0.10], S2, S6)
+    // What is left on the leaves, falling late.
+    let h = Hiss.seed(404)
+    let t = S22 + 0.8
+    while t < S6 + 5.0 {
+        let near = std.f32.pow(h.unit(), 2.0)
+        if h.unit() < 0.5 { plink(mut b, t, h.between(650.0, 1900.0), 0.012 + 0.050 * near, h.next() * 0.8, 0.8, 0.010) } else { b.drop(grains[36 + (h.unit() * 17.9).to_u64()], t, spot(0.03 + 0.10 * near, h.next() * 0.8, 0.6, 0.05)) }
+        t += h.between(0.10, 0.50) * (1.0 + 0.16 * (t - S22))
     }
+    // The storm.
+    thunder(mut b, S21 + 0.2, 6.5, 0.24, 0.2, 0.0, 1)
+    thunder(mut b, ROLL_A, 5.5, 0.50, 0.25, 0.25, 2)
+    thunder(mut b, ROLL_B, 6.0, 0.60, -0.20, 0.45, 3)
+    thunder(mut b, S31 + 2.2, 4.0, 0.28, 0.3, 0.15, 4)
+    thunder(mut b, SKY_OPENS, 5.6, 0.60, 0.0, 0.85, 5)
+    thunder(mut b, SECOND_CLAP, 5.0, 0.42, 0.3, 0.45, 6)
+    thunder(mut b, S5 + 0.8, 5.0, 0.13, -0.3, 0.0, 7)
+    thunder(mut b, S22 + 1.2, 6.0, 0.11, 0.4, 0.0, 8)
 }
 
-fn heart(mut mix: Vec<f32>, at: f32, loud: f32) {
-    for k in 0..2u32 {
-        let phase: f32 = 0.0
-        for i in 0..14000u64 {
-            let t = i.to_f32() / RATE
-            phase += TAU * (44.0 + 46.0 * std.f32.exp(-t * 42.0)) / RATE
-            add(mut mix, at + k.to_f32() * 0.17, i, std.f32.sin(phase) * std.f32.exp(-t * 17.0) * std.f32.min(t * 300.0, 1.0) * loud * (if k == 0 { 1.0 } else { 0.62 }), 0.0)
-        }
-    }
-}
-
-/// Thunder: a tear, then rolls that arrive one after another, each duller.
-fn thunder(mut mix: Vec<f32>, at: f32, loud: f32, seed: u32) {
-    let hiss = Hiss { state: seed * 104729 + 7 }
-    let l = Soft {}
-    let r = Soft {}
-    let d = Soft {}
-    for i in 0..(5.2 * RATE).to_u64() {
-        let t = i.to_f32() / RATE
-        let roll: f32 = 0.0
-        for k in 0..6u32 {
-            let s = k.to_f32() * 0.46 + 0.16 * std.f32.sin(k.to_f32() * 2.7 + seed.to_f32())
-            if t > s { roll += std.f32.exp(-(t - s) * 2.4) * std.f32.min((t - s) * 14.0, 1.0) * (1.0 - 0.11 * k.to_f32()) }
-        }
-        let cut = 90.0 + 2600.0 * std.f32.exp(-t * 6.0) + 260.0 * std.f32.exp(-t * 0.8)
-        let a = l.pass(hiss.next(), cut) * roll
-        let b = r.pass(hiss.next(), cut * 0.9) * roll
-        let low = d.pass(a + b, 62.0) * 3.4
-        let j = ((at * RATE).to_u64() + i) * 2
-        if j + 1 >= mix.len() { return }
-        let fade = 1.0 - ramp(4.0, 5.2, t)
-        mix[j] += std.f32.tanh((a * 2.2 + low) * 1.4) * loud * fade
-        mix[j + 1] += std.f32.tanh((b * 2.2 + low) * 1.4) * loud * fade
-    }
-}
-
-/// Very little music: a low drone, a plucked figure, and voices when the rain comes.
-fn music() -> audio.Buffer {
-    let sc = audio.Score.new(audio.Groove.straight(72.0), audio.Key.d_minor(), ns(LENGTH))
-    sc.space(4.8, 30.0, 0.50, 1.0)
-    sc.master_target(-20.0, -3.0)
-    // Low, slow drums: one at each turn of the story.
-    for h in [(4.42f32, 0.55f32), (5.42f32, 0.95f32), (12.42f32, 1.0f32), (14.4f32, 0.7f32), (16.25f32, 0.95f32), (22.35f32, 1.0f32)] {
-        sc.boom(audio.BoomSpec { at_ns: ns(h.0), midi: 26.0, vel: h.1, decay_ms: 1700.0, punch: 0.55, grit: 0.25, room: 0.9 })
-    }
-    // Voices, close and wordless. D minor through the storm; the last chord turns to the light.
-    for c in [
-        (0.3f32, 4.2f32, 38u8, 3i32, 7i32, 0.32f32), (4.4f32, 3.7f32, 38u8, 3i32, 8i32, 0.45f32), (8.0f32, 4.4f32, 36u8, 4i32, 7i32, 0.42f32),
-        (12.4f32, 2.1f32, 38u8, 3i32, 7i32, 0.95f32), (14.4f32, 2.0f32, 46u8, 4i32, 7i32, 0.95f32), (16.2f32, 2.2f32, 41u8, 4i32, 7i32, 1.0f32),
-        (18.2f32, 4.2f32, 46u8, 4i32, 7i32, 0.70f32), (22.2f32, 2.3f32, 41u8, 4i32, 7i32, 0.80f32),
-    ] {
-        sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2, c.3, c.4, 12, 4u8), .U, .O, c.5, 16.0)
-        if c.0 > 12.0 { sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2 + 12u8, c.3, c.4, 12, 4u8), .O, .A, c.5 * 0.62, 24.0) }
-    }
-    // The plucked figure: four notes, then again with the storm on top of it.
-    for p in [
-        (0.9f32, 62.0f32, 0.42f32), (1.55f32, 65.0f32, 0.36f32), (2.2f32, 69.0f32, 0.40f32), (3.4f32, 68.0f32, 0.34f32),
-        (8.6f32, 62.0f32, 0.36f32), (9.45f32, 60.0f32, 0.36f32), (10.3f32, 57.0f32, 0.38f32), (11.3f32, 58.0f32, 0.36f32),
-        (13.2f32, 62.0f32, 0.50f32), (13.62f32, 65.0f32, 0.50f32), (14.04f32, 69.0f32, 0.54f32), (15.1f32, 70.0f32, 0.52f32), (15.7f32, 69.0f32, 0.50f32), (16.25f32, 72.0f32, 0.56f32), (17.1f32, 69.0f32, 0.52f32),
-        (19.0f32, 65.0f32, 0.40f32), (19.8f32, 70.0f32, 0.40f32), (20.7f32, 74.0f32, 0.42f32), (22.35f32, 65.0f32, 0.44f32), (22.75f32, 72.0f32, 0.40f32), (23.2f32, 77.0f32, 0.36f32),
-    ] {
-        sc.string_pluck(audio.PluckSpec { at_ns: ns(p.0), midi: p.1, vel: p.2, pan: if p.1 > 66.0 { 0.22 } else { -0.22 }, damping: 0.30, bright: 0.45, pick_pos: 0.20, room: 0.65 })
-        sc.string_pluck(audio.PluckSpec { at_ns: ns(p.0 + 0.012), midi: p.1 - 12.0, vel: p.2 * 0.7, pan: 0.0, damping: 0.35, bright: 0.35, pick_pos: 0.25, room: 0.65 })
-    }
-    for s in [5.4f32, 12.4f32, 16.2f32, 22.3f32] { sc.swell(audio.SwellCue { end_ns: ns(s), len_ns: 1700000000u64, midi: 50.0, gain_db: -9.0, bright: 0.5, breath: 0.85, t60_s: 3.5 }) }
-    sc.tail_fade(ns(LENGTH - 1.4))
-    sc.bounce(audio.KitBank.empty())
-}
-
-/// When each bird calls, how high, how many notes, from which side, and how loud.
-const BIRDS: [(f32, f32, u32, f32, f32); 5] = [(0.35f32, 2600.0f32, 3u32, -0.6f32, 0.075f32), (1.02f32, 3350.0f32, 2u32, 0.65f32, 0.055f32), (1.38f32, 2100.0f32, 1u32, 0.8f32, 0.090f32), (20.55f32, 2450.0f32, 3u32, 0.6f32, 0.055f32), (21.7f32, 3050.0f32, 2u32, -0.65f32, 0.050f32)]
-
-/// Each breath: when, how long, in or out, how loud.
-const BREATHS: [(f32, f32, bool, f32); 16] = [
-        (0.55f32, 0.75f32, true, 0.20f32), (1.45f32, 0.70f32, false, 0.16f32), (2.35f32, 0.40f32, true, 0.26f32),
-        (5.40f32, 0.34f32, true, 0.55f32), (6.05f32, 0.42f32, false, 0.42f32), (6.55f32, 0.40f32, true, 0.44f32), (7.05f32, 0.42f32, false, 0.42f32), (7.55f32, 0.36f32, true, 0.42f32),
-        (13.7f32, 0.45f32, true, 0.60f32), (14.3f32, 0.60f32, false, 0.55f32), (15.0f32, 0.50f32, true, 0.50f32), (15.65f32, 0.60f32, false, 0.48f32), (16.9f32, 0.65f32, true, 0.42f32),
-        (18.4f32, 0.80f32, true, 0.52f32), (19.35f32, 1.35f32, false, 0.66f32), (21.0f32, 0.7f32, true, 0.20f32),
+/// Each small bird: when, which song, how loud, which side.
+const DAWN: [(f32, u32, f32, f32); 15] = [
+    (S20 + 0.25, 0u32, 0.55, -0.6), (S20 + 1.05, 4u32, 0.40, 0.8), (S20 + 1.75, 2u32, 0.40, 0.55), (S20 + 2.60, 3u32, 0.38, -0.85), (S20 + 3.55, 1u32, 0.30, 0.3), (S20 + 4.30, 0u32, 0.35, 0.75),
+    (S20 + 6.55, 2u32, 0.40, -0.5), (S20 + 7.25, 4u32, 0.35, -0.8), (S10 + 1.75, 2u32, 0.16, 0.7), (S10 + 3.65, 1u32, 0.10, -0.7),
+    (S22 + 3.10, 4u32, 0.40, 0.7), (S22 + 4.20, 0u32, 0.50, -0.65), (S22 + 6.60, 3u32, 0.45, 0.6), (S6 + 0.45, 2u32, 0.34, -0.55), (S6 + 2.75, 0u32, 0.26, 0.65),
 ]
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { audio.Error, std.sys.IoError } {
-    let score = music()
-    let near: Vec<f32> = Vec.filled(score.samples.len(), 0.0)
-    forest(mut near)
-    for b in BIRDS { bird(mut near, b.0, b.1, b.2, b.3, b.4 * 2.1) }
-    // Her breath follows the acting: held in the first shot, quick once she has seen it, let go at the end.
-    let n: u32 = 1
-    for b in BREATHS { breath(mut near, b.0, b.1, b.2, b.3 * 0.55, n); n += 1 }
-    // Heartbeat, once the forest has gone quiet; faster when she sees it.
-    let at: f32 = 2.75
-    while at < 8.0 { heart(mut near, at, 0.20 + 0.36 * ramp(4.2, 5.6, at) ); at += 0.92 - 0.34 * ramp(4.8, 6.4, at) }
-    thunder(mut near, 11.2, 0.34, 3)
-    thunder(mut near, 12.42, 0.62, 1)
-    thunder(mut near, 16.2, 0.46, 2)
-    let out = audio.Buffer.silent(48000, score.frames())
-    for i in 0..score.frames() {
-        let t = i.to_f32() / RATE
-        let voices = 0.80 + 0.30 * ramp(12.0, 12.6, t) * (1.0 - ramp(18.0, 19.0, t))
-        for c in 0..2u64 { out.samples[i * 2 + c] = score.samples[i * 2 + c] * voices + near[i * 2 + c] * 0.95 }
+/// Each breath: when, how long, in or out, how loud, whose (1.0 hers, 0.74 his).
+const BREATHS: [(f32, f32, bool, f32, f32); 27] = [
+    (S0 + 1.05, 0.55, true, 0.085, 1.0), (S0 + 2.35, 0.75, false, 0.055, 1.0), (S0 + 3.55, 0.60, true, 0.060, 1.0),
+    (S1 + 0.30, 0.55, false, 0.060, 1.0), (STING + 0.04, 0.36, true, 0.190, 1.0), (S1 + 2.35, 0.80, false, 0.090, 1.0),
+    (S2 + 0.90, 0.90, true, 0.085, 0.74), (S2 + 2.60, 1.10, false, 0.090, 0.74),
+    (S31 + 0.50, 0.30, true, 0.13, 0.74), (S31 + 1.20, 0.34, false, 0.17, 0.74), (S31 + 1.95, 0.30, true, 0.14, 0.74), (S31 + 2.65, 0.34, false, 0.19, 0.74), (S31 + 3.38, 0.30, true, 0.15, 0.74), (S31 + 4.08, 0.34, false, 0.20, 0.74), (S31 + 4.80, 0.30, true, 0.15, 0.74), (S31 + 5.50, 0.34, false, 0.20, 0.74),
+    (S33 + 1.95, 0.40, false, 0.20, 0.74), (S33 + 2.50, 0.38, true, 0.18, 0.74), (S33 + 3.00, 0.46, false, 0.20, 0.74), (S33 + 3.62, 0.42, true, 0.17, 0.74), (S33 + 4.20, 0.55, false, 0.18, 0.74),
+    (S4 + 0.30, 0.60, true, 0.120, 0.74), (S4 + 1.25, 0.95, false, 0.120, 0.74), (S4 + 3.00, 0.70, true, 0.075, 0.74),
+    (S5 + 0.25, 0.50, true, 0.075, 1.0),
+    (S6 + 0.12, 0.72, true, 0.105, 1.0), (EXHALE, 1.75, false, 0.27, 1.0),
+]
+
+/// Everything close to the camera.
+fn close(mut b: Layer, grains: Vec<Vec<f32>>) {
+    // Dawn: the great bird goes by beneath us, calls once, and is gone.
+    for q in 0..7u64 { let f = q.to_f32() / 6.0; wingbeat(mut b, DAWN_WINGS[q] - 0.10, 0.38 * (1.0 - 0.65 * std.f32.abs(f - 0.35)), blend(-0.55, 0.55, f), blend(-0.45, 0.65, f), 1.0, q.to_u32()) }
+    eagle(mut b, DAWN_CALL, 1.05, 0.070, 0.30, 1.0)
+    eagle(mut b, DAWN_CALL + 1.22, 0.62, 0.034, 0.42, 0.97)
+
+    // The frog wakes.
+    for q in 0..5u64 { plink(mut b, DEW[q], [1250.0f32, 1720.0, 980.0, 1480.0, 2050.0][q], [0.085f32, 0.050, 0.095, 0.060, 0.040][q], [-0.5f32, 0.6, 0.25, -0.7, 0.5][q], 0.55, 0.012) }
+    for q in 0..5u64 { croak(mut b, THROAT[q], 640.0 + 60.0 * (q % 2).to_f32(), 1, 30.0, 0.055, 0.05, 0.30) }
+    croak(mut b, WAKE_CROAK, 520.0, 7, 27.0, 0.125, 0.05, 0.45)
+    leaf_flick(mut b, LEAP - 0.03, 0.26, 0.0, 15.0)
+    slap(mut b, LEAP - 0.01, 0.10, 0.0, 700.0)
+    whoosh(mut b, LEAP - 0.12, LEAP_LONG + 0.55, 0.36, 210.0, 1050.0, 0.22, -0.35, 0.60)
+    for q in 0..9u64 { let f = q.to_f32(); plink(mut b, LEAP + 0.09 + 0.085 * f + 0.03 * std.f32.sin(f * 5.0), 1500.0 + 330.0 * std.f32.sin(f * 2.4), 0.050 - 0.004 * f, 0.7 * std.f32.sin(f * 1.9), 0.55, 0.006) }
+
+    // She stops.
+    boot(mut b, grains, TWIG - 0.05, 0.11, 0.1, 0.0, 1)
+    twig(mut b, TWIG, 0.42, 0.12)
+    rustle(mut b, S0 + 0.10, 0.45, 0.085, -0.1)
+    rustle(mut b, S0 + 0.95, 0.35, 0.040, 0.1)
+    let t = HEART_FROM
+    while t < S11 - 0.3 { if std.f32.abs(t - STING) > 0.16 { heart(mut b, t, blend(0.13, 0.30, ramp(S0 + 2.0, STING + 0.3, t)) * (1.0 - 0.35 * ramp(STING + 1.2, S11, t))) }; t += 0.96 - 0.30 * ramp(S1, STING, t) }
+
+    // Her eyes: the air is drawn in, and stops.
+    whoosh(mut b, S1 + 0.05, 0.98, 0.97, 120.0, 420.0, 0.26, 0.0, 0.0)
+
+    // The frogs go.
+    for q in 0..2u64 {
+        let side = if q == 0 { -0.30 } else { 0.25 }
+        let go = SCATTER[q]
+        let land = SCATTER_LAND[q]
+        slap(mut b, go, 0.30, side, 560.0 + 90.0 * q.to_f32())
+        whoosh(mut b, go - 0.02, land - go + 0.10, 0.35, 420.0, 1700.0, 0.15, side, side * 3.0)
+        slap(mut b, land, 0.42, side * 2.6, 430.0 + 60.0 * q.to_f32())
+        leaf_flick(mut b, land + 0.01, 0.15, side * 2.6, 19.0)
+        for k in 0..6u32 { plink(mut b, land + 0.04 + 0.045 * k.to_f32(), 1300.0 + 260.0 * (k % 4).to_f32(), 0.030, side * 2.6, 0.4, 0.004) }
     }
-    let final_mix = audio.master_buffer_lufs(out, -16.0, -2.0)
-    std.sys.Fs.write("out/soundtrack.wav", audio.encode_wav_i16(final_mix)?)?
+    croak(mut b, S11 + 0.55, 560.0, 4, 30.0, 0.085, -0.30, 0.45)
+    croak(mut b, SCATTER[0] + 0.30, 700.0, 2, 24.0, 0.060, 0.25, 0.35)
+
+    // The storm front: wings hurrying past.
+    for q in 0..6u64 { let f = q.to_f32() / 5.0; wingbeat(mut b, STORM_WINGS[q] - 0.09, 0.42 * (1.0 - 0.60 * std.f32.abs(f - 0.4)), blend(0.7, -0.6, f), blend(0.5, -0.8, f), 0.88, 20 + q.to_u32()) }
+    eagle(mut b, S21 + 2.05, 0.60, 0.045, -0.35, 1.0)
+
+    // First drops on the hunter. Every third one finds his shoulder.
+    for q in 0..9u64 {
+        let side = 0.75 * std.f32.sin(q.to_f32() * 2.3)
+        if q % 3 == 2 { slap(mut b, HUNTER_DROPS[q], 0.24, 0.1, 300.0) } else { b.drop(grains[36 + (q * 5) % 18], HUNTER_DROPS[q], spot(0.42 + 0.03 * q.to_f32(), side, 0.55, 0.05)); b.drop(grains[(q * 7) % 36], HUNTER_DROPS[q], spot(0.24, side, 0.55, 0.0)) }
+    }
+    rustle(mut b, S2 + 1.9, 0.7, 0.035, 0.1)
+
+    // The puddle.
+    for q in 0..13u64 {
+        let big = [1.0f32, 0.7, 0.45, 0.95, 0.4, 0.8, 0.5, 0.9, 0.5, 0.75, 0.6, 0.8, 0.7][q]
+        plink(mut b, PUDDLE[q], [620.0f32, 940.0, 1500.0, 540.0, 1850.0, 760.0, 1320.0, 580.0, 1600.0, 830.0, 1100.0, 660.0, 1240.0][q], 0.20 * big, 0.6 * std.f32.sin(q.to_f32() * 1.7), 0.45, 0.016)
+        plink(mut b, PUDDLE[q] + 0.055, [1240.0f32, 1700.0, 2400.0, 1150.0, 2600.0][q % 5], 0.045 * big, 0.6 * std.f32.sin(q.to_f32() * 1.7), 0.45, 0.004)
+    }
+
+    // His steps, coming, then beside us; the last one is the boot in the puddle.
+    let k: u32 = 0
+    let s = STEP_FIRST
+    while s < RUN_FIRST - 0.1 { boot(mut b, grains, s, 0.13 + 0.10 * k.to_f32(), 0.45 - 0.12 * k.to_f32(), 0.25, 10 + k); s += STEP_GAP; k += 1 }
+    s = RUN_FIRST
+    k = 0
+    while s < S32 - 0.12 {
+        boot(mut b, grains, s, 0.52 + 0.06 * std.f32.sin(k.to_f32() * 2.1), if k % 2 == 0 { -0.14 } else { 0.14 }, 0.45 + 0.03 * k.to_f32(), 30 + k)
+        rustle(mut b, s + 0.10, 0.22, 0.075, if k % 2 == 0 { 0.2 } else { -0.2 })
+        if k % 3 == 1 { whoosh(mut b, s - 0.10, 0.50, 0.5, 350.0, 1500.0, 0.10, if k % 2 == 0 { -0.9 } else { 0.9 }, if k % 2 == 0 { -0.3 } else { 0.3 }) }
+        s += STEP_GAP
+        k += 1
+    }
+
+    // The splash.
+    whoosh(mut b, S32 + 0.02, SPLASH - S32 - 0.02, 0.96, 70.0, 380.0, 0.42, 0.0, 0.0)
+    great_splash(mut b, grains, SPLASH, SPLASH_BACK, 0.47)
+
+    // Through the leaves, and slowing.
+    crash(mut b, grains, CRASH, 1.6, 0.46)
+    for q in 0..6u64 { boot(mut b, grains, SLOWING[q], [0.26f32, 0.32, 0.40, 0.32, 0.25, 0.18][q], if q % 2 == 0 { -0.10 } else { 0.12 }, 0.45, 60 + q.to_u32()) }
+    rustle(mut b, S33 + 2.35, 0.5, 0.060, 0.0)
+
+    for x in BREATHS { breath(mut b, x.0, x.1, x.2, x.3 * 1.5, x.4, 0.03) }
+
+    // The frog in the rain.
+    b.drop(grains[40], DROP_HIT, spot(0.24, 0.0, 0.5, 0.0))
+    plink(mut b, DROP_HIT, 1150.0, 0.12, 0.0, 0.5, 0.008)
+    slap(mut b, HOP, 0.20, -0.05, 620.0)
+    whoosh(mut b, HOP - 0.03, HOP_SPLASH - HOP + 0.12, 0.45, 380.0, 1400.0, 0.12, 0.0, 0.35)
+    slap(mut b, HOP_SPLASH, 0.30, 0.35, 420.0)
+    let h = Hiss.seed(1212)
+    for _ in 0..34u32 { let w = std.f32.pow(h.unit(), 1.7) * 0.42; plink(mut b, HOP_SPLASH + w, h.between(520.0, 2100.0), 0.075 * h.between(0.25, 1.0) * std.f32.exp(-w * 3.0), 0.35 + 0.35 * h.next(), 0.45, 0.006) }
+    for _ in 0..60u32 { let w = std.f32.pow(h.unit(), 1.5) * 0.35; b.drop(grains[(h.unit() * 53.9).to_u64()], HOP_SPLASH + w, spot(0.085 * h.unit(), 0.35 + 0.4 * h.next(), 0.4, 0.0)) }
+    croak(mut b, HOPE_CROAK, 560.0, 6, 26.0, 0.13, 0.30, 0.45)
+    croak(mut b, HOPE_CROAK + 0.42, 640.0, 8, 27.0, 0.15, 0.30, 0.45)
+
+    // The bird again, gliding through the light.
+    whoosh(mut b, GLIDE - 0.9, 2.6, 0.45, 180.0, 620.0, 0.24, -0.9, 0.9)
+    wingbeat(mut b, GLIDE + 1.75, 0.13, 0.55, 0.75, 1.05, 50)
+    wingbeat(mut b, GLIDE + 2.30, 0.10, 0.70, 0.85, 1.05, 51)
+    eagle(mut b, GLIDE_CALL, 1.00, 0.055, 0.55, 1.0)
+}
+
+/// Turns a layer up and down along a curve.
+fn ride(mut x: Vec<f32>, level: [f32]) {
+    let g: f32 = 0.0
+    let g2 = curve(level, 0.0)
+    for i in 0..x.len() / 2 {
+        if i % STEP == 0 { g = g2; g2 = curve(level, (i + STEP).to_f32() / RATE) }
+        let v = g + (g2 - g) * (i % STEP).to_f32() / 32.0
+        x[i * 2] *= v
+        x[i * 2 + 1] *= v
+    }
+}
+
+/// Finishes one layer: its rooms, then its level through the film.
+fn finish(mut b: Layer, rooms: Rooms, near: f32, far: f32, level: [f32]) -> Vec<f32> {
+    let out = b.dry.clone()
+    if near > 0.0 { ring(mut out, b.near, rooms.nl, rooms.nr, near) }
+    ring(mut out, b.far, rooms.fl, rooms.fr, far)
+    ride(mut out, level)
+    out
+}
+
+fn save(path: str, x: Vec<f32>) needs { std.sys.Fs } fails { audio.Error, std.sys.IoError } {
+    std.sys.Fs.write(path, audio.encode_wav_i24(audio.Buffer { sample_rate: 48000, samples: x.clone() })?)?
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { audio.Error, std.sys.IoError } {
+    let frames = at(LENGTH)
+    let rooms = Rooms { nl: room(1, 0.85, 0.011, 5200.0, 2.2, 0.10), nr: room(2, 0.85, 0.013, 5200.0, 2.2, 0.10), fl: room(3, 2.9, 0.028, 6800.0, 1.1, 0.8), fr: room(4, 2.9, 0.031, 6800.0, 1.1, 0.8) }
+    let grains = drops()
+
+    let m = Layer.new(frames)
+    play(mut m)
+    // The music stops dead for the splash: even its echo is let go.
+    let music = finish(mut m, rooms, 0.0, 0.95, [0.0, 1.0, S32 - 0.10, 1.0, S32 + 0.35, 0.30, SPLASH - 0.05, 0.12, SPLASH + 0.6, 0.8, S3 - 0.1, 1.0, S22 - 0.1, 1.0, S22 + 0.6, 0.86, S6 - 0.10, 0.86, S6 + 0.50, 0.50, S6 + 1.6, 0.72, S6 + 2.4, 1.0])
+    let w = Layer.new(frames)
+    world(mut w, grains)
+    let nature = finish(mut w, rooms, 0.8, 0.9, [0.0, 1.0])
+    let c = Layer.new(frames)
+    close(mut c, grains)
+    let foley = finish(mut c, rooms, 0.9, 0.9, [0.0, 1.0])
+
+    let out: Vec<f32> = Vec.filled(frames * 2, 0.0)
+    for i in 0..out.len() { out[i] = music[i] * MUSIC + nature[i] * NATURE + foley[i] * FOLEY }
+    // In from nothing, and out to nothing.
+    ride(mut out, [0.0, 0.0, 0.12, 1.0, TITLE + 0.9, 1.0, LENGTH - 0.03, 0.0])
+    let done = audio.master_buffer_lufs(audio.Buffer { sample_rate: 48000, samples: move out }, -16.0, -1.5)
+    std.sys.Fs.write("out/soundtrack.wav", audio.encode_wav_i24(done)?)?
+    // `out/sound stems` also writes the three layers, for looking at.
+    if std.os.args().len() > 0 { save("out/music.wav", music)?; save("out/nature.wav", nature)?; save("out/foley.wav", foley)? }
     std.sys.Stdio.eprintln("out/soundtrack.wav")
 }
+
+/// How loud each layer sits in the mix.
+const MUSIC: f32 = 0.36
+const NATURE: f32 = 1.0
+const FOLEY: f32 = 1.6

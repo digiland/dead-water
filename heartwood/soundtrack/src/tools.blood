@@ -1,0 +1,143 @@
+namespace wood
+
+// Building blocks: noise, filters, places in the stereo picture, and the rooms the sound rings in.
+
+const RATE: f32 = 48000.0
+const TAU: f32 = 6.2831853
+/// Slow controls (pitch, loudness, brightness) are worked out once in this many samples.
+const STEP: u64 = 32
+
+fn at(t: f32) -> u64 { (std.f32.max(t, 0.0) * RATE + 0.5).to_u64() }
+fn clamp01(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+fn ramp(a: f32, b: f32, t: f32) -> f32 { let x = clamp01((t - a) / (b - a)); x * x * (3.0 - 2.0 * x) }
+fn blend(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn hertz(midi: f32) -> f32 { 440.0 * std.f32.pow(2.0, (midi - 69.0) / 12.0) }
+/// How much a value keeps of itself per sample when it settles in `seconds`.
+fn keep(seconds: f32) -> f32 { std.f32.exp(-1.0 / (std.f32.max(seconds, 0.00001) * RATE)) }
+
+/// A curve through time: `k` holds time, value, time, value ...
+fn curve(k: [f32], t: f32) -> f32 {
+    let n = k.len() / 2
+    if t <= k[0] { return k[1] }
+    for i in 1..n {
+        if t < k[i * 2] { return blend(k[i * 2 - 1], k[i * 2 + 1], ramp(k[i * 2 - 2], k[i * 2], t)) }
+    }
+    k[n * 2 - 1]
+}
+
+/// White noise and random numbers.
+struct Hiss { state: u32 }
+fn Hiss.seed(n: u32) -> Hiss {
+    let h = Hiss { state: n.wrapping_mul(747796405u32).wrapping_add(2891336453u32) | 1u32 }
+    for _ in 0..4 { h.next() }
+    h
+}
+fn Hiss.next(mut h: Hiss) -> f32 {
+    h.state = h.state ^ h.state.wrapping_mul(8192u32)
+    h.state = h.state ^ (h.state >> 17u32)
+    h.state = h.state ^ h.state.wrapping_mul(32u32)
+    h.state.to_f32() / 2147483648.0 - 1.0
+}
+fn Hiss.unit(mut h: Hiss) -> f32 { h.next() * 0.5 + 0.5 }
+fn Hiss.between(mut h: Hiss, a: f32, b: f32) -> f32 { a + (b - a) * h.unit() }
+
+/// A one-pole low-pass filter.
+struct Soft { y: f32 = 0.0 }
+fn Soft.pass(mut f: Soft, x: f32, g: f32) -> f32 { f.y += (x - f.y) * g; f.y }
+/// The `g` for a corner at `hz`.
+fn soft(hz: f32) -> f32 { 1.0 - std.f32.exp(0.0 - TAU * hz / RATE) }
+
+/// A two-pole filter with low, band and high outputs; the band output peaks at 1.
+struct Band { a1: f32 = 1.0, a2: f32 = 0.0, a3: f32 = 0.0, k: f32 = 1.0, s1: f32 = 0.0, s2: f32 = 0.0, v1: f32 = 0.0, v2: f32 = 0.0, v0: f32 = 0.0 }
+fn Band.tune(mut f: Band, hz: f32, q: f32) {
+    let g = std.f32.tan(3.14159265 * std.f32.clamp(hz, 10.0, 21000.0) / RATE)
+    f.k = 1.0 / q
+    f.a1 = 1.0 / (1.0 + g * (g + f.k))
+    f.a2 = g * f.a1
+    f.a3 = g * f.a2
+}
+fn band(hz: f32, q: f32) -> Band { let f = Band {}; f.tune(hz, q); f }
+fn Band.feed(mut f: Band, x: f32) {
+    let v3 = x - f.s2
+    f.v1 = f.a1 * f.s1 + f.a2 * v3
+    f.v2 = f.s2 + f.a2 * f.s1 + f.a3 * v3
+    f.s1 = 2.0 * f.v1 - f.s1
+    f.s2 = 2.0 * f.v2 - f.s2
+    f.v0 = x
+}
+fn Band.low(mut f: Band, x: f32) -> f32 { f.feed(x); f.v2 }
+fn Band.mid(mut f: Band, x: f32) -> f32 { f.feed(x); f.v1 * f.k }
+fn Band.high(mut f: Band, x: f32) -> f32 { f.feed(x); f.v0 - f.k * f.v1 - f.v2 }
+
+/// Where a sound sits: left and right gains, and how much goes to the near wood and the far valley.
+struct Spot { l: f32, r: f32, near: f32, far: f32 }
+fn spot(gain: f32, pan: f32, near: f32, far: f32) -> Spot {
+    let p = std.f32.clamp(pan, -1.0, 1.0)
+    Spot { l: gain * std.f32.sqrt(0.5 - 0.5 * p), r: gain * std.f32.sqrt(0.5 + 0.5 * p), near, far }
+}
+
+/// One layer of the mix, with what it sends to each room.
+struct Layer { dry: Vec<f32>, near: Vec<f32>, far: Vec<f32> }
+fn Layer.new(frames: u64) -> Layer { Layer { dry: Vec.filled(frames * 2, 0.0), near: Vec.filled(frames * 2, 0.0), far: Vec.filled(frames * 2, 0.0) } }
+fn Layer.put(mut b: Layer, i: u64, x: f32, s: Spot) {
+    let j = i * 2
+    if j + 1 >= b.dry.len() { return }
+    let l = x * s.l
+    let r = x * s.r
+    b.dry[j] += l
+    b.dry[j + 1] += r
+    b.near[j] += l * s.near
+    b.near[j + 1] += r * s.near
+    b.far[j] += l * s.far
+    b.far[j + 1] += r * s.far
+}
+/// Drops a ready-made grain into the layer.
+fn Layer.drop(mut b: Layer, grain: [f32], t: f32, s: Spot) {
+    let i = at(t)
+    for k in 0..grain.len() { b.put(i + k, grain[k], s) }
+}
+
+/// The impulse of a room for one ear: a few early echoes, then a dense tail that dulls as it dies.
+fn room(seed: u32, t60: f32, gap: f32, bright: f32, dull: f32, thick: f32) -> Vec<f32> {
+    let n = at(t60 * 1.15 + gap)
+    let out: Vec<f32> = Vec.filled(n, 0.0)
+    let h = Hiss.seed(seed)
+    let a = Soft {}
+    let b = Soft {}
+    let floor = Soft {}
+    let g: f32 = 0.0
+    for i in 0..n {
+        let t = i.to_f32() / RATE - gap
+        if t < 0.0 { continue }
+        if i % STEP == 0 { g = soft(bright * std.f32.exp(0.0 - t * dull) + 500.0) }
+        // Outdoors the echoes are scattered; indoors they are thick.
+        let x = if h.unit() < thick { h.next() / std.f32.sqrt(thick) } else { 0.0 }
+        let y = b.pass(a.pass(x, g), g)
+        let e = std.f32.exp(-6.9 * t / t60) * ramp(0.0, 0.035, t) * (1.0 - ramp(t60 * 0.95, t60 * 1.14, t))
+        out[i] = (y - floor.pass(y, 0.012)) * e
+    }
+    for k in 0..12u32 {
+        let t = gap * 0.45 + 0.007 * k.to_f32() + h.unit() * 0.010
+        let j = at(t)
+        let w = 0.5 * std.f32.exp(-t * 22.0) * (if h.next() > 0.0 { 1.0 } else { -1.0 })
+        for m in 0..10u64 { if j + m < n { out[j + m] += w * 0.22 * std.f32.exp(0.0 - m.to_f32() * 0.3) } }
+    }
+    let p: f32 = 0.0
+    for x in out { p += x * x }
+    let s = 1.0 / std.f32.sqrt(p)
+    for i in 0..n { out[i] *= s }
+    out
+}
+
+/// Plays interleaved `dry` in a room and adds the result to `out`.
+fn ring(mut out: Vec<f32>, dry: Vec<f32>, l: [f32], r: [f32], gain: f32) {
+    let n = dry.len() / 2
+    let a: Vec<f32> = Vec.filled(n, 0.0)
+    let b: Vec<f32> = Vec.filled(n, 0.0)
+    for i in 0..n { a[i] = dry[i * 2]; b[i] = dry[i * 2 + 1] }
+    // Some of each side crosses over, so nothing rings on one side only.
+    for i in 0..n { let m = a[i]; a[i] = 0.8 * m + 0.35 * b[i]; b[i] = 0.8 * b[i] + 0.35 * m }
+    let c = audio.StereoConvolver.from_stereo(l, r, 4096)
+    let wet = c.process_buffer(a, b, false)
+    for i in 0..n * 2 { out[i] += wet.samples[i] * gain }
+}
