@@ -2,7 +2,7 @@ namespace wood
 
 // The page lends one long run of numbers; this is where everything sits in it.
 pub const COARSE: u64 = 0
-pub const NOTE: u64 = 40000
+pub const NOTE: u64 = 80000
 pub const FLOW: u64 = 100000
 pub const SEEDS: u64 = 1000000
 pub const FUR: u64 = 2300000

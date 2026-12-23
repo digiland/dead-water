@@ -143,7 +143,7 @@ fn root_at(topo: [u32], n: Net, mem: [f32], s: u64) -> Root {
 /// Chooses where every guide, lock and drawn hair grows. Eight numbers each: patch, place on the
 /// patch, resting root, two random numbers. Guides come first, then locks, then hairs.
 pub fn sow(topo: [u32], b: Book, fixed: [f32], mut mem: [f32]) {
-    let n = net(topo, 2)
+    let n = net(topo, FINE)
     let body = b.counts[0] * 16
     // Running total of scalp area, for even picking.
     let sum: Vec<f32> = Vec.filled(body, 0.0)
@@ -185,7 +185,7 @@ fn root_slot(i: u64) -> u64 { if i < GUIDES + CLUMPS { ROOTS + i * 8 } else { HA
 
 /// Grows each guide's resting shape: combed off the parting, falling over the skull and shoulders.
 fn grow_guides(topo: [u32], mut mem: [f32], wet: f32, to: u64) {
-    let n = net(topo, 2)
+    let n = net(topo, FINE)
     let still = Act {}
     for g in 0..GUIDES {
         let r = root_at(topo, n, mem, ROOTS + g * 8)
@@ -323,7 +323,7 @@ pub fn sway(a: Act, dt: f32, wind: math.Vec3, mut mem: [f32]) {
 
 /// Lays every drawn hair along its lock and writes them all for the shader: four numbers a node.
 pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
-    let n = net(topo, 2)
+    let n = net(topo, FINE)
     let wet = clamp01(a.wet)
     let lock: Vec<f32> = Vec.filled(CLUMPS * NODES * 3, 0.0)
     for c in 0..CLUMPS {

@@ -33,9 +33,6 @@ pub struct Take {
     card: f32 = 0.0
 }
 
-/// When each shot starts, and where the film ends.
-pub const CUTS: [f32; 7] = [0.0, 4.4, 8.0, 12.4, 18.2, 22.0, 24.6]
-
 fn ramp(a: f32, b: f32, t: f32) -> f32 { smooth(a, b, t) }
 
 /// Like `ramp`, but it overshoots and settles, as quick feelings do.
@@ -81,12 +78,6 @@ fn glance(mut a: Act, t: f32, stops: [(f32, f32, f32)]) {
     y += mix(rand(beat * 2 + 12), rand(beat * 2 + 14), k) * 0.014 - 0.007
     a.look_x = x
     a.look_y = y
-    // The upper lid rides on the eye.
-    let down = std.f32.max(0.0 - y, 0.0)
-    a.face[SHUT_L] = a.face[SHUT_L] + down * 0.9
-    a.face[SHUT_R] = a.face[SHUT_R] + down * 0.9
-    a.face[WIDE_L] = a.face[WIDE_L] + std.f32.max(y, 0.0) * 0.9
-    a.face[WIDE_R] = a.face[WIDE_R] + std.f32.max(y, 0.0) * 0.9
 }
 
 /// Breath at a rate and depth, carried into the chest, nostrils and lips.
@@ -111,11 +102,16 @@ fn hold(mut m: Take, t: f32, seed: f32, much: f32) {
 /// What happens at time `t` of a shot. Shots from 100 on are portraits for checking the look.
 pub fn play(shot: u32, t: f32) -> Take {
     if shot >= 100 { return portrait(shot, t) }
+    if shot >= 30 { return runner_take(shot, t) }
+    if shot >= 20 { return sky_take(shot, t) }
+    if shot >= 10 { return frogs_take(shot, t) }
     match shot {
         0 => listening(t),
         1 => eyes(t),
         2 => first_drops(t),
         3 => downpour(t),
+        4 => found(t),
+        5 => seen(t),
         _ => after(t),
     }
 }
@@ -266,6 +262,87 @@ fn downpour(t: f32) -> Take {
     m.env = [0.27, 0.62, 0.0, 0.0]
     m.fill = 1.9
     m.wind = vec(-10.0 + 14.0 * std.f32.sin(t * 1.7), 0.0, 3.0)
+    m.exposure = 1.06
+    m
+}
+
+/// He has run a long way, afraid of what he would find. She is standing there.
+fn found(t: f32) -> Take {
+    let m = Take {}
+    m.act.who = 1
+    let see = ramp(1.2, 1.9, t)
+    let ease = ramp(2.6, 3.7, t)
+    m.act.yaw = mix(0.42, -0.12, pop(0.9, 1.5, t))
+    m.act.pitch = mix(0.10, -0.02, see) + 0.05 * ease
+    m.act.roll = mix(-0.05, 0.02, see)
+    feel(mut m.act, STRAIN, 0.34 * (1.0 - see))
+    feel(mut m.act, FEAR, 0.55 * ramp(0.4, 1.0, t) * (1.0 - ramp(1.6, 2.6, t)))
+    feel(mut m.act, GRIEF, 0.70 * ramp(1.7, 2.6, t) * (1.0 - 0.55 * ease))
+    feel(mut m.act, RELIEF, 0.75 * ease)
+    glance(mut m.act, t, [(0.0, 0.25, -0.05), (0.45, -0.30, 0.0), (0.92, -0.10, 0.0), (1.7, 0.02, 0.0), (2.5, -0.05, -0.02), (3.4, 0.0, 0.0)])
+    blink(mut m.act, std.f32.max(blinked(t, 0.88), std.f32.max(blinked(t, 2.05), blinked(t, 3.25))))
+    // Out of breath: fast and deep, easing off.
+    breathe(mut m.act, t, 1.15, mix(1.9, 1.0, ease))
+    m.act.face[OPEN] = m.act.face[OPEN] + 0.16 * (1.0 - 0.7 * ease)
+    m.act.face[PART] = m.act.face[PART] + 0.20 * (1.0 - ease)
+    m.act.sweat = 0.9
+    m.act.rain = 1.0
+    m.act.wet = 1.0
+    m.act.red = 0.4
+    m.act.pupil = 0.36
+    m.rain = 0.9
+    m.fill = 2.2
+    let k = smooth(0.0, 5.0, t)
+    m.eye = vec(mix(-1.30, -0.95, k), -0.20, mix(8.6, 7.4, k))
+    m.aim = vec(0.0, -0.18, -0.2)
+    m.fov = 17.0
+    m.focus = m.eye.distance(vec(0.0, 0.0, 0.2))
+    m.lens = 0.075
+    hold(mut m, t, 6.0, 1.5)
+    m.key = vec(-0.56, 0.52, 0.60).normalize_or_zero()
+    m.key_col = vec(4.9, 5.3, 5.4)
+    m.rim = vec(0.72, 0.52, -0.46).normalize_or_zero()
+    m.rim_col = vec(7.0, 7.9, 8.2)
+    m.env = [0.27, 0.62, 0.0, 0.0]
+    m.exposure = 1.06
+    m
+}
+
+/// She turns and there he is: the fear goes out of her face all at once.
+fn seen(t: f32) -> Take {
+    let m = Take {}
+    let turn_ = pop(0.5, 1.1, t)
+    m.act.yaw = mix(-0.46, 0.14, turn_)
+    m.act.pitch = 0.04 - 0.05 * turn_
+    m.act.roll = mix(0.05, -0.04, turn_)
+    feel(mut m.act, WILL, 0.50 * (1.0 - ramp(0.5, 1.0, t)))
+    feel(mut m.act, DREAD, 0.70 * ramp(0.7, 1.1, t) * (1.0 - ramp(1.6, 2.3, t)))
+    feel(mut m.act, GRIEF, 0.62 * ramp(1.6, 2.4, t))
+    feel(mut m.act, RELIEF, 0.78 * ramp(2.1, 3.2, t))
+    tremble(mut m.act, t, ramp(1.9, 2.4, t) * (1.0 - ramp(3.0, 3.6, t)) * 0.8)
+    glance(mut m.act, t, [(0.0, -0.10, -0.06), (0.42, 0.34, 0.0), (0.95, 0.04, 0.02), (2.0, -0.04, 0.0), (2.7, 0.05, 0.01), (3.6, 0.0, 0.0)])
+    blink(mut m.act, std.f32.max(blinked(t, 0.46), std.f32.max(blinked(t, 1.95), blinked(t, 3.35))))
+    breathe(mut m.act, t, 0.6, mix(0.5, 1.2, ramp(1.5, 2.4, t)))
+    m.act.sweat = 0.7
+    m.act.rain = 1.0
+    m.act.wet = 1.0
+    m.act.red = 0.85
+    m.act.pupil = mix(0.30, 0.40, ramp(1.0, 2.0, t))
+    m.rain = 0.8
+    m.fill = 1.9
+    let k = smooth(0.0, 4.4, t)
+    m.eye = vec(mix(0.95, 0.70, k), -0.16, mix(8.0, 7.0, k))
+    m.aim = vec(0.02, -0.17, -0.2)
+    m.fov = 16.5
+    m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
+    m.lens = 0.075
+    hold(mut m, t, 7.0, 1.0)
+    m.key = vec(0.52, 0.55, 0.60).normalize_or_zero()
+    m.key_col = vec(5.0, 5.4, 5.5)
+    m.rim = vec(-0.70, 0.56, -0.46).normalize_or_zero()
+    m.rim_col = vec(7.0, 7.9, 8.2)
+    m.env = [0.27, 0.62, 0.0, 0.0]
+    m.wind = vec(6.0 + 10.0 * std.f32.sin(t * 1.7), 0.0, 3.0)
     m.exposure = 1.06
     m
 }

@@ -1,0 +1,15 @@
+namespace wood
+
+// The forest from the air.
+
+/// Called once, before the first picture: programs, meshes and textures.
+pub fn sky_ready(data: [f32], mut own: [f32]) needs { Gl, Skin } { let _ = data[0]; own[2] = 0.0 }
+
+/// Called when the picture's size is set or changes: render targets.
+pub fn sky_size(w: u32, h: u32) needs { Gl } { let _ = w + h; let _ = R_SCENE; Gl.bind(0) }
+
+/// How the frame is developed: exposure, fade.
+pub fn sky_take(shot: u32, t: f32) -> Take { let _ = shot; let _ = t; Take {} }
+
+/// One exposure, drawn into `R_SCENE`.
+pub fn sky_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } { let _ = x.t + data[0]; own[2] = 0.0; Gl.bind(R_SCENE); Skin.strands(0, 0); Gl.clear(0.1, 0.2, 0.1, 1.0) }

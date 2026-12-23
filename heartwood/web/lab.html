@@ -1,3 +1,4 @@
 <!doctype html><canvas id=c></canvas><script type=module>
-import {open} from './shell.js'; const get=async f=>(await fetch(f)).arrayBuffer(); window.boot=(async()=>{ const face=new FontFace('Anton','url(anton.woff2)'); document.fonts.add(await face.load()); window.film=await open(document.getElementById('c'),await get('wood.wasm'),await get('people.bin')); return 1; })();
+import {open} from './shell.js'; const get=async f=>(await fetch(f)).arrayBuffer(), maybe=async f=>{const r=await fetch(f);return r.ok?r.arrayBuffer():null};
+window.boot=(async()=>{ const face=new FontFace('Anton','url(anton.woff2)'); document.fonts.add(await face.load()); window.film=await open(document.getElementById('c'),await get('wood.wasm'),await get('people.bin'),await Promise.all(['frogs.bin','sky.bin','runner.bin'].map(maybe))); return 1; })();
 </script>

@@ -1,5 +1,6 @@
+import { pick, length } from './edit.js';
 // The page's side of the film: runs the WebGL calls Blood asks for, and keeps time.
-export async function open(canvas, wasm, people) {
+export async function open(canvas, wasm, people, extra = []) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This film needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This film needs floating-point render targets, which this graphics chip does not offer.');
@@ -26,7 +27,7 @@ export async function open(canvas, wasm, people) {
     },
     gl_uniform(np, nn, p, n) {
       const name = str(np, nn), l = prog.at[name] ??= { l: gl.getUniformLocation(prog.p, name) }; if (!l.l) return; const v = f32(p, n);
-      if (n === 1) gl.uniform1fv(l.l, v); else if (n === 2) gl.uniform2fv(l.l, v); else if (n === 3) gl.uniform3fv(l.l, v); else if (n === 4) gl.uniform4fv(l.l, v); else if (name === 'uSkyD') gl.uniform4fv(l.l, v); else gl.uniformMatrix4fv(l.l, false, v);
+      if (n === 1) gl.uniform1fv(l.l, v); else if (n === 2) gl.uniform2fv(l.l, v); else if (n === 3) gl.uniform3fv(l.l, v); else if (n === 4) gl.uniform4fv(l.l, v); else if ((name === 'uSkyD' || name.endsWith('V'))) gl.uniform4fv(l.l, v); else gl.uniformMatrix4fv(l.l, false, v);
     },
     gl_sampler(np, nn, unit, id) {
       const name = str(np, nn), l = prog.at[name] ??= { l: gl.getUniformLocation(prog.p, name) }; if (!l.l || !textures[id]) return;
@@ -103,13 +104,13 @@ export async function open(canvas, wasm, people) {
   const bin = room(people.byteLength / 4), topo = room(1200000), work = room(7000000), all = [...bin, ...topo, ...work];
   f32(...bin).set(new Float32Array(people));
   ex.wood_start(...all);
+  // Each outdoor scene has its own data file, if it needs one, and three million numbers to work in.
+  const scenes = [0, 1, 2].map(k => { let got; return () => { if (!got) { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); got = [...data, ...room(3000000)]; } return got; }; });
   const film = {
     gl, errors, ex, all, skip,
     resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
-    cuts: [0, 4.4, 8, 12.4, 18.2], length: 24.6,
-    // Which shot a moment of the film falls in, and how far into it.
-    pick(t) { let k = 0; while (k + 1 < film.cuts.length && t >= film.cuts[k + 1] - 1e-4) k++; return [k, t - film.cuts[k]]; },
-    sub(shot, t, frame, i, n) { ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); },
+    length, pick,
+    sub(shot, t, frame, i, n) { if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k]()); } else ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); },
     develop(shot, t, frame) { ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
     time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 1, 2); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
     frame(shot, t, n) { const f = Math.round(t * 24); for (let i = 0; i < n; i++) film.sub(shot, t, f, i, n); film.develop(shot, t, f); },

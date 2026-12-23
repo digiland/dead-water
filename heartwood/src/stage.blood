@@ -94,7 +94,7 @@ pub fn wood_start(bin: [f32], mut topo: [u32], mut mem: [f32]) {
         for w in 0..2u64 {
             let who = 1 - w
             let fixed = upload_body(bin, b, topo, mut mem, who)
-            if who == 0 { measure(net(topo, 1).nv, mut mem) }
+            if who == 0 { measure(net(topo, LEAN).nv, mut mem) }
             plant(topo, b, who, fixed, mut mem)
             if who == 0 { sow(topo, b, fixed, mut mem) }
         }
@@ -203,34 +203,29 @@ fn bulge(p: math.Vec3) -> math.Vec3 {
     vec(p.x, p.y, mix(p.z, std.f32.max(p.z, cap), k))
 }
 
-/// How much bigger the drawn eyeball is than the one the mesh was made round.
-const BALL: f32 = 1.05
-
-/// Smooths `mem[COARSE..]` twice, into positions and normals at `FLOW`, keeping lids clear of the eyes.
+/// Smooths `mem[COARSE..]` into positions and normals at `FLOW`, keeping lids clear of the eyes.
 fn smooth_body(bin: [f32], b: Book, topo: [u32], a: Act, mut mem: [f32]) {
-    let n0 = net(topo, 0)
-    let n1 = net(topo, 1)
-    let n2 = net(topo, 2)
+    let n0 = net(topo, LEAN)
+    let n1 = net(topo, FINE)
     let fans: Vec<f32> = Vec.filled((n1.nv + 1) * 4, 0.0)
     let one: Vec<f32> = Vec.filled(n1.nv * 3, 0.0)
-    let two: Vec<f32> = Vec.filled(n2.nv * 3, 0.0)
     divide(topo, n0, 3, mem[COARSE..COARSE + n0.nv * 3], mut one, mut fans)
-    divide(topo, n1, 3, one, mut two, mut fans)
-    let rad = globe(bin, b, a, 0).r * BALL
     let front = swing(a, vec(0.0, 0.0, 1.0), 1.0)
     for side in 0..2u64 {
-        let c = turn(a, globe(bin, b, a, side).c, 1.0)
+        let ball = globe(bin, b, a.who, side)
+        let rad = ball.r
+        let c = turn(a, ball.c, 1.0)
         let f = swing(a, gaze(a, side), 1.0)
-        for v in 0..n2.nv {
-            let d = get3(two, v * 3).sub(c)
+        for v in 0..n1.nv {
+            let d = get3(one, v * 3).sub(c)
             let len = d.length()
             if len > rad * 1.25 || d.dot(front) < 0.0 - rad * 0.2 { continue }
             // The cornea's bulge pushes the lid out where it passes.
-            let want = rad * (1.055 + 0.070 * smooth(0.80, 0.98, d.dot(f) / len))
-            if len < want { set3at(mut two, v * 3, c.add(d.scale(want / len))) }
+            let want = rad * (1.022 + 0.062 * smooth(0.80, 0.98, d.dot(f) / len))
+            if len < want { set3at(mut one, v * 3, c.add(d.scale(want / len))) }
         }
     }
-    finish(topo, n2, two, mut mem[FLOW..FLOW + n2.nv * 6])
+    finish(topo, n1, one, mut mem[FLOW..FLOW + n1.nv * 6])
 }
 
 /// Where one eye points, in the head's own space. The eyes turn in slightly to meet at arm's length.
@@ -239,59 +234,58 @@ fn gaze(a: Act, side: u64) -> math.Vec3 {
     vec(std.f32.sin(x) * std.f32.cos(a.look_y), std.f32.sin(a.look_y), std.f32.cos(x) * std.f32.cos(a.look_y))
 }
 
-/// Which square of a grid over the nose and mouth a point falls in, or 1600 for none.
-fn pocket(mem: [f32], v: u64) -> u64 {
-    let x = (mem[FLOW + v * 6] + 0.38) / 0.019
-    let y = (mem[FLOW + v * 6 + 1] + 1.0) / 0.019
-    if x < 0.0 || y < 0.0 || x >= 40.0 || y >= 40.0 || mem[FLOW + v * 6 + 2] < -0.7 { return 1600 }
-    y.to_u64() * 40 + x.to_u64()
+/// Which square of a grid under the nose a resting point falls in, or 400 for none.
+fn pocket(p: math.Vec3) -> u64 {
+    let x = (p.x + 0.16) / 0.016
+    let y = (p.y + 0.56) / 0.016
+    if x < 0.0 || y < 0.0 || x >= 20.0 || y >= 20.0 || p.z < 0.0 { return 400 }
+    y.to_u64() * 20 + x.to_u64()
 }
 
+/// Hands one person's body to the page. Every map of the face is laid out on the average person.
 fn upload_body(bin: [f32], b: Book, topo: [u32], mut mem: [f32], who: u64) -> Vec<f32> needs { Skin } {
-    // Every map of the face (lips, brows, hairline, sweat) is laid out on the plain face.
-    let still = Act { who, style: 0.0 }
-    pose(bin, b, still, mut mem[COARSE..COARSE + b.verts * 3])
-    smooth_body(bin, b, topo, still, mut mem)
-    let n0 = net(topo, 0)
-    let n1 = net(topo, 1)
-    let n2 = net(topo, 2)
-    // Tags: lips, lids, ears, nose, cheeks, then which part of the body.
-    let tags: Vec<f32> = Vec.filled(n0.nv * 6, 0.0)
-    for v in 0..b.verts { for r in 0..5u64 { tags[v * 6 + r] = bin[b.regions + r * b.verts + v] } }
-    for part in 1..3u64 {
-        let first = if part == 1 { b.counts[0] } else { b.counts[0] + b.counts[1] }
-        for f in first..first + b.counts[part] { for k in 0..4u64 { tags[bin[b.faces + f * 4 + k].to_u64() * 6 + 5] = part.to_f32() } }
+    let n0 = net(topo, LEAN)
+    let n1 = net(topo, FINE)
+    let fans: Vec<f32> = Vec.filled(n1.nv * 9, 0.0)
+    let rest: Vec<f32> = Vec.filled(n1.nv * 3, 0.0)
+    divide(topo, n0, 3, bin[b.rest..b.rest + n0.nv * 3], mut rest, mut fans)
+    // Tags: lips, lids, ears, nose, cheeks, which part of the body, inside of the mouth.
+    let tags: Vec<f32> = Vec.filled(n0.nv * 7, 0.0)
+    for v in 0..b.verts {
+        for r in 0..5u64 { tags[v * 7 + r] = bin[b.maps + r * b.verts + v] }
+        let part = bin[b.maps + 6 * b.verts + v]
+        tags[v * 7 + 5] = if part > 2.5 { 0.0 } else { part }
+        tags[v * 7 + 6] = bin[b.maps + 5 * b.verts + v]
     }
-    let fans: Vec<f32> = Vec.filled(n1.nv * 7, 0.0)
-    let t1: Vec<f32> = Vec.filled(n1.nv * 6, 0.0)
-    let t2: Vec<f32> = Vec.filled(n2.nv * 6, 0.0)
-    divide(topo, n0, 6, tags, mut t1, mut fans)
-    divide(topo, n1, 6, t1, mut t2, mut fans)
-    // Inside the mouth and nostrils: anything well behind the front of the face at the same place.
-    let front: Vec<f32> = Vec.filled(40 * 40, -9.0)
-    for v in 0..n2.nv { let k = pocket(mem, v); if k < 1600 { front[k] = std.f32.max(front[k], mem[FLOW + v * 6 + 2]) } }
+    let fine: Vec<f32> = Vec.filled(n1.nv * 7, 0.0)
+    divide(topo, n0, 7, tags, mut fine, mut fans)
+    // Up the nostrils: anything well behind the front of the nose at the same place.
+    let front: Vec<f32> = Vec.filled(400, -9.0)
+    for v in 0..n1.nv { let k = pocket(get3(rest, v * 3)); if k < 400 { front[k] = std.f32.max(front[k], rest[v * 3 + 2]) } }
     let fixed: Vec<f32> = []
-    for v in 0..n2.nv {
-        for c in 0..3u64 { fixed.push(mem[FLOW + v * 6 + c]) }
-        for c in 0..6u64 { fixed.push(t2[v * 6 + c]) }
-        let k = pocket(mem, v)
-        fixed.push(if k < 1600 { smooth(0.05, 0.13, front[k] - mem[FLOW + v * 6 + 2]) * smooth(0.36, 0.30, mem[FLOW + v * 6].abs()) } else { 0.0 })
+    for v in 0..n1.nv {
+        let p = get3(rest, v * 3)
+        for x in [p.x, p.y, p.z] { fixed.push(x) }
+        for c in 0..6u64 { fixed.push(fine[v * 7 + c]) }
+        let k = pocket(p)
+        let hole = if k < 400 { smooth(0.05, 0.12, front[k] - p.z) } else { 0.0 }
+        fixed.push(std.f32.max(hole, fine[v * 7 + 6]))
         fixed.push(0.0)
     }
     let tri: Vec<u32> = []
-    for f in 0..n2.nq {
-        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { tri.push(topo[n2.q + f * 4 + k]) }
+    for f in 0..n1.nq {
+        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { tri.push(topo[n1.q + f * 4 + k]) }
     }
     Skin.body(S_BODY + who.to_u32(), fixed, tri)
-    // One step of smoothing keeps the earlier points first, so its faces fit the same points.
+    // Smoothing keeps the earlier points first, so the plain faces fit the same points.
     let few: Vec<u32> = []
-    for f in 0..n1.nq {
-        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { few.push(topo[n1.q + f * 4 + k]) }
+    for f in 0..n0.nq {
+        for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { few.push(topo[n0.q + f * 4 + k]) }
     }
     Skin.lean(S_BODY + who.to_u32(), few)
-    let drawn = Act { who }
-    pose(bin, b, drawn, mut mem[COARSE..COARSE + b.verts * 3])
-    smooth_body(bin, b, topo, drawn, mut mem)
+    let straight = Act { who }
+    pose(bin, b, straight, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, straight, mut mem)
     fixed
 }
 
@@ -372,7 +366,7 @@ fn person(m: Take, t: f32) needs { Gl } {
         clamp01((f[SLIT_L] + f[SLIT_R]) * 0.6), clamp01(f[SMILE]),
     ])
     set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), if her { 0.7 } else { 0.9 }, if her { 0.78 } else { 0.25 }, 0.0])
-    set("uTone2", if her { [0.257, 0.18, 0.0, 0.0] } else { [0.292, 0.30, 0.0, 0.0] })
+    set("uTone2", if her { [0.315, 0.18, 0.0, 0.0] } else { [0.315, 0.30, 0.0, 0.0] })
     set("uRoot", if her { [0.022, 0.010, 0.006, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
     set("uPaint", [0.012, 0.055, 0.050, 0.0])
     set("uMud", [m.mud, if her { 1.0 } else { -1.0 }, 0.0, 0.0])
@@ -445,7 +439,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         pose(bin, b, a, mut mem[COARSE..COARSE + b.verts * 3])
         smooth_body(bin, b, topo, a, mut mem)
         let body = S_BODY + a.who.to_u32()
-        Skin.flow(body, mem[FLOW..FLOW + net(topo, 2).nv * 6])
+        Skin.flow(body, mem[FLOW..FLOW + net(topo, FINE).nv * 6])
         let fur = groom(bin, topo, b, a, mut mem)
         let rows = (fur + FUR_ROW - 1) / FUR_ROW
         Skin.table(T_FUR, FUR_ROW.to_u32() * 3, (FUR_MAX / FUR_ROW + 1).to_u32(), mem[FUR..FUR + (FUR_MAX / FUR_ROW + 1) * FUR_ROW * 12])
@@ -580,9 +574,9 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
         set("uSize", [w.to_f32(), h.to_f32()])
         set1("uScale", 1.0 / px)
-        set3("uEyeL", turn(a, globe(bin, b, a, 0).c, 1.0))
-        set3("uEyeR", turn(a, globe(bin, b, a, 1).c, 1.0))
-        set1("uBall", globe(bin, b, a, 0).r * BALL)
+        set3("uEyeL", turn(a, globe(bin, b, a.who, 0).c, 1.0))
+        set3("uEyeR", turn(a, globe(bin, b, a.who, 1).c, 1.0))
+        set1("uBall", globe(bin, b, a.who, 0).r)
         Skin.show(body)
         // Eyes.
         Gl.use_program(P_EYE)
@@ -594,11 +588,11 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         set1("uRed", a.red + (if her { 0.15 } else { 0.45 }))
         set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
         for side in 0..2u64 {
-            let c = turn(a, globe(bin, b, a, side).c, 1.0)
+            let c = turn(a, globe(bin, b, a.who, side).c, 1.0)
             let z = swing(a, gaze(a, side), 1.0)
             let x = swing(a, vec(0.0, 1.0, 0.0), 1.0).cross(z).normalize_or_zero()
             let y = z.cross(x)
-            let r = globe(bin, b, a, side).r * BALL
+            let r = globe(bin, b, a.who, side).r
             Gl.draw(M_EYE, floats(math.Mat4.from_cols(x.scale(r).extend(0.0), y.scale(r).extend(0.0), z.scale(r).extend(0.0), c.extend(1.0))))
         }
 
@@ -651,13 +645,54 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
             Gl.fill()
         }
 
-        Gl.bind(R_SUM)
-        if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
-        Gl.state(0, ADD)
-        Gl.use_program(P_COPY)
-        tex("uTex", 2, R_SCENE)
-        set1("uGain", 1.0 / subs.to_f32())
-        Gl.fill()
+        expose(sub, subs)
+    }
+}
+
+/// Adds the picture in `R_SCENE` to the frame being exposed.
+fn expose(sub: u32, subs: u32) needs { Gl } {
+    Gl.bind(R_SUM)
+    if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
+    Gl.state(0, ADD)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, R_SCENE)
+    set1("uGain", 1.0 / subs.to_f32())
+    Gl.fill()
+}
+
+/// One exposure of an outdoor shot. A frame is the average of `subs` of them.
+pub struct Expose {
+    shot: u32
+    /// Seconds into the shot, including this exposure's share of the open shutter.
+    t: f32
+    frame: u32
+    sub: u32
+    subs: u32
+    w: u32
+    h: u32
+}
+
+/// Exposes one instant of a shot without faces. Each scene draws into `R_SCENE`, which has a depth
+/// buffer and arrives cleared. `own` belongs to the scene; its first two numbers are kept here.
+@export("wood_scene")
+pub fn wood_scene(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, data: [f32], mut own: [f32]) {
+    provide { Gl, Skin } {
+        let x = Expose { shot, t: t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0, frame, sub, subs, w, h }
+        let scene = shot / 10
+        if own[0] == 0.0 {
+            own[0] = 1.0
+            match scene { 1 => frogs_ready(data, mut own), 2 => sky_ready(data, mut own), _ => runner_ready(data, mut own) }
+        }
+        let size = (w * 8192 + h).to_f32()
+        if own[1] != size {
+            own[1] = size
+            match scene { 1 => frogs_size(w, h), 2 => sky_size(w, h), _ => runner_size(w, h) }
+        }
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 1.0)
+        Gl.state(1, OPAQUE)
+        match scene { 1 => frogs_draw(x, data, mut own), 2 => sky_draw(x, data, mut own), _ => runner_draw(x, data, mut own) }
+        expose(sub, subs)
     }
 }
 

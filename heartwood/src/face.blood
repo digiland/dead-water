@@ -4,29 +4,46 @@ namespace wood
 pub struct Book {
     verts: u64
     moves: u64
-    /// Faces of the body, teeth, tongue, upper and lower lashes, one after another.
-    counts: [u64; 5]
+    /// Faces of the skin, teeth, gums, and the body under the shirt, one after another.
+    counts: [u64; 4]
     faces: u64
-    regions: u64
+    /// Maps of the face, one number per vertex each: lips, lids, ears, nose, cheeks, mouth, then the part.
+    maps: u64
+    /// The average person, on whom brows, hairline, paint and pores are laid out for everybody.
+    rest: u64
+    /// The edges of the left and right lids: a count, then vertices in order round the eye.
+    lids: u64
     people: u64
+    /// Facial movements, shared by everybody: a count, then a vertex and how far it goes, over and over.
+    flex: u64
 }
 
 pub fn read_book(bin: [f32]) -> Book {
-    let counts: [u64; 5] = [bin[2].to_u64(), bin[3].to_u64(), bin[4].to_u64(), bin[5].to_u64(), bin[6].to_u64()]
-    let all = counts[0] + counts[1] + counts[2] + counts[3] + counts[4]
+    let counts: [u64; 4] = [bin[2].to_u64(), bin[3].to_u64(), bin[4].to_u64(), bin[5].to_u64()]
+    let all = counts[0] + counts[1] + counts[2] + counts[3]
     let verts = bin[0].to_u64()
-    Book { verts, moves: bin[1].to_u64(), counts, faces: 7, regions: 7 + all * 4, people: 7 + all * 4 + verts * 5 }
+    let maps = 7 + all * 4
+    let rest = maps + verts * 7
+    let lids = rest + verts * 3
+    let right = lids + 1 + bin[lids].to_u64()
+    let people = right + 1 + bin[right].to_u64()
+    Book { verts, moves: bin[1].to_u64(), counts, faces: 7, maps, rest, lids, people, flex: people + 2 * (verts * 3 + 8) }
 }
 
-/// Where one person's data starts. Their movements are lists of different lengths, so walk past them.
-pub fn person_at(bin: [f32], b: Book, who: u64) -> u64 {
-    let at = b.people
-    for _ in 0..who {
-        at += b.verts * 3 + 8
-        for _ in 0..b.moves { at += 1 + bin[at].to_u64() * 4 }
-    }
-    at
+/// Where one person's shape starts. Their eyes follow it: centre and radius, left then right.
+pub fn person_at(b: Book, who: u64) -> u64 { b.people + who * (b.verts * 3 + 8) }
+
+/// An eyeball: where it sits when the head is straight, and its radius.
+pub struct Globe { c: math.Vec3, r: f32 }
+
+pub fn globe(bin: [f32], b: Book, who: u64, side: u64) -> Globe {
+    let e = person_at(b, who) + b.verts * 3 + side * 4
+    Globe { c: get3(bin, e), r: bin[e + 3] }
 }
+
+/// The mesh as it is lit, and the plainer one that casts soft shadows.
+pub const FINE: u64 = 1
+pub const LEAN: u64 = 0
 
 /// The surface at one level of smoothing. `q` and `e` are where its faces and edges sit in the topology buffer.
 pub struct Net { nv: u64, nq: u64, ne: u64, q: u64, e: u64 }
@@ -79,18 +96,18 @@ fn find_edges(mut topo: [u32], q: u64, nq: u64, nv: u64, e: u64, mut side: Vec<u
     ne
 }
 
-/// Works out how the surface divides, twice over. The first level's faces come from `bin`.
+/// Works out how the surface divides. The first level's faces come from `bin`.
 pub fn build_nets(bin: [f32], b: Book, mut topo: [u32]) {
-    let nq = b.counts[0] + b.counts[1] + b.counts[2]
+    let nq = b.counts[0] + b.counts[1] + b.counts[2] + b.counts[3]
     let nv = b.verts
     let q = NETS
     for i in 0..nq * 4 { topo[q + i] = bin[b.faces + i].to_u32() }
-    for level in 0..3u64 {
+    for level in 0..2u64 {
         let e = q + nq * 4
         let side: Vec<u32> = []
-        let ne = if level < 2 { find_edges(mut topo, q, nq, nv, e, mut side) } else { 0 }
+        let ne = if level < 1 { find_edges(mut topo, q, nq, nv, e, mut side) } else { 0 }
         write_net(mut topo, level, Net { nv, nq, ne, q, e })
-        if level == 2 { return }
+        if level == 1 { return }
         let next = e + ne * 4
         for f in 0..nq {
             for k in 0..4u64 {
