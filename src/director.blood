@@ -1,0 +1,371 @@
+namespace film
+
+/// Where something is and how it is turned: `yaw` about up, `pitch` nose up, `roll` right side down.
+pub struct Pose { p: math.Vec3, yaw: f32 = 0.0, pitch: f32 = 0.0, roll: f32 = 0.0 }
+
+pub fn Pose.matrix(o: Pose) -> math.Mat4 {
+    math.Mat4.from_translation(o.p)
+        .mul(math.Mat4.from_rotation_y(-o.yaw))
+        .mul(math.Mat4.from_rotation_z(o.pitch))
+        .mul(math.Mat4.from_rotation_x(o.roll))
+}
+
+pub const FIREBALL: f32 = 0.0
+pub const SMOKE: f32 = 1.0
+pub const FLARE: f32 = 2.0
+
+/// Something burning: `born` is when, in the shot's own time.
+pub struct Blast { c: math.Vec3, r: f32, born: f32, kind: f32 = FIREBALL, heat: f32 = 1.0, debris: u32 = 0, sparks: bool = false, splash: bool = false }
+
+/// One instant of the film.
+pub struct Moment {
+    eye: math.Vec3 = vec(0.0, 5.0, 0.0)
+    look: math.Vec3 = vec(100.0, 5.0, 0.0)
+    /// Vertical field of view, in degrees.
+    fov: f32 = 30.0
+    roll: f32 = 0.0
+    shake: f32 = 0.0
+    sun_az: f32 = 0.0
+    sun_el: f32 = 5.0
+    clouds: f32 = 0.52
+    cloud_seed: f32 = 0.0
+    dust: f32 = 2.2
+    exposure: f32 = 0.10
+    haze: f32 = 11000.0
+    /// The soft light beside the camera.
+    fill: f32 = 3.4
+    /// The shot's own clock. It runs slow in slow motion.
+    now: f32 = 0.0
+    helis: Vec<Pose> = []
+    boat: Option<Pose> = .None
+    boat_speed: f32 = 24.0
+    rig: bool = false
+    scorch: f32 = 0.0
+    blasts: Vec<Blast> = []
+    /// Centre x, centre z, radius and strength of the pressure wave on the water.
+    ring: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    embers: bool = false
+    flash: f32 = 0.0
+    fade: f32 = 1.0
+    /// Title card: 0 for none, and how long it has been up.
+    card: u32 = 0
+    card_age: f32 = 0.0
+}
+
+pub const CUTS: [f32; 17] = [
+    0.0, 2.4, 7.4, 11.0, 14.6, 18.8, 20.6, 25.6, 27.8, 31.2, 33.0, 37.2, 41.6, 45.6, 51.8, 56.4, 61.0,
+]
+
+pub fn shot_at(t: f32) -> u64 {
+    let n: u64 = 0
+    while n + 2 < CUTS.len() && t >= CUTS[n + 1] { n += 1 }
+    n
+}
+
+fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// A white flash as each blast goes off.
+fn flash_of(blasts: Vec<Blast>, now: f32, gain: f32) -> f32 {
+    let f: f32 = 0.0
+    for b in blasts { if b.kind == FIREBALL && now >= b.born { f += std.f32.exp(-(now - b.born) * 16.0) * gain } }
+    f
+}
+/// How hard the ground shakes `now`.
+fn rumble(blasts: Vec<Blast>, now: f32) -> f32 {
+    let f: f32 = 0.0
+    for b in blasts { if b.kind == FIREBALL && now >= b.born { f += std.f32.exp(-(now - b.born) * 2.2) * b.r / 30.0 } }
+    f
+}
+
+fn card(number: u32, age: f32, length: f32) -> Moment {
+    Moment { fade: 1.0, exposure: 0.0, card: number, card_age: age / length }
+}
+
+/// The film: what the camera sees `t` seconds in.
+pub fn direct(t: f32) -> Moment {
+    let shot = shot_at(t)
+    let e = t - CUTS[shot]
+    let len = CUTS[shot + 1] - CUTS[shot]
+    let f = e / len
+    if shot == 0 { return card(1, e, len) }
+    if shot == 5 { return card(2, e, len) }
+    if shot == 9 { return card(3, e, len) }
+    if shot == 14 { return card(4, e, len) }
+    if shot == 15 { return card(5, e, len) }
+    if shot == 1 {
+        // Skimming the swell into the sun. A helicopter storms in over the lens.
+        let x = e * 58.0
+        let hx = x - 22.0 + e * 23.0
+        return Moment {
+            now: e + 10.0
+            eye: vec(x, 3.1 + 0.5 * std.f32.sin(e * 1.7), 900.0)
+            look: vec(x + 100.0, 8.6 + ramp(1.2, 3.2, e) * 4.0, 893.0)
+            fov: 33.0
+            roll: 0.05 * std.f32.sin(e * 0.9)
+            shake: 0.35
+            sun_az: 0.02
+            sun_el: 5.2
+            helis: [
+                Pose { p: vec(hx, 8.2 + e * 0.9, 897.0 - e * 1.4), pitch: -0.13, roll: 0.10 * std.f32.sin(e * 1.4) }
+                Pose { p: vec(hx - 30.0, 13.0 + e * 1.1, 914.0 - e * 1.0), pitch: -0.12, roll: -0.06 }
+            ]
+            exposure: 0.085
+            fade: ramp(0.0, 0.35, e)
+        }
+    }
+    if shot == 2 {
+        // Long lens, slow motion: three in formation, out of the sun.
+        let s = e * 0.42
+        let d = 470.0 - s * 58.0
+        return Moment {
+            now: s + 20.0
+            eye: vec(0.0, 7.0, 900.0)
+            look: vec(100.0, 7.0 + 7.35, 900.0)
+            fov: 6.4
+            shake: 0.10
+            sun_az: 0.012
+            sun_el: 4.7
+            clouds: 0.46
+            cloud_seed: 0.37
+            helis: [
+                Pose { p: vec(d, 38.0, 899.0), yaw: 3.1416, pitch: -0.10, roll: 0.03 * std.f32.sin(s * 2.0) }
+                Pose { p: vec(d + 38.0, 45.5, 879.0), yaw: 3.13, pitch: -0.11, roll: 0.05 * std.f32.sin(s * 1.7 + 1.0) }
+                Pose { p: vec(d + 44.0, 43.5, 921.5), yaw: 3.15, pitch: -0.10, roll: 0.05 * std.f32.sin(s * 1.5 + 2.0) }
+            ]
+            exposure: 0.050
+            haze: 7000.0
+        }
+    }
+    if shot == 3 {
+        // Alongside the boat, a hand's breadth above the water.
+        let s = e * 0.62
+        let x = 1500.0 + s * 24.0
+        return Moment {
+            now: s + 30.0
+            eye: vec(x + mix(7.5, 2.0, f), 1.55, 911.5 - 1.6 * f)
+            look: vec(x + mix(-0.2, 0.6, f), 1.55, 900.0)
+            fov: 36.0
+            roll: -0.07
+            shake: 0.35
+            sun_az: -1.22
+            sun_el: 6.4
+            cloud_seed: 0.61
+            boat: .Some(Pose { p: vec(x, 0.0, 900.0) })
+            exposure: 0.085
+        }
+    }
+    if shot == 4 {
+        // The rig, revealed from water level as the helicopters go over.
+        let s = e
+        let up = ramp(0.0, 4.6, e)
+        return Moment {
+            now: s + 40.0
+            eye: vec(mix(-172.0, -140.0, f), mix(2.6, 31.0, up), mix(118.0, 92.0, f))
+            look: vec(-4.0, mix(33.0, 44.0, up), 0.0)
+            fov: 33.0
+            roll: 0.04 - 0.05 * f
+            shake: 0.25
+            sun_az: -0.33
+            sun_el: 7.5
+            clouds: 0.60
+            cloud_seed: 0.12
+            rig: true
+            helis: [
+                Pose { p: vec(-190.0 + s * 34.0, 30.0 + s * 6.5, 114.0 - s * 17.0), yaw: -0.5, pitch: -0.14, roll: 0.12 }
+                Pose { p: vec(-226.0 + s * 34.0, 42.0 + s * 6.0, 104.0 - s * 13.0), yaw: -0.42, pitch: -0.12, roll: 0.05 }
+            ]
+            blasts: [Blast { c: vec(-79.0, 60.0, -44.5), r: 7.0, born: 0.0, kind: FLARE }]
+            exposure: 0.095
+        }
+    }
+    if shot == 6 {
+        // Low, circling, wide: the hero shot.
+        let s = e * 0.55
+        let a = mix(1.55, 3.95, f * 0.85 + 0.15 * f * f)
+        let c = vec(30.0, 55.0, 27.0)
+        return Moment {
+            now: s + 50.0
+            eye: vec(c.x + std.f32.cos(a) * 19.0, c.y - 6.4 + 1.6 * f, c.z + std.f32.sin(a) * 19.0)
+            look: c.add(vec(0.0, 1.3, 0.0))
+            fov: 37.0
+            roll: -0.13 + 0.10 * f
+            shake: 0.16
+            sun_az: -0.32
+            sun_el: 7.0
+            clouds: 0.58
+            cloud_seed: 0.12
+            rig: true
+            helis: [Pose { p: c, yaw: 2.35 + 0.10 * std.f32.sin(s), pitch: 0.05, roll: 0.06 * std.f32.sin(s * 1.3) }]
+            blasts: [Blast { c: vec(-79.0, 60.0, -44.5), r: 7.0, born: 0.0, kind: FLARE }]
+            exposure: 0.095
+        }
+    }
+    if shot == 7 {
+        // Straight at the lens.
+        let s = e
+        let x = 2060.0 + s * 27.0
+        return Moment {
+            now: s + 60.0
+            eye: vec(2114.0, 0.95, 903.6)
+            look: vec(2060.0, 2.2, mix(900.4, 899.4, ramp(1.2, 2.0, e)))
+            fov: 21.0
+            roll: 0.03
+            shake: 0.5 + ramp(1.0, 1.9, e) * 1.2
+            sun_az: 3.02
+            sun_el: 6.0
+            cloud_seed: 0.83
+            boat: .Some(Pose { p: vec(x, 0.0, 900.0) })
+            boat_speed: 27.0
+            exposure: 0.080
+        }
+    }
+    if shot == 8 {
+        // First blood: a leg goes, then the deck above it.
+        let s = e * 0.85
+        let b: Vec<Blast> = [
+            Blast { c: vec(-79.0, 60.0, -44.5), r: 7.0, born: -9.0, kind: FLARE }
+            Blast { c: vec(-30.0, 13.0, 30.0), r: 25.0, born: 0.45, debris: 70, sparks: true, splash: true }
+            Blast { c: vec(-12.0, 36.0, 24.0), r: 21.0, born: 1.75, debris: 60, sparks: true }
+        ]
+        return Moment {
+            now: s
+            eye: vec(-176.0, 7.5, 122.0)
+            look: vec(-14.0, 40.0, 8.0)
+            fov: 34.0
+            roll: 0.05
+            shake: 0.3 + rumble(b, s) * 2.6
+            sun_az: -0.42
+            sun_el: 6.5
+            clouds: 0.60
+            cloud_seed: 0.12
+            rig: true
+            scorch: ramp(0.6, 2.0, s) * 0.8
+            flash: flash_of(b, s, 0.30)
+            blasts: b
+            exposure: 0.090
+        }
+    }
+    if shot == 10 {
+        // The chain runs along the deck.
+        let s = e * 0.8
+        let b: Vec<Blast> = [
+            Blast { c: vec(-30.0, 27.0, 26.0), r: 9.0, born: -6.0, kind: SMOKE }
+            Blast { c: vec(-24.0, 33.0, 28.0), r: 17.0, born: 0.10, debris: 50, sparks: true }
+            Blast { c: vec(-4.0, 40.0, 22.0), r: 21.0, born: 0.75, debris: 60, sparks: true }
+            Blast { c: vec(14.0, 30.0, 30.0), r: 19.0, born: 1.35, debris: 50, sparks: true }
+            Blast { c: vec(27.0, 45.0, 18.0), r: 25.0, born: 2.05, debris: 80, sparks: true }
+        ]
+        return Moment {
+            now: s
+            eye: vec(mix(-84.0, -66.0, f), mix(23.0, 29.0, f), mix(168.0, 152.0, f))
+            look: vec(mix(-10.0, 6.0, f), 43.0, 10.0)
+            fov: 31.0
+            roll: -0.06 + 0.05 * f
+            shake: 0.35 + rumble(b, s) * 2.8
+            sun_az: -1.02
+            sun_el: 6.5
+            clouds: 0.60
+            cloud_seed: 0.12
+            rig: true
+            scorch: 0.8
+            flash: flash_of(b, s, 0.25)
+            blasts: b
+            embers: true
+            exposure: 0.085
+        }
+    }
+    if shot == 11 {
+        // Outrunning it.
+        let s = e * 0.42
+        let b: Vec<Blast> = [
+            Blast { c: vec(-4.0, 34.0, 10.0), r: 46.0, born: -0.35, heat: 1.15, debris: 90, sparks: true }
+            Blast { c: vec(30.0, 46.0, 26.0), r: 33.0, born: 0.50, debris: 90, sparks: true }
+        ]
+        let hx = 64.0 + s * 36.0
+        return Moment {
+            now: s
+            eye: vec(hx + mix(27.0, 19.0, f), 47.5 + 2.0 * f, 43.0 + 5.0 * f)
+            look: vec(hx - 4.0, 52.5, 33.0)
+            fov: 36.0
+            roll: 0.10 - 0.16 * f
+            shake: 0.4 + rumble(b, s) * 0.8
+            sun_az: 2.55
+            sun_el: 7.0
+            clouds: 0.60
+            cloud_seed: 0.45
+            rig: true
+            scorch: 0.9
+            helis: [Pose { p: vec(hx, 52.0 + s * 1.5, 35.0), yaw: 0.16, pitch: -0.24, roll: 0.30 - 0.42 * f }]
+            flash: flash_of(b, s, 0.2)
+            blasts: b
+            embers: true
+            exposure: 0.080
+        }
+    }
+    if shot == 12 {
+        // The boat clears the blast with nothing to spare.
+        let s = e * 0.6
+        let x = 118.0 + s * 27.0
+        let b: Vec<Blast> = [
+            Blast { c: vec(-26.0, 26.0, 20.0), r: 10.0, born: -7.0, kind: SMOKE }
+            Blast { c: vec(6.0, 34.0, 6.0), r: 44.0, born: 0.30, heat: 1.1, debris: 110, sparks: true }
+            Blast { c: vec(24.0, 14.0, 22.0), r: 34.0, born: 1.15, debris: 90, sparks: true, splash: true }
+        ]
+        return Moment {
+            now: s
+            eye: vec(x + mix(19.0, 14.0, f), 1.9, 16.5 + 2.5 * f)
+            look: vec(x - 14.0, 7.6, 8.6)
+            fov: 45.0
+            roll: 0.07 - 0.04 * f
+            shake: 0.45 + rumble(b, s) * 1.3
+            sun_az: 2.52
+            sun_el: 6.0
+            clouds: 0.60
+            cloud_seed: 0.45
+            rig: true
+            scorch: 1.0
+            boat: .Some(Pose { p: vec(x, 0.0, 9.0) })
+            boat_speed: 27.0
+            flash: flash_of(b, s, 0.25)
+            blasts: b
+            embers: true
+            exposure: 0.082
+        }
+    }
+    // The end of the rig.
+    let s = e * 0.75
+    let b: Vec<Blast> = [
+        Blast { c: vec(-20.0, 26.0, 18.0), r: 12.0, born: -8.0, kind: SMOKE }
+        Blast { c: vec(0.0, 40.0, 0.0), r: 122.0, born: 0.55, heat: 1.35, debris: 200, sparks: true, splash: true }
+        Blast { c: vec(-44.0, 22.0, 34.0), r: 46.0, born: 0.95, debris: 60, sparks: true, splash: true }
+        Blast { c: vec(46.0, 26.0, -10.0), r: 52.0, born: 1.30, debris: 60, sparks: true, splash: true }
+    ]
+    let q = std.f32.max(s - 0.60, 0.0)
+    Moment {
+        now: s
+        eye: vec(mix(-330.0, -312.0, f), mix(24.0, 30.0, f), mix(242.0, 230.0, f))
+        look: vec(mix(-10.0, 0.0, f), mix(62.0, 76.0, f), 0.0)
+        fov: 33.0
+        roll: 0.02
+        shake: 0.12 + ramp(0.75, 0.95, s) * std.f32.exp(-std.f32.max(s - 0.95, 0.0) * 1.1) * 2.2
+        sun_az: -0.40
+        sun_el: 6.0
+        clouds: 0.60
+        cloud_seed: 0.12
+        rig: s < 1.6
+        scorch: 1.0
+        helis: [
+            Pose { p: vec(-196.0 - s * 30.0, 58.0 + s * 2.0, 128.0 + s * 18.0), yaw: 2.6, pitch: -0.18, roll: -0.12 }
+            Pose { p: vec(-150.0 - s * 30.0, 82.0 + s * 2.0, 138.0 + s * 18.0), yaw: 2.6, pitch: -0.18, roll: 0.05 }
+        ]
+        ring: [0.0, 0.0, 30.0 + q * 118.0, if q > 0.0 { std.f32.exp(-q * 0.42) } else { 0.0 }]
+        flash: flash_of(b, s, 0.35)
+        blasts: b
+        exposure: 0.085
+        fade: 1.0 - ramp(5.7, 6.2, e)
+    }
+}

@@ -1,0 +1,10 @@
+/// `soundtrack`: scores "DEAD WATER" from the director's own shot list, so every hit lands on its cut.
+Package {
+    name: "soundtrack"
+    src: "src"
+    entry: "film.main"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+    ]
+}

@@ -1,0 +1,333 @@
+namespace film
+
+/// A transport helicopter, nose along +x, rotors left off. About 16 m long.
+pub fn helicopter() -> Mesh {
+    let m = Mesh { mat: OLIVE }
+    m.skin([
+        Rib { x: 5.15, y: -0.55, half_w: 0.10, half_h: 0.12, squareness: 2.2, mat: OLIVE }
+        Rib { x: 4.75, y: -0.45, half_w: 0.55, half_h: 0.48, squareness: 2.4, mat: OLIVE }
+        Rib { x: 4.0, y: -0.25, half_w: 0.92, half_h: 0.80, squareness: 2.8, mat: OLIVE }
+        Rib { x: 3.0, y: 0.05, half_w: 1.12, half_h: 1.12, squareness: 3.4, mat: OLIVE }
+        Rib { x: 1.8, y: 0.18, half_w: 1.18, half_h: 1.25, squareness: 4.2, mat: OLIVE }
+        Rib { x: -0.5, y: 0.18, half_w: 1.18, half_h: 1.25, squareness: 4.4, mat: OLIVE }
+        Rib { x: -2.4, y: 0.22, half_w: 1.08, half_h: 1.18, squareness: 3.8, mat: OLIVE }
+        Rib { x: -4.0, y: 0.48, half_w: 0.62, half_h: 0.78, squareness: 2.8, mat: OLIVE }
+        Rib { x: -6.0, y: 0.72, half_w: 0.36, half_h: 0.46, squareness: 2.4, mat: OLIVE }
+        Rib { x: -8.6, y: 0.90, half_w: 0.24, half_h: 0.30, squareness: 2.2, mat: OLIVE }
+        Rib { x: -9.9, y: 1.02, half_w: 0.12, half_h: 0.18, squareness: 2.0, mat: OLIVE }
+    ])
+    // Engine deck, intakes and exhausts.
+    m.skin([
+        Rib { x: 2.6, y: 1.45, half_w: 0.35, half_h: 0.08, squareness: 2.4, mat: OLIVE }
+        Rib { x: 1.7, y: 1.62, half_w: 0.95, half_h: 0.38, squareness: 2.8, mat: OLIVE }
+        Rib { x: 0.2, y: 1.72, half_w: 1.10, half_h: 0.50, squareness: 3.0, mat: OLIVE }
+        Rib { x: -1.6, y: 1.60, half_w: 0.92, half_h: 0.44, squareness: 2.8, mat: OLIVE }
+        Rib { x: -3.4, y: 1.25, half_w: 0.30, half_h: 0.20, squareness: 2.2, mat: OLIVE }
+    ])
+    for s in [1.0f32, -1.0f32] {
+        m.mat = CHAR
+        m.bar(vec(1.95, 1.70, 0.62 * s), vec(1.60, 1.70, 0.62 * s), 0.27, 0.30, 16)
+        m.bar(vec(-1.5, 1.62, 0.80 * s), vec(-2.3, 1.62, 1.12 * s), 0.27, 0.23, 16)
+        // Cockpit and cabin glass, set just proud of the skin.
+        m.mat = GLASS
+        m.quad(vec(3.02, 0.12, 1.13 * s), vec(2.05, 0.12, 1.19 * s), vec(2.05, 0.92, 1.13 * s), vec(2.72, 0.92, 1.06 * s))
+        m.quad(vec(1.35, 0.10, 1.20 * s), vec(0.55, 0.10, 1.20 * s), vec(0.55, 0.85, 1.17 * s), vec(1.35, 0.85, 1.17 * s))
+        m.quad(vec(0.35, 0.10, 1.20 * s), vec(-0.45, 0.10, 1.20 * s), vec(-0.45, 0.85, 1.17 * s), vec(0.35, 0.85, 1.17 * s))
+        m.quad(vec(4.02, 0.06, 0.08 * s), vec(3.86, 0.06, 0.80 * s), vec(3.02, 0.98, 0.78 * s), vec(3.10, 1.05, 0.08 * s))
+        // Wheels, struts and stub wings with fuel tanks.
+        m.mat = STEEL
+        m.bar(vec(2.2, -0.7, 0.9 * s), vec(2.0, -1.65, 1.42 * s), 0.07, 0.06, 8)
+        m.bar(vec(1.2, -0.7, 0.9 * s), vec(2.0, -1.65, 1.42 * s), 0.05, 0.05, 8)
+        m.mat = RUBBER
+        m.bar(vec(2.0, -1.65, 1.32 * s), vec(2.0, -1.65, 1.58 * s), 0.34, 0.34, 18)
+        m.mat = OLIVE
+        m.box(vec(0.4, 1.05, 1.75 * s), vec(0.75, 0.10, 1.35))
+        m.ball(vec(0.55, 0.72, 2.25 * s), vec(1.75, 0.32, 0.32))
+        // Tailplane.
+        m.box(vec(-9.2, 0.85, 1.05 * s), vec(0.85, 0.07, 2.0))
+        m.mat = LAMP
+        m.tint = if s > 0.0 { 0.9 } else { 0.1 }
+        m.ball(vec(0.8, 1.08, 2.5 * s), vec(0.07, 0.07, 0.07))
+        m.tint = 0.5
+    }
+    m.mat = OLIVE
+    // Swept fin.
+    for s in [1.0f32, -1.0f32] {
+        let o = 0.07 * s
+        if s > 0.0 { m.quad(vec(-8.7, 1.0, o), vec(-10.2, 3.05, o * 0.6), vec(-10.95, 3.05, o * 0.6), vec(-10.15, 0.95, o)) }
+        else { m.quad(vec(-10.15, 0.95, o), vec(-10.95, 3.05, o * 0.6), vec(-10.2, 3.05, o * 0.6), vec(-8.7, 1.0, o)) }
+    }
+    m.quad(vec(-8.7, 1.0, -0.07), vec(-10.2, 3.05, -0.04), vec(-10.2, 3.05, 0.04), vec(-8.7, 1.0, 0.07))
+    m.quad(vec(-10.15, 0.95, 0.07), vec(-10.95, 3.05, 0.04), vec(-10.95, 3.05, -0.04), vec(-10.15, 0.95, -0.07))
+    m.mat = STEEL
+    m.bar(vec(0.0, 2.0, 0.0), vec(0.0, 2.72, 0.0), 0.16, 0.12, 14)
+    m.bar(vec(-8.0, 0.55, 0.0), vec(-8.3, -0.75, 0.0), 0.05, 0.05, 8)
+    m.mat = RUBBER
+    m.bar(vec(-8.3, -0.75, -0.08), vec(-8.3, -0.75, 0.08), 0.2, 0.2, 14)
+    // Refuelling probe, aerials, searchlight.
+    m.mat = STEEL
+    m.bar(vec(3.4, -0.95, 0.75), vec(6.4, -0.85, 0.75), 0.06, 0.05, 8)
+    m.bar(vec(-4.6, 1.1, 0.0), vec(-4.9, 1.75, 0.0), 0.02, 0.01, 4)
+    m.mat = LAMP
+    m.tint = 0.5
+    m.ball(vec(4.55, -0.98, 0.0), vec(0.13, 0.13, 0.13))
+    m
+}
+
+/// One main rotor blade along +x, hub at the origin.
+pub fn rotor_blade() -> Mesh {
+    let m = Mesh { mat: ROTOR }
+    m.box(vec(4.5, 0.0, 0.0), vec(7.2, 0.05, 0.5))
+    m.box(vec(8.0, -0.03, -0.12), vec(0.55, 0.05, 0.42))
+    m.mat = STEEL
+    m.bar(vec(0.0, 0.0, 0.0), vec(1.1, 0.0, 0.0), 0.1, 0.07, 8)
+    m
+}
+
+/// A fast interceptor boat, bow along +x, waterline at y = 0. About 12 m long.
+pub fn speedboat() -> Mesh {
+    let m = Mesh { mat: HULL_PAINT }
+    // Hull: a deep V that flares to the gunwale.
+    let rows: u32 = 24
+    let ring: Vec<math.Vec3> = []
+    for j in 0..rows + 1 {
+        for p in station(j.to_f32() / rows.to_f32()) { ring.push(p) }
+    }
+    let n: u64 = 9
+    for i in 0..n - 1 {
+        m.mat = if i >= 2 && i <= 5 { RED } else { HULL_PAINT }
+        m.strake(ring, n, i)
+    }
+    for j in 0..rows.to_u64() {
+        // Deck.
+        m.mat = WHITE
+        let l = ring[j * n]
+        let r = ring[j * n + n - 1]
+        let l2 = ring[(j + 1) * n]
+        let r2 = ring[(j + 1) * n + n - 1]
+        m.quad(l, l2, r2, r)
+    }
+    m.mat = HULL_PAINT
+    for i in 0..n - 2 { m.quad(ring[0], ring[i + 1], ring[i + 2], ring[0]) }
+    // Cabin.
+    m.skin([
+        Rib { x: 2.6, y: 1.22, half_w: 0.55, half_h: 0.06, squareness: 3.2, mat: HULL_PAINT }
+        Rib { x: 1.6, y: 1.50, half_w: 0.98, half_h: 0.42, squareness: 3.6, mat: GLASS }
+        Rib { x: 0.7, y: 1.80, half_w: 1.08, half_h: 0.74, squareness: 4.0, mat: HULL_PAINT }
+        Rib { x: -0.9, y: 1.85, half_w: 1.08, half_h: 0.80, squareness: 4.4, mat: HULL_PAINT }
+        Rib { x: -1.9, y: 1.65, half_w: 1.0, half_h: 0.62, squareness: 4.4, mat: HULL_PAINT }
+        Rib { x: -2.1, y: 1.5, half_w: 0.9, half_h: 0.3, squareness: 4.4, mat: HULL_PAINT }
+    ])
+    m.mat = GLASS
+    for s in [1.0f32, -1.0f32] {
+        m.quad(vec(0.7, 1.75, 1.11 * s), vec(-1.0, 1.75, 1.11 * s), vec(-1.0, 2.25, 1.08 * s), vec(0.45, 2.25, 1.08 * s))
+    }
+    m.mat = STEEL
+    // Radar arch, mast and rails.
+    for s in [1.0f32, -1.0f32] {
+        m.bar(vec(-2.6, 1.0, 1.25 * s), vec(-2.0, 3.0, 0.8 * s), 0.06, 0.05, 8)
+        m.bar(vec(4.6, 1.75, 0.55 * s), vec(0.8, 1.6, 1.45 * s), 0.03, 0.03, 6)
+        for k in 0..5u32 {
+            let t = k.to_f32() / 4.0
+            m.bar(vec(4.6 - 3.8 * t, 1.75 - 0.15 * t, (0.55 + 0.9 * t) * s), vec(4.6 - 3.8 * t, 1.1, (0.55 + 0.9 * t) * s), 0.02, 0.02, 4)
+        }
+    }
+    m.bar(vec(-2.0, 3.0, -0.8), vec(-2.0, 3.0, 0.8), 0.05, 0.05, 8)
+    m.bar(vec(-2.0, 3.0, 0.0), vec(-2.3, 4.3, 0.0), 0.03, 0.015, 6)
+    m.mat = WHITE
+    m.ball(vec(-2.0, 3.2, 0.0), vec(0.32, 0.14, 0.32))
+    // Three outboards.
+    for k in 0..3u32 {
+        let z = (k.to_f32() - 1.0) * 0.72
+        m.mat = CHAR
+        m.ball(vec(-5.75, 1.35, z), vec(0.42, 0.40, 0.27))
+        m.box(vec(-5.75, 0.55, z), vec(0.30, 1.1, 0.14))
+    }
+    m.mat = LAMP
+    m.tint = 0.9
+    m.ball(vec(4.9, 1.45, 0.0), vec(0.06, 0.06, 0.06))
+    m
+}
+
+/// The hull's outline `t` of the way from stern to bow, port gunwale to starboard.
+fn station(t: f32) -> Vec<math.Vec3> {
+    let x = -5.4 + 11.6 * t
+    let close = std.f32.sqrt(std.f32.max(1.0 - std.f32.pow(t, 3.2), 0.0))
+    let w = 1.62 * close
+    let sheer = 1.0 + 0.62 * t * t
+    let keel = -0.55 + 1.75 * std.f32.pow(t, 5.0)
+    let chine = -0.12 + 1.0 * std.f32.pow(t, 3.0)
+    let rake = t * t * 0.9
+    [
+        vec(x + rake, sheer, -w),
+        vec(x + rake * 0.9, sheer - 0.14, -w * 1.02),
+        vec(x + rake * 0.4, chine + 0.1, -w * 0.88),
+        vec(x + rake * 0.3, chine, -w * 0.80),
+        vec(x, keel, 0.0),
+        vec(x + rake * 0.3, chine, w * 0.80),
+        vec(x + rake * 0.4, chine + 0.1, w * 0.88),
+        vec(x + rake * 0.9, sheer - 0.14, w * 1.02),
+        vec(x + rake, sheer, w),
+    ]
+}
+
+/// An offshore drilling platform standing at the origin. The main deck is 26 m above the sea and the
+/// derrick tops out at 98 m.
+pub fn oil_rig() -> Mesh {
+    let m = Mesh { mat: YELLOW }
+    // Four legs with collars, a pontoon between them and tubular bracing.
+    let legs = [vec(-27.0, 0.0, -27.0), vec(27.0, 0.0, -27.0), vec(27.0, 0.0, 27.0), vec(-27.0, 0.0, 27.0)]
+    for k in 0..4u64 {
+        let p = legs[k]
+        let q = legs[(k + 1) % 4]
+        m.bar(p.add(vec(0.0, -12.0, 0.0)), p.add(vec(0.0, 24.0, 0.0)), 4.6, 4.6, 36)
+        m.bar(p.add(vec(0.0, 21.0, 0.0)), p.add(vec(0.0, 24.5, 0.0)), 5.0, 6.2, 36)
+        m.bar(p.add(vec(0.0, 6.0, 0.0)), p.add(vec(0.0, 6.7, 0.0)), 5.0, 5.0, 36)
+        m.bar(p.add(vec(0.0, 3.6, 0.0)), q.add(vec(0.0, 3.6, 0.0)), 1.5, 1.5, 20)
+        let mid = p.lerp(q, 0.5).add(vec(0.0, 23.5, 0.0))
+        m.bar(p.add(vec(0.0, 4.5, 0.0)), mid, 1.0, 1.0, 16)
+        m.bar(q.add(vec(0.0, 4.5, 0.0)), mid, 1.0, 1.0, 16)
+        // Boat fenders and ladders on each leg.
+        m.mat = STEEL
+        for h in 0..18u32 {
+            let y = 1.0 + h.to_f32() * 1.2
+            m.bar(p.add(vec(4.9, y, -0.35)), p.add(vec(4.9, y, 0.35)), 0.04, 0.04, 4)
+        }
+        m.bar(p.add(vec(4.9, 0.0, -0.35)), p.add(vec(4.9, 23.0, -0.35)), 0.06, 0.06, 5)
+        m.bar(p.add(vec(4.9, 0.0, 0.35)), p.add(vec(4.9, 23.0, 0.35)), 0.06, 0.06, 5)
+        m.mat = YELLOW
+    }
+    // Decks: a deep box girder, then two storeys with plate girders under them.
+    m.mat = STEEL
+    m.box(vec(0.0, 25.2, 0.0), vec(72.0, 2.4, 68.0))
+    m.box(vec(-2.0, 33.4, 0.0), vec(62.0, 0.7, 62.0))
+    m.box(vec(-6.0, 41.6, -4.0), vec(44.0, 0.7, 46.0))
+    for k in 0..13u32 {
+        let x = -36.0 + k.to_f32() * 6.0
+        m.box(vec(x, 24.0, 0.0), vec(0.35, 1.9, 68.4))
+    }
+    for x in [-32.0f32, -16.0f32, 0.0f32, 14.0f32, 28.0f32] {
+        for z in [-30.0f32, -10.0f32, 10.0f32, 30.0f32] {
+            m.box(vec(x, 29.8, z), vec(0.8, 7.0, 0.8))
+            if x < 16.0 && z < 20.0 { m.box(vec(x, 37.5, z), vec(0.6, 8.0, 0.6)) }
+        }
+    }
+    // Machinery, containers and cabins, laid out from a fixed seed.
+    for k in 0..64u32 {
+        let r1 = rand(k * 5 + 1)
+        let r2 = rand(k * 5 + 2)
+        let r3 = rand(k * 5 + 3)
+        let level = k % 3
+        let y = if level == 0 { 26.4f32 } else { if level == 1 { 33.75f32 } else { 41.95f32 } }
+        let span = if level == 2 { 19.0f32 } else { 30.0f32 }
+        let x = (r1 * 2.0 - 1.0) * span - 3.0
+        let z = (r2 * 2.0 - 1.0) * span - (if level == 2 { 4.0f32 } else { 0.0f32 })
+        if x.abs() < 9.0 && z.abs() < 9.0 { continue }
+        m.tint = rand(k * 5 + 4)
+        if k % 4 == 0 {
+            m.mat = CONTAINER
+            m.box(vec(x, y + 1.3, z), vec(6.1, 2.6, 2.44))
+            if r3 > 0.45 { m.tint = r3; m.box(vec(x + 0.4, y + 3.95, z), vec(6.1, 2.6, 2.44)) }
+        } else {
+            if k % 4 == 1 {
+                m.mat = WHITE
+                let h = 2.6 + r3 * 3.0
+                m.bar(vec(x, y, z), vec(x, y + h, z), 1.3 + r3, 1.3 + r3, 22)
+                m.ball(vec(x, y + h, z), vec(1.3 + r3, 0.5, 1.3 + r3))
+            } else {
+                m.mat = if k % 4 == 2 { STEEL } else { WHITE }
+                m.box(vec(x, y + 1.0 + r3, z), vec(3.0 + r3 * 4.0, 2.0 + r3 * 2.0, 3.0 + r1 * 3.0))
+            }
+        }
+    }
+    m.tint = 0.5
+    // Accommodation block with rows of lit windows, under the helideck.
+    m.mat = WHITE
+    m.box(vec(27.0, 34.4, 20.0), vec(16.0, 16.0, 24.0))
+    m.mat = LAMP
+    m.tint = 0.62
+    for f in 0..4u32 {
+        for k in 0..8u32 {
+            if rand(f * 31 + k * 7 + 3) < 0.3 { continue }
+            let y = 29.0 + f.to_f32() * 3.7
+            m.box(vec(35.03, y, 9.8 + k.to_f32() * 2.9), vec(0.06, 1.0, 1.3))
+            if k < 5 { m.box(vec(20.6 + k.to_f32() * 3.1, y, 32.03), vec(1.3, 1.0, 0.06)) }
+        }
+    }
+    m.tint = 0.5
+    m.mat = STEEL
+    m.bar(vec(33.0, 43.8, 26.0), vec(33.0, 44.6, 26.0), 12.5, 12.8, 8)
+    for k in 0..8u32 {
+        let a = k.to_f32() * 0.7854
+        m.bar(vec(33.0 + std.f32.cos(a) * 12.0, 43.8, 26.0 + std.f32.sin(a) * 12.0), vec(31.0 + std.f32.cos(a) * 5.0, 38.0, 24.0 + std.f32.sin(a) * 5.0), 0.25, 0.25, 8)
+    }
+    m.mat = LAMP
+    m.tint = 0.1
+    for k in 0..16u32 {
+        let a = k.to_f32() * 0.3927
+        m.ball(vec(33.0 + std.f32.cos(a) * 12.3, 44.75, 26.0 + std.f32.sin(a) * 12.3), vec(0.14, 0.14, 0.14))
+    }
+    m.tint = 0.5
+    // Derrick.
+    m.mat = RED
+    m.box(vec(0.0, 44.5, 0.0), vec(15.0, 5.0, 15.0))
+    m.mat = WHITE
+    m.lattice(vec(0.0, 42.0, 0.0), vec(0.0, 92.0, 0.0), 13.0, 4.2, 13, 0.26)
+    m.box(vec(0.0, 93.0, 0.0), vec(5.6, 1.6, 5.6))
+    m.mat = STEEL
+    m.bar(vec(0.0, 44.0, 0.0), vec(0.0, 92.0, 0.0), 0.35, 0.35, 10)
+    m.box(vec(0.0, 66.0, 0.0), vec(1.8, 3.4, 1.4))
+    m.bar(vec(0.0, 93.0, 0.0), vec(0.0, 98.0, 0.0), 0.1, 0.05, 6)
+    m.mat = LAMP
+    m.tint = 0.1
+    m.ball(vec(0.0, 98.0, 0.0), vec(0.4, 0.4, 0.4))
+    m.tint = 0.5
+    // Two pedestal cranes and the flare boom.
+    m.mat = YELLOW
+    m.bar(vec(-30.0, 26.0, 26.0), vec(-30.0, 47.0, 26.0), 1.7, 1.5, 20)
+    m.box(vec(-30.0, 48.8, 26.0), vec(5.0, 3.8, 4.0))
+    m.lattice(vec(-32.0, 49.0, 27.0), vec(-62.0, 76.0, 40.0), 2.4, 1.0, 14, 0.14)
+    m.bar(vec(20.0, 26.0, -29.0), vec(20.0, 45.0, -29.0), 1.7, 1.5, 20)
+    m.box(vec(20.0, 46.8, -29.0), vec(5.0, 3.8, 4.0))
+    m.lattice(vec(21.0, 47.0, -31.0), vec(42.0, 74.0, -52.0), 2.4, 1.0, 14, 0.14)
+    m.mat = STEEL
+    m.bar(vec(-62.0, 76.0, 40.0), vec(-62.0, 52.0, 40.0), 0.06, 0.06, 4)
+    m.bar(vec(42.0, 74.0, -52.0), vec(42.0, 40.0, -52.0), 0.06, 0.06, 4)
+    m.lattice(vec(-35.0, 27.0, -20.0), vec(-78.0, 58.0, -44.0), 3.2, 1.4, 16, 0.18)
+    m.bar(vec(-35.0, 28.0, -20.0), vec(-79.0, 60.0, -44.5), 0.32, 0.32, 10)
+    // Pipe runs and hanging risers.
+    for k in 0..12u32 {
+        let z = -28.0 + k.to_f32() * 1.1
+        m.bar(vec(-34.0, 27.6 + rand(k) * 2.0, z), vec(24.0, 27.6 + rand(k) * 2.0, z), 0.22 + rand(k + 90) * 0.2, 0.22 + rand(k + 90) * 0.2, 10)
+        let a = k.to_f32() * 0.52
+        m.bar(vec(std.f32.cos(a) * 5.0, -10.0, std.f32.sin(a) * 5.0), vec(std.f32.cos(a) * 5.0, 25.0, std.f32.sin(a) * 5.0), 0.4, 0.4, 10)
+    }
+    // Handrails round every deck.
+    m.mat = YELLOW
+    m.rail(vec(-36.0, 26.4, -34.0), vec(36.0, 26.4, -34.0))
+    m.rail(vec(-36.0, 26.4, 34.0), vec(19.0, 26.4, 34.0))
+    m.rail(vec(-36.0, 26.4, -34.0), vec(-36.0, 26.4, 34.0))
+    m.rail(vec(36.0, 26.4, -34.0), vec(36.0, 26.4, 8.0))
+    m.rail(vec(-33.0, 33.75, -31.0), vec(29.0, 33.75, -31.0))
+    m.rail(vec(-33.0, 33.75, -31.0), vec(-33.0, 33.75, 31.0))
+    m.rail(vec(-33.0, 33.75, 31.0), vec(19.0, 33.75, 31.0))
+    m.rail(vec(-28.0, 41.95, -27.0), vec(16.0, 41.95, -27.0))
+    m.rail(vec(-28.0, 41.95, -27.0), vec(-28.0, 41.95, 19.0))
+    m
+}
+
+/// A torn piece of plate or girder about a metre across.
+pub fn wreckage(kind: u32) -> Mesh {
+    let m = Mesh { mat: CHAR, tint: 0.4 }
+    if kind == 0 {
+        let c = [vec(-0.6, 0.0, -0.4), vec(0.5, 0.12, -0.55), vec(0.65, -0.08, 0.35), vec(-0.35, 0.18, 0.6)]
+        m.quad(c[3], c[2], c[1], c[0])
+        m.quad(c[0], c[1], c[2], c[3])
+        m.box(vec(0.0, 0.05, 0.0), vec(1.1, 0.06, 0.12))
+    } else {
+        m.lattice(vec(-1.2, 0.0, 0.0), vec(1.2, 0.1, 0.0), 0.4, 0.35, 4, 0.05)
+        m.mat = YELLOW
+        m.box(vec(1.0, 0.1, 0.1), vec(0.5, 0.35, 0.06))
+    }
+    m
+}

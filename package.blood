@@ -1,0 +1,14 @@
+/// `film`: "DEAD WATER", a trailer. Direction, ocean, models and WebGL calls, all in Blood.
+Package {
+    name: "film"
+    src: "src"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+    ]
+    // `film_*` are called by the page; the page answers `gl_*`.
+    ffi: Ffi {
+        symbols: ["film_*", "gl_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

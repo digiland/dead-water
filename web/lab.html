@@ -1,0 +1,3 @@
+<!doctype html><style>@font-face{font-family:Anton;src:url(anton.woff2)}</style><canvas id=c></canvas><script type=module>
+import {open} from './shell.js'; const c=document.getElementById('c'); window.boot=(async()=>{ const f=await open(c,await(await fetch('film.wasm')).arrayBuffer(),document.fonts.load('40px Anton')); window.film=f; return f.length; })();
+</script>

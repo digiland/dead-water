@@ -1,0 +1,550 @@
+namespace film
+
+const TAU: f32 = 6.2831853
+const DEG: f32 = 0.0174532925
+
+// Programs.
+const P_SKY: u32 = 1
+const P_BACK: u32 = 2
+const P_SLOPES: u32 = 3
+const P_SEA: u32 = 4
+const P_SOLID: u32 = 5
+const P_SHADOW: u32 = 6
+const P_FIRE: u32 = 7
+const P_DUST: u32 = 8
+const P_COPY: u32 = 9
+const P_DOWN: u32 = 10
+const P_UP: u32 = 11
+const P_STREAK: u32 = 12
+const P_FILM: u32 = 13
+
+// Textures and render targets.
+const T_NOISE: u32 = 50
+const T_TILE: u32 = 51
+const T_CARD: u32 = 60
+const R_SKY: u32 = 1
+const R_SLOPES: u32 = 2
+const R_SHADOW: u32 = 5
+const R_MIRROR: u32 = 6
+const R_SCENE: u32 = 7
+const R_FIRE: u32 = 8
+const R_SUM: u32 = 9
+const R_BLOOM: u32 = 10
+const R_RISE: u32 = 20
+const R_STREAK: u32 = 30
+const BLOOMS: u32 = 6
+
+// Meshes.
+const M_SEA: u32 = 1
+const M_HELI: u32 = 2
+const M_BLADE: u32 = 3
+const M_BOAT: u32 = 4
+const M_RIG: u32 = 5
+const M_SCRAP: u32 = 6
+
+extern service Page {
+    fn card(text: [u8]) -> () = "gl_card";
+}
+
+fn larger(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
+fn upload(id: u32, m: Mesh) needs { Gl } { Gl.mesh(id, m.v.view_of(), m.i.view_of()) }
+
+/// Builds everything that never changes. Call once, before any frame.
+@export("film_start")
+pub fn film_start(mut h0: [f32], mut tw: [f32]) {
+    provide { Gl } {
+        let light = LIGHT
+        program(P_SKY, VS_FULL, FS_SKY)
+        program(P_BACK, VS_FULL, "$light$FS_BACK")
+        program(P_SLOPES, VS_FULL, FS_SLOPES)
+        program(P_SEA, "$TILES$VS_SEA", "$light$TILES$FS_SEA")
+        program(P_SOLID, VS_SOLID, "$light$FS_SOLID")
+        program(P_SHADOW, VS_SOLID, FS_SHADOW)
+        program(P_FIRE, VS_FULL, "$light$FS_FIRE")
+        program(P_DUST, VS_DUST, "$light$FS_DUST")
+        program(P_COPY, VS_FULL, FS_COPY)
+        program(P_DOWN, VS_FULL, FS_DOWN)
+        program(P_UP, VS_FULL, FS_UP)
+        program(P_STREAK, VS_FULL, FS_STREAK)
+        program(P_FILM, VS_FULL, FS_FILM)
+        Gl.volume(T_NOISE, NOISE.to_u32(), noise_volume().view_of())
+        sea_state(mut h0, mut tw, 10.5)
+        // The sea's fan: x is the angle, y the distance, both evenly spaced here.
+        let fan = Mesh {}
+        let across: u32 = 320
+        let deep: u32 = 700
+        for j in 0..deep + 1 {
+            for i in 0..across + 1 {
+                for x in [i.to_f32() / across.to_f32() * 2.0 - 1.0, j.to_f32() / deep.to_f32(), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0] { fan.v.push(x) }
+            }
+        }
+        for j in 0..deep {
+            for i in 0..across {
+                let a = j * (across + 1) + i
+                for k in [a, a + across + 1, a + 1, a + 1, a + across + 1, a + across + 2] { fan.i.push(k) }
+            }
+        }
+        upload(M_SEA, fan)
+        upload(M_HELI, helicopter())
+        upload(M_BLADE, rotor_blade())
+        upload(M_BOAT, speedboat())
+        upload(M_RIG, oil_rig())
+        upload(M_SCRAP, wreckage(0))
+        upload(M_SCRAP + 1, wreckage(1))
+        for c in 0..3u32 { Gl.target(R_SLOPES + c, TILE.to_u32(), TILE.to_u32(), REPEAT_MIPS) }
+        Gl.target(R_SHADOW, 2048, 2048, SHADOW)
+    }
+}
+
+/// (Re)makes every target that depends on the picture's size.
+@export("film_resize")
+pub fn film_resize(w: u32, h: u32, sky: u32, mut still: [f32]) {
+    provide { Gl } {
+        still[0] = -1.0
+        Gl.target(R_SKY, sky, sky / 4, COLOR_MIPS)
+        Gl.target(R_SCENE, w, h, COLOR_DEPTH)
+        Gl.target(R_MIRROR, w / 2, h / 2, COLOR_MIPS)
+        Gl.target(R_FIRE, w / 2, h / 2, COLOR)
+        Gl.target(R_SUM, w, h, COLOR)
+        for i in 0..BLOOMS {
+            Gl.target(R_BLOOM + i, larger(w >> (i + 1), 2), larger(h >> (i + 1), 2), COLOR)
+            Gl.target(R_RISE + i, larger(w >> (i + 1), 2), larger(h >> (i + 1), 2), COLOR)
+        }
+        for i in 0..3u32 { Gl.target(R_STREAK + i, larger(w / 4, 2), larger(h / 8, 2), COLOR) }
+    }
+}
+
+@export("film_length")
+pub fn film_length() -> f32 { CUTS[CUTS.len() - 1] }
+
+fn sun_dir(m: Moment) -> math.Vec3 {
+    let el = m.sun_el * DEG
+    vec(std.f32.cos(el) * std.f32.cos(m.sun_az), std.f32.sin(el), std.f32.cos(el) * std.f32.sin(m.sun_az))
+}
+
+/// Sunlight's colour at sea level after crossing the air at this height.
+fn sun_colour(m: Moment) -> math.Vec3 {
+    let el = m.sun_el
+    let mass = 1.0 / (std.f32.sin(el * DEG) + 0.50572 * std.f32.pow(el + 6.07995, -1.6364))
+    let haze = 0.0049 * m.dust * mass
+    vec(
+        std.f32.exp(-0.0464 * mass - haze - 0.0098 * mass),
+        std.f32.exp(-0.1085 * mass - haze - 0.0282 * mass),
+        std.f32.exp(-0.2648 * mass - haze - 0.0013 * mass),
+    ).scale(22.0)
+}
+
+/// Sea height at a point, from the longest waves only.
+fn sea_height(tile: [f32], x: f32, z: f32) -> f32 {
+    let s = TILE.to_f32() / 613.0
+    let u = x * s
+    let v = z * s
+    let fu = u - std.f32.floor(u)
+    let fv = v - std.f32.floor(v)
+    let n = TILE.to_i64()
+    let iu = ((std.f32.floor(u).to_i64() % n) + n) % n
+    let iv = ((std.f32.floor(v).to_i64() % n) + n) % n
+    let a = tile_at(tile, iu, iv)
+    let b = tile_at(tile, iu + 1, iv)
+    let c = tile_at(tile, iu, iv + 1)
+    let d = tile_at(tile, iu + 1, iv + 1)
+    (a * (1.0 - fu) + b * fu) * (1.0 - fv) + (c * (1.0 - fu) + d * fu) * fv
+}
+fn tile_at(tile: [f32], x: i64, z: i64) -> f32 {
+    let n = TILE.to_i64()
+    tile[(((z % n) * n + (x % n)) * 4 + 1).to_u64()]
+}
+
+/// Smooth hand-held wander, in radians per unit of shake.
+fn wander(t: f32, seed: f32) -> f32 {
+    (std.f32.sin(t * 7.3 + seed) + std.f32.sin(t * 11.9 + seed * 2.3) * 0.7 + std.f32.sin(t * 23.7 + seed * 3.1) * 0.45 + std.f32.sin(t * 41.0 + seed * 5.7) * 0.25) * 0.0034
+}
+
+fn draw_all(m: Moment, now: f32, boat: Option<Pose>, blades: u32) needs { Gl } {
+    if m.rig { Gl.draw(M_RIG, floats(math.Mat4.from_translation(vec(0.0, 0.0, 0.0)))) }
+    if m.helis.len() > 0 {
+        let hulls: Vec<f32> = []
+        let rotors: Vec<f32> = []
+        for i in 0..m.helis.len() {
+            let body = m.helis[i].matrix()
+            place(mut hulls, body)
+            // Several ghosts of each blade across the shutter; the shader keeps a random share of each.
+            let spin = (now * 27.0 + i.to_f32() * 1.1)
+            for b in 0..4u32 {
+                for g in 0..blades {
+                    let a = spin + b.to_f32() * TAU / 4.0 + g.to_f32() * 27.0 / 48.0 / 8.0 / blades.to_f32()
+                    place(mut rotors, body.mul(math.Mat4.from_translation(vec(0.0, 2.72, 0.0))).mul(math.Mat4.from_rotation_y(a)).mul(math.Mat4.from_rotation_z(0.045)))
+                    let c = now * 121.0 + b.to_f32() * TAU / 4.0 + g.to_f32() * 121.0 / 48.0 / 8.0 / blades.to_f32()
+                    place(mut rotors, body.mul(math.Mat4.from_translation(vec(-10.35, 2.35, 0.28))).mul(math.Mat4.from_rotation_z(c)).mul(math.Mat4.from_scale(math.Vec3.splat(0.19))))
+                }
+            }
+        }
+        Gl.draw(M_HELI, hulls.view_of())
+        Gl.draw(M_BLADE, rotors.view_of())
+    }
+    if boat is .Some(p) { Gl.draw(M_BOAT, floats(p.matrix())) }
+}
+
+/// Wreckage from every blast, thrown out and falling.
+fn draw_scrap(m: Moment, now: f32) needs { Gl } {
+    for kind in 0..2u32 {
+        let list: Vec<f32> = []
+        for n in 0..m.blasts.len() {
+            let b = m.blasts[n]
+            let t = now - b.born
+            if t < 0.0 { continue }
+            for i in 0..b.debris {
+                if i % 2 != kind { continue }
+                let s = i * 11 + n.to_u32() * 977 + 5
+                let a = rand(s) * TAU
+                let v = (0.35 + 0.95 * rand(s + 1)) * std.f32.sqrt(b.r) * 9.0
+                let up = 0.25 + 1.1 * rand(s + 2)
+                let dir = vec(std.f32.cos(a), up, std.f32.sin(a)).normalize_or_zero()
+                let slow = (1.0 - std.f32.exp(-0.35 * t)) / 0.35
+                let p = b.c.add(dir.scale(v * slow)).add(vec(0.0, -4.9 * t * t, 0.0))
+                if p.y < -1.0 { continue }
+                let size = 0.5 + 2.6 * std.f32.pow(rand(s + 3), 3.0) + b.r * 0.012
+                place(mut list, math.Mat4.from_translation(p)
+                    .mul(math.Mat4.from_axis_angle(vec(rand(s + 4) - 0.5, rand(s + 5) - 0.5, rand(s + 6) - 0.5).normalize_or_zero(), t * (3.0 + 11.0 * rand(s + 7)) + a))
+                    .mul(math.Mat4.from_scale(math.Vec3.splat(size))))
+            }
+        }
+        if list.len() > 0 { Gl.draw(M_SCRAP + kind, list.view_of()) }
+    }
+}
+
+fn light(m: Moment, eye: math.Vec3, now: f32, order: Vec<u64>) needs { Gl } {
+    set3("uSun", sun_dir(m))
+    set3("uSunCol", sun_colour(m))
+    set3("uEye", eye)
+    set1("uTime", now)
+    set1("uHaze", m.haze)
+    tex("uSky", 0, R_SKY)
+    tex("uNoise", 1, T_NOISE)
+    set1("uVolN", order.len().to_f32())
+    for k in 0..order.len() {
+        let b = m.blasts[order[k]]
+        set("uVol[$k]", [b.c.x, b.c.y, b.c.z, b.r])
+        // A bigger fireball rolls and cools more slowly.
+        let pace: f32 = if b.kind == FIREBALL { std.f32.sqrt(26.0 / b.r) } else { 1.0 }
+        set("uVolP[$k]", [(now - b.born) * pace, 0.17 + order[k].to_f32() * 0.377, b.kind, b.heat])
+    }
+}
+
+/// Draws sub-frame `sub` of `subs` for film time `t`. Averaging the sub-frames gives motion blur,
+/// smooth edges and clean smoke at once. `still` is `[last sky painted]`.
+@export("film_frame")
+pub fn film_frame(t: f32, sub: u32, subs: u32, w: u32, h: u32, steps: f32, h0: [f32], tw: [f32], mut p: [f32], mut q: [f32], mut tile: [f32], mut still: [f32]) {
+    provide { Gl } {
+        let share = (sub.to_f32() + rand(sub * 31 + (t * 24.0).to_u32() * 17)) / subs.to_f32()
+        let m0 = direct(t)
+        if m0.exposure == 0.0 {
+            if sub == 0 { Gl.bind(R_SUM); Gl.clear(0.0, 0.0, 0.0, 1.0) }
+            return
+        }
+        // The shutter is open for half of each 1/24 s frame, and never spans a cut.
+        let ts = std.f32.min(t + share / 48.0, CUTS[shot_at(t) + 1] - 0.0005)
+        let m = direct(ts)
+        let now = m.now
+        let sun = sun_dir(m)
+        let aspect = w.to_f32() / h.to_f32()
+        if sub == 0 {
+            let key = m.sun_az * 7.0 + m.sun_el * 31.0 + m.cloud_seed * 101.0 + m.clouds
+            if still[0] != key {
+                still[0] = key
+                Gl.bind(R_SKY)
+                Gl.state(0, OPAQUE)
+                Gl.use_program(P_SKY)
+                set3("uSun", sun)
+                set("uCloud", [m.clouds, m.cloud_seed, 0.0, m.dust])
+                tex("uNoise", 1, T_NOISE)
+                Gl.fill()
+                Gl.mips(R_SKY)
+            }
+            for c in 0..3u64 {
+                sea_surface(c, now + 100.0, h0, tw, mut p, mut q, mut tile)
+                if c == 0 {
+                    // Remember the swell round the boat before the next tile overwrites it.
+                    if m.boat is .Some(b) {
+                        still[1] = sea_height(tile, b.p.x + 4.0, b.p.z)
+                        still[2] = sea_height(tile, b.p.x - 4.0, b.p.z)
+                    }
+                    still[3] = sea_height(tile, m.eye.x, m.eye.z)
+                }
+                Gl.image(T_TILE + c.to_u32(), TILE.to_u32(), tile)
+                Gl.bind(R_SLOPES + c.to_u32())
+                Gl.state(0, OPAQUE)
+                Gl.use_program(P_SLOPES)
+                tex("uTile", 2, T_TILE + c.to_u32())
+                set1("uMetres", TILE_METRES[c])
+                Gl.fill()
+                Gl.mips(R_SLOPES + c.to_u32())
+            }
+        }
+        // The camera, with its operator's hands.
+        let aim = m.look.sub(m.eye).normalize_or_zero()
+        let side = aim.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+        let k = m.shake * m.fov / 34.0
+        let dir = aim.add(side.scale(wander(ts, 1.0) * k)).add(vec(0.0, wander(ts, 9.0) * k, 0.0)).normalize_or_zero()
+        let roll = m.roll + wander(ts, 5.0) * k * 0.6
+        let up = vec(0.0, std.f32.cos(roll), 0.0).add(side.scale(std.f32.sin(roll)))
+        let eye = vec(m.eye.x, std.f32.max(m.eye.y, still[3] + 0.9), m.eye.z)
+        let view = math.Mat4.look_to_rh(eye, dir, up)
+        let proj = math.Mat4.perspective_rh_no(m.fov * DEG, aspect, 0.8, 60000.0)
+        // Shift the picture by a fraction of a pixel, differently each sub-frame.
+        let jx = (rand(sub * 7 + 3) - 0.5) * 2.0 / w.to_f32()
+        let jy = (rand(sub * 7 + 4) - 0.5) * 2.0 / h.to_f32()
+        let vp = math.Mat4.from_translation(vec(jx, jy, 0.0)).mul(proj).mul(view)
+        let inv = vp.try_inverse() ?? vp
+        let jit: [f32; 4] = [jx, jy, rand(sub * 7 + 5), rand(sub * 7 + 6)]
+
+        // The boat rides the swell, slamming as it goes.
+        let boat = m.boat
+        if boat is .Some(b) {
+            let bow = still[1]
+            let stern = still[2]
+            let hop = std.f32.max(std.f32.sin(now * 3.9), 0.0)
+            boat = .Some(Pose {
+                p: vec(b.p.x, (bow + stern) * 0.42 + 0.30 + hop * 0.55, b.p.z)
+                yaw: b.yaw
+                pitch: 0.075 + (bow - stern) / 9.0 + 0.055 * std.f32.sin(now * 3.9 + 0.8)
+                roll: 0.05 * std.f32.sin(now * 2.7)
+            })
+        }
+
+        // Live blasts, furthest first.
+        let order: Vec<u64> = []
+        for i in 0..m.blasts.len() {
+            if now >= m.blasts[i].born {
+                let d = m.blasts[i].c.distance(eye)
+                let at: u64 = 0
+                while at < order.len() && m.blasts[order[at]].c.distance(eye) > d { at += 1 }
+                let _ = try order.insert(at, i)
+            }
+        }
+
+        // Shadows from the sun, tight round whatever matters in this shot.
+        let centre = if m.rig { vec(0.0, 35.0, 0.0) } else { if boat is .Some(b) { b.p } else { if m.helis.len() > 0 { m.helis[0].p } else { eye } } }
+        let reach: f32 = if m.rig { 92.0 } else { if boat is .Some(_) { 13.0 } else { 34.0 } }
+        let sm = math.Mat4.orthographic_rh_no(-reach, reach, -reach, reach, 1.0, 900.0).mul(math.Mat4.look_to_rh(centre.add(sun.scale(450.0)), sun.neg(), vec(0.0, 1.0, 0.0)))
+        if sub == 0 || !m.rig {
+            Gl.bind(R_SHADOW)
+            Gl.state(1, OPAQUE)
+            Gl.clear(0.0, 0.0, 0.0, 0.0)
+            Gl.use_program(P_SHADOW)
+            set_mat("uProj", sm)
+            draw_all(m, now, boat, 1)
+        }
+
+        // What the water mirrors: the same scene seen from below, once per frame.
+        if sub == 0 {
+            Gl.bind(R_MIRROR)
+            Gl.state(1, OPAQUE)
+            Gl.clear(0.0, 0.0, 0.0, 0.0)
+            Gl.use_program(P_SOLID)
+            light(m, vec(eye.x, -eye.y, eye.z), now, order)
+            set_mat("uProj", vp.mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0))))
+            set_mat("uShadowM", sm)
+            set("uJit", jit)
+            set1("uMirrorPass", 1.0)
+            set3("uFill", vec(1.0, 0.93, 0.86).scale(m.fill))
+            set1("uWet", 1.0)
+            set1("uScorch", m.scorch)
+            tex("uShadow", 2, R_SHADOW + DEPTH)
+            draw_all(m, now, boat, 1)
+            Gl.mips(R_MIRROR)
+        }
+
+        // Sky, solids, sea.
+        Gl.bind(R_SCENE)
+        Gl.state(0, OPAQUE)
+        Gl.clear(0.0, 0.0, 0.0, 1.0)
+        Gl.use_program(P_BACK)
+        light(m, eye, now, order)
+        set_mat("uInv", inv)
+        Gl.fill()
+        Gl.state(1, OPAQUE)
+        Gl.use_program(P_SOLID)
+        light(m, eye, now, order)
+        set_mat("uProj", vp)
+        set_mat("uShadowM", sm)
+        set("uJit", jit)
+        set1("uMirrorPass", 0.0)
+        set1("uWet", 1.0)
+        set1("uScorch", m.scorch)
+        set3("uFill", vec(1.0, 0.93, 0.86).scale(m.fill))
+        tex("uShadow", 2, R_SHADOW + DEPTH)
+        draw_all(m, now, boat, 4)
+        draw_scrap(m, now)
+        Gl.use_program(P_SEA)
+        light(m, eye, now, order)
+        set_mat("uProj", vp)
+        for c in 0..3u32 {
+            tex("uT$c", 3 + c, T_TILE + c)
+            tex("uS$c", 6 + c, R_SLOPES + c)
+        }
+        tex("uMirror", 9, R_MIRROR)
+        set("uSize", [w.to_f32(), h.to_f32()])
+        let half = std.f32.atan(std.f32.tan(m.fov * DEG * 0.5) * aspect) * 1.25 + 0.12
+        set("uFan", [std.f32.atan2(aim.z, aim.x), half, std.f32.max(eye.y * 0.5, 0.35), 42000.0])
+        if boat is .Some(b) {
+            set("uBoat", [b.p.x, b.p.y, b.p.z, 1.0])
+            set("uBoatV", [std.f32.cos(b.yaw), std.f32.sin(b.yaw), 0.0, 0.0])
+        } else { set("uBoat", [0.0, 0.0, 0.0, 0.0]) }
+        set("uRing", m.ring)
+        Gl.draw(M_SEA, floats(math.Mat4.from_scale(math.Vec3.splat(1.0))))
+
+        // Fire and smoke at half size, then laid over the picture.
+        if order.len() > 0 {
+            Gl.bind(R_FIRE)
+            Gl.state(0, OPAQUE)
+            Gl.use_program(P_FIRE)
+            light(m, eye, now, order)
+            set_mat("uInv", inv)
+            set("uJit", jit)
+            set1("uSteps", steps)
+            tex("uDepth", 2, R_SCENE + DEPTH)
+            Gl.fill()
+            Gl.bind(R_SCENE)
+            Gl.state(0, OVER)
+            Gl.use_program(P_COPY)
+            tex("uTex", 2, R_FIRE)
+            set1("uGain", 1.0)
+            Gl.fill()
+        }
+
+        // Spray, splashes, sparks, embers.
+        let right = dir.cross(up).normalize_or_zero()
+        Gl.state(2, OVER)
+        Gl.use_program(P_DUST)
+        light(m, eye, now, order)
+        set_mat("uProj", vp)
+        set3("uRight", right)
+        set3("uUp", right.cross(dir))
+        if boat is .Some(b) {
+            set("uFrom", [b.p.x, 0.25, b.p.z, 11.0])
+            set("uGo", [m.boat_speed * std.f32.cos(b.yaw), 0.0, m.boat_speed * std.f32.sin(b.yaw), 0.0])
+            set("uKind", [0.0, now, 0.0, 1.0])
+            Gl.points(16000)
+        }
+        for i in order {
+            let b = m.blasts[i]
+            if b.splash {
+                set("uFrom", [b.c.x, 0.0, b.c.z, 40.0 + i.to_f32()])
+                set("uGo", [0.0, 0.0, 0.0, std.f32.sqrt(b.r) * 4.6])
+                set("uKind", [2.0, now - b.born, 0.0, 0.6 + b.r * 0.035])
+                Gl.points(1500)
+            }
+        }
+        Gl.state(2, ADD)
+        for i in order {
+            let b = m.blasts[i]
+            if b.sparks {
+                set("uFrom", [b.c.x, b.c.y, b.c.z, 90.0 + i.to_f32()])
+                set("uGo", [0.0, 0.0, 0.0, std.f32.sqrt(b.r) * 13.0])
+                set("uKind", [1.0, now - b.born, 0.0, 0.035 + b.r * 0.0012])
+                Gl.points(2600)
+            }
+        }
+        if m.embers {
+            set("uFrom", [eye.x, eye.y, eye.z, 3.0])
+            set("uKind", [3.0, now + 9.0, 0.0, 0.035])
+            Gl.points(420)
+        }
+
+        // Expose this instant onto the frame.
+        Gl.bind(R_SUM)
+        if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
+        Gl.state(0, ADD)
+        Gl.use_program(P_COPY)
+        tex("uTex", 2, R_SCENE)
+        set1("uGain", 1.0 / subs.to_f32())
+        Gl.fill()
+        if sub + 1 == subs {
+            // Where the sun sits in the picture, for the lens to flare.
+            let s = vp.mul_vec4(vec(eye.x + sun.x * 1000.0, eye.y + sun.y * 1000.0, eye.z + sun.z * 1000.0).extend(1.0))
+            still[4] = s.x / s.w * 0.5 + 0.5
+            still[5] = s.y / s.w * 0.5 + 0.5
+            still[6] = if s.w > 0.0 { 1.0 } else { 0.0 }
+        }
+    }
+}
+
+/// Develops the exposed frame: bloom, streaks, flare, grade, grain and titles, onto the screen.
+@export("film_develop")
+pub fn film_develop(t: f32, w: u32, h: u32, still: [f32]) {
+    provide { Gl, Page } {
+        let m = direct(t)
+        Gl.state(0, OPAQUE)
+        let from = R_SUM
+        for i in 0..BLOOMS {
+            Gl.bind(R_BLOOM + i)
+            Gl.use_program(P_DOWN)
+            tex("uTex", 2, from)
+            set("uPx", [1.0 / larger(w >> i, 2).to_f32(), 1.0 / larger(h >> i, 2).to_f32()])
+            set1("uFirst", if i == 0 { 1.0 } else { 0.0 })
+            Gl.fill()
+            from = R_BLOOM + i
+        }
+        let below = R_BLOOM + BLOOMS - 1
+        for n in 1..BLOOMS {
+            let i = BLOOMS - 1 - n
+            Gl.bind(R_RISE + i)
+            Gl.state(0, OPAQUE)
+            Gl.use_program(P_COPY)
+            tex("uTex", 2, R_BLOOM + i)
+            set1("uGain", 1.0)
+            Gl.fill()
+            Gl.state(0, ADD)
+            Gl.use_program(P_UP)
+            tex("uTex", 2, below)
+            set("uPx", [1.0 / larger(w >> (i + 2), 2).to_f32(), 1.0 / larger(h >> (i + 2), 2).to_f32()])
+            set1("uGain", 0.92)
+            Gl.fill()
+            below = R_RISE + i
+        }
+        Gl.state(0, OPAQUE)
+        let reach: f32 = 1.0
+        for i in 0..3u32 {
+            Gl.bind(R_STREAK + i)
+            Gl.use_program(P_STREAK)
+            tex("uTex", 2, if i == 0 { R_BLOOM + 1 } else { R_STREAK + i - 1 })
+            set("uPx", [reach * 4.0 / w.to_f32(), 0.0])
+            set1("uFirst", if i == 0 { 1.0 } else { 0.0 })
+            Gl.fill()
+            reach = reach * 5.0
+        }
+        if m.card > 0 { Page.card(std.bytes.of_str(card_text(m.card)).view_of()) }
+        Gl.bind(0)
+        Gl.use_program(P_FILM)
+        tex("uTex", 2, R_SUM)
+        tex("uBloom", 3, R_RISE)
+        tex("uStreak", 4, R_STREAK + 2)
+        tex("uSoft", 5, R_BLOOM + 1)
+        tex("uCard", 6, T_CARD)
+        // The flare fades as the sun leaves the frame or slips behind something.
+        let ox = std.f32.max((still[4] - 0.5).abs() - 0.5, 0.0)
+        let oy = std.f32.max((still[5] - 0.5).abs() - 0.5, 0.0)
+        let seen = if m.exposure > 0.0 { still[6] * std.f32.max(1.0 - (ox + oy) * 2.2, 0.0) } else { 0.0 }
+        set("uSunPos", [still[4], still[5], seen, seen * (if ox + oy > 0.0 { 0.3 } else { 1.0 })])
+        set("uLook", [m.exposure, m.flash, m.fade, 0.0])
+        let a = m.card_age
+        let show = if m.card > 0 { ramp(0.0, 0.12, a) * (1.0 - ramp(0.86, 1.0, a)) } else { 0.0 }
+        set("uCardP", [show, 1.0 + 0.10 * a, a * 1.5 - 0.25, 0.0])
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set1("uTime", t)
+        Gl.fill()
+    }
+}
+
+/// The titles. A size in front of each line is a share of the picture's height.
+fn card_text(n: u32) -> str {
+    match n {
+        1 => "0.17 ONE OCEAN",
+        2 => "0.17 ONE WAY IN",
+        3 => "0.17 NO WAY OUT",
+        4 => "0.40 DEAD WATER",
+        _ => "0.13 WRITTEN IN BLOOD|0.045 EVERY WAVE, FLAME AND SOUND COMPUTED BY A BLOOD PROGRAM",
+    }
+}

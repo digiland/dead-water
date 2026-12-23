@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Dead Water</title>
+<meta name="claude:search" content="Dead Water, a one-minute action-film trailer that is drawn live in the browser with WebGL. Helicopters, a speedboat and an exploding oil rig on a golden-hour ocean. Press play to watch it rendered live, or switch to the recorded version. The film, its 3D models, sea and soundtrack all come from a program in the Blood language.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Anton;src:url(anton.woff2)}
+:root{color-scheme:dark;--ink:#f3e9dc;--dim:#b9a793;--fire:#ff8a2b;--sea:#071013}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;background:#000;display:grid;place-items:center;width:100%;aspect-ratio:2.39;max-height:100svh;overflow:hidden}
+#stage:fullscreen{max-height:none;aspect-ratio:auto;height:100%}
+#stage>canvas,#stage>video,#stage>img{grid-area:1/1;width:100%;height:100%;object-fit:contain;display:block}
+#stage>[hidden]{display:none}
+#poster{transition:opacity .5s}
+#play{grid-area:1/1;z-index:2;display:flex;align-items:center;gap:.5em;font:400 clamp(20px,3.4vw,38px)/1 Anton,Impact,sans-serif;letter-spacing:.05em;color:#160a02;background:var(--fire);border:0;padding:.55em 1em .6em;cursor:pointer}
+#play:hover{background:#ffa75a}#play:disabled{background:#5a4636;color:var(--ink);cursor:default}
+#play[hidden]{display:none}
+#bar{display:flex;align-items:center;gap:12px;padding:8px 16px;max-width:1240px;margin:auto;flex-wrap:wrap}
+#stage:fullscreen+#bar{display:none}
+button.t{font:inherit;color:var(--ink);background:none;border:1px solid #4b4138;min-height:44px;padding:0 14px;cursor:pointer}
+button.t[aria-pressed=true]{background:var(--ink);color:#120c07;border-color:var(--ink)}
+button.t:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--fire);outline-offset:2px}
+#seek{flex:1 1 180px;accent-color:var(--fire);height:44px}
+#clock{font-variant-numeric:tabular-nums;color:var(--dim)}
+#say{max-width:1240px;margin:0 auto;padding:0 16px;color:var(--dim);min-height:1.6em}
+main{max-width:1240px;margin:auto;padding:24px 16px 56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px}
+h1{grid-column:1/-1;font:400 clamp(34px,5vw,52px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;text-transform:uppercase}
+h2{font-size:18px;margin:0 0 4px}p{margin:0;max-width:62ch;color:#d9ccbc}
+</style></head><body>
+<div id="stage">
+  <canvas id="c" hidden aria-label="Dead Water, drawn live"></canvas>
+  <video id="v" hidden playsinline preload="metadata" src="dead-water.mp4"></video>
+  <img id="poster" src="poster.jpg" alt="A speedboat races away from an oil rig as it explodes at golden hour">
+  <button id="play">Play</button>
+</div>
+<div id="bar">
+  <button class="t" id="pause" disabled>Pause</button>
+  <input id="seek" type="range" min="0" max="61" step="0.01" value="0" aria-label="Position in the film">
+  <span id="clock">0:00 / 1:01</span>
+  <button class="t" id="live" aria-pressed="true">Live</button>
+  <button class="t" id="tape" aria-pressed="false">Recorded</button>
+  <button class="t" id="full">Full screen</button>
+</div>
+<div id="say" role="status">Turn your sound up. Contains bright explosion flashes.</div>
+<main>
+  <h1>One ocean. One way in. No way out.</h1>
+  <section><h2>The sea</h2><p>A measured ocean wave spectrum, turned into moving water by Fourier transforms worked out in Blood for every frame. Light glints off it, passes through the crests and breaks into foam.</p></section>
+  <section><h2>The fire</h2><p>Each fireball is a volume of burning gas and soot. The program walks through it pixel by pixel, adding up glow and smoke, and lets it light the rig and the water.</p></section>
+  <section><h2>The machines</h2><p>The helicopters, speedboat and oil rig are built from code, panel by panel. There are no model files, photos or footage.</p></section>
+  <section><h2>The sound</h2><p>Horns, drums, strings, choir, rotors and blasts are synthesised by a second Blood program. It reads the director’s shot list, so every hit lands on its cut.</p></section>
+</main>
+<script type="module">
+import {open} from './shell.js';
+import {film as code} from './film-code.js';
+const $ = id => document.getElementById(id), stage = $('stage'), canvas = $('c'), video = $('v'), FPS = 24, END = 61;
+const CUTS = [0,2.4,7.4,11,14.6,18.8,20.6,25.6,27.8,31.2,33,37.2,41.6,45.6,51.8,56.4,61];
+const sound = new Audio('soundtrack.mp3'); sound.preload = 'auto';
+// From a phone to a big graphics card: picture width, exposures blended per frame, fire detail, sky width.
+const LEVELS = [[640,1,14,1024],[854,1,18,2048],[1280,1,20,2048],[1280,2,22,2048],[1600,3,24,4096],[1920,4,28,4096],[1920,8,32,4096]];
+let film, level = 1, want = 1, mode = 'live', started = false, shown = -1, shot = -1, late = 0, seen = 0, calm = 0, ceiling = LEVELS.length - 1;
+const say = t => { $('say').textContent = t; };
+const player = () => mode === 'live' ? sound : video;
+const setLevel = n => { level = want = n; const [w,,,sky] = LEVELS[n]; film.resize(w, Math.round(w / 2.39 / 2) * 2, sky); };
+const settle = () => film.gl.readPixels(0, 0, 1, 1, film.gl.RGBA, film.gl.UNSIGNED_BYTE, new Uint8Array(4));
+
+async function ready() {
+  if (film) return;
+  film = await open(canvas, Uint8Array.from(atob(code), c => c.charCodeAt(0)), document.fonts.load('40px Anton'));
+  // Time the heaviest kind of shot to choose where to begin.
+  setLevel(1); film.frame(43.6, 1, 18); settle();
+  const t0 = performance.now(); for (let i = 0; i < 3; i++) { film.frame(43.6 + i / 24, 1, 18); settle(); }
+  const ms = (performance.now() - t0) / 3;
+  if (ms > 60) throw new Error('This device draws the live version too slowly, so here is the recorded one.');
+  let n = 0; LEVELS.forEach(([w, subs], i) => { if (ms * (w / 854) ** 2 * subs < 22) n = i; }); setLevel(n);
+}
+function sync() {
+  const p = player(), t = Math.min(p.currentTime, END);
+  if (document.activeElement !== $('seek') || !p.paused) $('seek').value = t;
+  $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t) % 60).padStart(2, '0')} / 1:01`;
+  $('pause').textContent = p.paused ? 'Play' : 'Pause';
+}
+function draw() {
+  const t = Math.min(sound.currentTime, END - .001), k = Math.floor(t * FPS);
+  if (k === shown) return;
+  if (shown >= 0 && k > shown && !sound.paused) { seen++; late += k - shown - 1; }
+  shown = k;
+  let n = 0; while (CUTS[n + 1] <= k / FPS + 1e-4) n++;
+  if (n !== shot) { shot = n; if (want !== level) setLevel(want); seen = late = 0; }
+  film.frame((k + .02) / FPS, LEVELS[level][1], LEVELS[level][2]);
+  // Drop detail at the next cut if frames are being missed; add some after a long clean run.
+  if (seen + late >= 24) {
+    if (late > 3) { ceiling = Math.max(0, level - 1); want = ceiling; calm = 0; } else if (late === 0 && ++calm > 5 && level < ceiling) { want = level + 1; calm = 0; }
+    seen = late = 0;
+  }
+}
+function loop() { requestAnimationFrame(loop); if (!started) return; if (mode === 'live' && film) { try { draw(); } catch (e) { fall(e); } } sync(); }
+function fall(e) { console.error(e); say(e.message.length < 120 ? e.message : 'The live version could not run here, so here is the recorded one.'); $('live').disabled = true; choose('tape', true); }
+function choose(m, keep) {
+  const from = player(), at = from.currentTime, on = started && !from.paused; from.pause(); mode = m;
+  $('live').setAttribute('aria-pressed', m === 'live'); $('tape').setAttribute('aria-pressed', m === 'tape');
+  if (!keep) say(m === 'live' ? 'Live: every frame is drawn on your graphics chip.' : 'Recorded: the same film, rendered slowly with more detail.');
+  if (started) { canvas.hidden = m !== 'live'; video.hidden = m !== 'tape'; player().currentTime = at; if (on) go(); }
+}
+async function go() {
+  const b = $('play'); b.disabled = true;
+  if (mode === 'live' && !film) { b.textContent = 'Building the ocean…'; await new Promise(r => setTimeout(r, 60)); try { await ready(); } catch (e) { film = null; fall(e); } }
+  const p = player(); if (p.currentTime >= END - .05) p.currentTime = 0;
+  shown = shot = -1; started = true; canvas.hidden = mode !== 'live'; video.hidden = mode !== 'tape';
+  b.disabled = false; b.textContent = 'Play';
+  try { await p.play(); b.hidden = true; $('poster').hidden = true; $('pause').disabled = false; } catch { say('Press Play once more to start the sound.'); }
+}
+$('play').onclick = go;
+$('pause').onclick = () => { const p = player(); if (p.paused) go(); else p.pause(); };
+$('live').onclick = () => choose('live'); $('tape').onclick = () => choose('tape');
+$('seek').oninput = e => { player().currentTime = +e.target.value; };
+$('full').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.() ?? Promise.reject()).catch(() => say('Full screen is not available here.')); };
+stage.onclick = e => { if (e.target.id !== 'play' && started) $('pause').click(); };
+addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); started ? $('pause').click() : go(); } if (e.key === 'f') $('full').click(); });
+for (const p of [sound, video]) p.onended = () => { $('play').textContent = 'Play again'; $('play').hidden = false; $('pause').textContent = 'Play'; };
+window.dead = { get film() { return film; }, get level() { return level; }, sound };
+loop();
+</script></body></html>

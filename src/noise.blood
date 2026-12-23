@@ -1,0 +1,83 @@
+namespace film
+
+/// Side of the repeating noise volume behind clouds, smoke, rust and foam.
+pub const NOISE: u64 = 64
+
+fn lattice(x: u32, y: u32, z: u32, n: u32, salt: u32) -> u32 { (x % n) + (y % n) * n + (z % n) * n * n + salt * 40009u32 }
+
+/// How near `p` is to the closest of one random point per cell: 1 at a point, 0 far away.
+fn cells(px: f32, py: f32, pz: f32, n: u32, salt: u32) -> f32 {
+    let fx = std.f32.floor(px)
+    let fy = std.f32.floor(py)
+    let fz = std.f32.floor(pz)
+    let best: f32 = 9.0
+    for dz in 0..3u32 {
+        for dy in 0..3u32 {
+            for dx in 0..3u32 {
+                let cx = fx.to_u32() + n + dx - 1
+                let cy = fy.to_u32() + n + dy - 1
+                let cz = fz.to_u32() + n + dz - 1
+                let s = lattice(cx, cy, cz, n, salt) * 3u32
+                let x = fx + dx.to_f32() - 1.0 + rand(s) - px
+                let y = fy + dy.to_f32() - 1.0 + rand(s + 1) - py
+                let z = fz + dz.to_f32() - 1.0 + rand(s + 2) - pz
+                let d = x * x + y * y + z * z
+                if d < best { best = d }
+            }
+        }
+    }
+    std.f32.max(1.0 - std.f32.sqrt(best), 0.0)
+}
+
+fn ease(t: f32) -> f32 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+
+/// Smooth random values on a repeating grid of `n` cells.
+fn waves(px: f32, py: f32, pz: f32, n: u32, salt: u32) -> f32 {
+    let fx = std.f32.floor(px)
+    let fy = std.f32.floor(py)
+    let fz = std.f32.floor(pz)
+    let u = ease(px - fx)
+    let v = ease(py - fy)
+    let w = ease(pz - fz)
+    let sum: f32 = 0.0
+    for c in 0..8u32 {
+        let x = c & 1
+        let y = (c >> 1) & 1
+        let z = c >> 2
+        let k = rand(lattice(fx.to_u32() + x, fy.to_u32() + y, fz.to_u32() + z, n, salt))
+        sum += k * (if x == 1 { u } else { 1.0 - u }) * (if y == 1 { v } else { 1.0 - v }) * (if z == 1 { w } else { 1.0 - w })
+    }
+    sum
+}
+
+/// Four kinds of repeating noise: soft clumps, then three sizes of billow.
+pub fn noise_volume() -> Vec<f32> {
+    let out: Vec<f32> = []
+    let s = 1.0 / NOISE.to_f32()
+    for z in 0..NOISE {
+        for y in 0..NOISE {
+            for x in 0..NOISE {
+                let px = x.to_f32() * s
+                let py = y.to_f32() * s
+                let pz = z.to_f32() * s
+                let soft: f32 = 0.0
+                let gain: f32 = 0.52
+                let n: u32 = 4
+                for o in 0..4u32 {
+                    let f = n.to_f32()
+                    soft += waves(px * f, py * f, pz * f, n, o) * gain
+                    gain = gain * 0.5
+                    n = n * 2
+                }
+                let a = cells(px * 4.0, py * 4.0, pz * 4.0, 4, 11)
+                let b = cells(px * 8.0, py * 8.0, pz * 8.0, 8, 12)
+                let c = cells(px * 16.0, py * 16.0, pz * 16.0, 16, 13)
+                out.push(std.f32.clamp((soft - 0.5) * 1.55 + 0.5, 0.0, 1.0))
+                out.push(a * 0.62 + b * 0.27 + c * 0.11)
+                out.push(b * 0.70 + c * 0.30)
+                out.push(c)
+            }
+        }
+    }
+    out
+}

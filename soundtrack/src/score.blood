@@ -1,0 +1,259 @@
+namespace film
+
+pub fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+const RATE: f32 = 48000.0
+const TAU: f32 = 6.2831853
+
+fn ns(s: f32) -> u64 { (s.to_f64() * 1000000000.0).to_u64() }
+fn beat(n: u32) -> f32 { n.to_f32() * 60.0 / 132.0 }
+
+/// Cheap white noise.
+struct Hiss { state: u32 }
+fn Hiss.next(mut h: Hiss) -> f32 {
+    h.state = h.state ^ h.state.wrapping_mul(8192u32)
+    h.state = h.state ^ (h.state >> 17u32)
+    h.state = h.state ^ h.state.wrapping_mul(32u32)
+    h.state.to_f32() / 2147483648.0 - 1.0
+}
+
+/// A one-pole low-pass filter.
+struct Soft { y: f32 = 0.0 }
+fn Soft.pass(mut f: Soft, x: f32, hz: f32) -> f32 {
+    f.y += (x - f.y) * (1.0 - std.f32.exp(-TAU * hz / RATE))
+    f.y
+}
+
+/// A blast heard at film time `at`: how big, and how slowed down.
+struct Hit { at: f32, size: f32, rate: f32 }
+
+/// Every blast in the film, found by watching the director's shots go by.
+fn hits() -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    for n in 0..CUTS.len() - 1 {
+        let start = CUTS[n]
+        let end = CUTS[n + 1]
+        let first = direct(start + 0.0005)
+        let rate = (direct(end - 0.01).now - first.now) / (end - start - 0.0105)
+        for b in first.blasts {
+            if b.kind != FIREBALL { continue }
+            let at = start + std.f32.max((b.born - first.now) / std.f32.max(rate, 0.01), 0.0)
+            if at < end { out.push(Hit { at, size: b.r, rate }) }
+        }
+    }
+    out
+}
+
+/// An explosion: a crack, a chest-hitting drop, a long roar and falling debris.
+fn explode(mut mix: Vec<f32>, h: Hit, seed: u32) {
+    let hiss = Hiss { state: seed * 7919 + 12345 }
+    let big = std.f32.sqrt(h.size / 25.0)
+    let roar_l = Soft {}
+    let roar_r = Soft {}
+    let body = Soft {}
+    let grit = Soft {}
+    let phase: f32 = 0.0
+    let len = (RATE * (2.6 + 2.2 * big)).to_u64()
+    let at = (h.at * RATE).to_u64()
+    let crackle: f32 = 0.0
+    for i in 0..len {
+        let t = i.to_f32() / RATE
+        let j = (at + i) * 2
+        if j + 1 >= mix.len() { return }
+        let attack = std.f32.min(t * 900.0, 1.0)
+        phase += TAU * (24.0 + 58.0 * std.f32.exp(-t * 7.0)) / RATE
+        let drop = std.f32.sin(phase) * std.f32.exp(-t * 2.1 / big)
+        let cut = 170.0 + 6500.0 * std.f32.exp(-t * 5.5) + 700.0 * std.f32.exp(-t * 0.9)
+        let a = hiss.next()
+        let b = hiss.next()
+        let env = std.f32.exp(-t * 1.25 / big) * attack
+        let l = roar_l.pass(a, cut) * env
+        let r = roar_r.pass(b, cut * 0.93) * env
+        let mid = body.pass((a + b) * 0.5, 95.0) * std.f32.exp(-t * 0.8 / big) * 4.5
+        // Debris: sparse clicks that ring a little.
+        if hiss.next() > 0.9993 - 0.0012 * std.f32.exp(-t * 0.7) && t > 0.12 { crackle = 1.0 }
+        crackle = crackle * 0.995
+        let bits = (hiss.next() - grit.pass(hiss.next(), 1400.0)) * crackle * 0.10 * std.f32.exp(-t * 0.6)
+        let crack = if t < 0.012 { a * 0.9 } else { 0.0 }
+        let g = 0.40 * std.f32.min(0.75 + 0.35 * big, 1.6)
+        mix[j] += std.f32.tanh((drop * 1.15 + l * 1.9 + mid + crack + bits) * 1.5) * g
+        mix[j + 1] += std.f32.tanh((drop * 1.15 + r * 1.9 + mid + crack - bits * 0.6) * 1.5) * g
+    }
+}
+
+/// Wind, sea, rotors and engines, following what each shot has in it.
+fn world(mut mix: Vec<f32>) {
+    let hiss = Hiss { state: 99991 }
+    let sea_l = Soft {}
+    let sea_r = Soft {}
+    let wash = Soft {}
+    let motor = Soft {}
+    let motor2 = Soft {}
+    let blade = Soft {}
+    let sea: f32 = 0.0
+    let rotor: f32 = 0.0
+    let engine: f32 = 0.0
+    let chop: f32 = 0.0
+    let turbine: f32 = 0.0
+    let rev: f32 = 0.0
+    let want: [f32; 5] = [0.0, 0.0, 0.0, 1.0, 0.0]
+    let shot: u64 = 999
+    let near: f32 = 0.0
+    for i in 0..mix.len() / 2 {
+        let t = i.to_f32() / RATE
+        if i % 480 == 0 {
+            let m = direct(t)
+            let n = shot_at(t)
+            if n != shot { shot = n }
+            let live = m.exposure > 0.0
+            let close: f32 = 400.0
+            for h in m.helis { close = std.f32.min(close, h.p.distance(m.eye)) }
+            near = if live && m.helis.len() > 0 { std.f32.min(26.0 / (close + 6.0), 1.3) } else { 0.0 }
+            want[0] = if live { if m.eye.y < 12.0 { 1.0 } else { 0.45 } } else { 0.0 }
+            want[1] = near
+            want[2] = if live && m.boat is .Some(_) { 1.0 } else { 0.0 }
+            // Slow motion drops everything in pitch.
+            let ahead = direct(std.f32.min(t + 0.01, CUTS[n + 1] - 0.0005))
+            let r = (ahead.now - m.now) / 0.01
+            if live && r > 0.05 && r < 2.0 { want[3] = r }
+        }
+        let glide: f32 = 0.0004
+        sea += (want[0] - sea) * glide
+        rotor += (want[1] - rotor) * glide
+        engine += (want[2] - engine) * glide
+        let rate = want[3]
+        let a = hiss.next()
+        let b = hiss.next()
+        let swell = 0.65 + 0.35 * std.f32.sin(t * 1.9) * std.f32.sin(t * 0.73)
+        let l = sea_l.pass(a, 900.0 * (0.5 + rate * 0.5)) * swell
+        let r = sea_r.pass(b, 820.0 * (0.5 + rate * 0.5)) * swell
+        // Four blades slapping the air, over a turbine's whine.
+        chop += 17.2 * rate / RATE
+        turbine += TAU * 940.0 * rate / RATE
+        let slap = std.f32.exp(-std.f32.fract(chop) * 7.0)
+        let air = blade.pass(a, 420.0) * 2.6 + std.f32.sin(std.f32.fract(chop) * 34.0) * std.f32.exp(-std.f32.fract(chop) * 9.0) * 0.8
+        let heli = (air * (0.15 + slap) + std.f32.sin(turbine) * 0.018 + std.f32.sin(turbine * 1.51) * 0.010) * rotor
+        // Three outboards beating against each other.
+        rev += (92.0 + 14.0 * std.f32.sin(t * 3.9)) * rate / RATE
+        let saws = std.f32.fract(rev) + std.f32.fract(rev * 1.013) + std.f32.fract(rev * 0.991 + 0.3) - 1.5
+        let boat = (motor2.pass(motor.pass(saws, 520.0), 700.0) * 0.55 + wash.pass(b, 2600.0) * 0.34) * engine
+        mix[i * 2] += l * sea * 0.34 + heli * 0.42 + boat * 0.34
+        mix[i * 2 + 1] += r * sea * 0.34 + heli * 0.40 + boat * 0.34
+    }
+}
+
+/// The horns: when each sounds, how long, its note and its strength.
+const HORNS: [(f32, f32, f32, f32); 15] = [
+        (0.12f32, 2.3f32, 26.0f32, 1.0f32), (11.0f32, 2.4f32, 29.0f32, 0.7f32), (14.6f32, 3.0f32, 26.0f32, 0.9f32), (18.85f32, 1.9f32, 24.0f32, 1.05f32),
+        (24.0f32, 1.8f32, 22.0f32, 0.7f32), (28.33f32, 2.4f32, 26.0f32, 1.0f32), (31.25f32, 1.9f32, 25.0f32, 1.1f32),
+        (33.1f32, 2.2f32, 26.0f32, 0.9f32), (35.5f32, 1.7f32, 29.0f32, 0.9f32), (37.2f32, 2.4f32, 22.0f32, 1.0f32), (39.6f32, 2.0f32, 24.0f32, 1.0f32),
+        (41.6f32, 2.2f32, 26.0f32, 1.0f32), (43.5f32, 1.9f32, 29.0f32, 1.05f32), (46.35f32, 4.6f32, 26.0f32, 1.2f32), (51.85f32, 4.2f32, 26.0f32, 1.25f32),
+]
+
+/// The horns on their own, so each can be shaped: a hard front, then a long fall.
+fn horns(length: f32) -> audio.Buffer {
+    let sc = audio.Score.new(audio.Groove.straight(132.0), audio.Key.d_minor(), ns(length))
+    sc.space(4.2, 28.0, 0.42, 1.0)
+    sc.master_target(-17.0, -2.0)
+    for b in HORNS {
+        sc.braam(audio.BraamSpec { at_ns: ns(b.0), dur_ns: ns(b.1), midi: b.2, vel: b.3, swell_ms: 260.0, grit: 0.78, dissonant_st: 0.0, room: 0.7 })
+    }
+    let out = sc.bounce(audio.KitBank.empty())
+    let low_l = Soft {}
+    let low_r = Soft {}
+    let gain: f32 = 0.0
+    for i in 0..out.frames() {
+        let t = i.to_f32() / RATE
+        let want: f32 = 0.0
+        for b in HORNS {
+            if t >= b.0 - 0.01 {
+                let s = std.f32.max(t - b.0, 0.0)
+                let tail = std.f32.max(b.1 - s, 0.0) / 0.9
+                want = b.3 * std.f32.exp(-s * 1.6 / b.1) * std.f32.min(tail, 1.0)
+            }
+        }
+        gain += (want - gain) * 0.0015
+        // Leave the lowest octave to the drums and the blasts.
+        let l = out.samples[i * 2]
+        let r = out.samples[i * 2 + 1]
+        out.samples[i * 2] = (l - low_l.pass(l, 55.0) * 0.75) * gain
+        out.samples[i * 2 + 1] = (r - low_r.pass(r, 55.0) * 0.75) * gain
+    }
+    out
+}
+
+/// The music: D minor, 132 beats a minute, built from the audio package's trailer kit.
+fn music(length: f32) -> audio.Buffer {
+    let sc = audio.Score.new(audio.Groove.straight(132.0), audio.Key.d_minor(), ns(length))
+    sc.space(4.2, 28.0, 0.42, 1.0)
+    sc.master_target(-17.0, -2.0)
+    // One big drum under every horn.
+    for b in HORNS {
+        sc.boom(audio.BoomSpec { at_ns: ns(b.0), midi: b.2 + 2.0, vel: std.f32.min(b.3, 1.0), decay_ms: 1500.0, punch: 0.9, grit: 0.6, room: 0.8 })
+    }
+    // War drums: a heartbeat, then a march, then everything.
+    let n: u32 = 0
+    while beat(n) / 2.0 < 45.5 {
+        let t = 2.4 + beat(n) / 2.0
+        let step = n % 8
+        let shot = if t < 61.0 { shot_at(t) } else { 0 }
+        let quiet = shot == 0 || shot == 5 || shot == 9 || shot >= 13
+        n += 1
+        if quiet { continue }
+        let hard = t >= 33.0
+        let slow = shot == 2
+        let play = if slow { step == 0 || step == 1 } else { if hard { true } else { step == 0 || step == 3 || step == 4 || step == 6 || (t > 14.6 && step == 7) } }
+        if !play { continue }
+        let v: f32 = if step == 0 { 0.95 } else { if step == 4 { 0.8 } else { 0.5 } }
+        sc.boom(audio.BoomSpec { at_ns: ns(t), midi: if step % 4 == 0 { 34.0 } else { 41.0 }, vel: v * (if hard { 1.0 } else { 0.72 }), decay_ms: if step % 4 == 0 { 520.0 } else { 240.0 }, punch: 1.0, grit: 0.45, room: 0.55 })
+        // A driving string figure over the drums.
+        if !slow {
+            let line: [f32; 8] = [50.0, 50.0, 53.0, 50.0, 57.0, 50.0, 53.0, 52.0]
+            let shift: f32 = if t < 14.6 { 0.0 } else { if t < 27.8 { 0.0 } else { if (t * 0.27).to_u32() % 2 == 0 { 0.0 } else { -4.0 } } }
+            for o in [0.0f32, 12.0f32] {
+                sc.string_pluck(audio.PluckSpec { at_ns: ns(t), midi: line[step.to_u64()] + shift + o, vel: 0.62 + 0.25 * v, pan: if o > 0.0 { 0.35 } else { -0.35 }, damping: 0.55, bright: 0.75, pick_pos: 0.12, room: 0.45 })
+                if hard { sc.string_pluck(audio.PluckSpec { at_ns: ns(t + 60.0 / 132.0 / 4.0), midi: line[step.to_u64()] + shift + o, vel: 0.5, pan: if o > 0.0 { 0.5 } else { -0.5 }, damping: 0.6, bright: 0.7, pick_pos: 0.12, room: 0.45 }) }
+            }
+        }
+    }
+    // A choir for the slow shots and the fall of the rig.
+    for c in [
+        (7.4f32, 3.5f32, 50u8, 3i32, 7i32, 0.55f32), (20.6f32, 3.4f32, 50u8, 3i32, 7i32, 0.75f32), (24.0f32, 3.7f32, 46u8, 4i32, 7i32, 0.8f32),
+        (33.0f32, 4.2f32, 50u8, 3i32, 7i32, 0.75f32), (37.2f32, 2.3f32, 46u8, 4i32, 7i32, 0.95f32), (39.5f32, 2.1f32, 48u8, 4i32, 7i32, 0.95f32),
+        (41.6f32, 3.6f32, 50u8, 3i32, 7i32, 1.0f32), (46.4f32, 2.7f32, 46u8, 4i32, 7i32, 1.0f32), (49.1f32, 2.7f32, 50u8, 3i32, 7i32, 1.0f32),
+    ] {
+        sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2, c.3, c.4, 12, 4u8), .O, .A, c.5, 18.0)
+        sc.vocal_chord_ns(ns(c.0), ns(c.1), audio.Chord.from_intervals(c.2 + 12u8, c.3, c.4, 12, 4u8), .U, .A, c.5 * 0.7, 25.0)
+    }
+    // Swells that suck the air out before each big cut.
+    for s in [2.4f32, 11.0f32, 14.6f32, 18.8f32, 28.3f32, 33.0f32, 37.2f32, 41.6f32, 46.3f32, 51.8f32] {
+        sc.swell(audio.SwellCue { end_ns: ns(s), len_ns: 1500000000u64, midi: 50.0, gain_db: -3.0, bright: 0.8, breath: 0.75, t60_s: 3.0 })
+    }
+    sc.tail_fade(ns(length - 2.0))
+    sc.bounce(audio.KitBank.empty())
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { audio.Error, std.sys.IoError } {
+    let length = CUTS[CUTS.len() - 1]
+    let score = music(length)
+    let brass = horns(length)
+    let foley: Vec<f32> = Vec.filled(score.samples.len(), 0.0)
+    world(mut foley)
+    let list = hits()
+    for i in 0..list.len() {
+        std.sys.Stdio.eprintln("blast at ${std.text.fmt_f64_fixed_ties_even(list[i].at.to_f64(), 2)} s, radius ${list[i].size}")
+        explode(mut foley, list[i], i.to_u32() + 1)
+    }
+    // Music ducks a little under each blast so both stay clear.
+    let duck: f32 = 1.0
+    let out = audio.Buffer.silent(48000, score.frames())
+    for i in 0..score.frames() {
+        let t = i.to_f32() / RATE
+        let want: f32 = 1.0
+        for h in list { if t >= h.at && t < h.at + 0.5 { want = 0.5 } }
+        duck += (want - duck) * (if want < duck { 0.004 } else { 0.00006 })
+        for c in 0..2u64 { out.samples[i * 2 + c] = (score.samples[i * 2 + c] * 1.15 + brass.samples[i * 2 + c] * 1.1) * duck + foley[i * 2 + c] * 1.35 }
+    }
+    let final_mix = audio.master_buffer_lufs(out, -14.0, -2.0)
+    std.sys.Fs.write("out/soundtrack.wav", audio.encode_wav_i16(final_mix)?)?
+}

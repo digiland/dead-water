@@ -1,0 +1,8 @@
+.blood/
+out/
+frames/
+draft/
+dist/
+node_modules/
+web/film.wasm
+soundtrack/src/director.blood

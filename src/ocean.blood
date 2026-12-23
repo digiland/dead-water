@@ -1,0 +1,167 @@
+namespace film
+
+/// Side of each wave tile, in samples.
+pub const TILE: u64 = 128
+/// Each tile's size in metres and the band of wave numbers it carries. Bands do not overlap, so no
+/// wave is counted twice.
+pub const TILE_METRES: [f32; 3] = [613.0, 89.0, 13.7]
+const BAND: [f32; 4] = [0.004, 0.55, 3.6, 28.0]
+const GRAVITY: f32 = 9.81
+
+/// A repeatable random number in 0..1.
+pub fn rand(seed: u32) -> f32 {
+    let x = seed.wrapping_mul(747796405u32).wrapping_add(2891336453u32)
+    x = ((x >> ((x >> 28u32) + 4u32)) ^ x).wrapping_mul(277803737u32)
+    x = (x >> 22u32) ^ x
+    (x >> 8u32).to_f32() / 16777216.0
+}
+
+fn gauss(seed: u32) -> (f32, f32) {
+    let r = std.f32.sqrt(-2.0 * std.f32.ln(rand(seed) * 0.99999 + 0.000005))
+    let a = 6.2831853 * rand(seed + 7919u32)
+    (r * std.f32.cos(a), r * std.f32.sin(a))
+}
+
+/// Energy of the sea at wave vector (kx, kz): a wind sea blowing along +x plus a long swell.
+fn energy(kx: f32, kz: f32, wind: f32) -> f32 {
+    let k = std.f32.sqrt(kx * kx + kz * kz)
+    let w = std.f32.sqrt(GRAVITY * k)
+    // JONSWAP, for a sea that has had 200 km to build.
+    let fetch: f32 = 200000.0
+    let wp = 22.0 * std.f32.pow(GRAVITY * GRAVITY / (wind * fetch), 0.33333)
+    let alpha = 0.076 * std.f32.pow(wind * wind / (fetch * GRAVITY), 0.22)
+    let sigma: f32 = if w <= wp { 0.07 } else { 0.09 }
+    let r = std.f32.exp(-(w - wp) * (w - wp) / (2.0 * sigma * sigma * wp * wp))
+    let peak = wp / w
+    let s = alpha * GRAVITY * GRAVITY / std.f32.pow(w, 5.0) * std.f32.exp(-1.25 * peak * peak * peak * peak) * std.f32.pow(3.3, r)
+    let c = kx / k
+    let spread = if c > 0.0 { 0.62 * c * c + 0.05 } else { 0.05 }
+    // dw/dk, and the polar to cartesian factor.
+    s * spread * 0.5 * std.f32.sqrt(GRAVITY / k) / k
+}
+
+fn wave_number(i: u64, metres: f32) -> f32 { (i.to_f32() - 64.0) * 6.2831853 / metres }
+
+/// Fills `h0` with each wave's starting amplitude, and `tw` with the FFT's roots of unity.
+pub fn sea_state(mut h0: [f32], mut tw: [f32], wind: f32) {
+    for k in 0..TILE / 2 {
+        let a = 6.2831853 * k.to_f32() / TILE.to_f32()
+        tw[k * 2] = std.f32.cos(a)
+        tw[k * 2 + 1] = std.f32.sin(a)
+    }
+    for c in 0..3u64 {
+        let metres = TILE_METRES[c]
+        let dk = 6.2831853 / metres
+        for z in 0..TILE {
+            for x in 0..TILE {
+                let at = (c * TILE * TILE + z * TILE + x) * 2
+                let kx = wave_number(x, metres)
+                let kz = wave_number(z, metres)
+                let k = std.f32.sqrt(kx * kx + kz * kz)
+                h0[at] = 0.0
+                h0[at + 1] = 0.0
+                if x > 0 && z > 0 && k >= BAND[c] && k < BAND[c + 1] {
+                    let (gr, gi) = gauss((at + 17).to_u32())
+                    let a = std.f32.sqrt(energy(kx, kz, wind) * dk * dk * 0.5)
+                    h0[at] = gr * a
+                    h0[at + 1] = gi * a
+                }
+            }
+        }
+    }
+}
+
+/// In-place complex FFT over `TILE` interleaved values from `at`, `step` apart.
+fn fft(mut d: [f32], at: u64, step: u64, tw: [f32]) {
+    let j: u64 = 0
+    for i in 1..TILE {
+        let bit = TILE >> 1
+        while (j & bit) != 0 { j = j ^ bit; bit = bit >> 1 }
+        j = j | bit
+        if i < j {
+            let a = (at + i * step) * 2
+            let b = (at + j * step) * 2
+            let r = d[a]
+            let q = d[a + 1]
+            d[a] = d[b]
+            d[a + 1] = d[b + 1]
+            d[b] = r
+            d[b + 1] = q
+        }
+    }
+    let len: u64 = 2
+    while len <= TILE {
+        let half = len / 2
+        let stride = TILE / len
+        let s: u64 = 0
+        while s < TILE {
+            for k in 0..half {
+                let wr = tw[k * stride * 2]
+                let wi = tw[k * stride * 2 + 1]
+                let a = (at + (s + k) * step) * 2
+                let b = (at + (s + k + half) * step) * 2
+                let xr = d[b] * wr - d[b + 1] * wi
+                let xi = d[b] * wi + d[b + 1] * wr
+                d[b] = d[a] - xr
+                d[b + 1] = d[a + 1] - xi
+                d[a] = d[a] + xr
+                d[a + 1] = d[a + 1] + xi
+            }
+            s += len
+        }
+        len = len * 2
+    }
+}
+
+fn fft_2d(mut d: [f32], tw: [f32]) {
+    for i in 0..TILE { fft(mut d, i * TILE, 1, tw) }
+    for i in 0..TILE { fft(mut d, i, TILE, tw) }
+}
+
+/// The sea's surface at time `t`: for tile `c`, `out` gets each sample's sideways shift in x, its
+/// height and its shift in z. The shifts are what turn round swells into sharp crests.
+pub fn sea_surface(c: u64, t: f32, h0: [f32], tw: [f32], mut p: [f32], mut q: [f32], mut out: [f32]) {
+    let metres = TILE_METRES[c]
+    let base = c * TILE * TILE
+    for z in 0..TILE {
+        for x in 0..TILE {
+            let i = z * TILE + x
+            let at = (base + i) * 2
+            p[i * 2] = 0.0
+            p[i * 2 + 1] = 0.0
+            q[i * 2] = 0.0
+            q[i * 2 + 1] = 0.0
+            if x == 0 || z == 0 { continue }
+            let m = (base + (TILE - z) * TILE + (TILE - x)) * 2
+            let kx = wave_number(x, metres)
+            let kz = wave_number(z, metres)
+            let k = std.f32.sqrt(kx * kx + kz * kz)
+            if k < BAND[c] || k >= BAND[c + 1] { continue }
+            let phase = std.f32.sqrt(GRAVITY * k) * t
+            let co = std.f32.cos(phase)
+            let si = std.f32.sin(phase)
+            // h = h0(k) e^(-iwt) + conj(h0(-k)) e^(iwt), so waves travel along +k.
+            let hr = h0[at] * co + h0[at + 1] * si + h0[m] * co + h0[m + 1] * si
+            let hi = h0[at + 1] * co - h0[at] * si + h0[m] * si - h0[m + 1] * co
+            // Two real fields per transform: height + i * shift_x, and shift_z alone.
+            let a = 1.0 + kx / k
+            p[i * 2] = hr * a
+            p[i * 2 + 1] = hi * a
+            q[i * 2] = hi * kz / k
+            q[i * 2 + 1] = -hr * kz / k
+        }
+    }
+    fft_2d(mut p, tw)
+    fft_2d(mut q, tw)
+    for z in 0..TILE {
+        for x in 0..TILE {
+            let i = z * TILE + x
+            // The spectrum is centred, which flips every other sample's sign.
+            let s: f32 = if ((x + z) & 1) == 0 { 1.0 } else { -1.0 }
+            out[i * 4] = p[i * 2 + 1] * s
+            out[i * 4 + 1] = p[i * 2] * s
+            out[i * 4 + 2] = q[i * 2] * s
+            out[i * 4 + 3] = 0.0
+        }
+    }
+}

@@ -1,0 +1,258 @@
+namespace film
+
+/// Triangles under construction. A vertex is position, normal, material and a tint in 0..1.
+/// New shapes go through `at`, and take `mat` and `tint`.
+pub struct Mesh {
+    v: Vec<f32> = []
+    i: Vec<u32> = []
+    at: math.Mat4 = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    mat: f32 = 0.0
+    tint: f32 = 0.5
+}
+
+// Materials, matched in shaders.blood.
+pub const STEEL: f32 = 0.0
+pub const HULL_PAINT: f32 = 1.0
+pub const YELLOW: f32 = 2.0
+pub const WHITE: f32 = 3.0
+pub const GLASS: f32 = 4.0
+pub const RUBBER: f32 = 5.0
+pub const RED: f32 = 6.0
+pub const LAMP: f32 = 7.0
+pub const OLIVE: f32 = 8.0
+pub const CONTAINER: f32 = 9.0
+pub const ROTOR: f32 = 10.0
+pub const CHAR: f32 = 11.0
+
+pub fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+fn Mesh.count(m: Mesh) -> u32 { (m.v.len() / 8).to_u32() }
+
+fn Mesh.vertex(mut m: Mesh, p: math.Vec3, n: math.Vec3) {
+    let q = m.at.transform_point3(p)
+    let d = m.at.transform_vector3(n).normalize_or_zero()
+    for x in [q.x, q.y, q.z, d.x, d.y, d.z, m.mat, m.tint] { m.v.push(x) }
+}
+
+fn Mesh.tri(mut m: Mesh, a: u32, b: u32, c: u32) {
+    m.i.push(a)
+    m.i.push(b)
+    m.i.push(c)
+}
+
+/// A flat four-cornered face, corners in order round its edge.
+pub fn Mesh.quad(mut m: Mesh, a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3) {
+    let n = b.sub(a).cross(d.sub(a)).normalize_or_zero()
+    let k = m.count()
+    m.vertex(a, n)
+    m.vertex(b, n)
+    m.vertex(c, n)
+    m.vertex(d, n)
+    m.tri(k, k + 1, k + 2)
+    m.tri(k, k + 2, k + 3)
+}
+
+/// A box centred at `c`, `s` across.
+pub fn Mesh.box(mut m: Mesh, c: math.Vec3, s: math.Vec3) {
+    let h = s.scale(0.5)
+    let p: Vec<math.Vec3> = []
+    for i in 0..8u32 {
+        p.push(c.add(vec(
+            if (i & 1) == 1 { h.x } else { -h.x },
+            if (i & 2) == 2 { h.y } else { -h.y },
+            if (i & 4) == 4 { h.z } else { -h.z },
+        )))
+    }
+    m.quad(p[4], p[5], p[7], p[6])
+    m.quad(p[1], p[0], p[2], p[3])
+    m.quad(p[5], p[1], p[3], p[7])
+    m.quad(p[0], p[4], p[6], p[2])
+    m.quad(p[6], p[7], p[3], p[2])
+    m.quad(p[0], p[1], p[5], p[4])
+}
+
+/// A round bar from `a` to `b`, tapering from radius `ra` to `rb`.
+pub fn Mesh.bar(mut m: Mesh, a: math.Vec3, b: math.Vec3, ra: f32, rb: f32, sides: u32) {
+    let axis = b.sub(a).normalize_or_zero()
+    let side = if axis.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }
+    let u = axis.cross(side).normalize_or_zero()
+    let w = axis.cross(u)
+    let k = m.count()
+    for i in 0..sides + 1 {
+        let t = i.to_f32() / sides.to_f32() * 6.2831853
+        let n = u.scale(std.f32.cos(t)).add(w.scale(std.f32.sin(t)))
+        m.vertex(a.add(n.scale(ra)), n)
+        m.vertex(b.add(n.scale(rb)), n)
+    }
+    for i in 0..sides {
+        let j = k + i * 2
+        m.tri(j, j + 2, j + 1)
+        m.tri(j + 1, j + 2, j + 3)
+    }
+    if sides < 8 { return }
+    for end in 0..2u32 {
+        let c = if end == 0 { a } else { b }
+        let r = if end == 0 { ra } else { rb }
+        if r < 0.15 { continue }
+        let n = if end == 0 { axis.neg() } else { axis }
+        let hub = m.count()
+        m.vertex(c, n)
+        for i in 0..sides + 1 {
+            let t = i.to_f32() / sides.to_f32() * 6.2831853
+            m.vertex(c.add(u.scale(std.f32.cos(t) * r)).add(w.scale(std.f32.sin(t) * r)), n)
+        }
+        for i in 0..sides { m.tri(hub, hub + i + 1, hub + i + 2) }
+    }
+}
+
+/// An ellipsoid centred at `c` with radii `r`.
+pub fn Mesh.ball(mut m: Mesh, c: math.Vec3, r: math.Vec3) {
+    let k = m.count()
+    for j in 0..13u32 {
+        let v = j.to_f32() / 12.0 * 3.1415927
+        for i in 0..25u32 {
+            let u = i.to_f32() / 24.0 * 6.2831853
+            let n = vec(std.f32.sin(v) * std.f32.cos(u), std.f32.cos(v), std.f32.sin(v) * std.f32.sin(u))
+            m.vertex(c.add(n.mul(r)), n.div(r))
+        }
+    }
+    for j in 0..12u32 {
+        for i in 0..24u32 {
+            let a = k + j * 25 + i
+            m.tri(a, a + 1, a + 25)
+            m.tri(a + 1, a + 26, a + 25)
+        }
+    }
+}
+
+/// One cross-section of a body: a rounded box at `x` along it.
+pub struct Rib { x: f32, y: f32, half_w: f32, half_h: f32, squareness: f32, mat: f32 }
+
+fn smooth_ribs(ribs: Vec<Rib>, t: f32) -> Rib {
+    let last = ribs.len() - 1
+    let i = std.f32.floor(t).to_u64()
+    if i >= last { return ribs[last] }
+    let f = t - i.to_f32()
+    let p = ribs[if i == 0 { 0 } else { i - 1 }]
+    let a = ribs[i]
+    let b = ribs[i + 1]
+    let q = ribs[if i + 2 > last { last } else { i + 2 }]
+    Rib {
+        x: a.x + (b.x - a.x) * f
+        y: catmull(p.y, a.y, b.y, q.y, f)
+        half_w: std.f32.max(catmull(p.half_w, a.half_w, b.half_w, q.half_w, f), 0.01)
+        half_h: std.f32.max(catmull(p.half_h, a.half_h, b.half_h, q.half_h, f), 0.01)
+        squareness: a.squareness + (b.squareness - a.squareness) * f
+        mat: a.mat
+    }
+}
+
+fn catmull(p: f32, a: f32, b: f32, q: f32, f: f32) -> f32 {
+    a + 0.5 * f * (b - p + f * (2.0 * p - 5.0 * a + 4.0 * b - q + f * (3.0 * (a - b) + q - p)))
+}
+
+/// A smooth skin stretched over `ribs`.
+pub fn Mesh.skin(mut m: Mesh, ribs: Vec<Rib>) {
+    let per: u32 = 6
+    let around: u32 = 40
+    let rows = (ribs.len().to_u32() - 1) * per + 1
+    let p: Vec<math.Vec3> = []
+    let mats: Vec<f32> = []
+    for j in 0..rows {
+        let rib = smooth_ribs(ribs, j.to_f32() / per.to_f32())
+        mats.push(rib.mat)
+        for i in 0..around {
+            let a = i.to_f32() / around.to_f32() * 6.2831853
+            let c = std.f32.cos(a)
+            let s = std.f32.sin(a)
+            let e = 2.0 / rib.squareness
+            let px = std.f32.pow(c.abs() + 0.00001, e) * (if c < 0.0 { -1.0 } else { 1.0 })
+            let py = std.f32.pow(s.abs() + 0.00001, e) * (if s < 0.0 { -1.0 } else { 1.0 })
+            p.push(vec(rib.x, rib.y + py * rib.half_h, px * rib.half_w))
+        }
+    }
+    let k = m.count()
+    let keep = m.mat
+    for j in 0..rows {
+        for i in 0..around {
+            let up = p[((if j + 1 < rows { j + 1 } else { j }) * around + i).to_u64()]
+            let down = p[((if j > 0 { j - 1 } else { j }) * around + i).to_u64()]
+            let next = p[(j * around + (i + 1) % around).to_u64()]
+            let prev = p[(j * around + (i + around - 1) % around).to_u64()]
+            m.mat = mats[j.to_u64()]
+            m.vertex(p[(j * around + i).to_u64()], up.sub(down).cross(prev.sub(next)))
+        }
+    }
+    m.mat = keep
+    for j in 0..rows - 1 {
+        for i in 0..around {
+            let a = k + j * around + i
+            let b = k + j * around + (i + 1) % around
+            m.tri(a, a + around, b)
+            m.tri(a + around, b + around, b)
+        }
+    }
+}
+
+/// A four-legged lattice tower from `a` to `b`, `wa` wide at `a` and `wb` at `b`, in `bays` storeys.
+pub fn Mesh.lattice(mut m: Mesh, a: math.Vec3, b: math.Vec3, wa: f32, wb: f32, bays: u32, r: f32) {
+    let axis = b.sub(a).normalize_or_zero()
+    let side = if axis.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }
+    let u = axis.cross(side).normalize_or_zero()
+    let w = axis.cross(u)
+    let corner: Vec<math.Vec3> = []
+    for j in 0..bays + 1 {
+        let t = j.to_f32() / bays.to_f32()
+        let h = (wa + (wb - wa) * t) * 0.5
+        let c = a.lerp(b, t)
+        corner.push(c.add(u.scale(h)).add(w.scale(h)))
+        corner.push(c.add(u.scale(-h)).add(w.scale(h)))
+        corner.push(c.add(u.scale(-h)).add(w.scale(-h)))
+        corner.push(c.add(u.scale(h)).add(w.scale(-h)))
+    }
+    for j in 0..bays.to_u64() {
+        for i in 0..4u64 {
+            let p = corner[j * 4 + i]
+            let q = corner[j * 4 + (i + 1) % 4]
+            let up = corner[j * 4 + 4 + i]
+            let across = corner[j * 4 + 4 + (i + 1) % 4]
+            m.bar(p, up, r, r, 6)
+            m.bar(up, across, r * 0.6, r * 0.6, 4)
+            if (j + i) % 2 == 0 { m.bar(p, across, r * 0.5, r * 0.5, 4) } else { m.bar(q, up, r * 0.5, r * 0.5, 4) }
+        }
+    }
+}
+
+/// A handrail from `a` to `b`.
+pub fn Mesh.rail(mut m: Mesh, a: math.Vec3, b: math.Vec3) {
+    let posts = std.f32.floor(b.sub(a).length() / 2.0).to_u32() + 1
+    for h in [0.55f32, 1.1f32] { m.bar(a.add(vec(0.0, h, 0.0)), b.add(vec(0.0, h, 0.0)), 0.035, 0.035, 4) }
+    for i in 0..posts + 1 {
+        let p = a.lerp(b, i.to_f32() / posts.to_f32())
+        m.bar(p, p.add(vec(0.0, 1.1, 0.0)), 0.03, 0.03, 4)
+    }
+}
+
+/// One plank of a hull: the strip between lines `i` and `i + 1` of `ring`, which has `n` points per
+/// station. It is smooth along its length and creased at its edges.
+pub fn Mesh.strake(mut m: Mesh, ring: Vec<math.Vec3>, n: u64, i: u64) {
+    let rows = ring.len() / n
+    let k = m.count()
+    for j in 0..rows {
+        let a = ring[j * n + i]
+        let b = ring[j * n + i + 1]
+        let before = if j > 0 { j - 1 } else { j }
+        let after = if j + 1 < rows { j + 1 } else { j }
+        let along = ring[after * n + i].add(ring[after * n + i + 1]).sub(ring[before * n + i]).sub(ring[before * n + i + 1])
+        // Where the plank pinches out at the stem, borrow the last good width.
+        let across = if b.sub(a).length() > 0.02 { b.sub(a) } else { ring[before * n + i + 1].sub(ring[before * n + i]) }
+        let normal = across.cross(along)
+        m.vertex(a, normal)
+        m.vertex(b, normal)
+    }
+    for j in 0..rows.to_u32() - 1 {
+        let q = k + j * 2
+        m.tri(q, q + 1, q + 2)
+        m.tri(q + 1, q + 3, q + 2)
+    }
+}
