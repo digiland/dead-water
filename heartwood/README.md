@@ -83,7 +83,7 @@ CUT=talk GPU=1 ./make.sh frames 4    # frames-talk/
 CUT=talk ./make.sh video             # out/talk.mp4
 ```
 
-Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them together into `trailers/mix/`. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
+Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them together into `trailers/mix/`. `trailers/check.py` measures the scripts, and `.claude/skills/screenplay-craft` holds the story rules they are written to. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
 
 If the graphics card drops out, the worker stops and starts again rather than saving black frames, and `video` refuses to run while frames are missing.
 

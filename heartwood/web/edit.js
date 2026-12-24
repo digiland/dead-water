@@ -43,14 +43,14 @@ city: [
   [316, 5], // Landing, sparks
   [317, 6], // The police stop at the edge
   [318, 7], // The car stops at a hospital; the case is handed over
-  [319, 7], // The driver, alone, sirens coming; hands on the wheel
+  [319, 7], // The driver does not run: hands on the wheel, sirens coming; above, one dark hospital window lights up
   [320, 6], // Title
 ],
 desert: [
   [400, 8], // Endless dunes at sunrise, the shadow of a plane
   [401, 6], // The plane, low over the sand
   [402, 6], // Inside the hold: soldiers in two rows
-  [403, 5], // A young soldier turns a photograph over
+  [403, 5], // A young soldier turns a photograph over: a woman in a white coat
   [404, 6], // The captain leans in
   [405, 5], // The cockpit; the horizon goes brown
   [406, 7], // A wall of sand a kilometre high
@@ -62,12 +62,12 @@ desert: [
   [412, 6], // Boots on sand, a line of figures on a ridge
   [413, 6], // An empty mud-brick village, a door moving
   [414, 6], // A lantern in a window
-  [415, 6], // The doctor and the children in the cellar
+  [415, 6], // The doctor and the children in the cellar; hers is the face in the photograph
   [416, 6], // They run for the plane as the storm comes
   [417, 6], // The plane rolls, wheels in sand
   [418, 6], // The captain is the last, hand held out
   [419, 3], // Black
-  [420, 3], // Title
+  [420, 3], // Title, over the dunes of the first shot; the shadow of the plane crosses, going home
 ],
 savannah: [
   [500, 8], // The savannah before sunrise, one tree, a small house
@@ -80,7 +80,7 @@ savannah: [
   [507, 6], // The crates are loaded on a small bus roof
   [508, 6], // The bus on the red road, dust, sunrise
   [509, 6], // Father and son on the back step, laughing
-  [510, 6], // The bus breaks down
+  [510, 6], // The bus breaks down; its little bulb horn drops in the dust and the son picks it up
   [511, 6], // They push the cart the rest of the way
   [512, 6], // They build the stall: poles, cloth, a painted sign
   [513, 6], // The son stacks mangoes in a pyramid
@@ -89,7 +89,7 @@ savannah: [
   [516, 6], // One woman stops
   [517, 6], // She buys one mango; tastes it
   [518, 5], // A queue behind her
-  [519, 3], // The son grins
+  [519, 3], // The son grins and squeezes the horn, now tied to the cart
   [520, 3], // Title
 ],
 bells: [
@@ -100,15 +100,15 @@ bells: [
   [604, 5], // The master looks down at him
   [605, 6], // Up again: kicks in the rain, slowed
   [606, 6], // Balancing on posts over water, cape in the wind
-  [607, 5], // Hands binding with cloth
+  [607, 5], // Hands binding with an old strip of red cloth
   [608, 6], // He runs across roofs at night
   [609, 6], // Lanterns go out one by one
-  [610, 6], // The rival in red waits in the courtyard
+  [610, 6], // The rival in red waits in the courtyard; a strip is torn from her sleeve
   [611, 6], // They circle
   [612, 6], // First exchange: fast blocks
   [613, 6], // High kick caught
   [614, 6], // A leap, slowed, cape open
-  [615, 6], // Both thrown back, both rise
+  [615, 6], // Both thrown back; this time the ninja falls like water; both rise
   [616, 6], // Close: both breathing hard
   [617, 6], // They run at each other
   [618, 6], // Both in the air, slowed, about to strike
@@ -121,7 +121,7 @@ stag: [
   [702, 7], // Outside the cabin she draws her bow; the arrow misses the target
   [703, 6], // He corrects her elbow
   [704, 5], // Her eye along the arrow; she looses; it strikes the middle
-  [705, 6], // Night in the cabin: he lays a piece of carved antler on the table
+  [705, 6], // Night in the cabin: he lays his father's piece of antler on the table
   [706, 6], // They walk into the trees with bows
   [707, 5], // A huge hoofprint filling with rain
   [708, 5], // Frogs go quiet and leap
@@ -135,7 +135,7 @@ stag: [
   [716, 6], // Both bows drawn
   [717, 6], // The stag looks at her, very close
   [718, 6], // Slowly she lowers her bow; he lowers his
-  [719, 4], // It is gone; leaves settle
+  [719, 4], // It is gone; leaves settle, and the bird of the first shot crosses the gap where its antlers were
   [720, 3], // Title
 ],
 talk: [
