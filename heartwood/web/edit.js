@@ -18,7 +18,7 @@ export const edit = [
   [22, 8.0], // the storm breaks; sun through it, and the bird again
   [40, 4.0], // the storm behind them, they walk on together
   [41, 2.6], // something ahead: a hand goes back for an arrow
-  [42, 3.6], // and they run
+  [42, 3.65], // and they run
   [6, 6.4],  // she lets the breath go; the title
 ];
 export const length = edit.reduce((a, [, d]) => a + d, 0);

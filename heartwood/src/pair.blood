@@ -125,6 +125,8 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
     }
     // For looking at them while building: 46 from the front, 47 from her side, 48 the reach, 49 running, all kept level with them.
     let a: f32 = match shot { 46 => 0.0, 47 => -1.3, 48 => 2.6, 49 => 0.9, _ => t }
+    // 43 stands still beside the path while they pass, to see whether feet stay where they land.
+    if shot == 43 { return RunTake { eye: vec(4.0, 0.5, -25.2), aim: vec(0.0, 0.10, -24.7), fov: 9.0, lens: 0.0, focus: 4.0, lit_at: vec(0.0, 0.9, -25.2), bare: true, ..base } }
     if shot == 45 { return RunTake { eye: vec(1.7 * std.f32.sin(t) - 0.5, 1.45, z + 0.2 + 1.7 * std.f32.cos(t)), aim: vec(-0.5, 1.40, z + 0.2), fov: 24.0, lens: 0.0, focus: 1.7, lit_at: vec(0.0, 0.9, z), bare: true, ..base } }
     if shot == 44 { return RunTake { eye: vec(1.7 * std.f32.sin(t) + 0.5, 1.6, z + 1.7 * std.f32.cos(t)), aim: vec(0.5, 1.50, z), fov: 24.0, lens: 0.0, focus: 1.7, lit_at: vec(0.0, 0.9, z), bare: true, ..base } }
     RunTake { eye: vec(5.0 * std.f32.sin(a), 1.15, z + 5.0 * std.f32.cos(a)), aim: vec(0.0, 0.95, z), fov: 26.0, lens: 0.0, focus: 5.0, lit_at: vec(0.0, 0.9, z), bare: true, ..base }

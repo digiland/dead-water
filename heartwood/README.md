@@ -1,9 +1,10 @@
 # HEARTWOOD
 
-A short rainforest film, about a minute and a half, written in [Blood](https://github.com/vincentkoc/blood-anything) and drawn with WebGL 2.
+A short rainforest film, a little under two minutes, written in [Blood](https://github.com/vincentkoc/blood-anything) and drawn with WebGL 2.
 Watch [`heartwood.mp4`](heartwood.mp4).
 
-A young tracker hears something. A storm comes over the ridge, and the old hunter runs to find her.
+A young tracker hears something. A storm comes over the ridge, and the old hunter runs to find her. When it has passed they walk on together,
+until something ahead has them both reaching for an arrow.
 
 Every frame and every sound is computed. There are no photographs, textures or sound recordings. The walks and runs of the scene with both
 people come from motion capture (below).

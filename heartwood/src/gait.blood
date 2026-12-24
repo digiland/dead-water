@@ -161,7 +161,7 @@ fn leg_set(d: [f32], mv: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64)
     // Never through the ground, toes or heel.
     let ground = run_ground(l.ball.x, l.ball.z)
     let heel = l.ankle.add(l.foot.mul_vec3(vec(0.0, 0.0 - run_joint(d, 14 + side * 9).y, -0.055)))
-    let low = std.f32.min(l.ball.y - rest * 0.9, heel.y) - ground
+    let low = std.f32.min(l.ball.y - rest * 0.9, heel.y) - ground + 0.012
     if low < 0.0 { l.ball.y -= low; l.ankle.y -= low }
     for n in 0..2u64 {
         let a0 = mv[walk]
@@ -174,13 +174,16 @@ fn leg_set(d: [f32], mv: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64)
         if hold <= 0.0 { continue }
         let mid = way_when(v, a + (b - a) * 0.40)
         let there = leg_of(d, w, v, stride_of(mv, w.him, way_look(v.phase, mid), way_look(v.run, mid)), mid, side).ball
-        there.y = run_ground(there.x, there.z) + rest
+        there.y = run_ground(there.x, there.z) + rest - 0.012
         let flat = smooth(a + 0.10, a + 0.02, phase)
         // The heel lands first: only once the foot is flat must the ball touch.
         let move_ = there.sub(l.ball)
         move_.y = move_.y * (1.0 - flat * 0.8)
         l.ball = l.ball.add(move_.scale(hold))
         l.ankle = l.ankle.add(move_.scale(hold))
+        // The sole bends as the heel comes up: the toes stay on the ground.
+        let ahead = l.foot.z_axis
+        l.toe = turn_mix(l.toe, run_euler(0.0, std.f32.atan2(ahead.x, ahead.z), 0.0), 0.75 * hold)
     }
     l
 }
@@ -290,22 +293,34 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         let ps = m[b].transform_point3(js)
         if reach > 0.0 {
             let q = reach_at(d, w.him, deed.clock)
-            let to = m[5].transform_point3(q.wrist).sub(ps)
+            // On its way it swings out past the elbow and up, not through the body.
+            let free = r_up.mul_vec3(d0).add(r_fo.mul_vec3(f0))
+            let arc = std.f32.sin(reach * 3.14159265)
+            let to = free.lerp(m[5].transform_point3(q.wrist).sub(ps), reach).add(chest.mul_vec3(vec(sg * 0.20, 0.0, 0.16)).scale(arc))
             let l1 = js.distance(je)
             let l2 = je.distance(jw)
             let len = std.f32.min(to.length(), (l1 + l2) * 0.995)
             let axis = to.normalize_or_zero()
-            let pole = chest.mul_vec3(vec(sg * 0.75, 0.15, 0.65))
+            let pole = r_up.mul_vec3(d0).normalize_or_zero().sub(free.normalize_or_zero()).scale(1.5 * (1.0 - reach)).add(chest.mul_vec3(vec(sg * 0.75, 0.15, 0.65)).scale(reach + 0.35 * arc))
             let side_ = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
             let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
             let upper = axis.scale(ca).add(side_.scale(std.f32.sqrt(1.0 - ca * ca)))
             let fore = axis.scale(len).sub(upper.scale(l1))
             let h1 = upper.cross(fore)
-            r_up = turn_mix(r_up, run_turn(upper, h1, d0, h0), reach)
+            let on = smooth(0.0, 0.12, reach)
+            r_up = turn_mix(r_up, run_turn(upper, h1, d0, h0), on)
             // The forearm turns over part of the way with the hand.
             let mine = run_turn(fore, h1, f0, h0)
-            r_fo = turn_mix(r_fo, mine, reach)
+            r_fo = turn_mix(r_fo, mine, on)
             r_ha = turn_mix(r_ha, chest.mul(q.turn), reach)
+        }
+        if side != draws && deed.bow {
+            // The wrist keeps the bow steady: dipping ahead in a walk, lifted a little in a run.
+            let is_ = r_ha.mul_vec3(a.y_axis.scale(0.88).add(a.x_axis.scale(0.47))).normalize_or_zero()
+            let want = vec(sg * 0.10, mix(-0.24, 0.26, k), 0.93).normalize_or_zero()
+            let turn = is_.cross(want)
+            let off = std.f32.atan2(turn.length(), is_.dot(want))
+            if off > 0.001 { r_ha = math.Mat3.from_axis_angle(turn.normalize_or_zero(), std.f32.min(off * 0.8, 0.95)).mul(r_ha) }
         }
         m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
         m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
