@@ -1,0 +1,174 @@
+namespace movecast
+
+// Turns four recordings of real people walking and running into strides that repeat without a seam.
+// The recordings come from Carnegie Mellon's motion capture database, in Bruce Hahne's BVH copy:
+// each file opens with the figure standing arms out, which is what every turn is measured from.
+
+/// Samples round one full stride, and numbers kept for each.
+const ROUND: u64 = 64
+const JOINTS: u64 = 21
+const ROW: u64 = 89
+
+/// The joints the film uses, in the order it stores them.
+const USED: [str; 21] = [
+    "Hips", "LowerBack", "Spine1", "Neck", "Head",
+    "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+    "RightShoulder", "RightArm", "RightForeArm", "RightHand", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase",
+]
+
+/// A recording, how many of its frames make one stride, and how slow a foot must be to count as standing.
+struct Clip { file: str, beat: u64, still: f32 }
+
+struct Joint { name: str, up: u64, off: math.Vec3, moves: bool, turns: Vec<u64> }
+struct Film { joints: Vec<Joint>, frames: Vec<Vec<f32>> }
+
+fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+fn number(s: str) -> f32 fails { std.Malformed, std.Overflow } { std.num.parse_f64(s)?.to_f32() }
+fn put(mut out: Vec<u8>, x: f32) { let b = std.f32.to_bits(x); for s in [0u32, 8u32, 16u32, 24u32] { out.push(((b >> s) & 255u32).to_u8()) } }
+
+fn read(file: str) -> Film needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let f = Film { joints: [], frames: [] }
+    let open: Vec<u64> = []
+    let moving = false
+    for line in std.sys.Fs.read_text("data/cmu/$file.bvh")?.lines() {
+        let w = std.text.split_whitespace(line)
+        if w.len() == 0 { continue }
+        if moving {
+            if w.len() < 20 { continue }
+            let row: Vec<f32> = []
+            for x in w { row.push(number(x)?) }
+            f.frames.push(row)
+            continue
+        }
+        if w[0] == "ROOT" || w[0] == "JOINT" || w[0] == "End" {
+            f.joints.push(Joint { name: if w[0] == "End" { "end".clone() } else { w[1].clone() }, up: if open.len() == 0 { 999 } else { open[open.len() - 1] }, off: vec(0.0, 0.0, 0.0), moves: false, turns: [] })
+        } else if w[0] == "{" { open.push(f.joints.len() - 1) } else if w[0] == "}" { open.truncate(open.len() - 1) } else if w[0] == "OFFSET" {
+            f.joints[open[open.len() - 1]].off = vec(number(w[1])?, number(w[2])?, number(w[3])?)
+        } else if w[0] == "CHANNELS" {
+            let j = open[open.len() - 1]
+            for c in w {
+                if c.ends_with("position") { f.joints[j].moves = true }
+                if c.ends_with("rotation") { f.joints[j].turns.push(if c.starts_with("X") { 0 } else if c.starts_with("Y") { 1 } else { 2 }) }
+            }
+        } else if w[0] == "MOTION" { moving = true }
+    }
+    f
+}
+
+/// Where every joint is in one frame, and how it is turned.
+fn place(f: Film, frame: u64, mut at: Vec<math.Vec3>, mut turn: Vec<math.Quat>) {
+    let row = f.frames[frame]
+    let k: u64 = 0
+    at.clear()
+    turn.clear()
+    for j in f.joints {
+        let o = j.off
+        if j.moves { o = vec(row[k], row[k + 1], row[k + 2]); k += 3 }
+        let q = math.Quat.IDENTITY
+        for t in j.turns {
+            let a = row[k] * 0.0174532925
+            q = q.mul(math.Quat.from_axis_angle(vec(if t == 0 { 1.0 } else { 0.0 }, if t == 1 { 1.0 } else { 0.0 }, if t == 2 { 1.0 } else { 0.0 }), a))
+            k += 1
+        }
+        if j.up == 999 { at.push(o); turn.push(q) } else { at.push(at[j.up].add(turn[j.up].mul_vec3(o))); turn.push(turn[j.up].mul(q)) }
+    }
+}
+
+/// Part way from one turn to another, the short way round.
+fn between(a: math.Quat, b: math.Quat, k: f32) -> math.Quat {
+    let s: f32 = if a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0 { -1.0 } else { 1.0 }
+    let x = a.x + (b.x * s - a.x) * k
+    let y = a.y + (b.y * s - a.y) * k
+    let z = a.z + (b.z * s - a.z) * k
+    let w = a.w + (b.w * s - a.w) * k
+    let l = 1.0 / std.f32.sqrt(x * x + y * y + z * z + w * w)
+    math.Quat.from_xyzw(x * l, y * l, z * l, w * l)
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let clips: Vec<Clip> = [
+        Clip { file: "38_01", beat: 129, still: 0.55 }, Clip { file: "09_05", beat: 90, still: 1.2 },
+        Clip { file: "07_01", beat: 130, still: 0.55 }, Clip { file: "35_20", beat: 89, still: 1.2 },
+    ]
+    let out: Vec<u8> = []
+    for x in [clips.len().to_f32(), ROUND.to_f32(), ROW.to_f32(), 8.0] { put(mut out, x) }
+    for c in clips {
+        let f = read(c.file)?
+        let n = f.frames.len()
+        let id: Vec<u64> = []
+        for name in USED { let i: u64 = 0; while f.joints[i].name != name { i += 1 }; id.push(i) }
+        let at: Vec<math.Vec3> = []
+        let turn: Vec<math.Quat> = []
+        place(f, 0, mut at, mut turn)
+        let rest: Vec<math.Quat> = []
+        for i in id { rest.push(turn[i].conjugate()) }
+        let leg = (at[id[9]].distance(at[id[10]]) + at[id[10]].distance(at[id[11]]) + at[id[17]].distance(at[id[18]]) + at[id[18]].distance(at[id[19]])) * 0.5
+        // Every frame in the film's own terms; lengths in legs.
+        let q: Vec<math.Quat> = []
+        let hip: Vec<math.Vec3> = []
+        let foot: Vec<math.Vec3> = []
+        for t in 1..n {
+            place(f, t, mut at, mut turn)
+            for k in 0..JOINTS { q.push(turn[id[k]].mul(rest[k])) }
+            hip.push(at[id[9]].lerp(at[id[17]], 0.5).scale(1.0 / leg))
+            for k in [11u64, 12, 19, 20] { foot.push(at[id[k]].scale(1.0 / leg)) }
+        }
+        let m = n - 1
+        // A foot stands while its heel or its ball is still.
+        let metres: f32 = 0.85
+        let down: Vec<bool> = []
+        for t in 0..m { for side in 0..2u64 {
+            let a = if t > 1 { t - 2 } else { 0 }
+            let b = if t + 2 < m { t + 2 } else { m - 1 }
+            let v: f32 = 99.0
+            for k in 0..2u64 { let d = foot[b * 4 + side * 2 + k].sub(foot[a * 4 + side * 2 + k]); v = std.f32.min(v, d.length() * metres / ((b - a).to_f32() / 120.0)) }
+            down.push(v < c.still)
+        } }
+        let blend: u64 = 22
+        let s = blend
+        while s + c.beat + 6 < m && !(down[s * 2] && down[(s + 1) * 2] && down[(s + 3) * 2] && !down[(s - 1) * 2] && !down[(s - 3) * 2]) { s += 1 }
+        let go = hip[s + c.beat].sub(hip[s])
+        std.sys.Stdio.eprintln("${c.file}: ${m} frames, stride from $s, leg ${leg * 0.05644}, goes ${go.z} legs, drifts ${go.x}")
+        // When each foot lands and leaves, as parts of the stride.
+        let marks: Vec<f32> = []
+        for side in 0..2u64 {
+            let best: u64 = 0
+            let from: u64 = 0
+            for i in 0..c.beat {
+                let l: u64 = 0
+                while l < c.beat && down[(s + (i + l) % c.beat) * 2 + side] { l += 1 }
+                if l > best { best = l; from = i }
+            }
+            marks.push(from.to_f32() / c.beat.to_f32())
+            marks.push((from + best).to_f32() / c.beat.to_f32())
+        }
+        // Every stride is stored from the moment the left foot lands.
+        let shift = marks[0]
+        for i in 0..4u64 { marks[i] = marks[i] - shift }
+        std.sys.Stdio.eprintln("  left down ${marks[0]} to ${marks[1]}, right down ${marks[2]} to ${marks[3]}")
+        for x in [go.z, c.beat.to_f32() / 120.0, marks[0], marks[1], marks[2], marks[3], 0.0, 0.0] { put(mut out, x) }
+        for r in 0..ROUND {
+            let u = std.f32.fract(r.to_f32() / ROUND.to_f32() + shift)
+            let x = u * c.beat.to_f32()
+            let i = s + x.to_u64()
+            let k = x - x.to_u64().to_f32()
+            // Towards its end the stride melts into the frames that led up to its beginning.
+            let w = smooth(1.0 - blend.to_f32() / c.beat.to_f32(), 1.0, u)
+            for j in 0..JOINTS {
+                let a = between(q[i * JOINTS + j], q[(i + 1) * JOINTS + j], k)
+                let b = between(q[(if i >= c.beat { i - c.beat } else { 0 }) * JOINTS + j], q[(if i + 1 >= c.beat { i + 1 - c.beat } else { 0 }) * JOINTS + j], k)
+                let t = if w > 0.0 { between(a, b, w) } else { a }
+                for v in [t.x, t.y, t.z, t.w] { put(mut out, v) }
+            }
+            let a = hip[i].lerp(hip[i + 1], k).sub(hip[s]).sub(go.scale(u))
+            if w > 0.0 { let g = i - c.beat; a = a.lerp(hip[g].lerp(hip[g + 1], k).sub(hip[s]).sub(go.scale(u - 1.0)), w) }
+            put(mut out, a.x)
+            put(mut out, a.y + hip[s].y)
+            put(mut out, a.z)
+            for side in 0..2u64 { put(mut out, if down[i * 2 + side] { 1.0 } else { 0.0 }) }
+        }
+    }
+    std.sys.Fs.write("web/moves.bin", out)?
+    std.sys.Stdio.eprintln("${out.len()} bytes")
+}

@@ -1,0 +1,369 @@
+namespace wood
+
+// How the two hunters move together. Their strides are recordings of real people, one walking and
+// one running stride each, blended as they speed up; feet that are down stay where they landed,
+// and hands leave the stride to reach for things. Metres, as in `runner`.
+
+const GAIT_HEAD: u64 = 4
+const GAIT_CLIP: u64 = 8
+const GAIT_ROUND: u64 = 64
+const GAIT_ROW: u64 = 89
+
+/// Two steps of a walk last three beats of the score, two steps of a run two beats.
+const WALK_ROUND: f32 = 1.0714286
+const RUN_ROUND: f32 = 0.71428571
+const WALK_PACE: f32 = 1.38
+const RUN_PACE: f32 = 3.45
+
+fn gait_at(clip: u64) -> u64 { GAIT_HEAD + clip * (GAIT_CLIP + GAIT_ROUND * GAIT_ROW) }
+
+fn quat_mix(a: math.Vec4, b: math.Vec4, k: f32) -> math.Vec4 {
+    let s: f32 = if a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0 { -1.0 } else { 1.0 }
+    let q = math.Vec4.new(mix(a.x, b.x * s, k), mix(a.y, b.y * s, k), mix(a.z, b.z * s, k), mix(a.w, b.w * s, k))
+    let l = 1.0 / std.f32.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+    math.Vec4.new(q.x * l, q.y * l, q.z * l, q.w * l)
+}
+fn quat_mat(q: math.Vec4) -> math.Mat3 {
+    math.Mat3.from_cols(
+        vec(1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y)),
+        vec(2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.x * q.x + q.z * q.z), 2.0 * (q.y * q.z + q.w * q.x)),
+        vec(2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y)))
+}
+fn mat_quat(m: math.Mat3) -> math.Vec4 {
+    let a = m.x_axis
+    let b = m.y_axis
+    let c = m.z_axis
+    let t = a.x + b.y + c.z
+    if t > 0.0 { let s = std.f32.sqrt(t + 1.0) * 2.0; return math.Vec4.new((b.z - c.y) / s, (c.x - a.z) / s, (a.y - b.x) / s, 0.25 * s) }
+    if a.x > b.y && a.x > c.z { let s = std.f32.sqrt(1.0 + a.x - b.y - c.z) * 2.0; return math.Vec4.new(0.25 * s, (b.x + a.y) / s, (c.x + a.z) / s, (b.z - c.y) / s) }
+    if b.y > c.z { let s = std.f32.sqrt(1.0 + b.y - a.x - c.z) * 2.0; return math.Vec4.new((b.x + a.y) / s, 0.25 * s, (c.y + b.z) / s, (c.x - a.z) / s) }
+    let s = std.f32.sqrt(1.0 + c.z - a.x - b.y) * 2.0
+    math.Vec4.new((c.x + a.z) / s, (c.y + b.z) / s, 0.25 * s, (a.y - b.x) / s)
+}
+/// Part way from one turn to another, however far apart they are.
+fn turn_mix(a: math.Mat3, b: math.Mat3, k: f32) -> math.Mat3 { if k <= 0.0 { a } else if k >= 1.0 { b } else { quat_mat(quat_mix(mat_quat(a), mat_quat(b), k)) } }
+
+/// One of the two: who, where across the path, how far ahead, and when the walk becomes a run.
+struct Walker { him: bool, lane: f32, z: f32, phase: f32, from: f32, to: f32 }
+
+/// Phase, distance and pace, sampled 120 times a second from two seconds before the shot.
+struct Way { phase: Vec<f32>, z: Vec<f32>, run: Vec<f32> }
+const WAY_FROM: f32 = -2.0
+const WAY_RATE: f32 = 120.0
+
+fn way_of(w: Walker, until: f32) -> Way {
+    let v = Way { phase: [], z: [], run: [] }
+    let p: f32 = 0.0
+    let z: f32 = 0.0
+    let zero = (0.0 - WAY_FROM) * WAY_RATE
+    let n = ((until - WAY_FROM) * WAY_RATE).to_u64() + 60
+    for i in 0..n {
+        let t = WAY_FROM + i.to_f32() / WAY_RATE
+        let k = if w.to <= w.from { 0.0 } else { smooth(w.from, w.to, t) }
+        v.phase.push(p)
+        v.z.push(z)
+        v.run.push(k)
+        p += mix(1.0 / WALK_ROUND, 1.0 / RUN_ROUND, smooth(0.0, 0.8, k)) / WAY_RATE
+        z += mix(WALK_PACE, RUN_PACE, k) / WAY_RATE
+    }
+    let p0 = v.phase[zero.to_u64()] - w.phase - 4.0
+    let z0 = v.z[zero.to_u64()] - w.z
+    for i in 0..n { v.phase[i] = v.phase[i] - p0; v.z[i] = v.z[i] - z0 }
+    v
+}
+fn way_look(a: Vec<f32>, t: f32) -> f32 {
+    let x = std.f32.clamp((t - WAY_FROM) * WAY_RATE, 0.0, (a.len() - 2).to_f32())
+    let i = x.to_u64()
+    mix(a[i], a[i + 1], x - i.to_f32())
+}
+/// When the stride reaches a phase.
+fn way_when(v: Way, p: f32) -> f32 {
+    let lo: u64 = 0
+    let hi = v.phase.len() - 1
+    while lo + 1 < hi { let m = (lo + hi) / 2; if v.phase[m] <= p { lo = m } else { hi = m } }
+    WAY_FROM + (lo.to_f32() + (p - v.phase[lo]) / (v.phase[lo + 1] - v.phase[lo])) / WAY_RATE
+}
+
+/// Every joint's turn from standing with arms out, and where the hips are, in legs.
+struct Stride { turn: Vec<math.Mat3>, hip: math.Vec3 }
+fn stride_of(mv: [f32], him: bool, phase: f32, k: f32) -> Stride {
+    let walk = gait_at(if him { 0 } else { 2 }) + GAIT_CLIP
+    let run = gait_at(if him { 1 } else { 3 }) + GAIT_CLIP
+    let x = std.f32.fract(phase) * GAIT_ROUND.to_f32()
+    let i = x.to_u64() % GAIT_ROUND
+    let j = (i + 1) % GAIT_ROUND
+    let f = x - std.f32.floor(x)
+    let s = Stride { turn: [], hip: vec(0.0, 0.0, 0.0) }
+    for q in 0..21u64 {
+        let get = [walk, run]
+        let r: [math.Vec4; 2] = [math.Vec4.new(0.0, 0.0, 0.0, 1.0), math.Vec4.new(0.0, 0.0, 0.0, 1.0)]
+        for c in 0..2u64 {
+            let a = get[c] + i * GAIT_ROW + q * 4
+            let b = get[c] + j * GAIT_ROW + q * 4
+            r[c] = quat_mix(math.Vec4.new(mv[a], mv[a + 1], mv[a + 2], mv[a + 3]), math.Vec4.new(mv[b], mv[b + 1], mv[b + 2], mv[b + 3]), f)
+        }
+        s.turn.push(quat_mat(quat_mix(r[0], r[1], k)))
+    }
+    let h = [walk + 84, run + 84]
+    let a = get3(mv, h[0] + i * GAIT_ROW).lerp(get3(mv, h[0] + j * GAIT_ROW), f)
+    let b = get3(mv, h[1] + i * GAIT_ROW).lerp(get3(mv, h[1] + j * GAIT_ROW), f)
+    s.hip = a.lerp(b, k)
+    s
+}
+
+/// What someone means to do beyond moving along. Angles in radians, times in seconds.
+struct Deed {
+    /// Where the face is turned, in the world: left of the path, and down.
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    roll: f32 = 0.0
+    /// How far the hand has left its swing to reach for an arrow, and the reach's own clock.
+    reach: f32 = 0.0
+    clock: f32 = -1.0
+    /// The arrow is in the hand.
+    held: bool = false
+    grip: f32 = 0.0
+    /// Carries the bow.
+    bow: bool = true
+}
+
+struct Posed { bones: Vec<math.Mat4>, yaw: f32, pitch: f32, roll: f32 }
+
+fn leg_long(d: [f32]) -> f32 { run_joint(d, 12).distance(run_joint(d, 13)) + run_joint(d, 13).distance(run_joint(d, 14)) }
+
+/// The hips and one leg as the recording has them: hip, ankle, ball, and how the thigh is turned.
+struct Leg { hip: math.Vec3, ankle: math.Vec3, ball: math.Vec3, thigh: math.Vec3, foot: math.Mat3, toe: math.Mat3 }
+fn pelvis_of(d: [f32], w: Walker, v: Way, s: Stride, t: f32) -> math.Mat4 {
+    let l = leg_long(d)
+    let mid = run_joint(d, 12).lerp(run_joint(d, 21), 0.5)
+    let at = vec(w.lane + s.hip.x * l, 0.034 + s.hip.y * l - (if w.him { 0.004 } else { 0.002 }), way_look(v.z, t) + s.hip.z * l)
+    run_bone(s.turn[0], mid, at)
+}
+fn leg_of(d: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64) -> Leg {
+    let j = 7 + side * 9
+    let g = 9 + side * 8
+    let hip = pelvis_of(d, w, v, s, t).transform_point3(run_joint(d, j + 5))
+    let down = vec(0.0, -1.0, 0.0)
+    let thigh = s.turn[g].mul_vec3(down)
+    let knee = hip.add(thigh.scale(run_joint(d, j + 5).distance(run_joint(d, j + 6))))
+    let ankle = knee.add(s.turn[g + 1].mul_vec3(down).scale(run_joint(d, j + 6).distance(run_joint(d, j + 7))))
+    let ball = ankle.add(s.turn[g + 2].mul_vec3(run_joint(d, j + 8).sub(run_joint(d, j + 7))))
+    Leg { hip, ankle, ball, thigh, foot: s.turn[g + 2], toe: s.turn[g + 3] }
+}
+
+/// Where one leg ends up once a foot that is down has been made to stay where it landed.
+fn leg_set(d: [f32], mv: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64) -> Leg {
+    let l = leg_of(d, w, v, s, t, side)
+    let phase = way_look(v.phase, t)
+    let walk = gait_at(if w.him { 0 } else { 2 }) + 2 + side * 2
+    let run = gait_at(if w.him { 1 } else { 3 }) + 2 + side * 2
+    let rest = run_joint(d, 15 + side * 9).y
+    // Never through the ground, toes or heel.
+    let ground = run_ground(l.ball.x, l.ball.z)
+    let heel = l.ankle.add(l.foot.mul_vec3(vec(0.0, 0.0 - run_joint(d, 14 + side * 9).y, -0.055)))
+    let low = std.f32.min(l.ball.y - rest * 0.9, heel.y) - ground
+    if low < 0.0 { l.ball.y -= low; l.ankle.y -= low }
+    for n in 0..2u64 {
+        let a0 = mv[walk]
+        let turn = std.f32.floor(phase - a0) + n.to_f32()
+        let landed = way_when(v, turn + a0)
+        let k = way_look(v.run, landed)
+        let a = turn + mix(mv[walk], mv[run], k)
+        let b = turn + mix(mv[walk + 1], mv[run + 1], k)
+        let hold = smooth(a - 0.09, a + 0.02, phase) * smooth(b + 0.14, b - 0.03, phase)
+        if hold <= 0.0 { continue }
+        let mid = way_when(v, a + (b - a) * 0.40)
+        let there = leg_of(d, w, v, stride_of(mv, w.him, way_look(v.phase, mid), way_look(v.run, mid)), mid, side).ball
+        there.y = run_ground(there.x, there.z) + rest
+        let flat = smooth(a + 0.10, a + 0.02, phase)
+        // The heel lands first: only once the foot is flat must the ball touch.
+        let move_ = there.sub(l.ball)
+        move_.y = move_.y * (1.0 - flat * 0.8)
+        l.ball = l.ball.add(move_.scale(hold))
+        l.ankle = l.ankle.add(move_.scale(hold))
+    }
+    l
+}
+
+/// The hand's place and turn at each moment of drawing an arrow, about the chest at rest. The left
+/// hand for him, the right for her: whichever side the quiver's mouth is on.
+struct Reach { wrist: math.Vec3, turn: math.Mat3 }
+const REACH_GRASP: f32 = 0.92
+fn reach_turn(d: [f32], side: u64, along: math.Vec3, thumb: math.Vec3) -> math.Mat3 {
+    let a = hand_axes(d, side)
+    let t = thumb.normalize_or_zero()
+    let f = along.sub(t.scale(along.dot(t))).normalize_or_zero()
+    let p = f.cross(t).scale(if side == 0 { 1.0 } else { -1.0 })
+    math.Mat3.from_cols(f, t, p).mul(a.transpose())
+}
+fn reach_at(d: [f32], him: bool, t: f32) -> Reach {
+    let side: u64 = if him { 0 } else { 1 }
+    let sg: f32 = if him { 1.0 } else { -1.0 }
+    let marks = run_hair_at(d) + d[4].to_u64() * 12 + 120
+    let nock = get3(d, marks)
+    let point = get3(d, marks + 3)
+    let axis = nock.sub(point).normalize_or_zero()
+    let shoulder = run_joint(d, 8 + side * 9)
+    let wrist = run_joint(d, 10 + side * 9)
+    let hold = hand_hold(d, side).sub(wrist)
+    let near = nock.sub(axis.scale(0.118))
+    // Fingers back over the shoulder, thumb down the shaft; then up; then over and forward.
+    let back = reach_turn(d, side, vec(0.0 - sg * 0.25, -0.28, -0.95), axis.neg())
+    let high = reach_turn(d, side, vec(sg * 0.10, 0.75, -0.55), axis.neg().add(vec(0.0, 0.0, 0.42)))
+    let over = reach_turn(d, side, vec(sg * 0.12, 0.62, 0.75), vec(0.0 - sg * 0.25, 0.75, -0.62))
+    let front = reach_turn(d, side, vec(sg * 0.10, -0.25, 0.95), vec(0.0 - sg * 0.35, 0.93, 0.25))
+    let pull = smooth(1.02, 1.62, t)
+    let swing_ = smooth(1.50, 1.95, t)
+    let last = smooth(1.85, 2.35, t)
+    let come = smooth(0.25, 0.80, t)
+    // Coming in from the side of the head, open; then along the shaft.
+    let at = near.add(vec(sg * 0.10, 0.16, 0.10).scale(1.0 - come)).add(axis.scale(0.36 * pull)).add(vec(sg * 0.03, 0.0, 0.10).scale(pull))
+    let r = turn_mix(turn_mix(turn_mix(back, high, pull), over, swing_), front, last)
+    let w = at.sub(r.mul_vec3(hold))
+    w = w.lerp(shoulder.add(vec(sg * 0.13, 0.30, 0.30)), swing_).lerp(shoulder.add(vec(sg * 0.10, -0.02, 0.46)), last)
+    Reach { wrist: w, turn: r }
+}
+
+/// Every bone at one instant.
+fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Posed {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    let k = way_look(v.run, t)
+    let s = stride_of(mv, w.him, way_look(v.phase, t), k)
+    let up = math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))
+    // Hips and back. The recordings lean and twist a little more than a good likeness wants.
+    m[0] = pelvis_of(d, w, v, s, t)
+    let pel = s.turn[0]
+    let low = turn_mix(pel, s.turn[1], 0.8)
+    let chest = turn_mix(up, s.turn[2], 0.85)
+    if deed.reach > 0.0 { let sg: f32 = if w.him { 1.0 } else { -1.0 }; chest = chest.mul(run_euler(-0.05 * deed.reach, sg * 0.16 * deed.reach, sg * -0.05 * deed.reach)) }
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    // The head keeps itself steady and looks where it means to, up to what a neck allows.
+    let look = run_euler(deed.pitch, deed.yaw, deed.roll).mul(turn_mix(up, s.turn[4], 0.22))
+    let rel = chest.transpose().mul(look)
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.z_axis.y, -1.0, 1.0)), -0.55, 0.55)
+    let yaw = std.f32.clamp(std.f32.atan2(rel.z_axis.x, rel.z_axis.z), -1.05, 1.05)
+    let roll = std.f32.clamp(std.f32.atan2(rel.x_axis.y, rel.y_axis.y), -0.35, 0.35)
+    let skull = chest.mul(run_euler(pitch, yaw, roll))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    let draws: u64 = if w.him { 0 } else { 1 }
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let g = 5 + side * 8
+        let jc = run_joint(d, j)
+        let js = run_joint(d, j + 1)
+        let je = run_joint(d, j + 2)
+        let jw = run_joint(d, j + 3)
+        let jh = run_joint(d, j + 5)
+        let jk = run_joint(d, j + 6)
+        let ja = run_joint(d, j + 7)
+        let jb = run_joint(d, j + 8)
+        let reach = if side == draws { deed.reach } else { 0.0 }
+        // Arms: the recording's figure stands with straight arms out, palms down, elbows closing forward.
+        let out = vec(sg * 0.99, -0.14, 0.0).normalize_or_zero()
+        let hinge = vec(0.0, 0.0 - sg, 0.0)
+        let d0 = je.sub(js)
+        let f0 = jw.sub(je)
+        let h0 = d0.cross(f0)
+        // Shoulders hang lower than they do with the arms out.
+        let clav = turn_mix(chest, s.turn[g], 0.12).mul(run_euler(0.0, 0.0, 0.0 - sg * 0.17))
+        let r_up = s.turn[g + 1].mul(run_turn(out, hinge, d0, h0))
+        let r_fo = s.turn[g + 2].mul(run_turn(out, hinge, f0, h0))
+        // An arm with a bow in it swings less and hangs straighter.
+        if side != draws && deed.bow { r_fo = turn_mix(r_fo, turn_mix(r_up, r_fo, 0.42), 0.4 + 0.6 * k) }
+        let a = hand_axes(d, side)
+        let r_ha = turn_mix(s.turn[g + 2], s.turn[g + 3], 0.5).mul(math.Mat3.from_cols(out, vec(0.0, 0.0, 1.0), out.cross(vec(0.0, 0.0, 1.0)).scale(sg)).mul(a.transpose()))
+        // Hands hang and swing with the thumb leading, a little turned in.
+        let line_ = r_fo.mul_vec3(f0).normalize_or_zero()
+        let lead = line_.cross(chest.x_axis).add(chest.x_axis.scale(sg * (if side == draws { -0.35 } else { 0.26 })))
+        lead = lead.sub(line_.scale(lead.dot(line_))).normalize_or_zero()
+        let now_ = r_ha.mul_vec3(a.y_axis)
+        now_ = now_.sub(line_.scale(now_.dot(line_))).normalize_or_zero()
+        r_ha = math.Mat3.from_axis_angle(line_, std.f32.atan2(now_.cross(lead).dot(line_), now_.dot(lead)) * 0.85).mul(r_ha)
+        let b = 8 + side * 6
+        if reach > 0.0 { clav = clav.mul(run_euler(0.0, 0.0, sg * 0.42 * reach)) }
+        m[b] = run_bone(clav, jc, m[5].transform_point3(jc))
+        let ps = m[b].transform_point3(js)
+        if reach > 0.0 {
+            let q = reach_at(d, w.him, deed.clock)
+            let to = m[5].transform_point3(q.wrist).sub(ps)
+            let l1 = js.distance(je)
+            let l2 = je.distance(jw)
+            let len = std.f32.min(to.length(), (l1 + l2) * 0.995)
+            let axis = to.normalize_or_zero()
+            let pole = chest.mul_vec3(vec(sg * 0.75, 0.15, 0.65))
+            let side_ = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
+            let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+            let upper = axis.scale(ca).add(side_.scale(std.f32.sqrt(1.0 - ca * ca)))
+            let fore = axis.scale(len).sub(upper.scale(l1))
+            let h1 = upper.cross(fore)
+            r_up = turn_mix(r_up, run_turn(upper, h1, d0, h0), reach)
+            // The forearm turns over part of the way with the hand.
+            let mine = run_turn(fore, h1, f0, h0)
+            r_fo = turn_mix(r_fo, mine, reach)
+            r_ha = turn_mix(r_ha, chest.mul(q.turn), reach)
+        }
+        m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
+        m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
+        m[b + 2] = run_bone(r_up, js, ps)
+        let pe = m[b + 2].transform_point3(je)
+        m[b + 3] = run_bone(r_fo, je, pe)
+        let pw = m[b + 3].transform_point3(jw)
+        // The lower half of the forearm rolls with the wrist.
+        let line = r_fo.mul_vec3(f0).normalize_or_zero()
+        let p0 = r_fo.mul_vec3(a.y_axis)
+        let p1 = r_ha.mul_vec3(a.y_axis)
+        p0 = p0.sub(line.scale(p0.dot(line)))
+        p1 = p1.sub(line.scale(p1.dot(line)))
+        let twist = std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1))
+        m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, twist * 0.55).mul(r_fo), je, pe)
+        m[b + 5] = run_bone(r_ha, jw, pw)
+        let g_ = if side == draws { if deed.held { grip_mix(grip_open(), grip_pinch(), deed.grip) } else { grip_mix(grip_easy(), grip_open(), deed.reach) } } else if deed.bow { grip_fist() } else { grip_easy() }
+        hand_bones(d, mut m, side, g_)
+        if side != draws {
+            // The bow lies through the fist, turned so its string clears the forearm.
+            let hold = m[b + 5].transform_point3(hand_hold(d, side))
+            let limb = r_ha.mul_vec3(a.y_axis.scale(0.88).add(a.x_axis.scale(0.47)))
+            let front = r_ha.mul_vec3(a.x_axis.scale(0.55).sub(a.y_axis.scale(0.29)).add(a.z_axis.scale(0.78)))
+            let x = limb.cross(front).normalize_or_zero()
+            m[BONE_BOW] = if deed.bow { math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, limb, x.cross(limb)), hold).mul(math.Mat4.from_translation(vec(0.0, -0.845, 0.0))) } else { math.Mat4.from_translation(vec(0.0, -50.0, 0.0)).mul(math.Mat4.from_scale(math.Vec3.splat(0.0001))) }
+        }
+        // Legs reach from the hips to where the feet are.
+        let l = leg_set(d, mv, w, v, s, t, side)
+        let to = l.ankle.sub(l.hip)
+        let l1 = jh.distance(jk)
+        let l2 = jk.distance(ja)
+        let len = std.f32.min(to.length(), (l1 + l2) * 0.9990)
+        let axis = to.normalize_or_zero()
+        // The knee points where the recording's did, or forward when that leg is straight.
+        let ahead = s.turn[9 + side * 8].mul_vec3(vec(0.0, 0.0, 1.0))
+        let forward = ahead.sub(axis.scale(ahead.dot(axis))).normalize_or_zero()
+        let hinge_ = forward.cross(axis).normalize_or_zero()
+        let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+        let thigh = axis.scale(ca).add(forward.scale(std.f32.sqrt(1.0 - ca * ca)))
+        let pk = l.hip.add(thigh.scale(l1))
+        let shin = l.hip.add(axis.scale(len)).sub(pk)
+        let x0 = vec(1.0, 0.0, 0.0)
+        let r_th = run_turn(thigh, hinge_, jk.sub(jh), x0)
+        let c = 20 + side * 4
+        m[31 + side] = run_bone(turn_mix(pel, r_th, 0.55), jh, l.hip)
+        m[c] = run_bone(r_th, jh, l.hip)
+        m[c + 1] = run_bone(run_turn(shin, hinge_, ja.sub(jk), x0), jk, pk)
+        m[c + 2] = run_bone(l.foot, ja, l.hip.add(axis.scale(len)))
+        // Toes bend, but never down through the ground.
+        m[c + 3] = run_bone(l.toe, jb, m[c + 2].transform_point3(jb))
+    }
+    m[RUN_QUIVER] = m[5]
+    m[BONE_ARROW] = m[5]
+    if deed.held {
+        // From the moment it is grasped the arrow goes where the hand goes.
+        let q = reach_at(d, w.him, REACH_GRASP)
+        let then = run_bone(q.turn, run_joint(d, 10 + draws * 9), q.wrist)
+        m[BONE_ARROW] = m[13 + draws * 6].mul(then.try_inverse() ?? one)
+    }
+    Posed { bones: m, yaw, pitch, roll }
+}

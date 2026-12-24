@@ -103,8 +103,9 @@ fn clear_of(mem: [f32], a: Act, p: math.Vec3, gap: f32) -> math.Vec3 {
     let k = follow(p.y, p.z)
     let q = unturn(a, p, k)
     let o = outward(mem, q)
-    if o.w >= gap { return p }
-    p.add(swing(a, vec(o.x, o.y, o.z), k).scale(std.f32.min(gap - o.w, 0.25)))
+    let room = gap + a.coat * smooth(-1.0, -1.5, q.y)
+    if o.w >= room { return p }
+    p.add(swing(a, vec(o.x, o.y, o.z), k).scale(std.f32.min(room - o.w, 0.25)))
 }
 
 /// Where the hair parts: a little to one side, and never quite straight.

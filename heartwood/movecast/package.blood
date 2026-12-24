@@ -1,0 +1,7 @@
+/// `movecast`: dresses and rigs the running hunter for `web/runner.bin`.
+Package {
+    name: "movecast"
+    src: "src"
+    entry: "movecast.main"
+    deps: [Dep { name: "math", source: .Blood }]
+}

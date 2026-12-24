@@ -108,11 +108,13 @@ export async function open(canvas, wasm, people, extra = []) {
   ex.wood_start(...all);
   // Each outdoor scene has its own data file, if it needs one, and three million numbers to work in.
   const scenes = [0, 1, 2].map(k => { let got; return () => { if (!got) { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); got = [...data, ...room(3000000)]; } return got; }; });
+  // The shots with both people also need her body and the strides.
+  let both; const pair = () => both ??= [3, 4].flatMap(k => { const data = room(extra[k].byteLength / 4); f32(...data).set(new Float32Array(extra[k])); return data; });
   const film = {
     gl, errors, ex, all, skip,
     resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
     length, pick,
-    sub(shot, t, frame, i, n) { if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k]()); } else ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); },
+    sub(shot, t, frame, i, n) { if (shot >= 40 && shot < 50) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k]()); } else ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); },
     develop(shot, t, frame) { ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
     time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 1, 2); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
     frame(shot, t, n) { const f = Math.round(t * 24); for (let i = 0; i < n; i++) film.sub(shot, t, f, i, n); film.develop(shot, t, f); },

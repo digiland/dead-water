@@ -1,4 +1,4 @@
-// The cut: which shot runs, and for how many seconds. 0-9 faces, 10-19 frogs, 20-29 sky, 30-39 the runner.
+// The cut: which shot runs, and for how many seconds. 0-9 faces, 10-19 frogs, 20-29 sky, 30-39 the runner, 40-49 the two of them.
 export const edit = [
   [20, 8.0], // dawn: a bird crosses the canopy, seen from above
   [10, 7.0], // a tree frog wakes on its leaf, gathers itself and leaps
@@ -16,6 +16,9 @@ export const edit = [
   [5, 4.4],  // she has seen him
   [12, 5.0], // a frog in the rain hops off into the puddle
   [22, 8.0], // the storm breaks; sun through it, and the bird again
+  [40, 4.0], // the storm behind them, they walk on together
+  [41, 2.6], // something ahead: a hand goes back for an arrow
+  [42, 3.6], // and they run
   [6, 6.4],  // she lets the breath go; the title
 ];
 export const length = edit.reduce((a, [, d]) => a + d, 0);

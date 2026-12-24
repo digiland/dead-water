@@ -1,16 +1,20 @@
 namespace runcast
 
-// Dresses and rigs the running hunter. His head is the one `cast` made for the close shots, read
-// back from `web/people.bin`; his body, skeleton and weights are MakeHuman's public-domain ones;
-// shirt, trousers, boots, belt, strap and quiver are cut or built here. Metres, standing on y = 0,
-// facing +z. His left is +x.
+// Dresses and rigs the two hunters, down to their fingers. Their heads are the ones `cast` made for
+// the close shots, read back from `web/people.bin`; bodies, skeleton and weights are MakeHuman's
+// public-domain ones; shirt, trousers, boots, belt, strap, quiver, arrows and bow are cut or built
+// here. Metres, standing on y = 0, facing +z. Their left is +x.
 
-const BONES: u64 = 33
+const BONES: u64 = 63
 const PEL: u64 = 0
 const CHE: u64 = 5
 const HEA: u64 = 7
 const THI: u64 = 20
 const QUI: u64 = 28
+/// Fourteen finger bones a hand: three for the thumb and each finger, two for the little one.
+const FIN: u64 = 33
+const ARROW: u64 = 61
+const BOW: u64 = 62
 /// Decimetres from MakeHuman's origin down to the ground under his soles.
 const GROUND: f32 = 8.45
 
@@ -26,6 +30,9 @@ const QUIVER: f32 = 7.0
 const SHAFT: f32 = 8.0
 const FEATHER: f32 = 9.0
 const METAL: f32 = 10.0
+const WOOD: f32 = 11.0
+const STRING: f32 = 12.0
+const STEEL: f32 = 13.0
 
 fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
 fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
@@ -48,6 +55,14 @@ fn wob(x: f32, y: f32) -> f32 { 0.5 * std.f32.sin(x * 1.7 + y * 2.3) + 0.3 * std
 /// how loosely it hangs, and two places on the cloth, along the limb and round it.
 struct Suit { p: Vec<math.Vec3>, w: Vec<f32>, tag: Vec<f32>, quad: Vec<u64> }
 
+/// How much of a point belongs to one arm from the shoulder down, fingers and all.
+fn arm_of(w: [f32], side: u64) -> f32 {
+    let a: f32 = 0.0
+    for b in [9u64, 10, 11, 12, 13] { a += w[b + side * 6] }
+    for b in FIN + side * 14..FIN + side * 14 + 14 { a += w[b] }
+    a
+}
+
 fn number(s: str) -> f32 fails { std.Malformed, std.Overflow } { std.num.parse_f64(s)?.to_f32() }
 
 /// Which of the film's bones a MakeHuman bone drives.
@@ -66,7 +81,8 @@ fn bone_of(name: str) -> u64 {
     if name.starts_with("upperarm02") { return 10 + side * 6 }
     if name.starts_with("lowerarm01") { return 11 + side * 6 }
     if name.starts_with("lowerarm02") { return 12 + side * 6 }
-    if name.starts_with("wrist") || name.starts_with("metacarpal") || name.starts_with("finger") { return 13 + side * 6 }
+    for f in 1..6u64 { for j in 1..4u64 { if name.starts_with("finger$f-$j") { return FIN + side * 14 + (f - 1) * 3 + (if f == 5 && j == 3 { 1 } else { j - 1 }) } } }
+    if name.starts_with("wrist") || name.starts_with("metacarpal") { return 13 + side * 6 }
     if name.starts_with("upperleg01") { return 31 + side }
     if name.starts_with("upperleg02") { return 20 + side * 4 }
     if name.starts_with("lowerleg") { return 21 + side * 4 }
@@ -513,7 +529,7 @@ fn boots(mut s: Suit, ankle: math.Vec3, side: u64) {
 }
 
 /// A strap pulled tight round the body in the plane through `c` spanned by `u` and `v`.
-fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math.Vec3, half: f32, thick: f32, mat: f32, reach: f32) {
+fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math.Vec3, half: f32, thick: f32, mat: f32, reach: f32, floor_: f32) {
     let n: u64 = 120
     let across = u.cross(v).normalize_or_zero()
     let r: Vec<f32> = Vec.filled(n, 0.0)
@@ -521,7 +537,7 @@ fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math
         if s.tag[i * 4] != SHIRT { continue }
         let arm: f32 = 0.0
         for b in [9u64, 10, 11, 12, 13, 15, 16, 17, 18, 19, 29, 30] { arm += s.w[i * BONES + b] }
-        if arm > 0.30 || (mat == BELT && reach > 3.0 && s.p[i].y < 1.95) { continue }
+        if arm > 0.30 || (mat == BELT && reach > 3.0 && s.p[i].y < floor_) { continue }
         let d = s.p[i].sub(c)
         if d.dot(across).abs() > half + 0.12 { continue }
         let x = d.dot(u)
@@ -570,7 +586,16 @@ fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math
 }
 
 pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
-    // The figure: MakeHuman's average man, mixed as in `cast`.
+    make(true, "web/runner.bin")?
+    make(false, "web/huntress.bin")?
+}
+
+/// Where her cut differs from his, in decimetres.
+struct Fit { sleeve: f32, belt: f32, neck: f32, neck_z: f32, hip: f32, arm: f32, ease: f32, boot: f32, lift: math.Vec3 }
+
+fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
+    let fit = if his { Fit { sleeve: 1.15, belt: 1.72, neck: 0.0, neck_z: 0.0, hip: 0.0, arm: 2.15, ease: 1.0, boot: 0.92, lift: vec(0.0, 8.28, 1.22) } } else { Fit { sleeve: 0.95, belt: 1.20, neck: -1.34, neck_z: -0.10, hip: -1.0, arm: 1.84, ease: 0.62, boot: 0.79, lift: vec(0.0, 6.72, 1.10) } }
+    // The figure: MakeHuman's average man or woman, mixed as in `cast`.
     let flesh: Vec<math.Vec3> = []
     let tights: Vec<u64> = []
     let skin: Vec<u64> = []
@@ -586,7 +611,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             for i in q { if group == "body" { skin.push(i) } else { tights.push(i) } }
         }
     }
-    let mixes: [(str, f32); 4] = [("caucasian-male-old", 0.5), ("african-male-young", 0.5), ("universal-male-young-averagemuscle-averageweight", 0.7), ("universal-male-old-maxmuscle-averageweight", 0.3)]
+    let mixes: [(str, f32); 4] = if !his { [("caucasian-female-young", 0.5), ("african-female-young", 0.5), ("universal-female-young-averagemuscle-averageweight", 0.7), ("universal-female-young-maxmuscle-minweight", 0.3)] } else { [("caucasian-male-old", 0.5), ("african-male-young", 0.5), ("universal-male-young-averagemuscle-averageweight", 0.7), ("universal-male-old-maxmuscle-averageweight", 0.3)] }
     for (file, k) in mixes {
         for line in std.sys.Fs.read_text("data/targets/macrodetails/$file.target")?.lines() {
             let w = std.text.split_whitespace(line)
@@ -626,6 +651,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     let elbow: [math.Vec3; 2] = [head_of(rig, spot, "lowerarm01.L"), head_of(rig, spot, "lowerarm01.R")]
     let wrist: [math.Vec3; 2] = [head_of(rig, spot, "wrist.L"), head_of(rig, spot, "wrist.R")]
     let knee: [math.Vec3; 2] = [head_of(rig, spot, "lowerleg01.L"), head_of(rig, spot, "lowerleg01.R")]
+    let shoulder: [math.Vec3; 2] = [head_of(rig, spot, "upperarm01.L"), head_of(rig, spot, "upperarm01.R")]
     let ankle: [math.Vec3; 2] = [head_of(rig, spot, "foot.L"), head_of(rig, spot, "foot.R")]
 
     // Smooth the plain figure twice; the clothes are cut from it.
@@ -646,26 +672,25 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     let s = Suit { p: [], w: [], tag: [], quad: [] }
 
     // Shirt, then trousers.
-    let sleeve: f32 = 1.15
-    let belt_y: f32 = 1.72
+    let sleeve = fit.sleeve
+    let belt_y = fit.belt
     let shirt_last: u64 = 0
     for piece in 0..2u64 {
         let c = Cut { inside: [], along: [] }
         for i in 0..body.len() {
             let p = body[i]
             let side: u64 = if p.x > 0.0 { 0 } else { 1 }
-            let arm: f32 = 0.0
-            for b in [9u64, 10, 11, 12, 13] { arm += at[i * wide + 3 + b + side * 6] }
+            let arm = arm_of(at[i * wide + 3..i * wide + wide], side)
             if piece == 0 {
                 let axis = wrist[side].sub(elbow[side]).normalize_or_zero()
                 let fore = sleeve - past(p, elbow[side], wrist[side])
                 if arm > 0.5 && fore < 1.6 { c.inside.push(fore); c.along.push(axis.neg()); continue }
-                if p.y > 5.6 && arm < 0.5 { let e = vec(0.0, 0.93, 0.37); c.inside.push(6.46 + 0.16 * p.x * p.x - p.sub(vec(0.0, 0.0, 0.3)).dot(e) + 0.30 * smooth(0.5, -0.4, p.z)); c.along.push(vec(0.0, -1.0, -0.2)); continue }
-                let edge = 0.30 - 0.12 * smooth(0.4, 1.4, p.x.abs())
+                if p.y > 5.6 + fit.neck && arm < 0.5 { let e = vec(0.0, 0.93, 0.37); c.inside.push(6.46 + 0.16 * p.x * p.x - p.sub(vec(0.0, fit.neck, 0.3 + fit.neck_z)).dot(e) + 0.30 * smooth(0.5, -0.4, p.z - fit.neck_z)); c.along.push(vec(0.0, -1.0, -0.2)); continue }
+                let edge = belt_y - 1.42 - 0.12 * smooth(0.4, 1.4, p.x.abs())
                 c.inside.push(if arm > 0.5 { 9.0 } else { p.y - edge })
                 c.along.push(vec(0.0, 1.0, 0.0))
             } else {
-                c.inside.push(if p.y > 0.0 { if arm > 0.3 { -9.0 } else { 1.95 - p.y } } else { p.y + 6.35 })
+                c.inside.push(if p.y > 0.0 { if arm > 0.3 { -9.0 } else { belt_y + 0.23 - p.y } } else { p.y + 6.35 })
                 c.along.push(if p.y > 0.0 { vec(0.0, -1.0, 0.0) } else { vec(0.0, 1.0, 0.0) })
             }
         }
@@ -678,22 +703,21 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             let p = p2[i]
             let side: u64 = if p.x > 0.0 { 0 } else { 1 }
             let n = nrm[o]
-            let arm: f32 = 0.0
-            for b in [9u64, 10, 11, 12, 13] { arm += at[o * wide + 3 + b + side * 6] }
+            let arm = arm_of(at[o * wide + 3..o * wide + wide], side)
             let az = std.f32.atan2(p.x, p.z + 0.1)
             if piece == 0 {
                 if arm > 0.5 {
                     // Sleeves: roomy, bagging above the elbow and over the rolled cuff.
                     let u = past(p, elbow[side], wrist[side])
-                    let upper = p.sub(elbow[side]).dot(vec(if side == 0 { 1.87 } else { -1.87 }, 5.97, 0.15).sub(elbow[side]).normalize_or_zero())
+                    let upper = p.sub(elbow[side]).dot(shoulder[side].sub(elbow[side]).normalize_or_zero())
                     let along = if u > 0.0 { u } else { 0.0 - std.f32.max(upper, 0.0) }
-                    let axis = if u > 0.0 { wrist[side].sub(elbow[side]).normalize_or_zero() } else { vec(if side == 0 { 1.87 } else { -1.87 }, 5.97, 0.15).sub(elbow[side]).normalize_or_zero() }
+                    let axis = if u > 0.0 { wrist[side].sub(elbow[side]).normalize_or_zero() } else { shoulder[side].sub(elbow[side]).normalize_or_zero() }
                     let e1 = axis.cross(vec(0.0, 0.3, 1.0)).normalize_or_zero()
                     let phi = std.f32.atan2(n.dot(axis.cross(e1)), n.dot(e1))
                     let cuff = smooth(sleeve - 0.42, sleeve - 0.34, along)
                     let off = 0.13 + 0.07 * bump(-0.4, 0.7, along) + 0.09 * bump(sleeve - 0.55, 0.22, along) - 0.03 * cuff + 0.10 * bump(-2.0, 0.7, along) * smooth(0.0, -0.8, n.y)
                     off += 0.035 * std.f32.sin(along * 9.0 + 1.6 * std.f32.sin(phi + 0.6) + wob(phi, along)) * (1.0 - cuff) * smooth(-2.4, -1.4, along)
-                    p2[i] = p.add(n.scale(off))
+                    p2[i] = p.add(n.scale(off * fit.ease))
                     tags.push([SHIRT, mix(0.35, 0.10, cuff), along, phi])
                 } else {
                     let u = p.y - belt_y
@@ -702,7 +726,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
                     let off = 0.13 + 0.16 * bump(0.55, 0.42, u) + 0.05 * bump(1.7, 0.8, u) - 0.10 * bump(0.0, 0.24, u) + 0.12 * smooth(-0.1, -0.5, u) + 0.24 * smooth(-0.3, -1.6, u)
                     let pleat = std.f32.sin(az * 13.0 + 2.2 * wob(az * 2.0, u * 0.5) + u * 0.7)
                     off += 0.055 * pleat * (bump(0.42, 0.55, u) + 0.8 * smooth(-0.15, -0.5, u)) * smooth(0.02, 0.2, u.abs())
-                    p2[i] = p.add(n.lerp(out, 0.6 * smooth(1.5, 0.5, u)).scale(off))
+                    p2[i] = p.add(n.lerp(out, 0.6 * smooth(1.5, 0.5, u)).scale(off * fit.ease))
                     tags.push([SHIRT, 0.10 + 0.55 * smooth(-0.25, -1.4, u) + 0.35 * bump(0.6, 0.6, u), u, az])
                 }
             } else {
@@ -714,9 +738,9 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
                 let off = 0.10 + 0.07 * smooth(0.0, -1.0, u) + 0.05 * bump(1.2, 1.0, u) + 0.17 * bump(top + 0.42, 0.40, p.y)
                 off += 0.05 * std.f32.sin((p.y - top) * 11.0 + 1.3 * std.f32.sin(phi * 2.0 + 0.7) + wob(phi, p.y)) * smooth(top + 2.0, top + 0.7, p.y)
                 off = mix(off, 0.0, tuck)
-                if p.y > -0.2 { off = mix(off, 0.03, smooth(-0.2, 0.8, p.y)) }
-                let q = p.add(n.scale(off))
-                if tuck > 0.0 { let ax = ankle[side].x + 0.02; let r = vec(q.x - ax, 0.0, q.z - (ankle[side].z + 0.03)); let len = r.length(); let want = std.f32.min(len, 0.44); q = q.lerp(vec(ax + r.x / len * want, q.y, ankle[side].z + 0.03 + r.z / len * want * 1.3), tuck) }
+                if p.y > -0.2 + fit.hip { off = mix(off, 0.03, smooth(-0.2, 0.8, p.y - fit.hip)) }
+                let q = p.add(n.scale(off * fit.ease))
+                if tuck > 0.0 { let ax = ankle[side].x + 0.02; let r = vec(q.x - ax, 0.0, q.z - (ankle[side].z + 0.03)); let len = r.length(); let want = std.f32.min(len, 0.44 * fit.boot); q = q.lerp(vec(ax + r.x / len * want, q.y, ankle[side].z + 0.03 + r.z / len * want * 1.3), tuck) }
                 p2[i] = q
                 tags.push([TROUSER, 0.20 + 0.25 * bump(-1.6, 1.0, u), u, phi])
             }
@@ -733,19 +757,19 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             let u = tags[i][2]
             let y = body[old[i]].y
             if piece == 0 {
-                if tags[i][1] > 0.0 && p2[i].x.abs() > 2.15 && u < 2.0 {
+                if tags[i][1] > 0.0 && p2[i].x.abs() > fit.arm && u < 2.0 {
                     slack.push(0.13 * (1.0 - smooth(sleeve - 0.42, sleeve - 0.36, u)) + 0.05)
                     held.push(smooth(sleeve - 0.40, sleeve - 0.32, u))
                 } else {
                     slack.push(0.09 * smooth(3.6, 2.2, u) + 0.05 + 0.05 * bump(0.45, 0.5, u))
-                    held.push(std.f32.max(bump(0.0, 0.17, u), smooth(6.25, 6.55, y)))
+                    held.push(std.f32.max(bump(0.0, 0.17, u), smooth(6.25, 6.55, y - fit.neck)))
                 }
             } else {
                 let top = 0.0 - GROUND + 2.72
-                slack.push(0.10 * smooth(0.6, -0.5, y) + 0.05 * bump(top + 0.5, 0.6, y))
-                held.push(std.f32.max(smooth(top + 0.06, top - 0.04, y), smooth(0.5, 0.9, y)))
+                slack.push(0.10 * smooth(0.6, -0.5, y - fit.hip) + 0.05 * bump(top + 0.5, 0.6, y))
+                held.push(std.f32.max(smooth(top + 0.06, top - 0.04, y), smooth(0.5, 0.9, y - fit.hip)))
             }
-            gap.push(if piece == 0 && tags[i][2] < -0.12 && p2[i].x.abs() < 2.15 { 0.20 } else { 0.05 })
+            gap.push(if piece == 0 && tags[i][2] < -0.12 && p2[i].x.abs() < fit.arm { 0.20 } else { 0.05 })
             // Start from the smoothed figure, out by as much as the cut allows.
             let room = std.f32.max(p2[i].sub(body[old[i]]).dot(nrm[old[i]]), 0.04)
             if held[i] < 0.9 { p2[i] = p2[i].lerp(under[i].add(out[i].scale(room * 1.1)), 0.85) }
@@ -765,7 +789,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             let abs: Vec<u64> = []
             let inn: Vec<math.Vec3> = []
             for v in ring { abs.push(first + v); inn.push(n2[v].neg()) }
-            let neck = piece == 0 && mid.y > 5.0
+            let neck = piece == 0 && mid.y > 5.0 + fit.neck
             if neck {
                 // A standing collar, open at the throat.
                 let prev = abs.clone()
@@ -792,10 +816,10 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         std.sys.Stdio.eprintln("piece $piece: ${p2.len()} points")
     }
 
-    strap(mut s, 0, shirt_last, vec(0.0, belt_y, 0.02), vec(0.0, 0.0, 1.0), vec(1.0, 0.0, 0.0), 0.21, 0.045, BELT, 2.6)
-    // From his right shoulder to his left hip and round the back.
-    let slope = vec(0.62, -0.78, 0.0).normalize_or_zero()
-    strap(mut s, 0, shirt_last, vec(0.0, 4.05, -0.15), vec(0.0, 0.0, 1.0), slope, 0.19, 0.035, BELT, 3.6)
+    strap(mut s, 0, shirt_last, vec(0.0, belt_y, 0.02), vec(0.0, 0.0, 1.0), vec(1.0, 0.0, 0.0), 0.21, 0.045, BELT, 2.6, 0.0)
+    // Over the shoulder the quiver hangs from, his left and her right, down to the other hip.
+    let slope = vec(if his { 0.62 } else { -0.62 }, -0.78, 0.0).normalize_or_zero()
+    strap(mut s, 0, shirt_last, vec(0.0, if his { 4.05 } else { 3.15 }, if his { -0.15 } else { 0.05 }), vec(0.0, 0.0, 1.0), slope, 0.19 * fit.boot, 0.035, BELT, if his { 3.6 } else { 3.05 }, belt_y + 0.23)
     // The buckle.
     {
         let c = vec(0.0, 0.0, -9.0)
@@ -812,70 +836,58 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     }
     std.sys.Stdio.eprintln("belts: ${s.p.len()} points")
 
-    // Hands and wrists, fingers closed the way they are on a run.
+    // Hands and forearms, smoothed once more than the figure they come from. The fingers have their
+    // own bones, so nothing is closed here.
     {
-        let curled = flesh.clone()
-        for side in 0..2u64 {
-            let e = if side == 0 { "L" } else { "R" }
-            let d = head_of(rig, spot, "finger3-1.$e").sub(wrist[side]).normalize_or_zero()
-            let across = head_of(rig, spot, "finger5-1.$e").sub(head_of(rig, spot, "finger2-1.$e")).normalize_or_zero()
-            let palm = d.cross(across).normalize_or_zero().scale(if side == 0 { -1.0 } else { 1.0 })
-            for f in 1..6u64 {
-                let turn = math.Quat.IDENTITY
-                let from = head_of(rig, spot, "finger$f-1.$e")
-                let base = from
-                let rots: Vec<(math.Quat, math.Vec3, math.Vec3)> = []
-                for j in 1..4u64 {
-                    let h = head_of(rig, spot, "finger$f-$j.$e")
-                    let t = spot.get((rig.bones.get("finger$f-$j.$e") ?? RigBone { head: "", tail: "" }).tail) ?? h
-                    let dir = t.sub(h).normalize_or_zero()
-                    let axis = dir.cross(palm).normalize_or_zero()
-                    let deg: f32 = if f == 1 { match j { 1 => 12.0, 2 => 22.0, _ => 35.0 } } else { (match j { 1 => 46.0, 2 => 58.0, _ => 38.0 }) + 4.0 * f.to_f32() }
-                    if f == 1 { axis = dir.cross(palm.add(across.scale(0.6))).normalize_or_zero() }
-                    base = base.add(turn.mul_vec3(h.sub(from)))
-                    from = h
-                    turn = turn.mul(math.Quat.from_axis_angle(axis, deg * 0.0174532925))
-                    rots.push((turn, h, base))
-                }
-                for j in 1..4u64 {
-                    let (q, h, b) = rots[j - 1]
-                    for pair in book.weights.get("finger$f-$j.$e") ?? [] {
-                        let i = pair[0].to_u64()
-                        curled[i] = curled[i].add(b.add(q.mul_vec3(flesh[i].sub(h))).sub(flesh[i]).scale(pair[1]))
-                    }
-                }
-            }
-        }
         let known: Vec<u64> = Vec.filled(nv, 9999999)
-        let first = s.p.len()
+        let hand: Vec<f32> = []
+        let hq: Vec<u64> = []
         for f in 0..skin.len() / 4 {
             let keep = true
             for k in 0..4u64 {
                 let i = skin[f * 4 + k]
                 let side: u64 = if flesh[i].x > 0.0 { 0 } else { 1 }
-                let arm: f32 = 0.0
-                for b in [11u64, 12, 13] { arm += hold[i * BONES + b + side * 6] }
-                if arm < 0.6 || past(flesh[i], elbow[side], wrist[side]) < sleeve - 0.55 { keep = false }
+                let w = hold[i * BONES..i * BONES + BONES]
+                if arm_of(w, side) - w[9 + side * 6] - w[10 + side * 6] < 0.6 || past(flesh[i], elbow[side], wrist[side]) < sleeve - 0.55 { keep = false }
             }
             if !keep { continue }
             for k in 0..4u64 {
                 let i = skin[f * 4 + k]
                 if known[i] == 9999999 {
-                    let side: u64 = if flesh[i].x > 0.0 { 0 } else { 1 }
-                    known[i] = add_point(mut s, curled[i], hold[i * BONES..i * BONES + BONES], [SKIN, 0.0, past(flesh[i], elbow[side], wrist[side]), 0.0])
+                    known[i] = hand.len() / wide
+                    for x in [flesh[i].x, flesh[i].y, flesh[i].z] { hand.push(x) }
+                    for b in 0..BONES { hand.push(hold[i * BONES + b]) }
                 }
-                s.quad.push(known[i])
+                hq.push(known[i])
             }
         }
+        hq = divide(mut hand, wide, hq)
+        let first = s.p.len()
+        for i in 0..hand.len() / wide {
+            let p = vec(hand[i * wide], hand[i * wide + 1], hand[i * wide + 2])
+            let side: u64 = if p.x > 0.0 { 0 } else { 1 }
+            // How far along the nearest finger, counted in joints, and across the hand: for creases and nails.
+            let j: f32 = 0.0
+            let sum: f32 = 0.0
+            for f in 0..14u64 { let w = hand[i * wide + 3 + FIN + side * 14 + f]; j += w * ((f % 3).to_f32() + 1.0); sum += w }
+            let _ = add_point(mut s, p, hand[i * wide + 3..i * wide + wide], [SKIN, 0.0, past(p, elbow[side], wrist[side]), j])
+        }
+        for q in hq { s.quad.push(first + q) }
         std.sys.Stdio.eprintln("hands: ${s.p.len() - first} points")
     }
-    for side in 0..2u64 { boots(mut s, ankle[side], side) }
+    for side in 0..2u64 {
+        let first = s.p.len()
+        boots(mut s, ankle[side], side)
+        for i in first..s.p.len() { let p = s.p[i]; s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * fit.boot, p.y, ankle[side].z + (p.z - ankle[side].z) * fit.boot) }
+    }
     std.sys.Stdio.eprintln("boots: ${s.p.len()} points")
 
-    // The quiver across his back, mouth by the left shoulder.
+    // The quiver across the back: mouth by his left shoulder, or her right.
+    let foot = if his { vec(-0.85, 1.75, -1.62) } else { vec(0.72, 1.15, -1.36) }
+    let mouth = if his { vec(1.00, 6.15, -1.55) } else { vec(-0.86, 4.95, -1.22) }
+    let nock = mouth
+    let point = foot
     {
-        let foot = vec(-0.85, 1.75, -1.62)
-        let mouth = vec(1.00, 6.15, -1.55)
         let d = mouth.sub(foot).normalize_or_zero()
         let long = mouth.distance(foot)
         let w: Vec<Vec<f32>> = [only(QUI)]
@@ -886,13 +898,31 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         bar(mut s, path, rad, 28, w, QUIVER, true)
         let x = d.cross(vec(0.3, 0.1, 0.9)).normalize_or_zero()
         let y = d.cross(x)
-        for i in 0..9u32 {
+        for i in 0..10u32 {
+            // The last one is drawn during the film: whole, down to its point, on a bone of its own.
+            let whole = i == 9
             let a = i.to_f32() * 2.39996
-            let r = 0.09 + 0.030 * i.to_f32()
+            let r = if whole { 0.12 } else { 0.09 + 0.030 * i.to_f32() }
             let lean = d.add(x.scale(std.f32.cos(a) * 0.09 + (rand(i + 5) - 0.5) * 0.06)).add(y.scale(std.f32.sin(a) * 0.09 + (rand(i + 9) - 0.5) * 0.06)).normalize_or_zero()
-            let from = foot.add(d.scale(long * 0.35)).add(x.scale(std.f32.cos(a) * r)).add(y.scale(std.f32.sin(a) * r))
-            let tip = from.add(lean.scale(long * 0.65 + 1.15 + 0.35 * rand(i + 20)))
-            bar(mut s, [from, tip.sub(lean.scale(0.06)), tip.sub(lean.scale(0.05)), tip], [0.036, 0.036, 0.045, 0.040], 7, w, SHAFT, true)
+            if whole { a = 1.1; lean = d }
+            let from = foot.add(d.scale(long * (if whole { 0.06 } else { 0.35 }))).add(x.scale(std.f32.cos(a) * r)).add(y.scale(std.f32.sin(a) * r))
+            let tip = from.add(lean.scale(if whole { long * 0.94 + 1.85 } else { long * 0.65 + 1.15 + 0.35 * rand(i + 20) }))
+            let w: Vec<Vec<f32>> = [only(if whole { ARROW } else { QUI })]
+            if whole {
+                nock = tip
+                point = from
+                // A leaf-shaped steel head, bound on.
+                let side = lean.cross(vec(0.3, 0.1, 0.9)).normalize_or_zero()
+                let edge = lean.cross(side)
+                bar(mut s, [from.add(lean.scale(0.62)), from.add(lean.scale(0.42))], [0.046, 0.046], 9, w, LACE, true)
+                for face in 0..2u64 {
+                    let at0 = s.p.len()
+                    let form: [(f32, f32); 7] = [(0.46, 0.035), (0.40, 0.05), (0.34, 0.125), (0.24, 0.115), (0.12, 0.075), (0.03, 0.028), (0.0, 0.002)]
+                    for (h, k) in form { for z in 0..3u64 { let e = z.to_f32() - 1.0; let _ = add_point(mut s, from.add(lean.scale(h)).add(side.scale(e * k)).add(edge.scale((if face == 0 { 1.0 } else { -1.0 }) * (if z == 1 { 0.022 } else { 0.002 }))), w[0], [STEEL, 0.0, h, e]) } }
+                    for j in 0..6u64 { for z in 0..2u64 { let m = at0 + j * 3 + z; for q in (if face == 0 { [m, m + 1, m + 4, m + 3] } else { [m, m + 3, m + 4, m + 1] }) { s.quad.push(q) } } }
+                }
+            }
+            bar(mut s, [if whole { from.add(lean.scale(0.36)) } else { from }, tip.sub(lean.scale(0.06)), tip.sub(lean.scale(0.05)), tip], [0.036, 0.036, 0.045, 0.040], 7, w, SHAFT, true)
             let u = lean.cross(vec(0.3, 0.1, 0.9)).normalize_or_zero()
             let v = lean.cross(u)
             for k in 0..3u32 {
@@ -913,7 +943,34 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         }
     }
 
-    // His head, from the close shots.
+    // The bow: a flat-limbed longbow, grip at the origin, limbs up and down, string behind.
+    {
+        let w = only(BOW)
+        let half: f32 = if his { 7.6 } else { 7.0 }
+        let first = s.p.len()
+        let rows: u64 = 49
+        for i in 0..rows {
+            let t = i.to_f32() / (rows - 1).to_f32() * 2.0 - 1.0
+            let e = t.abs()
+            let z = 0.0 - 1.35 * std.f32.pow(e, 2.1) - 0.10 * smooth(0.0, 0.12, e)
+            let grip = smooth(0.13, 0.07, e)
+            let hx = mix(mix(0.185, 0.075, smooth(0.15, 1.0, e)), 0.13, grip)
+            let hz = mix(mix(0.095, 0.055, smooth(0.1, 1.0, e)), 0.17, grip)
+            for j in 0..12u64 {
+                let a = j.to_f32() / 12.0 * 6.2831853
+                let sx = std.f32.cos(a)
+                let sz = std.f32.sin(a)
+                let sq = std.f32.pow(std.f32.max(sx.abs(), sz.abs()), 0.35)
+                let _ = add_point(mut s, vec(sx / sq * hx, t * half, z + sz / sq * hz), w, [if e < 0.105 { LACE } else { WOOD }, 0.0, t * 8.0, a])
+            }
+            if i > 0 { join(mut s, first + (i - 1) * 12, first + i * 12, 12, true) }
+        }
+        let ends: [math.Vec3; 2] = [vec(0.0, 0.0 - half * 0.985, -1.40), vec(0.0, half * 0.985, -1.40)]
+        bar(mut s, [ends[0], ends[0].lerp(ends[1], 0.45), ends[0].lerp(ends[1], 0.55), ends[1]], [0.016, 0.016, 0.022, 0.016], 6, [w.clone()], STRING, true)
+        for e in 0..2u64 { let sg: f32 = if e == 0 { -1.0 } else { 1.0 }; bar(mut s, [vec(0.0, sg * half * 0.965, -1.32), vec(0.0, sg * half * 1.0, -1.40), vec(0.0, sg * half * 1.02, -1.50)], [0.085, 0.080, 0.030], 9, [w.clone()], METAL, true) }
+    }
+
+    // The head, from the close shots.
     let raw = std.sys.Fs.read("web/people.bin")?
     let hv = num(raw, 0).to_u64()
     let hq = num(raw, 2).to_u64()
@@ -922,8 +979,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     let rest = maps + hv * 7
     let lids = rest + hv * 3
     let right = lids + 1 + num(raw, lids).to_u64()
-    let him = right + 1 + num(raw, right).to_u64() + hv * 3 + 8
-    let lift = vec(0.0, 8.28, 1.22)
+    let him = right + 1 + num(raw, right).to_u64() + (if his { hv * 3 + 8 } else { 0 })
+    let lift = fit.lift
     let face: Vec<math.Vec3> = []
     let ftag: Vec<(f32, f32)> = []
     let fq: Vec<u64> = []
@@ -992,14 +1049,14 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     // Pack it up.
     let out: Vec<u8> = []
     let points = s.p.len()
-    for x in [points.to_f32(), (s.quad.len() / 4).to_f32(), face.len().to_f32(), (fq.len() / 4).to_f32(), hairs.to_f32(), BONES.to_f32(), 0.0, 0.0] { put(mut out, x) }
+    for x in [points.to_f32(), (s.quad.len() / 4).to_f32(), face.len().to_f32(), (fq.len() / 4).to_f32(), hairs.to_f32(), BONES.to_f32(), fit.arm * 0.1, 0.0] { put(mut out, x) }
     // Joints: pelvis, spine up to the head, then for each side clavicle, shoulder, elbow, wrist, knuckles, hip, knee, ankle, ball of the foot.
     let up = vec(0.0, GROUND, 0.0)
     for name in ["spine05", "spine04", "spine03", "spine02", "spine01", "neck01", "head"] { put3(mut out, head_of(rig, spot, name).add(up).scale(0.1)) }
     for e in ["L", "R"] {
         for name in ["clavicle", "upperarm01", "lowerarm01", "wrist", "finger3-1", "upperleg01", "lowerleg01", "foot"] { put3(mut out, head_of(rig, spot, "$name.$e").add(up).scale(0.1)) }
         let a = head_of(rig, spot, "foot.$e")
-        put3(mut out, vec(a.x + 0.02, 0.36, a.z + 1.55).scale(0.1))
+        put3(mut out, vec(a.x + 0.02, 0.36, a.z + 1.55 * fit.boot).scale(0.1))
     }
     for i in 0..2u64 { put3(mut out, vec(balls[i * 4], balls[i * 4 + 1], balls[i * 4 + 2]).add(lift).add(up).scale(0.1)); put(mut out, balls[i * 4 + 3] * 0.1) }
     for i in 0..points {
@@ -1017,6 +1074,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             }
         }
         let sum = std.f32.max(amount[0] + amount[1] + amount[2] + amount[3], 0.0001)
+        // Bone 61 and 62, the arrow and the bow, are never shared, so four numbers below 64 fit exactly.
         put(mut out, (pick[0] + pick[1] * 64 + pick[2] * 4096 + pick[3] * 262144).to_f32())
         // Three weights in one number, eight bits each; what it is made of and how loose, in another.
         put(mut out, std.f32.round(amount[0] / sum * 255.0) + 256.0 * std.f32.round(amount[1] / sum * 255.0) + 65536.0 * std.f32.round(amount[2] / sum * 255.0))
@@ -1028,7 +1086,13 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     for i in 0..face.len() { put3(mut out, face[i].add(up).scale(0.1)); put3(mut out, fn_[i]); put(mut out, ftag[i].0); put(mut out, ftag[i].1) }
     for q in fq { put(mut out, q.to_f32()) }
     for x in hair { put(mut out, x) }
-    std.sys.Fs.write("web/runner.bin", out)?
+    // The finger joints, thumb first, four to a finger with its tip; then the arrow's nock and point.
+    for e in ["L", "R"] { for f in 1..6u64 {
+        for j in 1..4u64 { put3(mut out, head_of(rig, spot, "finger$f-$j.$e").add(up).scale(0.1)) }
+        put3(mut out, (spot.get((rig.bones.get("finger$f-3.$e") ?? RigBone { head: "", tail: "" }).tail) ?? up).add(up).scale(0.1))
+    } }
+    for q in [nock, point, mouth, foot] { put3(mut out, q.add(up).scale(0.1)) }
+    std.sys.Fs.write(to, out)?
     std.sys.Stdio.eprintln("$points points, ${s.quad.len() / 4} faces, $hairs hairs, ${out.len()} bytes")
 }
 

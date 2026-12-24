@@ -1,0 +1,388 @@
+namespace wood
+
+// The two of them together: shots 40 to 42. The forest, light and air are the runner's; the bodies
+// come from `gait`; the heads are the close-up ones, drawn where the bodies carry them.
+
+const PAIR_S: [u32; 2] = [1600, 1601]
+const PAIR_M: [u32; 2] = [1610, 1611]
+/// Where each body's worked-out points are kept in the scene's own numbers.
+const PAIR_FLOW: [u64; 2] = [1700000, 2200000]
+/// Where the long hair's clock for these shots is noted.
+const PAIR_CLOCK: u64 = NOTE + 104
+
+/// Everything these shots read: her body and his, and the strides.
+struct PairData { her: [f32], him: [f32], moves: [f32] }
+
+fn pair_walker(shot: u32, him: bool) -> Walker {
+    let lane: f32 = if him { 0.50 } else { -0.50 }
+    // Out of step with each other by a little, as two people are.
+    let phase: f32 = if him { 0.0 } else { 0.54 }
+    if shot == 40 { return Walker { him, lane, z: if him { -27.0 } else { -26.80 }, phase, from: 0.0, to: 0.0 } }
+    if shot == 41 { return Walker { him, lane, z: if him { -21.5 } else { -21.15 }, phase: phase + 0.70, from: 0.0, to: 0.0 } }
+    if shot == 42 { return Walker { him, lane: lane * 1.05, z: if him { -18.0 } else { -17.45 }, phase: phase + 0.05, from: if him { 0.35 } else { 0.20 }, to: if him { 1.45 } else { 1.30 } } }
+    Walker { him, lane, z: -26.0, phase, from: if shot == 49 { -2.0 } else { 0.0 }, to: if shot == 49 { -1.9 } else { 0.0 } }
+}
+
+fn pair_deed(shot: u32, him: bool, t: f32) -> Deed {
+    let d = Deed {}
+    if shot == 40 {
+        if him {
+            d.yaw = 0.04 - 0.62 * smooth(1.35, 1.95, t) * (1.0 - smooth(3.05, 3.7, t))
+            d.pitch = 0.03 + 0.10 * smooth(1.4, 1.9, t) * (1.0 - smooth(3.0, 3.6, t)) + 0.13 * smooth(2.25, 2.45, t) * smooth(2.85, 2.55, t)
+            d.roll = 0.05 * smooth(1.5, 2.0, t) * (1.0 - smooth(3.0, 3.6, t))
+        } else {
+            d.yaw = -0.05 + 0.72 * smooth(0.65, 1.25, t) * (1.0 - smooth(2.75, 3.4, t))
+            d.pitch = 0.04 - 0.12 * smooth(0.7, 1.2, t) * (1.0 - smooth(2.7, 3.3, t))
+            d.roll = -0.06 * smooth(0.8, 1.3, t) * (1.0 - smooth(2.7, 3.3, t))
+        }
+    }
+    if shot == 41 || shot == 48 {
+        // She is half a beat behind him.
+        let c = if him { t } else { t - 0.45 }
+        d.clock = c
+        d.reach = smooth(0.0, 0.55, c) * (1.0 - smooth(2.15, 2.75, c))
+        d.held = c >= REACH_GRASP
+        d.grip = smooth(0.74, REACH_GRASP, c)
+        d.yaw = if him { -0.10 } else { 0.05 }
+        d.pitch = 0.02 + 0.06 * d.reach
+    }
+    if shot == 42 {
+        d.held = true
+        d.grip = 1.0
+        d.clock = 9.0
+        d.pitch = 0.03 + 0.06 * smooth(0.4, 1.4, t)
+        if him { d.yaw = -0.45 * smooth(0.0, 0.10, t) * (1.0 - smooth(0.35, 0.75, t)) } else { d.yaw = 0.40 * smooth(1.9, 2.3, t) * (1.0 - smooth(2.8, 3.2, t)) }
+    }
+    d
+}
+
+/// Faces for these shots.
+fn pair_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
+    let a = Act { who: if him { 1 } else { 0 } }
+    if shot == 40 {
+        if him {
+            glance(mut a, t, [(0.0, 0.05, -0.02), (0.9, -0.04, 0.0), (1.30, -0.34, -0.04), (1.95, -0.16, -0.03), (3.0, 0.10, 0.02), (3.6, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 0.5), std.f32.max(blinked(t, 1.32), blinked(t, 3.02))))
+            a.face[SMILE] = 0.42 * pop(1.9, 2.5, t) * (1.0 - 0.6 * ramp(3.2, 3.9, t))
+            a.face[CHEEK_L] = 0.35 * ramp(2.0, 2.5, t)
+            a.face[CHEEK_R] = 0.35 * ramp(2.0, 2.5, t)
+            a.face[BROW_L] = 0.25 * ramp(1.4, 1.8, t) * (1.0 - ramp(2.9, 3.4, t))
+            a.face[BROW_R] = 0.25 * ramp(1.4, 1.8, t) * (1.0 - ramp(2.9, 3.4, t))
+        } else {
+            glance(mut a, t, [(0.0, -0.06, 0.02), (0.58, 0.36, 0.08), (1.25, 0.18, 0.08), (2.65, -0.12, 0.0), (3.3, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 0.60), std.f32.max(blinked(t, 2.0), blinked(t, 2.68))))
+            a.face[SMILE] = 0.55 * pop(1.0, 1.6, t) * (1.0 - 0.4 * ramp(3.0, 3.8, t))
+            a.face[PART] = 0.10 * ramp(1.0, 1.5, t)
+            a.face[CHEEK_L] = 0.40 * ramp(1.2, 1.7, t)
+            a.face[CHEEK_R] = 0.40 * ramp(1.2, 1.7, t)
+        }
+        breathe(mut a, t, 0.45, 0.4)
+    } else {
+        let hard = if shot == 42 { smooth(0.2, 1.6, t) } else { 0.15 }
+        feel(mut a, WILL, if shot == 42 { 0.35 + 0.45 * hard } else { 0.4 })
+        glance(mut a, t, if him { [(0.0, 0.0, 0.0), (0.7, 0.10, 0.02), (1.6, -0.06, 0.0), (2.6, 0.05, 0.01)] } else { [(0.0, 0.05, 0.0), (0.9, -0.08, 0.0), (1.88, 0.26, 0.0), (2.75, 0.0, 0.0)] })
+        blink(mut a, std.f32.max(blinked(t, if him { 0.62 } else { 0.25 }), std.f32.max(blinked(t, if him { 2.3 } else { 1.86 }), blinked(t, 2.9))))
+        breathe(mut a, t, mix(0.5, 1.4, hard), mix(0.4, 1.0, hard))
+        a.face[PART] = a.face[PART] + 0.22 * hard
+    }
+    a.yaw = p.yaw
+    a.pitch = p.pitch
+    a.roll = p.roll
+    a.sweat = 0.35
+    a.rain = 0.10
+    a.wet = if him { 0.20 } else { 0.30 }
+    a.pupil = 0.27
+    a.coat = 0.16
+    a
+}
+
+/// The camera, light and weather.
+fn pair_set(shot: u32, t: f32) -> RunTake {
+    let way = way_of(pair_walker(shot, true), std.f32.max(t, 0.0) + 0.1)
+    let z = way_look(way.z, t)
+    let base = RunTake {
+        steps: run_steady(0.0, 0.0, 0, 3), time: t, man: false, eye: vec(0.0, 1.3, 0.0), aim: vec(0.0, 1.0, 0.0), key: vec(-0.64, 0.56, 0.52).normalize_or_zero(), key_col: vec(8.2, 7.3, 5.6), fill: 0.42, wet: 0.45, split: 11.0, lit_wide: 2.3,
+        air: [0.030, 0.12, 6.0, 1.0], air_col: [0.30, 0.34, 0.27, 0.50], wood: [0.95, 5.0, 0.8, 0.0], beam: [0.020, 24.0], soft: 0.030,
+    }
+    if shot == 41 {
+        let k = smooth(0.0, 2.5, t)
+        let eye = vec(mix(1.28, 1.16, k), mix(1.80, 1.92, k), z - mix(1.18, 1.02, k))
+        return RunTake { eye: eye.add(vec(drift(t, 3.0), drift(t, 5.0), 0.0).scale(0.010)), aim: vec(0.50, mix(1.52, 1.70, smooth(0.7, 1.9, t)), z + 0.02), fov: 33.0, lens: 0.010, focus: eye.distance(vec(0.62, 1.60, z - 0.12)), lit_at: vec(0.2, 1.0, z), wet: 0.12, key_col: vec(5.4, 4.8, 3.7), fill: 0.62, ..base }
+    }
+    if shot == 42 {
+        let k = smooth(0.0, 3.6, t)
+        // The camera is quick off the mark, then lets them gain on it.
+        let c = -18.0 + mix(3.6 + 1.38 * t, z + 18.0 + mix(3.5, 2.7, smooth(1.0, 3.6, t)), smooth(0.2, 1.4, t))
+        let shake = 0.4 + 0.8 * smooth(0.4, 1.6, t)
+        let eye = vec(mix(1.95, 2.35, k), mix(1.10, 0.95, k), c).add(vec(drift(t * 2.6, 1.0), drift(t * 3.1, 2.0), 0.0).scale(0.022 * shake))
+        let aim = vec(0.0, mix(1.06, 1.08, k), z + 0.20).add(vec(0.0, drift(t * 2.9, 7.0), 0.0).scale(0.016 * shake))
+        return RunTake { eye, aim, fov: 33.0, lens: 0.012, focus: eye.distance(vec(0.35, 1.3, z)), lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, clear: 0.9, key: vec(0.30, 0.58, 0.72).normalize_or_zero(), fill: 0.55, pan: 0.02 * smooth(0.5, 1.5, t), ..base }
+    }
+    if shot == 40 {
+        let k = smooth(0.0, 4.0, t)
+        let eye = vec(mix(-0.55, 0.12, k), mix(1.25, 1.50, k), z + mix(4.5, 2.75, k)).add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.022))
+        return RunTake { eye, aim: vec(0.0, mix(0.95, 1.36, k), z).add(vec(drift(t, 4.0), drift(t, 6.0), 0.0).scale(0.012)), fov: mix(27.0, 25.0, k), lens: 0.012, focus: eye.z - z - 0.1, lit_at: vec(0.0, 0.9, z), clear: 1.2, ..base }
+    }
+    // For looking at them while building: 46 from the front, 47 from her side, 48 the reach, 49 running, all kept level with them.
+    let a: f32 = match shot { 46 => 0.0, 47 => -1.3, 48 => 2.6, 49 => 0.9, _ => t }
+    if shot == 45 { return RunTake { eye: vec(1.7 * std.f32.sin(t) - 0.5, 1.45, z + 0.2 + 1.7 * std.f32.cos(t)), aim: vec(-0.5, 1.40, z + 0.2), fov: 24.0, lens: 0.0, focus: 1.7, lit_at: vec(0.0, 0.9, z), bare: true, ..base } }
+    if shot == 44 { return RunTake { eye: vec(1.7 * std.f32.sin(t) + 0.5, 1.6, z + 1.7 * std.f32.cos(t)), aim: vec(0.5, 1.50, z), fov: 24.0, lens: 0.0, focus: 1.7, lit_at: vec(0.0, 0.9, z), bare: true, ..base } }
+    RunTake { eye: vec(5.0 * std.f32.sin(a), 1.15, z + 5.0 * std.f32.cos(a)), aim: vec(0.0, 0.95, z), fov: 26.0, lens: 0.0, focus: 5.0, lit_at: vec(0.0, 0.9, z), bare: true, ..base }
+}
+
+fn pair_way(shot: u32, him: bool, t: f32) -> Way { way_of(pair_walker(shot, him), t + 0.8) }
+fn pair_stand(d: [f32], mv: [f32], shot: u32, him: bool, v: Way, t: f32) -> Posed { pair_pose(d, mv, pair_walker(shot, him), v, pair_deed(shot, him, t), t) }
+
+/// Takes the head's own space, ten centimetres to a unit and the eyes at the middle, to the world.
+fn pair_neck(p: Posed, him: bool) -> math.Mat4 {
+    let lift = if him { vec(0.0, 16.73, 1.22) } else { vec(0.0, 15.17, 1.10) }
+    p.bones[RUN_CHEST].mul(math.Mat4.from_scale(math.Vec3.splat(0.1))).mul(math.Mat4.from_translation(lift))
+}
+
+/// When each step of the hair is. It starts swinging well before the shot does.
+fn pair_tick(i: u32) -> f32 { i.to_f32() / 96.0 - 0.75 }
+
+/// Her long hair, carried along: it lags when she speeds up, lifts as she drops, and streams behind.
+fn pair_keep_up(q: PairData, shot: u32, v: Way, t: f32, mut mem: [f32]) {
+    let step: f32 = 1.0 / 96.0
+    let want = ((t - pair_tick(0)) / step + 0.5).to_u32()
+    let done = mem[PAIR_CLOCK + 1].to_u32()
+    if mem[PAIR_CLOCK] != shot.to_f32() + 1.0 || done > want {
+        settle(pair_act(shot, false, pair_tick(0), pair_stand(q.her, q.moves, shot, false, v, pair_tick(0))), mut mem)
+        mem[PAIR_CLOCK] = shot.to_f32() + 1.0
+        done = 0
+        // The close shots' own clock has to start again after this.
+        mem[CLOCK] = 0.0
+    }
+    if done >= want { return }
+    let skull = vec(0.0, 0.0, -1.0)
+    let p0 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done) - step), false).transform_point3(skull)
+    let p1 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done)), false).transform_point3(skull)
+    while done < want {
+        done += 1
+        let now = pair_stand(q.her, q.moves, shot, false, v, pair_tick(done))
+        let neck = pair_neck(now, false)
+        let p2 = neck.transform_point3(skull)
+        let speed = p2.sub(p1).scale(1.0 / step)
+        let push = p2.sub(p1.scale(2.0)).add(p0).scale(-10.0 / (step * step))
+        let l = push.length()
+        if l > 190.0 { push = push.scale(190.0 / l) }
+        // Air against it, growing with speed.
+        push = push.scale(0.75).add(vec(6.0 * std.f32.sin(pair_tick(done) * 3.1), 0.0, 0.0 - 9.0 * speed.z - 1.6 * speed.z * speed.z))
+        let r = now.bones[RUN_CHEST]
+        let local = r.try_inverse() ?? r
+        sway(pair_act(shot, false, pair_tick(done), now), step, local.transform_vector3(push), mut mem)
+        p0 = p1
+        p1 = p2
+    }
+    mem[PAIR_CLOCK + 1] = want.to_f32()
+}
+
+fn pair_ready(q: PairData) needs { Gl, Skin } {
+    for i in 0..2u64 {
+        let data = if i == 0 { q.her } else { q.him }
+        let fixed: Vec<f32> = []
+        for v in 0..data[0].to_u64() {
+            let at = RUN_POINTS + v * RUN_WIDE
+            for k in 0..3u64 { fixed.push(data[at + k]) }
+            fixed.push(std.f32.floor(data[at + 5]))
+            fixed.push(data[at + 5] - std.f32.floor(data[at + 5]))
+            fixed.push(data[at + 6])
+            fixed.push(data[at + 7])
+            for _ in 0..4u64 { fixed.push(0.0) }
+        }
+        let tri: Vec<u32> = []
+        let f0 = run_quads_at(data)
+        for f in 0..data[1].to_u64() { let k = f0 + f * 4; run_quad(mut tri, data[k].to_u32(), data[k + 1].to_u32(), data[k + 2].to_u32(), data[k + 3].to_u32()) }
+        Skin.body(PAIR_S[i], fixed, tri)
+        let face: Vec<u32> = []
+        let f1 = run_face_at(data)
+        for f in 0..data[3].to_u64() { let k = f1 + f * 4; run_quad(mut face, data[k].to_u32(), data[k + 1].to_u32(), data[k + 2].to_u32(), data[k + 3].to_u32()) }
+        let h = run_head_at(data)
+        Gl.mesh(PAIR_M[i], data[h..h + data[2].to_u64() * 8], face)
+    }
+}
+
+/// One close-up head, drawn into the picture where its body carries it. Everything is worked out in
+/// the head's own space, so the camera and the lights are brought into it.
+fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m: RunTake, c: RunCam, x: Expose, jit: f32) needs { Gl, Skin } {
+    let b = read_book(bin)
+    let her = a.who == 0
+    let back = neck.try_inverse() ?? neck
+    let light = Take {
+        act: a.clone(), key: back.transform_vector3(m.key).normalize_or_zero(), key_col: m.key_col.scale(0.80), rim: back.transform_vector3(vec(0.62, 0.50, -0.62)).normalize_or_zero(), rim_col: vec(3.6, 3.7, 3.3), env: [0.42, 0.9, 0.0, 0.0], fill: 1.75,
+    }
+    let eye = back.transform_point3(c.eye)
+    let vp = c.vp.mul(neck)
+    let sky = lights(light, x.sub)
+    pose(bin, b, a, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, a, mut mem)
+    let body = S_BODY + a.who.to_u32()
+    Skin.flow(body, mem[FLOW..FLOW + net(topo, FINE).nv * 6])
+    let _ = groom(bin, topo, b, a, mut mem)
+    Skin.table(T_FUR, FUR_ROW.to_u32() * 3, (FUR_MAX / FUR_ROW + 1).to_u32(), mem[FUR..FUR + (FUR_MAX / FUR_ROW + 1) * FUR_ROW * 12])
+    if her {
+        comb(topo, a, mut mem)
+        Skin.table(T_HAIR, (HAIR_ROW * NODES).to_u32(), (MANY / HAIR_ROW).to_u32(), mem[STRANDS..STRANDS + MANY * NODES * 4])
+    }
+    head_shades(light, sky, body, mem)
+    // Light arriving at the skin.
+    // The shirt here is the body's own, so the skin stops a little way down inside its collar.
+    let bare: [f32; 4] = [-99.0, 0.4, if her { -2.05 } else { -2.0 }, 0.0]
+    Gl.bind(R_SOAK)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(P_SHADE)
+    set("uCut", bare)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(body)
+    Gl.use_program(P_SOAK)
+    shine(light, sky, eye, x.t, jit)
+    person(light, x.t)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(body)
+    // Into the picture, behind whatever is already nearer.
+    Gl.bind(R_SCENE)
+    Gl.use_program(P_SHADE)
+    set("uCut", bare)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    // Depth only: this program writes white, which the skin then covers.
+    Skin.show(body)
+    fibres(P_FURDEPTH, P_HAIRDEPTH, light, mem, c.px, sky, eye, x.t, jit, vp)
+    Gl.state(3, OPAQUE)
+    head_skin(bin, b, light, sky, eye, x, jit, vp, c.px, body)
+    Gl.state(1, OPAQUE)
+    head_eyes(bin, b, light, sky, eye, x.t, jit, vp)
+    Gl.state(3, OPAQUE)
+    fibres(P_FUR, P_HAIR, light, mem, c.px, sky, eye, x.t, jit, vp)
+    Gl.state(1, OPAQUE)
+}
+
+/// One exposure, drawn into `R_SCENE`.
+fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    let m = pair_set(x.shot, x.t)
+    let jit = std.f32.fract((x.frame * 17 + x.sub).to_f32() * 0.754877)
+    let c = run_camera(m, x, m.lens)
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let one = floats(math.Mat4.from_scale(math.Vec3.splat(1.0)))
+    let posed: Vec<Posed> = []
+    for i in 0..2u64 {
+        let him = i == 1
+        let d = if him { q.him } else { q.her }
+        let v = pair_way(x.shot, him, x.t)
+        let now = pair_stand(d, q.moves, x.shot, him, v, x.t)
+        let lag: f32 = 0.050
+        let late = pair_stand(d, q.moves, x.shot, him, v, x.t - lag).bones
+        let carry = math.Mat4.from_translation(vec(0.0, 0.0, way_look(v.z, x.t) - way_look(v.z, x.t - lag)))
+        for b in 0..RUN_BONES { late[b] = carry.mul(late[b]) }
+        run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, PAIR_FLOW[i], mut own)
+        Skin.flow(PAIR_S[i], own[PAIR_FLOW[i]..PAIR_FLOW[i] + d[0].to_u64() * 6])
+        if !him { pair_keep_up(q, x.shot, v, x.t, mut mem) }
+        posed.push(now)
+    }
+
+    // Shadows of the strong light.
+    let up = vec(0.0, 1.0, 0.0)
+    let r = m.lit_wide
+    let light = math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 24.0).mul(math.Mat4.look_to_rh(m.lit_at.add(m.key.scale(12.0)), m.key.neg(), up))
+    Gl.bind(RUN_R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    for i in 0..2u64 {
+        Gl.use_program(RUN_P_DEPTH)
+        set_mat("uProj", light)
+        set("uClip", open)
+        Skin.show(PAIR_S[i])
+        Gl.use_program(RUN_P_HEADDEPTH)
+        set_mat("uProj", light)
+        set("uClip", open)
+        set_mat("uHead", posed[i].bones[RUN_HEAD])
+        set_mat("uTrunk", posed[i].bones[RUN_CHEST])
+        Gl.draw(PAIR_M[i], one)
+    }
+    if !m.bare {
+        Gl.use_program(RUN_P_SETDEPTH)
+        set_mat("uProj", light)
+        set("uClip", open)
+        set("uSway", [0.030, m.time, 1.0, 0.0])
+        let near = RunCam { eye: vec(m.lit_at.x, 0.0, m.lit_at.z), dir: vec(0.0, 0.0, 0.0), right: vec(0.0, 0.0, 0.0), up, vp: light, wide: 0.0, px: 0.0 }
+        for k in [RUN_K_FERN, RUN_K_BROAD, RUN_K_LONG, RUN_K_TUFT] { run_kind(k, near, 0.0, r + 1.2, own) }
+        set("uSway", [0.0, 0.0, 0.0, 0.0])
+        for k in [RUN_K_TREE, RUN_K_POLE, RUN_K_LITTER, RUN_K_STONE, RUN_K_ROOT] { run_kind(k, near, 0.0, r + 2.0, own) }
+    }
+
+    if x.sub == 0 {
+        Gl.state(0, OPAQUE)
+        Gl.bind(RUN_R_ENV)
+        Gl.use_program(RUN_P_ENV)
+        tex("uNoise", 2, T_NOISE)
+        set3("uKey", m.key)
+        set("uWood", m.wood)
+        Gl.fill()
+        Gl.mips(RUN_R_ENV)
+        // The faces' own forest.
+        Gl.bind(R_ENV)
+        Gl.use_program(P_ENV)
+        tex("uNoise", 2, T_NOISE)
+        set3("uKey", m.key)
+        set("uWood", [0.42, 0.9, 0.0, 0.0])
+        Gl.fill()
+        Gl.mips(R_ENV)
+        let still = run_camera(m, Expose { sub: 0, subs: 1, ..x }, 0.0)
+        Gl.bind(RUN_R_FAR)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.state(0, OPAQUE)
+        Gl.use_program(RUN_P_SKY)
+        run_shine(m, still, light, jit, open)
+        set_mat("uInv", still.vp.try_inverse() ?? still.vp)
+        Gl.fill()
+        Gl.state(1, OPAQUE)
+        if !m.bare { run_set(m, still, light, jit, open, m.split, 95.0, own) }
+        run_floor(m, still, light, jit, open)
+        Gl.state(0, OPAQUE)
+        run_blur(RUN_R_FAR, RUN_R_SOFT, x, still, m, m.soft, m.pan)
+    }
+
+    Gl.bind(R_SCENE)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, RUN_R_SOFT)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+    for i in 0..2u64 {
+        Gl.use_program(RUN_P_MAN)
+        run_shine(m, c, light, jit, open)
+        run_wear(i == 1)
+        Skin.show(PAIR_S[i])
+    }
+    if !m.bare { run_set(m, c, light, jit, open, m.clear, m.split, own) }
+    let edge = m.eye.add(m.aim.sub(m.eye).normalize_or_zero().scale(m.split + 1.0))
+    run_floor(m, c, light, jit, [0.0 - c.dir.x, 0.0 - c.dir.y, 0.0 - c.dir.z, edge.dot(c.dir)])
+    for i in 0..2u64 {
+        let him = i == 1
+        pair_head(bin, topo, mut mem, pair_act(x.shot, him, x.t, posed[i]), pair_neck(posed[i], him), m, c, x, jit)
+    }
+    run_wetwork(m, c, light, jit, [], q.him, x, mut own)
+}
+
+/// Exposes one instant of a shot with both of them in it.
+@export("wood_pair")
+pub fn wood_pair(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, bin: [f32], topo: [u32], mut mem: [f32], him: [f32], mut own: [f32], her: [f32], moves: [f32]) {
+    provide { Gl, Skin } {
+        let q = PairData { her, him, moves }
+        let x = Expose { shot, t: t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0, frame, sub, subs, w, h }
+        if own[0] == 0.0 { own[0] = 1.0; runner_ready(him, mut own) }
+        if own[2] == 0.0 { own[2] = 1.0; pair_ready(q) }
+        let size = (w * 8192 + h).to_f32()
+        if own[1] != size { own[1] = size; runner_size(w, h) }
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 1.0)
+        Gl.state(1, OPAQUE)
+        pair_draw(x, q, bin, topo, mut mem, mut own)
+        expose(sub, subs)
+    }
+}

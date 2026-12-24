@@ -45,7 +45,8 @@ out vec4 o; void main(){ o=vec4(1.); }
 /// The same for people, whose bodies stop at the shirt's collar.
 pub const FS_BODYSHADE: str = r#"
 in vec3 rp; in vec4 tg2; out vec4 o; uniform vec4 uCut;
-void main(){ if(tg2.w>.5&&rp.y>uCut.x+uCut.y*smoothstep(-.1,-1.1,rp.z)+.03*sin(rp.x*7.)+.22*smoothstep(0.,.8,abs(rp.x))) discard; o=vec4(1.); }
+void main(){ if(uCut.z<0.&&rp.y<uCut.z+uCut.y*smoothstep(-.1,-1.1,rp.z)) discard;
+  if(tg2.w>.5&&rp.y>uCut.x+uCut.y*smoothstep(-.1,-1.1,rp.z)+.03*sin(rp.x*7.)+.22*smoothstep(0.,.8,abs(rp.x))) discard; o=vec4(1.); }
 "#
 
 /// Skin's own shape and colour. `rp` is the point on the resting face, with the eyes at height 0.
@@ -99,8 +100,8 @@ vec2 water(vec3 p){
 // The painted shape of a brow, on the resting face.
 float brow(vec3 p){ float u=(abs(p.x)-.085)/.50; if(u<.005||u>1.01||p.z<-.15) return 0.; float mid=.200+.060*sin(clamp(u*1.05,0.,1.)*2.7)-.070*u*u; float half_=mix(.036,.058,uAge.y)*smoothstep(-.02,.16,u)*(1.-.80*smoothstep(.42,1.02,u)); return smoothstep(half_*1.25,half_*.55,abs(p.y-mid)); }
 // Where a beard grows, and how far above the hairline a point is; `fur.blood` plants along the same lines.
-float bearded(vec3 p){ float ax=abs(p.x),l=-.63+.95*max(ax-.27,0.); return max(smoothstep(.03,-.06,p.y-l),smoothstep(-.505,-.53,p.y)*smoothstep(.31,.25,ax))*smoothstep(-1.36,-1.12,p.y-.10*ax)*smoothstep(-.52,-.40,p.z+.25*smoothstep(-.5,-.9,p.y)); }
-float scalp(vec3 p){ bool her=uAge.w<.5; float az=atan(abs(p.x),p.z+.65); float y=(her?.69:.78)-.10*smoothstep(.25,.60,az)+.12*smoothstep(.40,.62,az)*smoothstep(.95,.66,az)*(her?.25:1.); y=mix(y,her?.05:-.06,her?smoothstep(.90,1.14,az):smoothstep(.84,1.24,az)); y=mix(y,.16,smoothstep(1.35,1.55,az)); return p.y-mix(y,-.74,smoothstep(1.65,2.35,az)); }
+float bearded(vec3 p){ float ax=abs(p.x),l=-.62+.98*max(ax-.27,0.)+.018*sin(p.x*27.+p.z*13.)+.012*sin(p.x*61.); return max(smoothstep(.09,-.13,p.y-l),smoothstep(-.490,-.545,p.y)*smoothstep(.34,.23,ax))*smoothstep(-1.42,-1.08,p.y-.10*ax)*smoothstep(-.66,-.36,p.z+.25*smoothstep(-.5,-.9,p.y)); }
+float scalp(vec3 p){ bool her=uAge.w<.5; float az=atan(abs(p.x),p.z+.65); float y=(her?.69:.735)-.10*smoothstep(.25,.60,az)+.12*smoothstep(.40,.62,az)*smoothstep(.95,.66,az)*(her?.25:1.); y=mix(y,her?.05:-.06,her?smoothstep(.90,1.14,az):smoothstep(.84,1.24,az)); y=mix(y,.16,smoothstep(1.35,1.55,az)); return p.y-mix(y,-.74,smoothstep(1.65,2.35,az)); }
 vec3 skinColor(vec3 p,out float rough,out float spec){
   float part=tg2.y; rough=.52; spec=.026; vec4 n1=noise(p*.9+.1),n2=noise(p*3.3+.5),n3=noise(p*11.); vec3 t=uTone.rgb; float ax=abs(p.x);
   // Broad washes of colour, the way a painter lays them: warm cheeks and nose, cooler jaw, light brow.
@@ -116,7 +117,7 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
   // Beard shadow, brows and scalp are painted under the hairs, so no bare skin glitters through.
   float bd=uAge.y*bearded(p)*(1.-bl); c=mix(c,uRoot.rgb,bd*.60);
   float bw=brow(p); c=mix(c,uRoot.rgb*1.5,bw*.62); rough=mix(rough,.7,bw);
-  float sc=smoothstep(-.035,.13,scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
+  float sc=smoothstep(-.035,mix(.13,.24,uAge.y),scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
   // Hunter's paint: two clean strokes under each eye, which the rain breaks up and carries off.
   if(uMud.x>0.){ vec2 q=vec2(ax,p.y); float s1=.0,yy=q.y+.265-.10*(ax-.35)+.006*sin(ax*31.+p.x*7.); float x1=smoothstep(.185,.215,ax)*smoothstep(.635,.55,ax); s1=smoothstep(.036,.028,abs(yy)*(1.+.9*smoothstep(.45,.63,ax)))*x1; float y2=yy+.095; float x2=smoothstep(.255,.285,ax)*smoothstep(.58,.50,ax); s1=max(s1,smoothstep(.022,.015,abs(y2)*(1.+.9*smoothstep(.41,.57,ax)))*x2);
     float wash=smoothstep(1.02-uMud.x*1.1,1.20-uMud.x*1.1,.25+.9*noise(vec3(p.x*2.2,p.y*.55,p.z)).r+.25*n3.r); s1*=wash*(.90+.10*n2.r); c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }

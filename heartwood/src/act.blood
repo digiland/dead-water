@@ -79,6 +79,8 @@ pub struct Act {
     rain: f32 = 0.0
     /// Bloodshot eyes.
     red: f32 = 0.0
+    /// How thick the clothes are that long hair lies on.
+    coat: f32 = 0.0
 }
 
 /// How much of the head's turn a point follows: none at the collar, all of it above a line from the

@@ -3,7 +3,7 @@ namespace wood
 // The running man and the puddle: shots 30 to 33. Metres; the path runs along z, he runs toward +z,
 // and the still water of the puddle is at y = 0.
 
-const RUN_BONES: u64 = 33
+const RUN_BONES: u64 = 63
 const RUN_CHEST: u64 = 5
 const RUN_HEAD: u64 = 7
 const RUN_QUIVER: u64 = 28
@@ -280,12 +280,16 @@ fn run_pose(d: [f32], steps: Vec<RunStep>, mind: RunMind, t: f32) -> Vec<math.Ma
     }
     let _ = heave
     m[RUN_QUIVER] = m[4]
+    m[BONE_ARROW] = m[4]
+    // His bow stays out of these shots.
+    m[BONE_BOW] = math.Mat4.from_translation(vec(0.0, -50.0, along)).mul(math.Mat4.from_scale(math.Vec3.splat(0.0001)))
+    for side in 0..2u64 { hand_bones(d, mut m, side, Grip { thumb: [12.0, 22.0, 35.0], point: [54.0, 66.0, 46.0], rest: [62.0, 74.0, 54.0] }) }
     m
 }
 
 /// Puts his clothes on the bones. Loose cloth follows where the bones were a moment ago; joints
 /// that fold push the cloth over them into ridges. Writes positions and normals.
-fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4], t: f32, mut own: [f32]) {
+fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4], t: f32, flow: u64, mut own: [f32]) {
     let n = d[0].to_u64()
     for v in 0..n {
         let at = RUN_POINTS + v * RUN_WIDE
@@ -311,10 +315,10 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
         for k in 0..4u64 { if w[k] >= 0.003 { sum += w[k] } }
         q = q.scale(1.0 / sum)
         if loose > 0.02 { q = q.lerp(z.scale(1.0 / sum), std.f32.min(loose * 1.1, 0.85)) }
-        set3at(mut own, RUN_FLOW + v * 6, q)
-        set3at(mut own, RUN_FLOW + v * 6 + 3, vec(0.0, 0.0, 0.0))
+        set3at(mut own, flow + v * 6, q)
+        set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0))
     }
-    run_normals(d, n, mut own)
+    run_normals(d, n, flow, mut own)
     // Folds: thrown up where cloth is squeezed, laid along the skin's own direction.
     for v in 0..n {
         let at = RUN_POINTS + v * RUN_WIDE
@@ -330,7 +334,7 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
             let back = 0.5 - 0.5 * std.f32.cos(a)
             h = 0.011 * bend * std.f32.sin(u * 13.0 + 1.2 * std.f32.sin(a * 2.0) + 1.0) * std.f32.exp(0.0 - u * u * 1.3) * (0.15 + 0.85 * back)
             h += 0.004 * bend * std.f32.sin(u * 7.0 + a * 1.5) * smooth(0.3, 1.2, u.abs())
-        } else if d[at].abs() > 0.215 && u < 2.0 {
+        } else if d[at].abs() > d[6] && u < 2.0 {
             let bend = bends[side]
             h = 0.008 * bend * std.f32.sin(u * 15.0 + 1.5 * std.f32.sin(a + 0.5)) * std.f32.exp(0.0 - u * u * 1.6)
         } else if u > 0.1 && u < 4.0 {
@@ -338,24 +342,24 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
             h = 0.0045 * std.f32.sin(u * 3.2 + a * 3.0 + 2.0 * std.f32.sin(t * 2.0) * 0.2) * smooth(0.1, 0.6, u) * smooth(3.8, 2.4, u)
         }
         if h == 0.0 { continue }
-        let f = RUN_FLOW + v * 6
+        let f = flow + v * 6
         set3at(mut own, f, get3(own, f).add(get3(own, f + 3).scale(h)))
     }
-    for v in 0..n { set3at(mut own, RUN_FLOW + v * 6 + 3, vec(0.0, 0.0, 0.0)) }
-    run_normals(d, n, mut own)
+    for v in 0..n { set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0)) }
+    run_normals(d, n, flow, mut own)
 }
 
-fn run_normals(d: [f32], n: u64, mut own: [f32]) {
+fn run_normals(d: [f32], n: u64, flow: u64, mut own: [f32]) {
     let q = run_quads_at(d)
     for f in 0..d[1].to_u64() {
-        let a = RUN_FLOW + d[q + f * 4].to_u64() * 6
-        let b = RUN_FLOW + d[q + f * 4 + 1].to_u64() * 6
-        let c = RUN_FLOW + d[q + f * 4 + 2].to_u64() * 6
-        let e = RUN_FLOW + d[q + f * 4 + 3].to_u64() * 6
+        let a = flow + d[q + f * 4].to_u64() * 6
+        let b = flow + d[q + f * 4 + 1].to_u64() * 6
+        let c = flow + d[q + f * 4 + 2].to_u64() * 6
+        let e = flow + d[q + f * 4 + 3].to_u64() * 6
         let m = get3(own, c).sub(get3(own, a)).cross(get3(own, e).sub(get3(own, b)))
         for i in [a, b, c, e] { set3at(mut own, i + 3, get3(own, i + 3).add(m)) }
     }
-    for v in 0..n { let i = RUN_FLOW + v * 6 + 3; set3at(mut own, i, get3(own, i).normalize_or_zero()) }
+    for v in 0..n { let i = flow + v * 6 + 3; set3at(mut own, i, get3(own, i).normalize_or_zero()) }
 }
 
 /// What every surface out here shares: the forest as a panorama, one strong light with shadows,
@@ -420,22 +424,23 @@ in float cut; out vec4 o; void main(){ if(cut<0.) discard; o=vec4(0.,0.,0.,1.); 
 
 /// His clothes, boots and gear, wet through and spattered.
 const RUN_FS_MAN: str = r#"
-in vec3 wp,wn,rp; in vec4 tg; in float cut; out vec4 o;
+in vec3 wp,wn,rp; in vec4 tg; in float cut; out vec4 o; uniform vec4 uSkinC,uShirtC,uTrouC;
 float wt(float x,float w){ return exp(-x*x/(w*w)); }
 void main(){
   if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<-.25) N=-N; float mat=floor(tg.x+.001),u=tg.z,a=tg.w; vec3 q=rp; float px=length(dFdx(rp))+length(dFdy(rp)); float near=clamp(1.5-px*900.,0.,1.);
   vec3 c=vec3(.3),thru=vec3(0.); float ro=.6,f0=.04,ao=1.,h=0.; float wet=uWet.x; vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3);
   float mudline=smoothstep(.62,.05,q.y+.25*(n1.r-.5)+.12*(n2.g-.5)); float spat=smoothstep(.60,.72,noise(q*9.+.11).b*.7+n2.g*.4)*smoothstep(1.05,.25,q.y);
   if(mat<.5){ // skin
-    c=vec3(.300,.165,.105)*(.8+.4*n2.r); ro=mix(.48,.24,wet*(.5+.5*n1.g)); f0=.035; h=(noise(q*23.).r-.5)*.0008+(n2.r-.5)*.0016; thru=vec3(.05,.01,.004);
+    float fold=wt(a-1.52,.13)+wt(a-2.50,.11),kk=wt(a-.98,.22); c=uSkinC.rgb*(.86+.28*n2.r)*(1.-.12*fold); c*=mix(vec3(1.),vec3(1.10,.86,.80),clamp(kk*.8+smoothstep(2.3,3.,a)*.8+fold*.4,0.,1.)); ro=mix(.50,.27,wet*(.5+.5*n1.g)); f0=.035;
+    h=(noise(q*23.).r-.5)*.0006+(n2.r-.5)*.0013*uSkinC.a-.00045*fold*(.5+.5*sin(a*85.+n2.g*3.))-(relief(vec3(q.x*6.,q.y*6.,q.z*6.))-.5)*.0016*uSkinC.a; thru=uSkinC.rgb*vec3(.22,.08,.05);
   } else if(mat<1.5){ // canvas shirt
-    c=vec3(.145,.108,.068)*(.72+.55*n1.r); float hem=0.; vec3 fq=vec3(q.x*1.5,q.y*.6,q.z*1.5); h+=(relief(fq*1.1+.2)-.5)*.010+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*1.7)-.5)*.006;
-    if(abs(q.x)>.24&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=(noise(vec3(u*1.1,a*.09,.4)).r-.5)*.013*(1.-hem); }
+    c=uShirtC.rgb*(.72+.55*n1.r); float hem=0.; vec3 fq=vec3(q.x*1.5,q.y*.6,q.z*1.5); h+=(relief(fq*1.1+.2)-.5)*.010+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*1.7)-.5)*.006;
+    if(abs(q.x)>uShirtC.a&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=((noise(vec3(u*.75+a*.10,a*.26,.4)).r-.5)*.012+(noise(vec3(u*1.7-a*.16,a*.3,.8)).g-.5)*.004)*(1.-hem); }
     else { float pk=wt(q.x-.0,.017)*step(0.,q.z)*step(1.0,q.y); h+=pk*.0010-.0008*wt(abs(q.x)-.0145,.0012)*step(0.,q.z); for(int i=0;i<5;i++){ vec2 b=vec2(q.x,q.y-1.08-.075*float(i)); float r=length(b); if(q.z>0.&&r<.0075){ h+=.0022*smoothstep(.0075,.0055,r); c=mix(c,vec3(.05,.03,.018),.9); } } if(u>5.9) h+=.001*smoothstep(5.95,6.05,u);
       float yoke=wt(q.y-1.415+.05*abs(q.x),.0016)*step(q.z,0.); h-=.0014*yoke; }
     vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.40,soak); ro=mix(.95,.60,soak); f0=.03; thru=c*.10;
   } else if(mat<2.5){ // trousers
-    c=vec3(.040,.043,.040)*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.50,soak); ro=mix(.94,.62,soak); f0=.03; thru=c*.05;
+    c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.50,soak); ro=mix(.94,.62,soak); f0=.03; thru=c*.05;
     c=mix(c,vec3(.105,.075,.047)*(.7+.6*n2.r),clamp(mudline*.55+spat*.9,0.,1.)); 
   } else if(mat<3.5){ // boot leather
     c=vec3(.058,.029,.015)*(.6+.8*n1.r)*(.8+.4*n2.g); float aa=abs(a); float grain=noise(q*31.).b-.5; h+=grain*.0009*near+(noise(q*13.).b-.5)*.0012;
@@ -450,9 +455,12 @@ void main(){
   else if(mat<7.5){ c=vec3(.070,.034,.016)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*13.).b-.5)*.002-.0016*wt(sin(a*.5),.03); ro=mix(.52,.25,wet); f0=.045; }
   else if(mat<8.5){ c=vec3(.16,.095,.045)*(.7+.5*n2.r); ro=.45; }
   else if(mat<9.5){ float bar=noise(vec3(u*.35,a*.04,rp.x*2.)).r; c=mix(vec3(.26,.24,.21),vec3(.060,.045,.033),smoothstep(.45,.55,bar)); c*=.8+.3*sin(u*150.-a*30.)*near; ro=.6; thru=c*.5; }
-  else { c=vec3(.20,.17,.12); ro=.34; f0=.45; }
+  else if(mat<10.5){ c=vec3(.20,.17,.12); ro=.34; f0=.45; }
+  else if(mat<11.5){ float g=noise(vec3(q.x*9.,q.y*.7,q.z*9.)).r; c=mix(vec3(.115,.052,.020),vec3(.225,.120,.050),smoothstep(.3,.7,g)); c*=mix(1.,.55,smoothstep(.0,.02,q.z+.135*pow(abs(q.y)/.76,2.1))); h+=(g-.5)*.0006; ro=.30; f0=.045; }
+  else if(mat<12.5){ c=vec3(.20,.18,.14); ro=.7; }
+  else { c=vec3(.30,.31,.32)*(.7+.6*n2.r); ro=.26; f0=.55; }
   if(mat>2.5&&mat<5.5){ float low=smoothstep(.30,.0,q.y); float m=clamp(low*uWet.y*(.35+1.1*smoothstep(.35,.62,n1.g*.5+n2.g*.5))+spat*.5*uWet.y,0.,1.); c=mix(c,vec3(.098,.070,.043)*(.65+.7*n2.r),m); ro=mix(ro,.40,m*.8); h+=m*(noise(q*15.+.7).g-.4)*.003; }
-  N=bump(N,wp,h); if(wet>.3&&mat<7.5){ float bead=smoothstep(.66,.80,noise(q*21.+.5).b)*near; ro=mix(ro,.10,bead*wet*.7); }
+  N=bump(N,wp,h); if(wet>.3&&mat<7.5){ float bead=smoothstep(.66,.80,noise(q*21.+.5).b)*near*step(.5,mat)*step(mat,2.5); ro=mix(ro,.10,bead*wet*.7); }
   float sh=shade(wp,N)*holes(wp); float under=clamp(.5+.5*N.y,0.,1.); ao*=mix(.45,1.,under);
   o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh),wp),1.);
 }
@@ -1510,6 +1518,7 @@ struct RunTake {
 }
 
 fn run_take(shot: u32, t: f32) -> RunTake {
+    if shot >= 40 { return pair_set(shot, t) }
     if shot == 31 {
         let steps = run_steady(0.1, -24.0, -4, 26)
         let z = -24.0 + (t - 0.1) * RUN_STRIDE / RUN_BEAT
@@ -1836,10 +1845,18 @@ fn run_floor(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, clip: [f32; 4]) 
     Gl.draw(RUN_M_GROUND, floats(math.Mat4.from_scale(math.Vec3.splat(1.0))))
 }
 
+/// The colours one of them wears: skin with how rough it is, shirt with where the sleeves begin, trousers.
+fn run_wear(him: bool) needs { Gl } {
+    set("uSkinC", if him { [0.300, 0.165, 0.105, 1.0] } else { [0.46, 0.255, 0.180, 0.45] })
+    set("uShirtC", if him { [0.145, 0.108, 0.068, 0.24] } else { [0.092, 0.100, 0.052, 0.205] })
+    set("uTrouC", if him { [0.040, 0.043, 0.040, 0.0] } else { [0.070, 0.046, 0.030, 0.0] })
+}
+
 fn run_man(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, clip: [f32; 4], bones: Vec<math.Mat4>, data: [f32]) needs { Gl, Skin } {
     let at = floats(math.Mat4.from_scale(math.Vec3.splat(1.0)))
     Gl.use_program(RUN_P_MAN)
     run_shine(m, c, light, jit, clip)
+    run_wear(true)
     Skin.show(RUN_S_MAN)
     Gl.use_program(RUN_P_HEAD)
     run_shine(m, c, light, jit, clip)
@@ -1870,8 +1887,9 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         for i in 0..RUN_BONES { late[i] = carry.mul(late[i]) }
         // The quiver hangs from the strap and knocks about a beat late.
         bones[RUN_QUIVER] = late[RUN_QUIVER]
+        bones[BONE_ARROW] = late[RUN_QUIVER]
         let bends = run_bends(data, bones)
-        run_dress(data, bones, late, bends, m.time, mut own)
+        run_dress(data, bones, late, bends, m.time, RUN_FLOW, mut own)
         Skin.flow(RUN_S_MAN, own[RUN_FLOW..RUN_FLOW + data[0].to_u64() * 6])
     }
 

@@ -5,7 +5,8 @@ Watch [`heartwood.mp4`](heartwood.mp4).
 
 A young tracker hears something. A storm comes over the ridge, and the old hunter runs to find her.
 
-Every frame and every sound is computed. There are no photographs, textures or recordings.
+Every frame and every sound is computed. There are no photographs, textures or sound recordings. The walks and runs of the scene with both
+people come from motion capture (below).
 
 ## What comes from elsewhere
 
@@ -13,6 +14,8 @@ Every frame and every sound is computed. There are no photographs, textures or r
   in `data/LICENSE.ICT-FaceKit.txt`). It is an average head, a hundred ways a head can differ from it, and 53 facial movements. `cast/` blends
   those into two invented people. They are nobody in particular.
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
+- **Strides**: four recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`).
+  The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - **Title**: set in Anton (SIL Open Font Licence).
 
 Everything after that is this project's own: acting, skin, eyes, hair, sweat, rain, forest, light and sound.
@@ -32,7 +35,11 @@ Everything after that is this project's own: acting, skin, eyes, hair, sweat, ra
 | `src/stage.blood` | Runs the passes for each exposure |
 | `src/frogs.blood` | Tree frogs: waking, scattering, and a leap that pushes off, flies and lands in the water |
 | `src/sky.blood` | The forest from the air, a scarlet macaw on beating wings, and the storm with lightning inside it |
-| `runcast/`, `src/runner.blood` | The hunter's body and clothes, his run, and the boot in the puddle |
+| `runcast/`, `src/runner.blood` | Both bodies with clothes, bows and quivers; the hunter's run, and the boot in the puddle |
+| `movecast/` | Cuts one seamless stride out of each recording |
+| `src/gait.blood` | Walking, breaking into a run, planted feet, and the arm that goes back for an arrow |
+| `src/hands.blood` | Fingers that fold joint by joint |
+| `src/pair.blood` | The two of them together, with the close-up heads and hair on moving bodies |
 | `web/edit.js` | The cut: which shot runs, and for how long |
 | `soundtrack/` | The five-note theme, players, storm, forest and close-up effects, all synthesised |
 
@@ -45,7 +52,8 @@ You need Blood, clang and lld, Node with Playwright, and ffmpeg.
 ```
 git clone https://github.com/USC-ICT/ict-facekit data/ict-facekit   # only needed for cast
 ./make.sh cast      # web/people.bin
-bash runcast.sh     # web/runner.bin
+bash runcast.sh     # web/runner.bin, web/huntress.bin
+bash movecast.sh    # web/moves.bin
 ./make.sh film      # web/wood.wasm
 ./make.sh sound     # out/soundtrack.wav
 ./make.sh frames 2  # frames/, two workers; can be stopped and resumed
@@ -57,6 +65,7 @@ card a frame takes about ten seconds.
 
 ## Known limits
 
-- The people are stylised, and the close-ups are head and shoulders only.
+- The people are stylised. In the shots where he runs alone, and from far away, he has a simpler head than in the others.
+- Clothes follow the body and lag a little; they are not simulated cloth. Shirts can look padded at the shoulder.
 - In the middle of the splash the edge of the water can look like a drawn outline for a few frames.
 - Small highlights on wet leaves can sparkle.

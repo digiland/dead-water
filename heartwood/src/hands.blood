@@ -1,0 +1,63 @@
+namespace wood
+
+// Hands that close. Each finger folds joint by joint about the hinges the skeleton gives it.
+
+const FIN: u64 = 33
+const BONE_ARROW: u64 = 61
+const BONE_BOW: u64 = 62
+
+/// How far each joint is folded, in degrees from the knuckle out: thumb, first two fingers, last two.
+pub struct Grip { thumb: [f32; 3], point: [f32; 3], rest: [f32; 3] }
+
+/// Hanging easy, reaching, pinching an arrow, and closed round a bow.
+pub fn grip_easy() -> Grip { Grip { thumb: [6.0, 12.0, 14.0], point: [22.0, 30.0, 18.0], rest: [32.0, 38.0, 24.0] } }
+pub fn grip_open() -> Grip { Grip { thumb: [-14.0, 4.0, 4.0], point: [6.0, 14.0, 8.0], rest: [14.0, 20.0, 12.0] } }
+pub fn grip_pinch() -> Grip { Grip { thumb: [14.0, 26.0, 26.0], point: [54.0, 62.0, 30.0], rest: [70.0, 82.0, 46.0] } }
+pub fn grip_fist() -> Grip { Grip { thumb: [22.0, 34.0, 36.0], point: [66.0, 80.0, 46.0], rest: [72.0, 84.0, 48.0] } }
+
+pub fn grip_mix(a: Grip, b: Grip, k: f32) -> Grip {
+    let g = Grip { thumb: a.thumb, point: a.point, rest: a.rest }
+    for i in 0..3u64 { g.thumb[i] = mix(a.thumb[i], b.thumb[i], k); g.point[i] = mix(a.point[i], b.point[i], k); g.rest[i] = mix(a.rest[i], b.rest[i], k) }
+    g
+}
+
+fn finger_joint(d: [f32], side: u64, f: u64, j: u64) -> math.Vec3 { get3(d, run_hair_at(d) + d[4].to_u64() * 12 + (side * 20 + f * 4 + j) * 3) }
+
+/// The resting hand's own axes: along the fingers, across toward the thumb, and out of the palm.
+fn hand_axes(d: [f32], side: u64) -> math.Mat3 {
+    let along = finger_joint(d, side, 2, 0).sub(run_joint(d, 10 + side * 9)).normalize_or_zero()
+    let thumb = finger_joint(d, side, 1, 0).sub(finger_joint(d, side, 4, 0))
+    thumb = thumb.sub(along.scale(thumb.dot(along))).normalize_or_zero()
+    let palm = along.cross(thumb).scale(if side == 0 { 1.0 } else { -1.0 })
+    math.Mat3.from_cols(along, thumb, palm)
+}
+
+/// Where something held in the fist passes through it, at rest.
+fn hand_hold(d: [f32], side: u64) -> math.Vec3 {
+    let a = hand_axes(d, side)
+    finger_joint(d, side, 1, 0).lerp(finger_joint(d, side, 3, 0), 0.4).add(a.z_axis.scale(0.030)).add(a.x_axis.scale(0.020))
+}
+
+/// Folds the fingers of one hand, whose own bone is already in place.
+fn hand_bones(d: [f32], mut m: Vec<math.Mat4>, side: u64, g: Grip) {
+    let a = hand_axes(d, side)
+    let hand = m[13 + side * 6]
+    for f in 0..5u64 {
+        let turn = math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))
+        let from = finger_joint(d, side, f, 0)
+        let base = from
+        for j in 0..3u64 {
+            let h = finger_joint(d, side, f, j)
+            let dir = finger_joint(d, side, f, j + 1).sub(h).normalize_or_zero()
+            // The thumb folds across the palm rather than into it.
+            let axis = dir.cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(0.75)) } else { a.z_axis }).normalize_or_zero()
+            let deg = if f == 0 { g.thumb[j] } else if f < 3 { g.point[j] } else { g.rest[j] + (if f == 4 { 4.0 } else { 0.0 }) }
+            base = base.add(turn.mul_vec3(h.sub(from)))
+            from = h
+            turn = turn.mul(math.Mat3.from_axis_angle(axis, deg * DEG))
+            // The little finger's last two joints share a bone.
+            if f == 4 && j == 2 { continue }
+            m[FIN + side * 14 + f * 3 + j] = hand.mul(run_bone(turn, h, base))
+        }
+    }
+}
