@@ -59,11 +59,15 @@ bash movecast.sh    # web/moves.bin
 ./make.sh film      # web/wood.wasm
 ./make.sh sound     # out/soundtrack.wav
 ./make.sh frames 2  # frames/, two workers; can be stopped and resumed
+GPU=1 EXPOSURES=16 ./make.sh frames 4   # the same on a graphics card, through Vulkan
 ./make.sh video     # out/heartwood.mp4
 ```
 
 A frame is six to sixteen exposures averaged together, more where things move fast, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
+
+Frames that already exist are skipped, so empty `frames/` after pulling a change. The first line each run prints names the device it draws with; if it says SwiftShader, the graphics
+card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=31,33` draws only those shots (numbers in `web/edit.js`).
 
 ## Known limits
 

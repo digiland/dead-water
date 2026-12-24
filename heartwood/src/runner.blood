@@ -385,15 +385,17 @@ vec3 bump(vec3 N,vec3 p,float h){ vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=c
 float holes(vec3 p){ vec3 u=normalize(cross(uKey,vec3(.1,.2,1.))),v=cross(uKey,u); vec2 q=vec2(dot(p,u),dot(p,v)); float a=noiz(vec3(q*.045,.31)).r*.65+noiz(vec3(q*.13,.77)).r*.35; return mix(1.,smoothstep(.40,.60,a),uAirCol.w); }
 float shade(vec3 p,vec3 N){ vec3 s=(uSM*vec4(p+N*.012,1.)).xyz*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.) return 1.; float r=fract(hash(gl_FragCoord.xy)+uJit)*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=texture(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uNear.x*sqrt((float(k)+.5)/4.),s.z-.0012)); } return v*.25; }
 // Air: thin near, silver far away, brighter toward the light.
-vec3 airGlow(vec3 d){ float k=max(dot(d,uKey),0.); return uAirCol.rgb*(.45+.55*smoothstep(-.35,.5,d.y))+uKeyCol*(.020*pow(k,3.)+.050*pow(k,16.)); }
+vec3 airGlow(vec3 d){ float k=max(dot(d,uKey),0.); return uAirCol.rgb*(.45+.55*smoothstep(-.35,.5,d.y))+uKeyCol*(.008*pow(k,3.)+.034*pow(k,16.)); }
 vec3 air(vec3 c,vec3 p){ vec3 d=p-uEye; float l=length(d); d/=l; float dens=uAir.x*exp(-max(p.y,0.)*uAir.y*.5); float f=1.-exp(-max(l-uAir.z,0.)*dens); return mix(c,airGlow(d),f*uAir.w); }
 // Light from the whole forest on a surface facing N; `ao` is how much of it gets there.
 vec3 around(vec3 N,float ao){ return (envM(N,6.)*.72+envM(normalize(N+vec3(0.,.6,0.)),7.)*.28+vec3(.115,.135,.125)*(.75+.35*N.y))*ao; }
 // One surface: colour, roughness, how much light comes through it from behind.
+float gloss=1.;
 vec3 surface(vec3 p,vec3 N,vec3 V,vec3 c,float ro,float f0,vec3 thru,float ao,float sh){
+  { vec3 q=dFdx(N),w=dFdy(N); float a=ro*ro; ro=sqrt(sqrt(clamp(a*a+min(.5*(dot(q,q)+dot(w,w)),.25),0.,1.))); }
   float nv=clamp(abs(dot(N,V)),.04,1.),a=max(ro*ro,.02); float nl=dot(N,uKey); vec3 H=normalize(uKey+V); float nh=max(dot(N,H),0.),vh=max(dot(V,H),0.); vec3 L=uKeyCol*sh; vec3 r=vec3(0.);
-  if(nl>0.) r+=L*nl*(c/PI+min(ggx(nh,a)*smithv(nl,nv,a),16.)*fres(f0,vh)); r+=L*thru*max(-nl,0.)/PI*(.55+.9*pow(max(dot(-V,uKey),0.),3.));
-  r+=c*around(N,ao)+c*uNear.y*vec3(.9,1.,.97)*ao*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.); r+=thru*around(-N,ao)*.6; vec3 R=reflect(-V,N); R.y=mix(R.y,abs(R.y),.5); float f=f0+(max(1.-ro,f0)-f0)*pow(1.-nv,5.); r+=min(envM(R,1.+ro*5.5),vec3(1.6))*f*ao; return r;
+  if(nl>0.) r+=L*nl*(c/PI+min(ggx(nh,a)*smithv(nl,nv,a),16.)*fres(f0,vh)*gloss); r+=L*thru*max(-nl,0.)/PI*(.55+.9*pow(max(dot(-V,uKey),0.),3.));
+  r+=c*around(N,ao)+c*uNear.y*vec3(.9,1.,.97)*ao*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.); r+=thru*around(-N,ao)*.6; vec3 R=reflect(-V,N); R.y=mix(R.y,abs(R.y),.5); float f=f0+(max(1.-ro,f0)-f0)*pow(1.-nv,5.); r+=min(envM(R,1.+ro*5.5),vec3(1.6))*f*ao*gloss; return r;
 }
 "#
 
@@ -935,7 +937,8 @@ void main(){
   else if(uKind.x>.5){ float v=abs(mt.x); vec4 a=noise(vec3(mt*.4,id*3.)); c=mix(vec3(.090,.048,.020),vec3(.17,.115,.040),id)*(.5+.8*a.r); c=mix(c,vec3(.05,.07,.02),step(.82,id)); float ve=exp(-pow(v/.06,2.)); c*=1.+.5*ve; ro=.28; thru=c*.4; ao=.75; N=bump(N,wp,.0008*sin((mt.y*9.-v*2.)*6.283)*near); }
   else if(mt.x>2.5){ c=vec3(.040,.060,.018); ro=.40; ao=.6+.4*mt.y; }
   else { float v=abs(mt.x),side=(mt.y*uKind.y-v*uKind.z); float ve=exp(-pow(v/.035,2.)),w=abs(fract(side)-.5); float lat=smoothstep(.10,.0,w)*near; vec4 a=noise(vec3(lp.xz*.8,id*3.)+.2); vec3 g=mix(vec3(.020,.052,.014),vec3(.045,.085,.018),clamp(id*.7+a.r*.5,0.,1.)); g=mix(g,vec3(.10,.10,.025),smoothstep(.72,.9,a.g)*.5); c=g*(.8+.4*a.r)+vec3(.030,.045,.014)*(ve+.35*lat); thru=vec3(.13,.24,.030)*(.65+.6*a.r)*(1.-.55*lat-.7*ve); N=bump(N,wp,((1.-ve)*.0012-lat*.0008+(a.g-.5)*.002)*uKind.w); ro=mix(.44,.24,uWet.x*(.4+a.g)); ao=mix(.35,1.,smoothstep(0.,.5,uKind.x<-.5?1.:wp.y+.25)); if(near>.5){ float bd=smoothstep(.70,.78,noise(vec3(mt*vec2(.5,1.3),id)).b); ro=mix(ro,.12,bd*uWet.x*.7); N=bump(N,wp,bd*.0004*uKind.w*uKind.w); } }
-  float sh=shade(wp,N)*holes(wp); vec3 r=surface(wp,N,V,c,ro,.045,thru,ao,sh); float hot=max(r.r,max(r.g,r.b)); if(hot>.45) r*=(.45+(hot-.45)/(1.+(hot-.45)*1.6))/hot; o=vec4(air(r,wp),1.);
+  // Leaflets too small to see one by one must not each flash like a mirror; a leaf's shine keeps some of its green.
+  gloss=mix(.10,.55,near); float sh=shade(wp,N)*holes(wp); vec3 r=surface(wp,N,V,c,ro,.040,thru,ao,sh); { float l=dot(r,vec3(.2126,.7152,.0722)); r=mix(r,l*vec3(.80,1.10,.42),.55*smoothstep(.10,.45,l)); } float hot=max(r.r,max(r.g,r.b)); if(hot>.45) r*=(.45+(hot-.45)/(1.+(hot-.45)*1.6))/hot; o=vec4(air(r,wp),1.);
 }
 "#
 
@@ -1537,7 +1540,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         let steps = run_steady(0.1, -24.0, -4, 26)
         let z = -24.0 + (t - 0.1) * RUN_STRIDE / RUN_BEAT
         let eye = vec(3.75 + 0.05 * std.f32.sin(t * 1.3), 1.02 + 0.05 * std.f32.sin(t * 1.9 + 1.0), z + 0.95 - 0.10 * t)
-        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_STRIDE / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.042, 0.16, 3.4, 1.0], air_col: [0.13, 0.175, 0.155, 0.55], wood: [0.62, 4.0, 0.55, 0.0], beam: [0.012, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.45 }
+        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_STRIDE / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.026, 0.16, 4.6, 1.0], air_col: [0.070, 0.105, 0.090, 0.55], wood: [0.50, 3.4, 0.24, 0.0], beam: [0.0050, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.45 }
     }
     if shot == 30 {
         // The first drops are slowed down; by the time he comes, the world runs at its own pace.
@@ -1555,7 +1558,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         return RunTake {
             steps, time: w, man: w > 0.6, distant: true, eye: vec(0.10 - 0.012 * t, 0.092 + 0.003 * t, 1.17 - 0.020 * t), aim: vec(-0.02, 0.112, 0.0), fov: 31.0, lens: 0.0045, soft: 0.0060, focus: mix(0.76, 0.98, smooth(3.4, 4.4, t)), split: 6.0,
             key: vec(-0.34, 0.50, -0.80).normalize_or_zero(), lit_at: vec(0.0, 0.0, -0.3), lit_wide: 2.6, pool: true, burst, plops, tremor, pond: RunPond { x: 0.02, z: 0.30, wide: 1.5 },
-            rain: [220.0 + 900.0 * smooth(1.0, 4.5, t), 0.02, 0.0208 * mix(0.21, 1.0, smooth(3.2, 3.9, t)), 1.3], rain_box: [6.0, 4.0], air: [0.028, 0.16, 1.5, 1.0], air_col: [0.13, 0.175, 0.155, 0.55], wood: [0.60, 4.0, 0.5, 0.0], beam: [0.005, 10.0], fill: 0.3,
+            rain: [220.0 + 900.0 * smooth(1.0, 4.5, t), 0.02, 0.0208 * mix(0.21, 1.0, smooth(3.2, 3.9, t)), 1.3], rain_box: [6.0, 4.0], air: [0.020, 0.16, 2.0, 1.0], air_col: [0.080, 0.115, 0.100, 0.55], wood: [0.50, 3.6, 0.28, 0.0], beam: [0.0035, 10.0], fill: 0.3,
         }
     }
     if shot == 32 {
@@ -1569,7 +1572,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         return RunTake {
             steps, time: w, eye: vec(mix(0.86, 0.70, u), mix(0.125, 0.155, u), mix(1.02, 1.10, u)), aim: vec(0.03, mix(0.165, 0.185, u), 0.06), fov: 38.0, tilt: 0.02, lens: 0.0030, soft: 0.020, focus: 1.22, split: 5.0,
             key: vec(-0.50, 0.42, -0.76).normalize_or_zero(), lit_at: vec(0.0, 0.35, 0.05), lit_wide: 1.7, pool: true, burst, plops, tremor: [], pond: RunPond { x: 0.06, z: 0.12, wide: 1.8 }, spray: true,
-            rain: [900.0, 0.03, 0.0208 * 0.10, 0.8], rain_box: [4.0, 3.0], air: [0.038, 0.16, 1.5, 1.0], air_col: [0.13, 0.175, 0.155, 0.55], wood: [0.55, 4.0, 0.45, 0.0], beam: [0.012, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.35,
+            rain: [900.0, 0.03, 0.0208 * 0.10, 0.8], rain_box: [4.0, 3.0], air: [0.024, 0.16, 2.0, 1.0], air_col: [0.075, 0.110, 0.095, 0.55], wood: [0.46, 3.4, 0.24, 0.0], beam: [0.0055, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.35,
         }
     }
     if shot == 33 {
@@ -1580,7 +1583,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         let aim = vec(mix(0.10, 0.16, u), mix(1.12, 1.31, u) + 0.012 * std.f32.sin(t * 1.7), std.f32.max(z, 23.6) + 0.1)
         return RunTake {
             steps, time: t, mind: RunMind { breath: mix(0.9, 2.5, smooth(1.4, 2.6, t)), rate: 1.05, look_x: 0.18 * smooth(1.8, 2.6, t) - 0.98 * smooth(3.0, 3.9, t), look_y: 0.10 * smooth(2.6, 3.4, t), arms_up: 0.0 }, eye, aim, fov: mix(33.0, 20.5, u), lens: 0.022, focus: z - eye.z, split: 13.0,
-            lit_at: vec(0.0, 0.9, std.f32.min(z, 25.2)), lit_wide: 2.9, key: vec(0.60, 0.52, 0.62).normalize_or_zero(), rain: [2400.0, 0.15, 0.0208, 1.3], air: [0.024, 0.10, 5.0, 1.0], air_col: [0.105, 0.145, 0.128, 0.30], wood: [0.60, 4.0, 0.50, 0.0], beam: [0.007, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.30, clear: 1.0, mud: true, puffs: true, blades: true,
+            lit_at: vec(0.0, 0.9, std.f32.min(z, 25.2)), lit_wide: 2.9, key: vec(0.60, 0.52, 0.62).normalize_or_zero(), rain: [2400.0, 0.15, 0.0208, 1.3], air: [0.018, 0.10, 6.0, 1.0], air_col: [0.070, 0.105, 0.090, 0.35], wood: [0.48, 3.4, 0.24, 0.0], beam: [0.0038, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.30, clear: 1.0, mud: true, puffs: true, blades: true,
         }
     }
     // For looking at him while building: 38 stands still and turns, 39 runs on the spot past the camera.

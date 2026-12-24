@@ -14,9 +14,9 @@ film) # The Blood program, as WebAssembly.
 sound)
   (cd soundtrack && blood build --release wood.main -o ../out/sound)
   ./out/sound ;;
-frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume.
+frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card; EXPOSURES=16 is smoother.
   n=${2:-2}; pids=()
-  for ((i = 0; i < n; i++)); do node farm.js 1280 536 6 "$i" "$n" & pids+=($!); done
+  for ((i = 0; i < n; i++)); do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-6}" "$i" "$n" & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p"; done ;;
 video)
   ffmpeg -loglevel error -y -framerate 24 -i frames/%05d.jpg -i out/soundtrack.wav -t 106.25 -c:v libx264 -preset medium -crf 18 -maxrate 6500k -bufsize 13M \
