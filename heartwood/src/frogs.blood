@@ -804,7 +804,7 @@ float keyed(vec3 p,vec3 N,float soft){ return lit(0,p+N*.03,soft,.012); }
 vec3 soak(vec3 N,vec3 p,out float open){ vec3 a=vec3(0.); float s=0.,t=1e-4; for(int i=0;i<4;i++){ float nl=dot(N,uSkyD[i].xyz)*.5+.5; nl*=nl; float v=lit(i+2,p+N*.05,.03,.03); a+=envM(uSkyD[i].xyz,5.)*nl*mix(.10,1.,v); s+=v*nl; t+=nl; } open=s/t; return a*uSkyD[0].w; }
 // How much stands between p and the light, in centimetres.
 float deep(vec3 p,float soft){ float r=hash(gl_FragCoord.xy+uJit*61.)*6.2832; float d=0.; for(int k=0;k<4;k++){ float a=r+float(k)*1.571; d+=max(behind(0,p,vec2(cos(a),sin(a))*soft*(.4+.2*float(k))),0.); } return d*.25*DEEP; }
-vec3 gloss(vec3 N,vec3 V,float rough,float f0,float sh,float open,float cap){ float nv=clamp(dot(N,V),.04,1.),a=rough*rough; vec3 H=normalize(uKey+V); float nl=clamp(dot(N,uKey),0.,1.); vec3 c=uKeyCol*sh*nl*min(ggx(max(dot(N,H),0.),a)*smithv(max(nl,.02),nv,a),cap)*fres(f0,max(dot(V,H),0.)); vec3 R=reflect(-V,N); float F=f0+(max(1.-rough*1.6,f0)-f0)*pow(1.-nv,5.); return c+envM(R,1.2+rough*6.5)*F*mix(.06,1.,open*open)*uSkyD[0].w*.50; }
+vec3 gloss(vec3 N,vec3 V,float rough,float f0,float sh,float open,float cap){ float nv=clamp(dot(N,V),.04,1.),a=rough*rough; vec3 H=normalize(uKey+V); float nl=clamp(dot(N,uKey),0.,1.); vec3 c=uKeyCol*sh*nl*min(ggx(max(dot(N,H),0.),a)*smithv(max(nl,.02),nv,a),cap)*fres(f0,max(dot(V,H),0.)); vec3 R=reflect(-V,N); float F=f0+(max(1.-rough*1.6,f0)-f0)*pow(abs(1.-nv),5.); return c+envM(R,1.2+rough*6.5)*F*mix(.06,1.,open*open)*uSkyD[0].w*.50; }
 "#
 
 /// The frog's skin. `rp` and `tg.xyz` are where the point and its normal lie on the resting frog.
@@ -824,9 +824,9 @@ void main(){
   if(brown>0.){ float bl=smoothstep(.47,.56,noise(p*.17+.55).r+.10*(n2.r-.5)); vec3 b0=mix(vec3(.33,.185,.060),vec3(.20,.085,.022),bl); b0=mix(b0,vec3(.46,.30,.10),smoothstep(.05,.0,abs(ax-.62-.1*n1.r))*smoothstep(1.4,.6,p.z)*.6*(1.-limb)); float band=smoothstep(.17,.09,abs(p.y-.10-.05*p.z))*smoothstep(-.7,.1,p.z)*smoothstep(.45,.8,ax)*(1.-limb); b0=mix(b0,vec3(.050,.022,.008),band*.9); b0*=.8+.4*n3.r; vec3 bb=mix(cream*vec3(.95,.85,.65),b0,seg(-.30,.05,up)); float cross_=limb*smoothstep(.35,.6,sin(ax*5.5+n1.r*3.))*.7; bb=mix(bb,vec3(.085,.036,.012),cross_*seg(-.1,.3,up)); bb=mix(bb,vec3(.42,.24,.085),end*.8); c=mix(c,bb,brown); }
   float h=0.;
   // Mouth, nostrils, ear, and the rim of the eye.
-  float my=mix(-.155,.005,seg(1.0,2.9,p.z))-.05*exp(-pow((p.z-1.15)/.25,2.)); float mz=seg(.86,1.02,p.z)*(1.-limb); float ml=exp(-pow((p.y-my)/.020,2.))*mz; h-=.022*exp(-pow((p.y-my)/.034,2.))*mz; c*=1.-.80*ml; c=mix(c,cream,smoothstep(.0,-.10,p.y-my)*mz*(1.-brown*.3)*.8);
-  vec3 no=vec3(ax-.150,p.y-.135,p.z-2.875); float ns=dot(no,no*vec3(1.2,1.6,.8)); c*=1.-.92*exp(-ns/.0011); h-=.018*exp(-ns/.0022)-.012*exp(-pow((sqrt(ns)-.07)/.03,2.));
-  vec2 te=vec2(p.z-.93,p.y-.11)*vec2(1.,.95); float tr=length(te); float ts=smoothstep(.6,.8,ax)*(1.-limb); h+=(.014*exp(-pow((tr-.165)/.028,2.))-.012*smoothstep(.15,.05,tr))*ts; c*=1.-.25*ts*smoothstep(.17,.13,tr);
+  float my=mix(-.155,.005,seg(1.0,2.9,p.z))-.05*exp(-pow(abs((p.z-1.15)/.25),2.)); float mz=seg(.86,1.02,p.z)*(1.-limb); float ml=exp(-pow(abs((p.y-my)/.020),2.))*mz; h-=.022*exp(-pow(abs((p.y-my)/.034),2.))*mz; c*=1.-.80*ml; c=mix(c,cream,smoothstep(.0,-.10,p.y-my)*mz*(1.-brown*.3)*.8);
+  vec3 no=vec3(ax-.150,p.y-.135,p.z-2.875); float ns=dot(no,no*vec3(1.2,1.6,.8)); c*=1.-.92*exp(-ns/.0011); h-=.018*exp(-ns/.0022)-.012*exp(-pow(abs((sqrt(ns)-.07)/.03),2.));
+  vec2 te=vec2(p.z-.93,p.y-.11)*vec2(1.,.95); float tr=length(te); float ts=smoothstep(.6,.8,ax)*(1.-limb); h+=(.014*exp(-pow(abs((tr-.165)/.028),2.))-.012*smoothstep(.15,.05,tr))*ts; c*=1.-.25*ts*smoothstep(.17,.13,tr);
   vec3 ec=vec3(.70,.46,1.62); float er=distance(vec3(ax,p.yz),ec)/.43; float eo=dot(normalize(vec3(ax,p.yz)-ec),normalize(vec3(.86,.20,.42))); float rim=smoothstep(.40,.62,eo)*smoothstep(1.30,1.12,er)*(1.-limb); c=mix(c,mix(vec3(.12,.16,.030),vec3(.05,.022,.008),brown),rim*.85);
   // Fine grain on top, small bumps below.
   float fine=clamp(1.5-length(dFdx(p))*34.,0.,1.); h+=(noise(p*2.3).b-.4)*.012*fine*mix(.55,1.,seg(.1,-.4,n.y)*(1.-limb))+(noise(p*.6).r-.5)*.022;
@@ -866,7 +866,7 @@ const FS_FROG_DROP: str = r#"
 in vec3 wp,wn,lp; in mat3 fr; out vec4 o; uniform vec4 uFrog; uniform vec4 uBase;
 void main(){
   vec3 V=normalize(uEye-wp),N=normalize(wn); float nv=clamp(dot(N,V),.03,1.); vec3 T=refract(-V,N,.75); vec3 n2=normalize(reflect(N,T)+T*.2); vec3 T2=refract(T,-n2,1.2); if(dot(T2,T2)<.1) T2=T; T2=normalize(mix(T,T2,.7)); float sh=lit(0,wp+N*.06,.01,.03);
-  vec3 seen=envM(T2,2.2)*1.05; float inner=clamp(.5-.62*dot(N,uKey),0.,1.); inner*=inner; seen=mix(seen,uBase.rgb*(uKeyCol*(.05+.75*inner)*(.35+.65*sh)+envM(vec3(0.,1.,0.),5.)*.9)*(1.-.5*pow(1.-nv,2.)),smoothstep(.45,-.25,T2.y)*uBase.w); float sun=max(dot(T2,uKey),0.); vec3 c=seen*.93+uKeyCol*sh*(pow(sun,10.)*.16+pow(sun,70.)*2.2)*mix(vec3(1.),uBase.rgb*3.+.2,.35*uBase.w);
+  vec3 seen=envM(T2,2.2)*1.05; float inner=clamp(.5-.62*dot(N,uKey),0.,1.); inner*=inner; seen=mix(seen,uBase.rgb*(uKeyCol*(.05+.75*inner)*(.35+.65*sh)+envM(vec3(0.,1.,0.),5.)*.9)*(1.-.5*pow(abs(1.-nv),2.)),smoothstep(.45,-.25,T2.y)*uBase.w); float sun=max(dot(T2,uKey),0.); vec3 c=seen*.93+uKeyCol*sh*(pow(abs(sun),10.)*.16+pow(abs(sun),70.)*2.2)*mix(vec3(1.),uBase.rgb*3.+.2,.35*uBase.w);
   vec3 R=reflect(-V,N); c=mix(c,envM(R,1.4)*1.3,fres(.02,nv)); vec3 H=normalize(uKey+V); c+=uKeyCol*sh*min(ggx(max(dot(N,H),0.),.02)*.25,80.)*fres(.02,max(dot(V,H),0.))*step(0.,dot(N,uKey));
   o=vec4(c,uFrog.z); if(uFrog.w>0.){ float k=uFrog.w*nv; o=vec4(c*(1.-k),k); }
 }
@@ -877,7 +877,7 @@ const FS_FROG_SHEET: str = r#"
 in vec3 wp,wn; in vec4 tg; out vec4 o; uniform vec4 uFrog;
 void main(){
   // The lip tears into fingers as it is thrown out; a round bead of water runs along the torn edge.
-  float a=tg.y*6.28318,f=.5+.5*sin(a*19.+2.2*sin(a*5.)+1.3*sin(a*2.)),cut=mix(1.,.60+.40*pow(f,1.8),uFrog.x),lip=tg.x; if(lip>cut) discard;
+  float a=tg.y*6.28318,f=.5+.5*sin(a*19.+2.2*sin(a*5.)+1.3*sin(a*2.)),cut=mix(1.,.60+.40*pow(abs(f),1.8),uFrog.x),lip=tg.x; if(lip>cut) discard;
   float bead=smoothstep(cut-.13,cut-.05,lip),side=(lip-cut+.065)/.065;
   vec3 V=normalize(uEye-wp),N=normalize(wn); if(dot(N,V)<0.) N=-N; vec4 n1=noise(vec3(wp.xy*.10,wp.z*.10+uTime*.3)); N=normalize(N+(n1.rgb-.5)*.7+vec3(0.,1.,0.)*clamp(side,-1.,1.)*bead*.9);
   float nv=clamp(dot(N,V),.10,1.),F=clamp(fres(.022,nv)*1.2,0.,1.); vec3 R=reflect(-V,N),H=normalize(uKey+V),B=refract(-V,N,.75);
@@ -893,7 +893,7 @@ float veins(vec2 p,float s,float w){ float ax=abs(p.x),d=ax/(.10*(1.-.75*s)+.02)
 void main(){
   vec3 V=normalize(uEye-wp),N=normalize(wn); float under=tg2.x; float x=rp.x,z=rp.z,ax=abs(x),w=tg.x,s=tg.y; vec3 q=vec3(x,z,uLeafA.w)*.05;
   // Main rib, side veins that curve toward the tip, and the fine net between them.
-  float px=length(dFdx(rp))+length(dFdy(rp)); float mid=exp(-pow(ax/(.10*(1.-.75*s)+.02),2.)); float ph=(z-ax*.62-.035*ax*ax)*uLeafA.x; float fv=abs(fract(ph)-.5)*2.; float vw=.10+px*uLeafA.x*.7; float side=smoothstep(1.-vw,1.-vw*.15,fv)*smoothstep(1.02,.85,w); float na=clamp(1.4-px*7.,0.,1.); vec4 cell=noise(vec3(x*.62,z*.62,.3)); float net=smoothstep(.40,.15,cell.b)*na; float v2=abs(fract(ph*5.+.35*noise(q*3.).r+ax*1.4)-.5)*2.; net=max(net*.7,smoothstep(.90,.99,v2)*.45*na*(1.-side));
+  float px=length(dFdx(rp))+length(dFdy(rp)); float mid=exp(-pow(abs(ax/(.10*(1.-.75*s)+.02)),2.)); float ph=(z-ax*.62-.035*ax*ax)*uLeafA.x; float fv=abs(fract(ph)-.5)*2.; float vw=.10+px*uLeafA.x*.7; float side=smoothstep(1.-vw,1.-vw*.15,fv)*smoothstep(1.02,.85,w); float na=clamp(1.4-px*7.,0.,1.); vec4 cell=noise(vec3(x*.62,z*.62,.3)); float net=smoothstep(.40,.15,cell.b)*na; float v2=abs(fract(ph*5.+.35*noise(q*3.).r+ax*1.4)-.5)*2.; net=max(net*.7,smoothstep(.90,.99,v2)*.45*na*(1.-side));
   vec4 n1=noise(q),n2=noise(q*5.3+.2); vec3 c=mix(vec3(.022,.095,.010),vec3(.060,.175,.018),n1.r*.7+n2.r*.35); c=mix(c,vec3(.12,.24,.045),mid*.8+side*.45); c=mix(c,c*1.25+vec3(.035,.045,.02),under); float spot=smoothstep(.72,.80,noise(q*2.1+.7).r)*uLeafA.z; c=mix(c,vec3(.17,.10,.025),spot*.8); float rim=smoothstep(.965,1.,w); c=mix(c,vec3(.15,.13,.03),rim*.6);
   float ha=clamp(1.5-px*5.,0.,1.),fl=under>.5?-1.6:1.; vec2 e=vec2(.02,0.); float h0=veins(vec2(x,z),s,w); vec2 sl=vec2(veins(vec2(x,z)+e,s,w)-h0,veins(vec2(x,z)+e.yx,s,w)-h0)/.02*ha*fl;
   // World directions of the leaf's own two axes.
@@ -952,9 +952,9 @@ void main(){
   // Discs.
   for(int l=0;l<3;l++){ float s=uDim.y*(.6+.5*float(l)); vec2 g=at/s+float(l)*17.3,id=floor(g);
     for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); vec2 ce=(q+.5+(vec2(h1(q),h1(q+7.7))-.5)*.9-float(l)*17.3)*s; vec3 dc=vec3(cos(ce.y)*sin(ce.x),sin(ce.y),cos(ce.y)*cos(ce.x)); float sun=max(dot(dc,uKey),0.); if(h1(q+11.3)>uDim.z*(.22+.9*sun*sun)) continue; float r=length((at-ce)/s)/(.26+.20*h1(q+3.1)); c+=mix(vec3(.55,.85,.30),vec3(1.,.90,.62),.3+.7*h1(q+2.2))*uTint*uDim.w*smoothstep(1.,.88,r)*(.80+.25*smoothstep(.5,.96,r))*(.15+.85*h1(q+5.)*h1(q+5.)); } }
-  float k=max(dot(d,uKey),0.); vec3 hz=uKeyCol*vec3(.62,1.,.50); c+=hz*(pow(k,5.)*.016+pow(k,28.)*.060)*uBlur.z;
+  float k=max(dot(d,uKey),0.); vec3 hz=uKeyCol*vec3(.62,1.,.50); c+=hz*(pow(abs(k),5.)*.016+pow(abs(k),28.)*.060)*uBlur.z;
   // Shafts of light through the haze.
-  vec3 kx=normalize(cross(uKey,vec3(0.,1.,0.))),ky=cross(kx,uKey); float ra=atan(dot(d,ky),dot(d,kx)); float sh=texture(uNoise,vec3(ra*.35,uTime*.006,.2)).r*.6+texture(uNoise,vec3(ra*1.1,uTime*.010,.6)).r*.4; c+=hz*smoothstep(.46,.74,sh)*pow(k,2.)*.050*uBlur.z;
+  vec3 kx=normalize(cross(uKey,vec3(0.,1.,0.))),ky=cross(kx,uKey); float ra=atan(dot(d,ky),dot(d,kx)); float sh=texture(uNoise,vec3(ra*.35,uTime*.006,.2)).r*.6+texture(uNoise,vec3(ra*1.1,uTime*.010,.6)).r*.4; c+=hz*smoothstep(.46,.74,sh)*pow(abs(k),2.)*.050*uBlur.z;
   o=vec4(c,0.);
 }
 "#

@@ -17,7 +17,7 @@ void main(){
   if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<0.) N=-N; float mat=floor(tg.x+.001),u=tg.z,a=tg.w; vec3 q=rp; float px=length(dFdx(rp))+length(dFdy(rp)); float near=clamp(1.5-px*900.,0.,1.);
   vec3 c=vec3(.020,.023,.032),thru=vec3(0.); float ro=.86,f0=.03,ao=1.,h=0.,wet=uWet.x; vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3); vec3 we=sin(q*2100.); float weave=(we.x*we.y+we.z*we.y)*.00012*near;
   if(mat>13.5){ // cape: heavy wool outside, a dark red lining; the hem is worn into long points
-    float tail=.5+.5*cos((a-.5)*18.85); float hem=1.-.15*pow(1.-tail,1.4)-.018*noise(vec3(a*9.,.3,.1)).r; if(u>hem) discard;
+    float tail=.5+.5*cos((a-.5)*18.85); float hem=1.-.15*pow(abs(1.-tail),1.4)-.018*noise(vec3(a*9.,.3,.1)).r; if(u>hem) discard;
     vec4 k=noise(vec3(a*3.,u*2.4,.4)); vec3 cl=sin(vec3(a*1900.,u*1400.,0.)); c=mix(vec3(.0105,.0125,.019),vec3(.018,.021,.031),k.r); h=(k.g-.5)*.003+cl.x*cl.y*.0001*near; if(gl_FrontFacing) c=vec3(.085,.009,.011)*(.7+.6*k.r); c*=1.-.35*smoothstep(hem-.025,hem-.018,u); ro=.92; thru=c*.6;
   } else if(mat<.5){ // gloves
     float kn=wt(a-.98,.22); c=vec3(.016,.017,.022)*(.7+.6*n2.r); h=(n2.g-.5)*.0016+weave; ro=mix(.78,.5,kn);
@@ -44,7 +44,7 @@ void main(){
 
 /// The opening for the eyes, on the resting face: below 0 inside, 1 a finger's width out.
 const NIN_SLIT: str = r#"
-float slit(vec3 p){ float x=abs(p.x),y=p.y-.035-.07*x*x; float r=pow(pow(x/.72,4.)+pow(abs(y)/(y>0.?.225:.185),2.6),.33); return p.z<-.75?9.:(r-1.)*3.2; }
+float slit(vec3 p){ float x=abs(p.x),y=p.y-.035-.07*x*x; float r=pow(abs(pow(abs(x/.72),4.)+pow(abs(y)/(y>0.?.225:.185),2.6)),.33); return p.z<-.75?9.:(r-1.)*3.2; }
 "#
 /// Cloth over the head: stretched across hollows, rolled where it is folded back at the eyes.
 const NIN_VS_HOOD: str = r#"
@@ -62,10 +62,10 @@ const NIN_FS_HOOD: str = r#"
 in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; 
 void main(){
   float e=slit(rp); if(e<0.||rp.y<-2.05||tg2.w>.5) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N;
-  float mask=smoothstep(.02,-.02,rp.y+.20-.10*abs(rp.x)); float az=atan(rp.x,rp.z+.62); float fold=relief(vec3(sin(az)*.35,rp.y*1.15+.16*az,cos(az)*.35)+.3)*.075+relief(vec3(rp.x*.4,rp.y*1.3,rp.z*.4)+.7)*.022; float band=exp(-pow((rp.y+.24-.10*abs(rp.x))/.020,2.)); vec3 we=sin(rp*vec3(330.)); float weave=(we.x*we.y+we.z*we.y)*.0012*clamp(1.4-length(dFdx(rp))*260.,0.,1.);
+  float mask=smoothstep(.02,-.02,rp.y+.20-.10*abs(rp.x)); float az=atan(rp.x,rp.z+.62); float fold=relief(vec3(sin(az)*.35,rp.y*1.15+.16*az,cos(az)*.35)+.3)*.075+relief(vec3(rp.x*.4,rp.y*1.3,rp.z*.4)+.7)*.022; float band=exp(-pow(abs((rp.y+.24-.10*abs(rp.x))/.020),2.)); vec3 we=sin(rp*vec3(330.)); float weave=(we.x*we.y+we.z*we.y)*.0012*clamp(1.4-length(dFdx(rp))*260.,0.,1.);
   vec3 n=bump(N,wp,fold+weave+mask*.012-band*.010*smoothstep(.2,.5,e)); vec3 c=mix(vec3(.019,.022,.032),vec3(.015,.017,.024),mask)*(.7+.6*noise(rp*.8).r); float ao=mix(.45,1.,smoothstep(0.,.12,e))*(1.-.4*band); float a=.86,nv=clamp(dot(n,V),.05,1.); vec3 r=vec3(0.);
-  for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.012,.05),nl=max(dot(n,L),0.); if(s*nl<=0.) continue; vec3 H=normalize(L+V); r+=Lc*s*nl*(c/PI+ggx(max(dot(n,H),0.),a)*smithv(nl,nv,a)*fres(.03,max(dot(V,H),0.))); r+=Lc*s*.018*pow(1.-nv,3.)*smoothstep(-.6,.4,dot(-V,L)); }
-  vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w*ao+vec3(.016,.024,.038)*pow(1.-nv,3.)*ao; o=vec4(r,1.);
+  for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.012,.05),nl=max(dot(n,L),0.); if(s*nl<=0.) continue; vec3 H=normalize(L+V); r+=Lc*s*nl*(c/PI+ggx(max(dot(n,H),0.),a)*smithv(nl,nv,a)*fres(.03,max(dot(V,H),0.))); r+=Lc*s*.018*pow(abs(1.-nv),3.)*smoothstep(-.6,.4,dot(-V,L)); }
+  vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w*ao+vec3(.016,.024,.038)*pow(abs(1.-nv),3.)*ao; o=vec4(r,1.);
 }
 "#
 

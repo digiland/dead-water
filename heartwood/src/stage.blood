@@ -372,7 +372,7 @@ fn person(m: Take, t: f32) needs { Gl } {
     ])
     set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), if her { 0.7 } else { 0.9 }, if her { 0.78 } else { 0.25 }, 0.0])
     set("uTone2", if her { [0.315, 0.18, 0.0, 0.0] } else { [0.315, 0.30, 0.0, 0.0] })
-    set("uRoot", if her { [0.022, 0.010, 0.006, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
+    set("uRoot", if her { [0.046, 0.0205, 0.0115, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
     set("uPaint", [0.012, 0.055, 0.050, 0.0])
     set("uMud", [m.mud, if her { 1.0 } else { -1.0 }, 0.0, 0.0])
 }
@@ -412,7 +412,7 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
         let steps: f32 = if kind == CROP { 8.0 } else { 6.0 }
         let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.55 } else { if kind == LASH { 0.0 } else { 0.62 } } }
         set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
-        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.034, 0.0170, 0.0095, 0.42] } else if kind == CROP { [0.150, 0.066, 0.034, 0.46] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
+        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.052, 0.0265, 0.0150, 0.42] } else if kind == CROP { [0.235, 0.112, 0.060, 0.46] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
         set("uFurB", [grey, if kind == DOWN { 0.22 } else { 1.0 }, wet, 0.0])
         // Lashes and down are fine enough already.
         let kids: u32 = if m.fov < 19.5 && (kind == BROW || kind == BEARD || kind == CROP) { 3 } else { 1 }
@@ -426,7 +426,7 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     set1("uPx", px)
     tex("uFur", 3, T_HAIR)
     set("uFurA", [32.0, NODES.to_f32(), 0.0068, 1.0])
-    let k = 1.0 - 0.36 * wet
+    let k = 1.0 - 0.20 * wet
     set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.39, 0.24, wet)])
     set("uFurB", [0.0, 1.0, wet, 0.6 - 0.2 * wet])
     let kids: u32 = if m.fov < 19.5 { 4 } else { 1 }

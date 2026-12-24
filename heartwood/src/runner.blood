@@ -35,13 +35,16 @@ const RUN_HOLD: f32 = 0.225
 const RUN_OVER: f32 = 0.33
 
 /// Footfalls of a steady run that puts his left foot on `z` at time `at`.
-fn run_steady(at: f32, z: f32, from: i64, to: i64) -> Vec<RunStep> {
+fn run_steady(at: f32, z: f32, from: i64, to: i64) -> Vec<RunStep> { run_strides(at, z, from, to, RUN_STRIDE, RUN_HOLD) }
+/// The same with steps of any length. Flat out he covers more ground and is longer off it.
+const RUN_LONG: f32 = 1.66
+fn run_strides(at: f32, z: f32, from: i64, to: i64, stride: f32, hold: f32) -> Vec<RunStep> {
     let out: Vec<RunStep> = []
     for i in from..to {
         let k = i.to_f32()
         let left = (i + 1000) % 2 == 0
         let r = rand((i + 1000).to_u32())
-        out.push(RunStep { at: at + k * RUN_BEAT, x: (if left { 0.062 } else { -0.062 }) + (if i == 0 { 0.0 } else { (r - 0.5) * 0.03 }), z: z + k * RUN_STRIDE, left, hold: RUN_HOLD, run: 1.0 })
+        out.push(RunStep { at: at + k * RUN_BEAT, x: (if left { 0.062 } else { -0.062 }) + (if i == 0 { 0.0 } else { (r - 0.5) * 0.03 }), z: z + k * stride, left, hold, run: 1.0 })
     }
     out
 }
@@ -140,10 +143,10 @@ fn run_foot(steps: Vec<RunStep>, t: f32, left: bool) -> RunFoot {
     let v0 = 0.0 - (run_along(steps, t0 + e) - run_along(steps, t0 - e)) / (2.0 * e) * long
     let v1 = 0.0 - (run_along(steps, t1 + e) - run_along(steps, t1 - e)) / (2.0 * e) * long
     let far = z1 - z0
-    let z = run_curve(u, [0.0, 0.17, 0.38, 0.56, 0.73, 0.89, 1.0], [z0, z0 - 0.05 * k + 0.09 * (1.0 - k), mix(z0 + far * 0.40, -0.27, k), mix(z0 + far * 0.66, 0.03, k), mix(z0 + far * 0.88, 0.27, k), z1 + 0.09 * k, z1], v0 * 0.55, v1 * 0.8)
+    let z = run_curve(u, [0.0, 0.17, 0.38, 0.56, 0.73, 0.89, 1.0], [z0, z0 - 0.05 * k + 0.09 * (1.0 - k), mix(z0 + far * 0.40, -0.33, k), mix(z0 + far * 0.66, 0.05, k), mix(z0 + far * 0.88, 0.35, k), z1 + 0.13 * k, z1], v0 * 0.55, v1 * 0.8)
     let g0 = off.ankle.y
     let base = mix(run_ground(a.x, a.z), run_ground(b.x, b.z), u)
-    let y = run_curve(u, [0.0, 0.17, 0.38, 0.56, 0.73, 0.89, 1.0], [g0, base + mix(0.21, 0.385, k), base + mix(0.19, 0.54, k), base + mix(0.16, 0.475, k), base + mix(0.14, 0.355, k), base + mix(0.12, 0.215, k), on.ankle.y], 1.6 * long * mix(0.4, 1.0, k), 0.0 - 0.9 * long * mix(0.6, 1.0, k))
+    let y = run_curve(u, [0.0, 0.17, 0.38, 0.56, 0.73, 0.89, 1.0], [g0, base + mix(0.21, 0.385, k), base + mix(0.19, 0.60, k), base + mix(0.16, 0.555, k), base + mix(0.14, 0.43, k), base + mix(0.12, 0.215, k), on.ankle.y], 1.6 * long * mix(0.4, 1.0, k), 0.0 - 0.9 * long * mix(0.6, 1.0, k))
     let side: f32 = if left { 1.0 } else { -1.0 }
     let x = mix(a.x, b.x, smooth(0.0, 1.0, u)) + side * 0.045 * std.f32.sin(u * 3.14159)
     let pitch = run_curve(u, [0.0, 0.15, 0.38, 0.60, 0.80, 1.0], [off.pitch, mix(0.75, 1.32, k), mix(0.45, 1.10, k), mix(0.12, 0.45, k), -0.06, on.pitch], 1.0, 0.0)
@@ -194,10 +197,10 @@ fn run_pose(d: [f32], steps: Vec<RunStep>, mind: RunMind, t: f32) -> Vec<math.Ma
     let puff = std.f32.sin(t * TAU * mind.rate) * mind.breath
     let ground = run_ground(0.0, along)
     let heave = 0.010 * puff
-    let hips = vec(0.012 * run_between(steps, t - 0.10, 1.0, -1.0), ground + mix(0.950, 0.905, k) + mix(0.010, 0.036, k) * bob, along)
+    let hips = vec(0.012 * run_between(steps, t - 0.10, 1.0, -1.0), ground + mix(0.950, 0.890, k) + mix(0.010, 0.044, k) * bob, along)
     let bear = std.f32.sin(clamp01(since / steps[i].hold) * 3.14159) * (if steps[i].left { 1.0 } else { -1.0 })
-    let pel = run_euler(mix(0.03, 0.15, k), 0.0 - 0.15 * s, 0.085 * bear * mix(0.4, 1.0, k))
-    let chest = run_euler(mix(0.05, 0.21, k) + 0.022 * k * std.f32.cos(bob_at * TAU + 0.6) + 0.035 * mind.breath * (1.0 - k) - 0.020 * puff, 0.23 * late, 0.0 - 0.045 * bear * k)
+    let pel = run_euler(mix(0.03, 0.34, k), 0.0 - 0.20 * s, 0.085 * bear * mix(0.4, 1.0, k))
+    let chest = run_euler(mix(0.05, 0.60, k) + 0.022 * k * std.f32.cos(bob_at * TAU + 0.6) + 0.035 * mind.breath * (1.0 - k) - 0.020 * puff, 0.23 * late, 0.0 - 0.045 * bear * k)
     let skull = run_euler(mind.look_y + 0.02 * k * std.f32.cos(bob_at * TAU + 1.0) + mix(0.03, 0.05, k), mind.look_x + 0.03 * late, 0.0)
     let j0 = run_joint(d, 0)
     m[0] = run_bone(pel, j0, hips.add(vec(0.0, 0.021, 0.0)))
@@ -224,7 +227,7 @@ fn run_pose(d: [f32], steps: Vec<RunStep>, mind: RunMind, t: f32) -> Vec<math.Ma
         // Arms swing against the legs, elbows bent, the hands drawing in as they come forward.
         let sw = 0.0 - sg * run_between(steps, t - 0.015, 1.0, -1.0)
         let frame = run_half(run_euler(0.0, 0.16 * late, 0.0), chest, 0.35)
-        let up = mix(0.02, -0.20, k) + mix(0.42, 0.66, k) * sw * (if k < 0.02 { 0.0 } else { 1.0 })
+        let up = mix(0.02, -0.26, k) + mix(0.42, 0.92, k) * sw * (if k < 0.02 { 0.0 } else { 1.0 })
         let clav = chest.mul(run_euler(0.0, 0.0 - sg * 0.10 * sw * k, sg * (0.05 * k + 0.030 * puff + 0.03 * mind.breath)))
         let bend = mix(0.42, mix(1.42, 1.78, smooth(-0.6, 0.9, sw)), k) + 0.05 * std.f32.cos(bob_at * TAU) * k
         let out = mix(0.16, 0.24, k) - 0.05 * sw * k
@@ -425,7 +428,7 @@ vec3 bump(vec3 N,vec3 p,float h){ vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=c
 float holes(vec3 p){ vec3 u=normalize(cross(uKey,vec3(.1,.2,1.))),v=cross(uKey,u); vec2 q=vec2(dot(p,u),dot(p,v)); float a=noiz(vec3(q*.045,.31)).r*.65+noiz(vec3(q*.13,.77)).r*.35; return mix(1.,smoothstep(.40,.60,a),uAirCol.w); }
 float shade(vec3 p,vec3 N){ vec3 s=(uSM*vec4(p+N*.012,1.)).xyz*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.) return 1.; float r=fract(hash(gl_FragCoord.xy)+uJit)*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=texture(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uNear.x*sqrt((float(k)+.5)/4.),s.z-.0012)); } return v*.25; }
 // Air: thin near, silver far away, brighter toward the light.
-vec3 airGlow(vec3 d){ float k=max(dot(d,uKey),0.); return uAirCol.rgb*(.45+.55*smoothstep(-.35,.5,d.y))+uKeyCol*(.008*pow(k,3.)+.034*pow(k,16.)); }
+vec3 airGlow(vec3 d){ float k=max(dot(d,uKey),0.); return uAirCol.rgb*(.45+.55*smoothstep(-.35,.5,d.y))+uKeyCol*(.008*pow(abs(k),3.)+.034*pow(abs(k),16.)); }
 vec3 air(vec3 c,vec3 p){ vec3 d=p-uEye; float l=length(d); d/=l; float dens=uAir.x*exp(-max(p.y,0.)*uAir.y*.5); float f=1.-exp(-max(l-uAir.z,0.)*dens); return mix(c,airGlow(d),f*uAir.w); }
 // Light from the whole forest on a surface facing N; `ao` is how much of it gets there.
 vec3 around(vec3 N,float ao){ return (envM(N,6.)*.72+envM(normalize(N+vec3(0.,.6,0.)),7.)*.28+vec3(.115,.135,.125)*(.75+.35*N.y))*ao; }
@@ -435,7 +438,7 @@ vec3 surface(vec3 p,vec3 N,vec3 V,vec3 c,float ro,float f0,vec3 thru,float ao,fl
   { vec3 q=dFdx(N),w=dFdy(N); float a=ro*ro; ro=sqrt(sqrt(clamp(a*a+min(.5*(dot(q,q)+dot(w,w)),.25),0.,1.))); }
   float nv=clamp(abs(dot(N,V)),.04,1.),a=max(ro*ro,.02); float nl=dot(N,uKey); vec3 H=normalize(uKey+V); float nh=max(dot(N,H),0.),vh=max(dot(V,H),0.); vec3 L=uKeyCol*sh; vec3 r=vec3(0.);
   if(nl>0.) r+=L*nl*(c/PI+min(ggx(nh,a)*smithv(nl,nv,a),16.)*fres(f0,vh)*gloss); r+=L*thru*max(-nl,0.)/PI*(.55+.9*pow(max(dot(-V,uKey),0.),3.));
-  r+=c*around(N,ao)+c*uNear.y*vec3(.9,1.,.97)*ao*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.); r+=thru*around(-N,ao)*.6; vec3 R=reflect(-V,N); R.y=mix(R.y,abs(R.y),.5); float f=f0+(max(1.-ro,f0)-f0)*pow(1.-nv,5.); r+=min(envM(R,1.+ro*5.5),vec3(1.6))*f*ao*gloss; return r;
+  r+=c*around(N,ao)+c*uNear.y*vec3(.9,1.,.97)*ao*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.); r+=thru*around(-N,ao)*.6; vec3 R=reflect(-V,N); R.y=mix(R.y,abs(R.y),.5); float f=f0+(max(1.-ro,f0)-f0)*pow(abs(1.-nv),5.); r+=min(envM(R,1.+ro*5.5),vec3(1.6))*f*ao*gloss; return r;
 }
 "#
 
@@ -447,11 +450,11 @@ void main(){
   float az=(uv.x-.5)*6.2831853,el=(uv.y-.5)*3.14159265; vec3 d=vec3(cos(el)*sin(az),sin(el),-cos(el)*cos(az)); vec3 q=d*vec3(1.,1.2,1.);
   float big=n(q*.5+.13),mid=n(q*1.6+.4),fin=b(q*3.3),tiny=b(q*7.7); float k=max(dot(d,uKey),0.); float along=abs(d.z);
   // The path cuts a gap in the canopy, open ahead and behind.
-  float open=smoothstep(.62,.80,big*.34+mid*.30+tiny*.14+.34*smoothstep(.9,.2,abs(d.x))*smoothstep(-.05,.5,d.y)+.32*pow(k,4.));
-  vec3 sky=vec3(.80,.93,.98)*uWood.x*(.8+.5*smoothstep(0.,1.,d.y))+vec3(1.,.97,.88)*uWood.y*pow(k,18.);
-  vec3 leaf=mix(vec3(.010,.022,.010),vec3(.045,.085,.030),fin*fin*1.4)*(.5+1.2*max(d.y,0.))*uWood.x+vec3(.10,.17,.045)*uWood.x*pow(k,2.)*fin*.6;
+  float open=smoothstep(.62,.80,big*.34+mid*.30+tiny*.14+.34*smoothstep(.9,.2,abs(d.x))*smoothstep(-.05,.5,d.y)+.32*pow(abs(k),4.));
+  vec3 sky=vec3(.80,.93,.98)*uWood.x*(.8+.5*smoothstep(0.,1.,d.y))+vec3(1.,.97,.88)*uWood.y*pow(abs(k),18.);
+  vec3 leaf=mix(vec3(.010,.022,.010),vec3(.045,.085,.030),fin*fin*1.4)*(.5+1.2*max(d.y,0.))*uWood.x+vec3(.10,.17,.045)*uWood.x*pow(abs(k),2.)*fin*.6;
   vec3 c=mix(leaf,sky,open*smoothstep(-.02,.20,d.y));
-  vec3 mist=vec3(.40,.50,.44)*uWood.x*(.55+.8*pow(k,2.))*uWood.z; float hz=exp(-abs(d.y-.09)*5.); c=mix(c,mist*(.5+.8*mid),hz*.75);
+  vec3 mist=vec3(.40,.50,.44)*uWood.x*(.55+.8*pow(abs(k),2.))*uWood.z; float hz=exp(-abs(d.y-.09)*5.); c=mix(c,mist*(.5+.8*mid),hz*.75);
   for(int i=0;i<2;i++){ float f=float(i),m=14.+f*10.; float x=uv.x*m+f*.37+.25*n(vec3(uv.x*2.,d.y*.3,f)); float id=floor(x); float r=fract(sin(id*91.7+f*17.)*4375.5); float w=.07+.12*r; float t=smoothstep(w,w*.8,abs(fract(x)-.5))*step(.35,r)*smoothstep(-.3,-.12,d.y)*smoothstep(1.,.35,d.y); c=mix(c,mix(vec3(.012,.018,.012),mist*.5,.25+f*.35),t*.85); }
   float g=smoothstep(-.03,-.30,d.y); c=mix(c,vec3(.028,.030,.018)*uWood.x*(.4+.9*fin),g);
   o=vec4(c,1.);
@@ -473,6 +476,19 @@ in float cut; out vec4 o; void main(){ if(cut<0.) discard; o=vec4(0.,0.,0.,1.); 
 const RUN_FS_MAN: str = r#"
 in vec3 wp,wn,rp; in vec4 tg; in float cut; out vec4 o; uniform vec4 uSkinC,uShirtC,uTrouC;
 float wt(float x,float w){ return exp(-x*x/(w*w)); }
+// Folds a shirt always has: pulled from the armpit across the chest, bloused above the belt, ringed
+// round the elbow. Soft rounded crests with wide shallow valleys between them; about -.4 to 1.
+float crest(float x){ float s=.5+.5*sin(x); return s*s*1.4-.4; }
+float folds(vec3 q,float u,float a){
+  float w1=noise(q*.9+.37).r-.5,w2=noise(q*2.3+.71).g,ax=abs(q.x),v=0.,some=smoothstep(.25,.65,w2);
+  if(ax>uShirtC.a&&u<2.){ v+=crest(u*6.5+w1*3.+sin(a)*1.1)*exp(-u*u*.8)*(.55+.45*cos(a-1.2)); v+=.45*crest(u*2.7-a+w1*3.)*smoothstep(.3,-.8,u)*smoothstep(-2.6,-1.6,u)*some; return v; }
+  float az=atan(q.x,q.z+.01); vec2 d=vec2(ax-uShirtC.a*.92,(u-3.35)*.1); float r=length(d),th=atan(d.y,-d.x);
+  v+=crest(th*5.+w1*2.5)*smoothstep(.02,.08,r)*smoothstep(.22,.08,r)*.8;
+  v+=crest(az*9.+w1*3.+sin(u*1.3)*.5)*smoothstep(-.05,.15,u)*smoothstep(1.7,.2,u)*(.35+.65*some);
+  v+=crest(az*6.+w1*3.)*smoothstep(-.10,-.40,u)*.5*(.4+.6*some);
+  v+=.35*crest(u*1.9+abs(az)*1.4+w1*3.)*smoothstep(.8,1.6,u)*smoothstep(3.4,2.4,u)*some;
+  return v;
+}
 void main(){
   if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<-.25) N=-N; float mat=floor(tg.x+.001),u=tg.z,a=tg.w; vec3 q=rp; float px=length(dFdx(rp))+length(dFdy(rp)); float near=clamp(1.5-px*900.,0.,1.);
   vec3 c=vec3(.3),thru=vec3(0.); float ro=.6,f0=.04,ao=1.,h=0.; float wet=uWet.x; vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3);
@@ -485,6 +501,7 @@ void main(){
     if(abs(q.x)>uShirtC.a&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=(noise(vec3(u*1.7-a*.16,a*.3,.8)).g-.5)*.004*(1.-hem); }
     else { float fore=step(.05,q.z),pk=wt(q.x,.017)*fore*step(1.0,q.y); h+=pk*.0010-.0008*wt(abs(q.x)-.0145,.0012)*fore; for(int i=0;i<5;i++){ vec2 b=vec2(q.x,q.y-1.08-.075*float(i)); float r=length(b); if(q.z>.05&&r<.0075){ h+=.0022*smoothstep(.0075,.0055,r); c=mix(c,vec3(.05,.03,.018),.9); } } if(u>5.9) h+=.001*smoothstep(5.95,6.05,u);
       float yoke=wt(q.y-1.415+.05*abs(q.x),.0016)*step(q.z,0.); h-=.0014*yoke; }
+    float fo=folds(q,u,a); h+=fo*.0060; ao*=mix(.80,1.,smoothstep(-.35,.25,fo)); c*=.97+.06*fo;
     vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.56,soak); ro=mix(.95,.52,soak); f0=.03; thru=c*.10;
   } else if(mat<2.5){ // trousers
     c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.017+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.62,soak); ro=mix(.97,.80,soak); f0=.020; thru=c*.05;
@@ -967,7 +984,7 @@ const RUN_VS_BLADE: str = r#"
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt; invariant gl_Position;
 uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn,lp; out vec2 mt; out float cut; flat out float id;
 vec3 turn(vec3 p,vec3 k,float a){ return p*cos(a)+cross(k,p)*sin(a)+k*dot(k,p)*(1.-cos(a)); }
-void main(){ mat3 m=mat3(aAt); vec2 b=vec2(aAt[0].w,aAt[2].w); float n=length(b); vec3 k=n>1e-5?vec3(b.y,0.,-b.x)/n:vec3(1.,0.,0.); float a=n*pow(aMat.y,.75); vec3 w=turn(m*aPos,k,a)+aAt[3].xyz; id=aAt[1].w; wp=w; wn=turn(m*aN,k,a); lp=aPos*3.; mt=aMat; cut=dot(vec4(wp,1.),uClip); gl_Position=uProj*vec4(wp,1.); }
+void main(){ mat3 m=mat3(aAt); vec2 b=vec2(aAt[0].w,aAt[2].w); float n=length(b); vec3 k=n>1e-5?vec3(b.y,0.,-b.x)/n:vec3(1.,0.,0.); float a=n*pow(abs(aMat.y),.75); vec3 w=turn(m*aPos,k,a)+aAt[3].xyz; id=aAt[1].w; wp=w; wn=turn(m*aN,k,a); lp=aPos*3.; mt=aMat; cut=dot(vec4(wp,1.),uClip); gl_Position=uProj*vec4(wp,1.); }
 "#
 
 /// Leaves, stalks, litter, stones and roots. `uKind`: 0 live leaf, 1 dead leaf, 2 stone or root.
@@ -976,9 +993,9 @@ in vec3 wp,wn,lp; in vec2 mt; in float cut; flat in float id; out vec4 o; unifor
 void main(){
   if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<0.) N=-N; vec3 c,thru=vec3(0.); float ro=.4,ao=1.; float px=length(fwidth(mt)); float near=clamp(1.3-px*9.,0.,1.);
   if(uKind.x>1.5||mt.x>3.5){ vec4 a=noise(wp*2.3),b=noise(wp*9.); c=mix(vec3(.055,.040,.026),vec3(.030,.048,.016),smoothstep(.45,.65,a.r+.25*N.y))*(.6+.8*b.g); N=bump(N,wp,(b.g-.5)*.010); ro=.34; ao=.55+.45*smoothstep(-.3,.8,N.y); }
-  else if(uKind.x>.5){ float v=abs(mt.x); vec4 a=noise(vec3(mt*.4,id*3.)); c=mix(vec3(.090,.048,.020),vec3(.17,.115,.040),id)*(.5+.8*a.r); c=mix(c,vec3(.05,.07,.02),step(.82,id)); float ve=exp(-pow(v/.06,2.)); c*=1.+.5*ve; ro=.28; thru=c*.4; ao=.75; N=bump(N,wp,.0008*sin((mt.y*9.-v*2.)*6.283)*near); }
+  else if(uKind.x>.5){ float v=abs(mt.x); vec4 a=noise(vec3(mt*.4,id*3.)); c=mix(vec3(.090,.048,.020),vec3(.17,.115,.040),id)*(.5+.8*a.r); c=mix(c,vec3(.05,.07,.02),step(.82,id)); float ve=exp(-pow(abs(v/.06),2.)); c*=1.+.5*ve; ro=.28; thru=c*.4; ao=.75; N=bump(N,wp,.0008*sin((mt.y*9.-v*2.)*6.283)*near); }
   else if(mt.x>2.5){ c=vec3(.040,.060,.018); ro=.40; ao=.6+.4*mt.y; }
-  else { float v=abs(mt.x),side=(mt.y*uKind.y-v*uKind.z); float ve=exp(-pow(v/.035,2.)),w=abs(fract(side)-.5); float lat=smoothstep(.10,.0,w)*near; vec4 a=noise(vec3(lp.xz*.8,id*3.)+.2); vec3 g=mix(vec3(.020,.052,.014),vec3(.045,.085,.018),clamp(id*.7+a.r*.5,0.,1.)); g=mix(g,vec3(.10,.10,.025),smoothstep(.72,.9,a.g)*.5); c=g*(.8+.4*a.r)+vec3(.030,.045,.014)*(ve+.35*lat); thru=vec3(.13,.24,.030)*(.65+.6*a.r)*(1.-.55*lat-.7*ve); N=bump(N,wp,((1.-ve)*.0012-lat*.0008+(a.g-.5)*.002)*uKind.w); ro=mix(.44,.24,uWet.x*(.4+a.g)); ao=mix(.35,1.,smoothstep(0.,.5,uKind.x<-.5?1.:wp.y+.25)); if(near>.5){ float bd=smoothstep(.70,.78,noise(vec3(mt*vec2(.5,1.3),id)).b); ro=mix(ro,.12,bd*uWet.x*.7); N=bump(N,wp,bd*.0004*uKind.w*uKind.w); } }
+  else { float v=abs(mt.x),side=(mt.y*uKind.y-v*uKind.z); float ve=exp(-pow(abs(v/.035),2.)),w=abs(fract(side)-.5); float lat=smoothstep(.10,.0,w)*near; vec4 a=noise(vec3(lp.xz*.8,id*3.)+.2); vec3 g=mix(vec3(.020,.052,.014),vec3(.045,.085,.018),clamp(id*.7+a.r*.5,0.,1.)); g=mix(g,vec3(.10,.10,.025),smoothstep(.72,.9,a.g)*.5); c=g*(.8+.4*a.r)+vec3(.030,.045,.014)*(ve+.35*lat); thru=vec3(.13,.24,.030)*(.65+.6*a.r)*(1.-.55*lat-.7*ve); N=bump(N,wp,((1.-ve)*.0012-lat*.0008+(a.g-.5)*.002)*uKind.w); ro=mix(.44,.24,uWet.x*(.4+a.g)); ao=mix(.35,1.,smoothstep(0.,.5,uKind.x<-.5?1.:wp.y+.25)); if(near>.5){ float bd=smoothstep(.70,.78,noise(vec3(mt*vec2(.5,1.3),id)).b); ro=mix(ro,.12,bd*uWet.x*.7); N=bump(N,wp,bd*.0004*uKind.w*uKind.w); } }
   // Leaflets too small to see one by one must not each flash like a mirror; a leaf's shine keeps some of its green.
   gloss=mix(.10,.55,near); float sh=shade(wp,N)*holes(wp); vec3 r=surface(wp,N,V,c,ro,.040,thru,ao,sh); { float l=dot(r,vec3(.2126,.7152,.0722)); r=mix(r,l*vec3(.80,1.10,.42),.55*smoothstep(.10,.45,l)); } float hot=max(r.r,max(r.g,r.b)); if(hot>.45) r*=(.45+(hot-.45)/(1.+(hot-.45)*1.6))/hot; o=vec4(air(r,wp),1.);
 }
@@ -1008,7 +1025,7 @@ const RUN_FS_GROUND: str = r#"
 in vec3 wp,wn; in vec2 mt; in float cut; out vec4 o; uniform vec4 uFeetV[8];
 // Height of the mud; what is finer than a dot on the picture is left out.
 float mud_(vec2 g,vec3 k){ float h=(noiz(vec3(g*1.1,.4)).r-.5)*.050*k.x; h+=(noiz(vec3(g*4.3,.7)).g-.5)*.020*k.y+(noiz(vec3(g*4.3,.7)).r-.5)*.012*k.y; if(k.z>.01) h+=(noiz(vec3(g*13.,.2)).r-.5)*.0055*k.z;
-  for(int i=0;i<8;i++){ vec2 f=g-uFeetV[i].xy; if(uFeetV[i].w<=0.||dot(f,f)>.09) continue; f.y-=.055; float L=length(vec2(max(abs(f.x)-.012,0.)/.042,f.y/.155)); float in_=smoothstep(1.05,.86,L); h-=.020*in_*uFeetV[i].w; h+=.010*exp(-pow((L-1.18)/.14,2.))*uFeetV[i].w; h+=in_*.006*smoothstep(.3,.7,abs(fract(f.y*34.)-.5)*2.)*uFeetV[i].w; } return h; }
+  for(int i=0;i<8;i++){ vec2 f=g-uFeetV[i].xy; if(uFeetV[i].w<=0.||dot(f,f)>.09) continue; f.y-=.055; float L=length(vec2(max(abs(f.x)-.012,0.)/.042,f.y/.155)); float in_=smoothstep(1.05,.86,L); h-=.020*in_*uFeetV[i].w; h+=.010*exp(-pow(abs((L-1.18)/.14),2.))*uFeetV[i].w; h+=in_*.006*smoothstep(.3,.7,abs(fract(f.y*34.)-.5)*2.)*uFeetV[i].w; } return h; }
 void main(){
   if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); vec2 g=wp.xz; float dist=distance(uEye,wp),near=clamp(1.5-dist*.09,0.,1.); vec4 a=noise(vec3(g*.23,.1)),b=noise(vec3(g*1.1,.4)),d=noise(vec3(g*4.3,.7)); vec4 e=near>.02?noise(vec3(g*13.,.2)):vec4(.5);
   float off=abs(wp.x),path=smoothstep(1.7,.75,off+.5*(b.r-.5)); float pool=smoothstep(1.75,1.05,mt.x);
@@ -1395,7 +1412,7 @@ void main(){
   if(uHalf.x>.5){ float s=dot(wp.xz-b.xz,uEye.xz-b.xz); if((s>0.)!=(uHalf.x>1.5)&&at.w<.5) discard; if(at.w>.5&&uHalf.x<1.5) discard; }
   if(wp.y<-.012) discard;
   if(at.w<.5){
-    float a=at.x*6.2831853,e=pow(at.y,1.6)*min(age,1.); vec3 q=vec3(cos(a)*bt.y,sin(a)*bt.y,e*bt.z+bt.w); 
+    float a=at.x*6.2831853,e=pow(abs(at.y),1.6)*min(age,1.); vec3 q=vec3(cos(a)*bt.y,sin(a)*bt.y,e*bt.z+bt.w); 
     // Holes start at scattered points, sooner near the rim, and grow until only strings are left between them.
     vec2 g=vec2(at.x*b.w,e*4.2+bt.w*3.); g+=(noiz(q*.55).rg-.5)*vec2(1.5,.9)+(noiz(q*2.1).rg-.5)*vec2(.5,.35); vec2 gi=floor(g); float f1=9.,f2=9.,born=0.; vec2 d1=vec2(0.),d2=vec2(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 k=gi+vec2(x,y),kk=vec2(mod(k.x,b.w),k.y); vec2 r=vec2(hash(kk+3.1),hash(kk+17.7)); vec2 dd=k+.15+.7*r-g; dd.y*=.75; float l=length(dd); if(l<f1){ f2=f1; d2=d1; f1=l; d1=dd; born=hash(kk+41.3); } else if(l<f2){ f2=l; d2=dd; } }
     float grow=max(age-(1.05+1.0*born+1.1*smoothstep(0.,.8,e)),0.),R=.10*step(1e-4,grow)+1.1*grow; vec2 across=normalize(d2-d1+1e-5); float upr=abs(across.x),pinch=noiz(vec3(q.xy*2.3,q.z*1.5)+age*.01).r; float w=.44*exp(-max(age-1.2,0.)*mix(2.6,1.0,upr*upr))*(1.+(pinch-.5)*3.2*smoothstep(1.3,2.4,age))*smoothstep(3.1,2.3,age+(pinch-.5)*1.6); float rg=f2-f1; float dh=f1-R,dl=w-rg; float d=max(dh,dl); if(id>0){ d=1.; if(e<(age-.7)*1.4||age>1.5) discard; } else if(d<0.||age>3.3) discard;
@@ -1405,7 +1422,7 @@ void main(){
   } else thick=.85;
   if(dot(N,V)<0.) N=-N; float nv=clamp(dot(N,V),.03,1.),F=fres(.021,nv); vec2 off=-vec2(dot(N,uRight),dot(N,uUp))*(.012+.075*thick)*vec2(uSize.y/uSize.x,1.); vec3 back=textureLod(uCopy,clamp(uv+off,.002,.998),0.).rgb;
   float bend=clamp(thick*1.2-.35,0.,1.); vec3 T=refract(-V,N,.80); back=mix(back,envM(T,1.5)*.9,bend*.42*(1.-nv*.5)); vec3 R=reflect(-V,N); vec3 refl=envM(R,.8); if(R.y<0.) refl*=.45;
-  float sh=holes(wp); float bl=max(dot(-V,uKey),0.); vec3 clear=exp(-thick*vec3(.16,.22,.42)); float mist=1.-exp(-thick*.24); vec3 murk=vec3(.34,.31,.24)*(around(N,1.)*.55+around(-N,1.)*.45+uKeyCol*sh*(.045+.36*pow(bl,4.)+.30*pow(bl,22.)));
+  float sh=holes(wp); float bl=max(dot(-V,uKey),0.); vec3 clear=exp(-thick*vec3(.16,.22,.42)); float mist=1.-exp(-thick*.24); vec3 murk=vec3(.34,.31,.24)*(around(N,1.)*.55+around(-N,1.)*.45+uKeyCol*sh*(.045+.36*pow(abs(bl),4.)+.30*pow(abs(bl),22.)));
   vec3 c=mix(back*clear,murk,mist); c=c*(1.-F)+refl*F; vec3 H=normalize(uKey+V); float nl=abs(dot(N,uKey)); float ro=.06; c+=uKeyCol*sh*min(ggx(max(dot(N,H),0.),ro)*.25/max(nv,.15),24.)*fres(.03,max(dot(V,H),0.))*nl; vec3 H2=normalize(uKey*.75+V*.0-(-V)*0.+T*0.); 
   // The light itself seen bent through thick edges.
   float g=pow(max(dot(normalize(T+N*-.15),uKey),0.),70.); c+=uKeyCol*sh*g*(.35+1.5*bend);
@@ -1433,17 +1450,20 @@ void main(){
   float n=float(gl_InstanceID); vec4 r=H(n+3.); q=vec2(float(gl_VertexID&1)*2.-1.,float(gl_VertexID/2)); float sp=6.6+2.4*r.w; vec3 v=vec3(uFall.y,-1.,uFall.y*.4)*sp;
   // Drops live in a box that keeps its place in the world, wrapped round the camera.
   vec3 box=vec3(uFall2.x,uFall2.y,uFall2.x); vec3 c=uEye+normalize(uAim-uEye)*uFall2.x*.44; float run=uTime+r.x*3.; vec3 p=vec3(r.x,r.y,r.z)*box*vec3(7.,1.,5.)+v*uTime; p=mod(p-c+box*.5,box)+c-box*.5; p.y=mod(p.y,uFall2.y);
-  float z=dot(p-uEye,normalize(uAim-uEye)); vec3 V=normalize(uEye-p); vec3 s=normalize(cross(v-uDrift,V)); float w=.0008+.0009*r.x*r.x; float px=max(z,.05)*uPx; float ww=max(w,px*.75); float focus=uFall2.z*abs(z/uFall2.w-1.); vec3 rv=v-uDrift; float len=length(rv)*uFall.z+w*2.; ww+=focus; br=w/ww*(.20+.75*r.x*r.x)*(len/(len+focus*2.)); so=clamp(focus*2./(len+focus*2.)+.02,.02,.49); vec3 d=normalize(rv); vec3 pos=p+d*(q.y*(len+focus*2.)-focus)+s*q.x*ww; wp=pos; gl_Position=uProj*vec4(pos,1.); if(n>uFall.x||z<uFall.w) gl_Position=vec4(2.,2.,2.,1.);
+  float z=dot(p-uEye,normalize(uAim-uEye)); vec3 V=normalize(uEye-p); vec3 s=normalize(cross(v-uDrift,V)); float w=.0008+.0009*r.x*r.x; float px=max(z,.05)*uPx; float ww=max(w,px*.75); float focus=uFall2.z*abs(z/uFall2.w-1.); vec3 rv=v-uDrift; float len=length(rv)*uFall.z+w*2.; ww+=focus; float odd=fract(r.w*37.); len*=.45+1.1*odd; br=w/ww*(.10+.75*r.x*r.x)*(.35+.95*odd*odd)*(len/(len+focus*2.)); so=clamp(focus*2./(len+focus*2.)+.02,.02,.49); vec3 d=normalize(rv); vec3 pos=p+d*(q.y*(len+focus*2.)-focus)+s*q.x*ww; 
+  // One in three has reached the ground, and throws up a few beads.
+  if(mod(n,3.)<1.){ float cyc=uTime*4.+r.w*9.,u=fract(cyc); vec4 g=H(n*1.7+floor(cyc)*13.+11.); vec3 f=vec3(g.x*7.,0.,g.y*5.)*box; f=mod(f-c+box*.5,box)+c-box*.5; f.y=.012; float a=g.z*6.283+floor(g.w*3.)*2.1; vec3 up=normalize(vec3(cos(a),1.5+g.w,sin(a))); float zz=dot(f-uEye,normalize(uAim-uEye)); vec3 at=f+up*(.055*u)-vec3(0.,.075*u*u,0.); vec3 go=normalize(up*.055-vec3(0.,.15*u,0.)); vec3 si=normalize(cross(go,normalize(uEye-f))); float wd=max(.0016,zz*uPx*.7); pos=at+go*(q.y-.5)*.022+si*q.x*wd; z=zz; br=.75*(1.-u)*step(abs(f.x),3.2); so=.3; }
+  wp=pos; gl_Position=uProj*vec4(pos,1.); if(n>uFall.x||z<uFall.w) gl_Position=vec4(2.,2.,2.,1.);
 }
 "#
 const RUN_FS_RAIN: str = r#"
-in vec2 q; in float br,so; in vec3 wp; out vec4 o; void main(){ float e=1.-q.x*q.x; vec3 d=normalize(wp-uEye); float k=max(dot(d,uKey),0.); vec3 c=envM(vec3(d.x,.45,d.z),4.)*.55+uKeyCol*(.08+.75*pow(k,5.))*holes(wp); float f=exp(-distance(wp,uEye)*uAir.x); o=vec4(c*br*e*f*smoothstep(0.,so,q.y)*smoothstep(1.,1.-so,q.y),1.); }
+in vec2 q; in float br,so; in vec3 wp; out vec4 o; void main(){ float e=1.-q.x*q.x; vec3 d=normalize(wp-uEye); float k=max(dot(d,uKey),0.); vec3 c=envM(vec3(d.x,.45,d.z),4.)*.55+uKeyCol*(.08+.75*pow(abs(k),5.))*holes(wp); float f=exp(-distance(wp,uEye)*uAir.x); o=vec4(c*br*e*f*smoothstep(0.,so,q.y)*smoothstep(1.,1.-so,q.y),1.); }
 "#
 
 /// Shafts: light the wet air catches on its way down through the holes in the canopy.
 const RUN_FS_SHAFT: str = r#"
 in vec2 uv; out vec4 o; uniform mat4 uInv; uniform sampler2D uDepth; uniform vec4 uBeam;
-void main(){ vec4 a=uInv*vec4(uv*2.-1.,-1.,1.); float z=textureLod(uDepth,uv,0.).r; vec4 b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); vec3 A=a.xyz/a.w,B=b.xyz/b.w; vec3 d=B-A; float l=clamp(length(d),1e-3,uBeam.y); d/=max(length(d),1e-6); float r=fract(hash(gl_FragCoord.xy)+uJit),s=0.; const int N=22; for(int i=0;i<N;i++){ float t=(float(i)+r)/float(N)*l; vec3 p=A+d*t; vec3 q=(uSM*vec4(p,1.)).xyz*.5+.5; float h=holes(p); if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&q.z<1.) h*=texture(uShade,vec3(q.xy,q.z-.002)); s+=h*h*(.6+.8*noiz(p*vec3(.21,.21,.21)+vec3(uTime*.02,0.,0.)).r)*exp(-t*uAir.x*.8); } s*=l/float(N); float k=max(dot(d,uKey),0.); o=vec4(uKeyCol*s*uBeam.x*(.10+.35*k*k+1.2*pow(k,9.)),l); }
+void main(){ vec4 a=uInv*vec4(uv*2.-1.,-1.,1.); float z=textureLod(uDepth,uv,0.).r; vec4 b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); vec3 A=a.xyz/a.w,B=b.xyz/b.w; vec3 d=B-A; float l=clamp(length(d),1e-3,uBeam.y); d/=max(length(d),1e-6); float r=fract(hash(gl_FragCoord.xy)+uJit),s=0.; const int N=22; for(int i=0;i<N;i++){ float t=(float(i)+r)/float(N)*l; vec3 p=A+d*t; vec3 q=(uSM*vec4(p,1.)).xyz*.5+.5; float h=holes(p); if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&q.z<1.) h*=texture(uShade,vec3(q.xy,q.z-.002)); s+=h*h*(.6+.8*noiz(p*vec3(.21,.21,.21)+vec3(uTime*.02,0.,0.)).r)*exp(-t*uAir.x*.8); } s*=l/float(N); float k=max(dot(d,uKey),0.); o=vec4(uKeyCol*s*uBeam.x*(.10+.35*k*k+1.2*pow(abs(k),9.)),l); }
 "#
 /// Softens the coarse shafts as they are laid over the picture.
 const RUN_FS_LAY: str = r#"
@@ -1467,7 +1487,7 @@ uniform mat4 uProj; uniform vec4 uPuffV[24]; uniform vec3 uRight,uUp; out vec2 q
 void main(){ vec4 p=uPuffV[gl_InstanceID]; q=vec2(float(gl_VertexID&1),float(gl_VertexID/2))*2.-1.; al=uPuffAV[gl_InstanceID].x; sd=uPuffAV[gl_InstanceID].y; wp=p.xyz+(uRight*q.x+uUp*q.y)*p.w; gl_Position=uProj*vec4(wp,1.); if(al<=0.) gl_Position=vec4(2.,2.,2.,1.); }
 "#
 const RUN_FS_PUFF: str = r#"
-in vec2 q; in float al,sd; in vec3 wp; out vec4 o; void main(){ float r=length(q); float n=noiz(vec3(q*.16+sd,sd*3.)).r*.6+noiz(vec3(q*.41-sd,sd)).g*.4; float a=al*smoothstep(1.,.15,r+.9*(.55-n)); vec3 V=normalize(uEye-wp); float k=max(dot(-V,uKey),0.); vec3 c=around(vec3(0.,1.,0.),1.)*.40+uKeyCol*(.05+.45*pow(k,4.))*holes(wp); o=vec4(c*a,1.-a*.75); }
+in vec2 q; in float al,sd; in vec3 wp; out vec4 o; void main(){ float r=length(q); float n=noiz(vec3(q*.16+sd,sd*3.)).r*.6+noiz(vec3(q*.41-sd,sd)).g*.4; float a=al*smoothstep(1.,.15,r+.9*(.55-n)); vec3 V=normalize(uEye-wp); float k=max(dot(-V,uKey),0.); vec3 c=around(vec3(0.,1.,0.),1.)*.40+uKeyCol*(.05+.45*pow(abs(k),4.))*holes(wp); o=vec4(c*a,1.-a*.75); }
 "#
 
 // ---- The shots ----
@@ -1579,10 +1599,10 @@ struct RunTake {
 fn run_take(shot: u32, t: f32) -> RunTake {
     if shot >= 40 { return pair_set(shot, t) }
     if shot == 31 {
-        let steps = run_steady(0.1, -24.0, -4, 26)
-        let z = -24.0 + (t - 0.1) * RUN_STRIDE / RUN_BEAT
+        let steps = run_strides(0.1, -27.0, -4, 26, RUN_LONG, 0.168)
+        let z = -27.0 + (t - 0.1) * RUN_LONG / RUN_BEAT
         let eye = vec(3.75 + 0.05 * std.f32.sin(t * 1.3), 1.02 + 0.05 * std.f32.sin(t * 1.9 + 1.0), z + 0.95 - 0.10 * t)
-        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_STRIDE / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.026, 0.16, 4.6, 1.0], air_col: [0.070, 0.105, 0.090, 0.55], wood: [0.50, 3.4, 0.24, 0.0], beam: [0.0050, 24.0], key_col: vec(6.4, 6.7, 6.3), fill: 1.05 }
+        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_LONG / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.026, 0.16, 4.6, 1.0], air_col: [0.070, 0.105, 0.090, 0.55], wood: [0.50, 3.4, 0.24, 0.0], beam: [0.0050, 24.0], key_col: vec(6.4, 6.7, 6.3), fill: 1.05 }
     }
     if shot == 30 {
         // The first drops are slowed down; by the time he comes, the world runs at its own pace.
@@ -2505,7 +2525,8 @@ fn run_whip(m: RunTake, c: RunCam, light: math.Mat4, jit: f32) needs { Gl } {
         let near = 0.95 + 0.75 * rand(i + 31)
         let x = 3.75 - near
         if (z - c.eye.z).abs() > 4.5 { continue }
-        let k: u64 = match i % 5 { 0 => 0, 1 => 1, 2 => 2, 3 => 0, _ => 3 }
+        // Leaves above and below him only: a trunk this close would hide him.
+        let k: u64 = match i % 5 { 0 => 1, 1 => 1, 2 => 2, 3 => 3, _ => 3 }
         let y = match k { 0 => run_ground(x, z) - 0.1, 1 => 0.08 - 0.12 * rand(i + 5), 2 => -0.42 + 0.2 * rand(i + 5), _ => 1.95 + 0.25 * rand(i + 5) }
         let size: f32 = match k { 0 => 1.0 + 0.5 * rand(i + 6), 1 => 0.75, 2 => 0.65, _ => 0.85 }
         place(mut lists[k], math.Mat4.from_translation(vec(x, y, z)).mul(math.Mat4.from_rotation_y(rand(i + 50) * TAU)).mul(math.Mat4.from_scale(math.Vec3.splat(size))))

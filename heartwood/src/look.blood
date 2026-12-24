@@ -76,7 +76,7 @@ float pit(vec3 p,float s){ vec3 g=p/s,id=floor(g),f=g-id; float h=0.; for(int k=
 float pores(vec3 p){
   float zone=.45+.8*smoothstep(.1,.7,tg.w+tg2.x*.7)+.3*smoothstep(.3,.6,p.y); float m=1.-smoothstep(.15,.5,tg.x); float s=1.+.6*uAge.x;
   float far=clamp(1.6-length(dFdx(p))*170.,0.,1.); float h=0.; if(far>0.) h=-(pit(p,.021)*.0030+pit(p.yzx+.3,.0125)*.0016)*zone*m*far;
-  return h*mix(.20,.42,uAge.x)+(relief(p*1.3)-.5)*.0034*s;
+  return h*mix(.46,.55,uAge.x)+(relief(p*1.3)-.5)*.0034*s;
 }
 // Water standing on the skin: how thick, and whether this is water at all. Beads sit still; when it
 // rains, larger drops run down and leave wet tracks.
@@ -85,15 +85,15 @@ vec2 water(vec3 p){
   float amount=clamp(uWet.x*zone+uWet.y*.8,0.,1.2);
   for(int l=0;l<2;l++){
     float s=l==0?.070:.044; vec3 g=p/s+float(l)*3.7,id=floor(g);
-    for(int k=0;k<8;k++){ vec3 c=id+vec3(k&1,(k>>1)&1,k>>2)-step(fract(g),vec3(.5)); float r1=hash(c.xy+c.z*19.1),r2=hash(c.yz+c.x*7.3+2.),r3=hash(c.zx+c.y*13.7+5.); if(r1>(l==0?max(amount-.62,0.)*.8:l==1?amount*.32:amount*.48)) continue;
-      vec3 ce=(c+.5+(vec3(r2,r3,r1*3.-floor(r1*3.))-.5)*.5-float(l)*3.7)*s; float R=s*(.16+.30*r3*r3); vec3 q=p-ce; q.y=q.y<0.?q.y*.86:q.y*1.12; float d=length(q)/R; if(d<1.){ float e=sqrt(1.-d*d); h=max(h,R*.62*e); cov=max(cov,smoothstep(1.,.86,d)); } }
+    for(int k=0;k<8;k++){ vec3 c=id+vec3(k&1,(k>>1)&1,k>>2)-step(fract(g),vec3(.5)); float r1=hash(c.xy+c.z*19.1),r2=hash(c.yz+c.x*7.3+2.),r3=hash(c.zx+c.y*13.7+5.); if(r1>(l==0?max(amount-.62,0.)*.8:l==1?amount*.32:amount*.34)) continue;
+      vec3 ce=(c+.5+(vec3(r2,r3,r1*3.-floor(r1*3.))-.5)*.5-float(l)*3.7)*s; float R=s*(.12+.22*r3*r3); vec3 q=p-ce; q.y=q.y<0.?q.y*.86:q.y*1.12; float d=length(q)/R; if(d<1.){ float e=sqrt(1.-d*d); h=max(h,R*.62*e); cov=max(cov,smoothstep(1.,.86,d)); } }
   }
   if(uWet.y>0.){
     // Runs of water: each keeps to its own wandering track, a fat drop at the bottom.
-    float a=atan(p.x,p.z+.95)*1.05; for(int l=0;l<3;l++){ float fl=float(l),w=l==0?.120:l==1?.083:.057; float col0=floor(a/w+fl*.37); for(int e=-1;e<=1;e++){ float col=col0+float(e); float r1=hash(vec2(col+40.,fl*3.+1.)),r2=hash(vec2(col+40.,fl*3.+2.)); if(r1>uWet.y*.8) continue;
+    float a=atan(p.x,p.z+.95)*1.05; for(int l=0;l<3;l++){ float fl=float(l),w=l==0?.120:l==1?.083:.057; float col0=floor(a/w+fl*.37); for(int e=-1;e<=1;e++){ float col=col0+float(e); float r1=hash(vec2(col+40.,fl*3.+1.)),r2=hash(vec2(col+40.,fl*3.+2.)); if(r1>uWet.y*.40) continue;
       float per=1.1+2.2*r2,ph=uWet.z/per+r1*9.+4.,cyc=floor(ph),u=fract(ph); float r3=hash(vec2(col+cyc*7.,r1*31.)); float fall=u<.30?u*.22:.066+(u-.30)*1.35; float yd=.95-fall*(2.3+.5*r3)-.35*r2*r3; float path=(col+.5-fl*.37)*w+(noise(vec3(p.y*.42,r3*3.,col*.13)).r-.5)*.20+(noise(vec3(p.y*1.6,r3*5.,col*.31)).r-.5)*.045; float dx=(a-path)*(.95+max(p.z,0.)*.6); if(abs(dx)>.05) continue;
       float R=.017+.017*r3; vec2 q=vec2(dx,(p.y-yd)*(p.y>yd?.50:1.)); float d=length(q)/R; if(d<1.){ float z=sqrt(1.-d*d); h=max(h,R*.85*z); cov=max(cov,smoothstep(1.,.85,d)); }
-      float tr=smoothstep(yd,yd+.03,p.y)*smoothstep(yd+1.7,yd+.3,p.y); float tw=R*.62*(.45+1.0*smoothstep(.3,.7,noise(vec3(p.y*2.1,r3,.5)).r)); float t=abs(dx)/tw; if(t<1.&&tr>0.){ float z=sqrt(1.-t*t); h=max(h,tw*.85*z*tr); cov=max(cov,smoothstep(1.,.6,t)*tr); } } }
+      float tr=smoothstep(yd,yd+.03,p.y)*smoothstep(yd+.75,yd+.10,p.y); float tw=R*.62*(.45+1.0*smoothstep(.3,.7,noise(vec3(p.y*2.1,r3,.5)).r)); float t=abs(dx)/tw; if(t<1.&&tr>0.){ float z=sqrt(1.-t*t); h=max(h,tw*.45*z*tr); cov=max(cov,smoothstep(1.,.6,t)*tr); } } }
   }
   return vec2(h,cov);
 }
@@ -101,16 +101,18 @@ vec2 water(vec3 p){
 float brow(vec3 p){ float u=(abs(p.x)-.085)/.50; if(u<.005||u>1.01||p.z<-.15) return 0.; float mid=.200+.060*sin(clamp(u*1.05,0.,1.)*2.7)-.070*u*u; float half_=mix(.036,.058,uAge.y)*smoothstep(-.02,.16,u)*(1.-.80*smoothstep(.42,1.02,u)); return smoothstep(half_*1.25,half_*.55,abs(p.y-mid)); }
 // Where a beard grows, and how far above the hairline a point is; `fur.blood` plants along the same lines.
 float bearded(vec3 p){ float ax=abs(p.x),l=-.62+.98*max(ax-.27,0.)+.018*sin(p.x*27.+p.z*13.)+.012*sin(p.x*61.); return max(smoothstep(.09,-.13,p.y-l),smoothstep(-.490,-.545,p.y)*smoothstep(.34,.23,ax))*smoothstep(-1.42,-1.08,p.y-.10*ax)*smoothstep(-.66,-.36,p.z+.25*smoothstep(-.5,-.9,p.y)); }
-float scalp(vec3 p){ bool her=uAge.w<.5; float az=atan(abs(p.x),p.z+.65); float y=(her?.69:.735)-.10*smoothstep(.25,.60,az)+.12*smoothstep(.40,.62,az)*smoothstep(.95,.66,az)*(her?.25:1.); y=mix(y,her?.05:-.06,her?smoothstep(.90,1.14,az):smoothstep(.84,1.24,az)); y=mix(y,.16,smoothstep(1.35,1.55,az)); return p.y-mix(y,-.74,smoothstep(1.65,2.35,az)); }
+float scalp(vec3 p){ bool her=uAge.w<.5; float az=atan(abs(p.x),p.z+.65); float y=(her?.655:.735)-.10*smoothstep(.25,.60,az)+.12*smoothstep(.40,.62,az)*smoothstep(.95,.66,az)*(her?.25:1.); y=mix(y,her?.05:-.06,her?smoothstep(.90,1.14,az):smoothstep(.84,1.24,az)); y=mix(y,.16,smoothstep(1.35,1.55,az)); return p.y-mix(y,-.74,smoothstep(1.65,2.35,az)); }
 vec3 skinColor(vec3 p,out float rough,out float spec){
   float part=tg2.y; spec=.025; vec4 n1=noise(p*.9+.1),n2=noise(p*3.3+.5),n3=noise(p*11.); vec3 t=uTone.rgb; float ax=abs(p.x);
   // Not one surface: brow, nose and chin carry a little oil, cheeks, jaw and neck are nearly matt.
-  float oil=max(smoothstep(.34,.10,ax)*smoothstep(-.1,.45,p.y)*smoothstep(.85,.55,p.y),max(smoothstep(.17,.05,ax)*smoothstep(-.52,-.40,p.y)*smoothstep(.2,-.1,p.y),smoothstep(.20,.06,ax)*smoothstep(-1.12,-1.0,p.y)*smoothstep(-.82,-.92,p.y))); rough=mix(.66,.54,oil)+(n2.r-.5)*.10+(n3.g-.5)*.06;
+  float oil=max(smoothstep(.34,.10,ax)*smoothstep(-.1,.45,p.y)*smoothstep(.85,.55,p.y),max(smoothstep(.17,.05,ax)*smoothstep(-.52,-.40,p.y)*smoothstep(.2,-.1,p.y),smoothstep(.20,.06,ax)*smoothstep(-1.12,-1.0,p.y)*smoothstep(-.82,-.92,p.y))); rough=mix(.66,.54,oil)+(n2.r-.5)*.12+(n3.g-.5)*.16;
   // Broad washes of colour, the way a painter lays them: warm cheeks and nose, cooler jaw, light brow.
   float cheek=smoothstep(.30,.04,length((vec2(ax,p.y)-vec2(.42,-.30))*vec2(1.,1.35)))*step(-.45,p.z); float tip=smoothstep(.17,.03,length((p-vec3(0.,-.35,.47))*vec3(1.,1.,.8)));
-  float red=clamp(cheek*.75+tip*.70+smoothstep(.6,.95,tg.z)*.9*step(.55,ax)+.20*smoothstep(-.8,-1.,p.y)*smoothstep(-1.15,-1.,p.y),0.,1.);
+  float wing=smoothstep(.12,.03,length(vec2(ax-.125,p.y+.395)))*step(0.,p.z); float red=clamp(cheek*.75+tip*.70+wing*.75+smoothstep(.6,.95,tg.z)*.9*step(.55,ax)+.20*smoothstep(-.8,-1.,p.y)*smoothstep(-1.15,-1.,p.y),0.,1.);
   vec3 c=t*(.95+.10*n1.r); c*=mix(vec3(1.),vec3(1.10,.83,.79),red*uTone.a); c*=mix(vec3(1.),vec3(1.07,1.02,.96),smoothstep(.35,.7,p.y)*.7); c*=mix(vec3(1.),vec3(.90,.91,.90),smoothstep(.38,.72,ax)*smoothstep(-.2,-.7,p.y)*.7);
-  c*=1.+(n3.r-.5)*.05*(1.+2.*uAge.x);
+  c*=1.+(n3.r-.5)*.09*(1.+1.4*uAge.x);
+  // Blood close under the skin in some places and not in others, and a fleck of shade in each pore.
+  c*=mix(vec3(1.05,.945,.915),vec3(.965,1.03,1.03),smoothstep(.30,.70,n2.g*.6+n3.b*.4)); float fine=clamp(1.6-length(dFdx(p))*170.,0.,1.); c*=1.-.16*fine*pit(p,.021)*(.4+.6*tg.w);
   // Freckles: a scatter of soft round dots over the nose and cheeks.
   float fz=smoothstep(.46,.12,length((vec2(ax,p.y)-vec2(.24,-.26))*vec2(.8,1.35)))*step(-.3,p.z); float fr=pit(vec3(p.xy,p.z*.6)+.2,.052); fr=smoothstep(.42,.75,fr)*step(.35,hash(floor((p.xy+.2)/.052)))+.6*smoothstep(.5,.8,pit(p.yxz+.7,.033))*step(.55,hash(floor((p.yx+.7)/.033)+9.)); c*=mix(vec3(1.),vec3(.66,.50,.42),clamp(fr,0.,1.)*fz*uFaceB.y);
   // A soft warm shadow in the socket, and a dark line where the upper lashes root.
@@ -119,7 +121,7 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
   // Beard shadow, brows and scalp are painted under the hairs, so no bare skin glitters through.
   float bd=uAge.y*bearded(p)*(1.-bl); c=mix(c,uRoot.rgb,bd*.60);
   float bw=brow(p); c=mix(c,uRoot.rgb*1.5,bw*.62); rough=mix(rough,.7,bw);
-  float sc=smoothstep(-.035,mix(.13,.24,uAge.y),scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
+  float sc=smoothstep(mix(-.02,-.035,uAge.y),mix(.12,.24,uAge.y),scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.)+(1.-uAge.y)*.07*(noise(vec3(atan(p.x,p.z+.65)*7.,p.y*.6,.3)).g-.5))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
   // Hunter's paint: two clean strokes under each eye, which the rain breaks up and carries off.
   if(uMud.x>0.){ vec2 q=vec2(ax,p.y); float s1=.0,yy=q.y+.265-.10*(ax-.35)+.006*sin(ax*31.+p.x*7.); float x1=smoothstep(.185,.215,ax)*smoothstep(.635,.55,ax); s1=smoothstep(.036+.030*(1.-uMud.x),.028-.020*(1.-uMud.x),abs(yy)*(1.+.9*smoothstep(.45,.63,ax)))*x1; float y2=yy+.095; float x2=smoothstep(.255,.285,ax)*smoothstep(.58,.50,ax); s1=max(s1,smoothstep(.022+.026*(1.-uMud.x),.015-.012*(1.-uMud.x),abs(y2)*(1.+.9*smoothstep(.41,.57,ax)))*x2);
     float wash=smoothstep(.05,.95,uMud.x+(1.-uMud.x)*(.9*noise(vec3(p.x*1.3,p.y*.5,p.z*1.3)+.2).r-.45)); s1*=wash*(.90+.10*n2.r); c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }
@@ -159,14 +161,14 @@ void main(){
   float tear=clamp(-tg2.w*1.2,0.,1.); if(tg2.y<.5){ alb=mix(alb,vec3(.40,.20,.17)*(uTone.r*1.2+.25),tear*.6); float ll=smoothstep(.25,.85,tg.y)*(1.-tear); alb=mix(alb,uRoot.rgb*.8,ll*mix(.80,.55,uAge.y)); }
   float in_=tg2.y<.5?tg2.z:0.; alb=mix(alb,vec3(.17,.045,.04),in_); rough=mix(rough,.30,in_);
   float hairy=smoothstep(.60,.70,rough)*step(tg2.y,.5); float film=(1.-hairy)*clamp(uWet.w*(.55+.6*noise(rp*2.7+.2).r)+uWet.x*uWet.x*.12*grease,0.,1.); alb*=mix(1.,.86,film);
-  vec3 c=alb*E/PI; float nv=clamp(dot(Ns,V),.05,1.),nvw=clamp(dot(Nw,V),.05,1.); float r2=rough*mix(.92,.80,clamp(grease-.4,0.,1.)); float a1=rough*rough,a2=r2*r2*.62; float aw=mix(.045,.016,wa.y); float cover=max(wa.y,max(tear,film*.30))*(1.-hairy);
+  vec3 c=alb*E/PI; float nv=clamp(dot(Ns,V),.05,1.),nvw=clamp(dot(Nw,V),.05,1.); float r2=rough*mix(.92,.80,clamp(grease-.4,0.,1.)); float a1=rough*rough,a2=r2*r2*.62; float aw=mix(.045,.016,wa.y); float cover=max(wa.y,max(tear,film*.18))*(1.-hairy);
   float open=0.;
   for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float sh=lit(i,wp,.008,.03); if(sh<=0.) continue; vec3 H=normalize(L+V); float nl=clamp(dot(Ns,L),0.,1.),nh=max(dot(Ns,H),0.),vh=max(dot(V,H),0.); float d=mix(ggx(nh,a1)*smithv(nl,nv,a1),ggx(nh,a2)*smithv(nl,nv,a2),.15); vec3 s=Lc*nl*sh*d*fres(f0,vh);
     float nw=clamp(dot(Nw,L),0.,1.),hw=max(dot(Nw,H),0.); vec3 w=Lc*nw*sh*min(ggx(hw,aw)*smithv(nw,nvw,aw),90.)*fres(.022,vh); c+=mix(s,s*.35+w,cover);
     // A bead is a little lens: bright on the side away from the light, darker towards it.
     c+=alb/PI*Lc*sh*wa.y*clamp(dot(normalize(Nw-N*dot(N,Nw)+1e-4),-L)*length(Nw-N*dot(N,Nw))*1.0,-.26,.70)*max(dot(N,L)+.25,0.); }
   vec3 ab=vec3(0.); for(int i=0;i<8;i++){ float v=lit(i+2,wp,.02,.05); open+=v*max(dot(N,uSkyD[i].xyz),0.); ab+=vec3(max(dot(N,uSkyD[i].xyz),0.)); } open=clamp(open/max(ab.x,.01),0.,1.);
-  vec3 R=reflect(-V,Ns),Rw=reflect(-V,Nw); c+=envM(R,5.4)*(f0+(max(1.-rough,f0)-f0)*pow(1.-nv,5.))*.70*open*(1.-cover*.6); c+=envM(Rw,mix(2.4,.6,wa.y))*fres(.022,nvw)*cover*open*mix(1.15,2.2,wa.y);
+  vec3 R=reflect(-V,Ns),Rw=reflect(-V,Nw); c+=envM(R,5.4)*(f0+(max(1.-rough,f0)-f0)*pow(abs(1.-nv),5.))*.70*open*(1.-cover*.6); c+=envM(Rw,mix(2.4,.6,wa.y))*fres(.022,nvw)*cover*open*mix(1.15,2.2,wa.y);
   c*=mix(1.,.16,in_); if(tg2.y>.5) c*=smoothstep(-.16,.14,rp.z)*mix(1.,.45,smoothstep(.14,.28,abs(rp.x)));
   o=vec4(c,1.);
 }
@@ -210,9 +212,9 @@ uniform vec4 uFurB; float lean=0.;
 vec3 strand(vec3 T,vec3 V,vec3 L,vec3 C,float rough,float sh){
   float sl=clamp(dot(T,L),-1.,1.),sv=clamp(dot(T,V),-1.,1.); float cd=cos((asin(sv)-asin(sl))*.5); vec3 lp=L-sl*T,vp=V-sv*T; float cp=dot(lp,vp)*inversesqrt(dot(lp,lp)*dot(vp,vp)+1e-4),ch=sqrt(clamp(.5+.5*cp,0.,1.)); float b=rough*rough,x=sl+sv; vec3 s;
   float vl=dot(V,L); s=vec3(bell(b*1.414*max(ch,.2),x+.09+lean)*.082*ch*fres(.047,sqrt(clamp(.5+.5*vl,0.,1.))));
-  float n=1.19/cd+.36*cd,q=1./n,h=ch*(1.+q*(.6-.8*cp)); float f=fres(.047,cd*sqrt(clamp(1.-h*h,0.,1.))); s+=bell(b*.62,x-.035+lean)*exp(-3.65*cp-3.98)*(1.-f)*(1.-f)*pow(C,vec3(.5*sqrt(clamp(1.-h*h*q*q,0.,1.))/cd));
-  f=fres(.047,cd*.5); s+=bell(b*2.,x-.14)*exp(17.*cp-16.78)*(1.-f)*(1.-f)*f*pow(C,vec3(.8/cd));
-  vec3 fn=normalize(V-T*sv); float w=clamp((dot(fn,L)+1.)/4.,0.,1.); float lu=max(dot(C,vec3(.3,.59,.11)),1e-3); s+=sqrt(C)*w/PI*pow(C/lu,vec3(1.-sh))*mix(.34,.21,uFurB.z); return s;
+  float n=1.19/cd+.36*cd,q=1./n,h=ch*(1.+q*(.6-.8*cp)); float f=fres(.047,cd*sqrt(clamp(1.-h*h,0.,1.))); s+=bell(b*.62,x-.035+lean)*exp(-3.65*cp-3.98)*(1.-f)*(1.-f)*pow(abs(C),vec3(.5*sqrt(clamp(1.-h*h*q*q,0.,1.))/cd));
+  f=fres(.047,cd*.5); s+=bell(b*2.,x-.14)*exp(17.*cp-16.78)*(1.-f)*(1.-f)*f*pow(abs(C),vec3(.8/cd));
+  vec3 fn=normalize(V-T*sv); float w=clamp((dot(fn,L)+1.)/4.,0.,1.); float lu=max(dot(C,vec3(.3,.59,.11)),1e-3); s+=sqrt(C)*w/PI*pow(abs(C/lu),vec3(1.-sh))*mix(.34,.21,uFurB.z); return s;
 }
 vec3 hairShade(vec3 p,vec3 T,vec3 V,vec3 C,float rough,float wet,vec3 N){
   vec3 c=vec3(0.); float k=mix(5.5,7.,wet); float s0=sheer(0,p,.012,k),s1=sheer(1,p,.012,k); c+=strand(T,V,uKey,C,rough,s0)*uKeyCol*s0+strand(T,V,uRim,C,rough,s1)*uRimCol*s1;
@@ -280,11 +282,13 @@ pub const FS_CLOTH: str = r#"
 in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; uniform vec4 uCloth,uCut;
 void main(){
   float neck=uCut.x+uCut.y*smoothstep(-.1,-1.1,rp.z)+.03*sin(rp.x*7.)+.22*smoothstep(0.,.8,abs(rp.x)); if(rp.y>neck) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N;
-  float hem=smoothstep(.16,.13,neck-rp.y),st=exp(-pow((neck-rp.y-.135)/.006,2.))+exp(-pow((neck-rp.y-.03)/.006,2.)); vec3 q=rp; float f=relief(q*.30+.3)*.34+relief(q*vec3(.8,.35,.8))*.06; vec3 we=sin(rp*vec3(330.,330.,330.)); float weave=(we.x*we.y+we.z*we.y)*.0012*clamp(1.4-length(dFdx(rp))*260.,0.,1.);
-  float sd=dot(rp-vec3(-.95,-1.9,0.),normalize(vec3(.72,.66,0.))); float strap=smoothstep(.20,.19,abs(sd)); float sh=strap*(.05+.012*smoothstep(.17,.15,abs(sd)))-strap*.010*exp(-pow((abs(sd)-.155)/.008,2.));
+  float hem=smoothstep(.16,.13,neck-rp.y),st=exp(-pow(abs((neck-rp.y-.135)/.006),2.))+exp(-pow(abs((neck-rp.y-.03)/.006),2.)); vec3 q=rp; float f=relief(q*.30+.3)*.34+relief(q*vec3(.8,.35,.8))*.06; vec3 we=sin(rp*vec3(330.,330.,330.)); float weave=(we.x*we.y+we.z*we.y)*.0012*clamp(1.4-length(dFdx(rp))*260.,0.,1.);
+  float sd=dot(rp-vec3(-.95,-1.9,0.),normalize(vec3(.72,.66,0.))); float strap=smoothstep(.20,.19,abs(sd)); float sh=strap*(.05+.012*smoothstep(.17,.15,abs(sd)))-strap*.010*exp(-pow(abs((abs(sd)-.155)/.008),2.));
   vec3 n=bump(N,wp,f*(1.-strap)+weave*(1.-strap)+sh+hem*.018-st*.006+noise(rp*4.).a*.006*strap); vec3 c=uCloth.rgb*(.7+.6*noise(rp*.8).r); c*=1.-.25*hem; float damp=clamp(uCloth.a+smoothstep(.5,.75,noise(rp*.45+.6).r)*.5*uCloth.a,0.,1.); c*=mix(1.,.42,damp); vec3 le=vec3(.060,.030,.015)*(.6+.9*noise(rp*2.3).r); c=mix(c,le,strap); float ro=mix(mix(.88,.70,damp),.45,strap),a=ro*ro;
   float nv=clamp(dot(n,V),.05,1.); vec3 r=vec3(0.); for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.012,.05),nl=max(dot(n,L),0.); if(s*nl<=0.) continue; vec3 H=normalize(L+V); r+=Lc*s*nl*(c/PI+ggx(max(dot(n,H),0.),a)*smithv(nl,nv,a)*fres(.04,max(dot(V,H),0.))); }
-  vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w; o=vec4(r,1.);
+  vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w;
+  // Where the mesh ends its points can have no direction, and the light there no value.
+  if(!(r.r<8.&&r.g<8.&&r.b<8.)) r=c*.3; o=vec4(r,1.);
 }
 "#
 
@@ -320,7 +324,7 @@ void main(){
   vec3 c; float ro=.6; vec3 q=lp;
   if(mt.x<.5){ c=vec3(.16,.095,.045)*(.7+.6*noise(q*vec3(3.,.4,3.)).r); ro=.45; }
   else if(mt.x<1.5){ float bar=noise(vec3(q.y*1.3+abs(mt.y)*.35,.2,.7)).r; c=mix(vec3(.23,.20,.16),vec3(.050,.036,.026),smoothstep(.46,.54,bar)); c*=.75+.45*step(.0,sin(mt.y*160.+q.y*240.)); if(mt.y<.05) c=vec3(.30,.26,.2); ro=.7; }
-  else { c=vec3(.075,.036,.017)*(.6+.9*noise(q*1.6).r); N=bump(N,q,noise(q*3.).a*.010-.02*exp(-pow((fract(q.y*1.1)-.5)/.03,2.))); ro=.42; }
+  else { c=vec3(.075,.036,.017)*(.6+.9*noise(q*1.6).r); N=bump(N,q,noise(q*3.).a*.010-.02*exp(-pow(abs((fract(q.y*1.1)-.5)/.03),2.))); ro=.42; }
   c*=mix(1.,.55,uDamp); ro=mix(ro,.30,uDamp); float a=ro*ro; vec3 r=vec3(0.); for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.02,.06),nl=dot(N,L); float th=mt.x>.5&&mt.x<1.5?max(-nl,0.)*.5:0.; nl=max(nl,0.); r+=Lc*s*(c/PI*(nl+th)+nl*ggx(max(dot(N,normalize(L+V)),0.),a)*smithv(max(nl,.05),nv,a)*fres(.04,max(dot(V,normalize(L+V)),0.))); }
   for(int i=0;i<8;i++) r+=c/PI*envM(uSkyD[i].xyz,5.)*max(dot(N,uSkyD[i].xyz),0.)*lit(i+2,wp,.03,.06)*uSkyD[0].w; o=vec4(r,1.);
 }
