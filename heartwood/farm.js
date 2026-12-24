@@ -5,6 +5,8 @@ globalThis.CUT=process.env.CUT;const [W,H,N,me,all,first=0,last=1e9]=process.arg
 fs.mkdirSync(out,{recursive:true});const name=k=>out+String(k).padStart(5,'0')+'.jpg',todo=[];
 // node farm.js check: says which frames are missing, and fails if any are.
 if(process.argv[2]==='check'){const gone=[];for(let k=0;k<END;k++)if(!fs.existsSync(name(k))||fs.statSync(name(k)).size<1000)gone.push(k);if(gone.length)console.log(`${gone.length} of ${END} frames missing, first: ${gone.slice(0,8).join(' ')}`);process.exit(gone.length?1:0)}
+// SHOTS=30,33 node farm.js clear: removes the finished frames of those shots, and no others, so they are drawn again.
+if(process.argv[2]==='clear'){const want=(process.env.SHOTS||'').split(',').filter(Boolean).map(Number);if(!want.length){console.log('name the shots, as in SHOTS=30,33');process.exit(1)}let n=0;for(let k=0;k<END;k++)if(want.includes(pick(k/24+1e-3)[0])&&fs.existsSync(name(k))){fs.rmSync(name(k));n++}console.log(n+' frames of shots '+want.join(', ')+' removed');process.exit(0)}
 const {chromium}=require('playwright');const only=process.env.SHOTS?.split(',').map(Number);for(let k=first;k<Math.min(END,last+1);k++)if(k%EVERY===0&&(!only||only.includes(pick(k/24+1e-3)[0]))&&!fs.existsSync(name(k)))todo.push(k);
 // Its own runs first, then whatever the others have not reached. A claim is a file holding the worker's process id.
 const mine=k=>Math.floor(k/RUN)%all===me;todo.sort((a,b)=>mine(b)-mine(a)||(mine(a)?a-b:b-a));

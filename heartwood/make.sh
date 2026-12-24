@@ -16,6 +16,8 @@ sound)
   ./out/sound ;;
 frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card, and takes 24 exposures a frame.
   n=${2:-2}; pids=(); subs=6; if [ -n "${GPU:-}" ]; then subs=24; fi
+  # REDO=1 with SHOTS draws those shots again even where they are finished.
+  if [ -n "${REDO:-}" ]; then node farm.js clear; fi
   # Marks left by a run that was cut off would make frames look taken.
   rm -f "${OUT:-frames${CUT:+-$CUT}}"/*.claim "${OUT:-frames${CUT:+-$CUT}}"/*.part
   one() { for try in 1 2 3 4; do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$1" "$n" && return 0; echo "worker $1 stopped, starting it again"; sleep 3; done; return 1; }

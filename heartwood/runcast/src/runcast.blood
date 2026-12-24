@@ -828,6 +828,14 @@ fn make(his: bool, masked: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdi
                 let most = 1.0 + 0.75 * smooth(top - 0.1, top + 1.9, y)
                 if e > most { p2[i] = vec(c.x + (p2[i].x - c.x) * most / e, p2[i].y, c.z + 0.02 + (p2[i].z - c.z - 0.02) * most / e) }
             }
+            // Cloth that slid down from the knee stops where it is held, and lies there in a sharp fold
+            // right round the shin. Spread it out again into a smooth leg.
+            if !masked {
+                let even = p2.clone()
+                relax(mut even, q2, 90, 0.5)
+                for i in 0..p2.len() { let y = body[old[i]].y; p2[i] = p2[i].lerp(even[i], smooth(top + 0.15, top + 0.60, y) * smooth(top + 3.0, top + 2.1, y)) }
+                relax(mut p2, q2, 2, 0.4)
+            }
         }
         if piece == 0 {
             // The nape is smooth under a collar.
