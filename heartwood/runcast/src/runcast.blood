@@ -607,15 +607,17 @@ fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math
 }
 
 pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
-    make(true, "web/runner.bin")?
-    make(false, "web/huntress.bin")?
+    make(true, false, "web/runner.bin")?
+    make(false, false, "web/huntress.bin")?
+    make(true, true, "web/ninja.bin")?
 }
 
 /// Where her cut differs from his, in decimetres.
 struct Fit { sleeve: f32, belt: f32, neck: f32, neck_z: f32, hip: f32, arm: f32, ease: f32, boot: f32, lift: math.Vec3 }
 
-fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
-    let fit = if his { Fit { sleeve: 1.15, belt: 1.72, neck: 0.0, neck_z: 0.0, hip: 0.0, arm: 2.15, ease: 1.0, boot: 0.92, lift: vec(0.0, 8.28, 1.22) } } else { Fit { sleeve: 0.95, belt: 1.20, neck: -1.34, neck_z: -0.10, hip: -1.0, arm: 1.84, ease: 0.62, boot: 0.79, lift: vec(0.0, 6.72, 1.10) } }
+/// `masked` cuts the close-fitting suit: long sleeves, short tails, no bow or quiver.
+fn make(his: bool, masked: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
+    let fit = if masked { Fit { sleeve: 1.75, belt: 1.72, neck: 0.0, neck_z: 0.0, hip: 0.0, arm: 2.15, ease: 0.55, boot: 0.86, lift: vec(0.0, 8.28, 1.22) } } else if his { Fit { sleeve: 1.15, belt: 1.72, neck: 0.0, neck_z: 0.0, hip: 0.0, arm: 2.15, ease: 1.0, boot: 0.92, lift: vec(0.0, 8.28, 1.22) } } else { Fit { sleeve: 0.95, belt: 1.20, neck: -1.34, neck_z: -0.10, hip: -1.0, arm: 1.84, ease: 0.62, boot: 0.79, lift: vec(0.0, 6.72, 1.10) } }
     // The figure: MakeHuman's average man or woman, mixed as in `cast`.
     let flesh: Vec<math.Vec3> = []
     let tights: Vec<u64> = []
@@ -709,7 +711,7 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
                 let fore = sleeve - past(p, elbow[side], wrist[side])
                 if arm > 0.5 && fore < 1.6 { c.inside.push(fore); c.along.push(axis.neg()); continue }
                 if p.y > 5.6 + fit.neck && arm < 0.5 { let e = vec(0.0, 0.93, 0.37); c.inside.push(6.46 + 0.16 * p.x * p.x - p.sub(vec(0.0, fit.neck, 0.3 + fit.neck_z)).dot(e) + 0.30 * smooth(0.5, -0.4, p.z - fit.neck_z)); c.along.push(vec(0.0, -1.0, -0.2)); continue }
-                let edge = belt_y - 1.42 - 0.12 * smooth(0.4, 1.4, p.x.abs())
+                let edge = belt_y - (if masked { 1.05 } else { 1.42 }) - 0.12 * smooth(0.4, 1.4, p.x.abs())
                 c.inside.push(if arm > 0.5 { 9.0 } else { p.y - edge })
                 c.along.push(vec(0.0, 1.0, 0.0))
             } else {
@@ -737,11 +739,11 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
                     let axis = if u > 0.0 { wrist[side].sub(elbow[side]).normalize_or_zero() } else { shoulder[side].sub(elbow[side]).normalize_or_zero() }
                     let e1 = axis.cross(vec(0.0, 0.3, 1.0)).normalize_or_zero()
                     let phi = std.f32.atan2(n.dot(axis.cross(e1)), n.dot(e1))
-                    let cuff = smooth(sleeve - 0.42, sleeve - 0.34, along)
+                    let cuff = smooth(sleeve - 0.42, sleeve - 0.34, along) * (if masked { 2.6 } else { 1.0 })
                     let off = 0.17 + 0.07 * bump(-0.4, 0.7, along) + 0.09 * bump(sleeve - 0.55, 0.22, along) - 0.03 * cuff + 0.10 * bump(-2.0, 0.7, along) * smooth(0.0, -0.8, n.y)
-                    off += 0.030 * std.f32.sin(along * 4.6 + 2.2 * std.f32.sin(phi + 0.6) + 2.0 * wob(phi, along)) * (1.0 - cuff) * smooth(-2.4, -1.4, along)
+                    off += 0.030 * std.f32.sin(along * 4.6 + 2.2 * std.f32.sin(phi + 0.6) + 2.0 * wob(phi, along)) * std.f32.max(1.0 - cuff, 0.0) * smooth(-2.4, -1.4, along)
                     p2[i] = p.add(n.scale(off * fit.ease))
-                    tags.push([SHIRT, mix(0.35, 0.10, cuff), along, phi])
+                    tags.push([SHIRT, mix(0.35, 0.10, std.f32.min(cuff, 1.0)), along, phi])
                 } else {
                     let u = p.y - belt_y
                     let out = vec(n.x, 0.0, n.z).normalize_or_zero()
@@ -937,7 +939,7 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
     let mouth = if his { vec(1.00, 6.15, -1.55) } else { vec(-0.86, 4.95, -1.22) }
     let nock = mouth
     let point = foot
-    {
+    if !masked {
         let d = mouth.sub(foot).normalize_or_zero()
         let long = mouth.distance(foot)
         let w: Vec<Vec<f32>> = [only(QUI)]
@@ -994,7 +996,7 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
     }
 
     // The bow: a flat-limbed longbow, grip at the origin, limbs up and down, string behind.
-    {
+    if !masked {
         let w = only(BOW)
         let half: f32 = if his { 7.6 } else { 7.0 }
         let first = s.p.len()

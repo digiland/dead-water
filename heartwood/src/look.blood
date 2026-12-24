@@ -45,7 +45,7 @@ out vec4 o; void main(){ o=vec4(1.); }
 /// The same for people, whose bodies stop at the shirt's collar.
 pub const FS_BODYSHADE: str = r#"
 in vec3 rp; in vec4 tg2; out vec4 o; uniform vec4 uCut;
-void main(){ if(uCut.z<0.&&rp.y<uCut.z+uCut.y*smoothstep(-.1,-1.1,rp.z)) discard;
+void main(){ if(uCut.w>.5&&slit(rp)>.55) discard; if(uCut.z<0.&&rp.y<uCut.z+uCut.y*smoothstep(-.1,-1.1,rp.z)) discard;
   if(tg2.w>.5&&rp.y>uCut.x+uCut.y*smoothstep(-.1,-1.1,rp.z)+.03*sin(rp.x*7.)+.22*smoothstep(0.,.8,abs(rp.x))) discard; o=vec4(1.); }
 "#
 

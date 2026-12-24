@@ -15,7 +15,7 @@ people come from motion capture (below).
   in `data/LICENSE.ICT-FaceKit.txt`). It is an average head, a hundred ways a head can differ from it, and 53 facial movements. `cast/` blends
   those into two invented people. They are nobody in particular.
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
-- **Strides**: four recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`).
+- **Strides and moves**: nine recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`).
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - **Title**: set in Anton (SIL Open Font Licence).
 
@@ -42,6 +42,7 @@ Everything after that is this project's own: acting, skin, eyes, hair, sweat, ra
 | `src/hands.blood` | Fingers that fold joint by joint |
 | `src/pair.blood` | The two of them together, with the close-up heads and hair on moving bodies |
 | `src/cloth.blood` | Shirts as cloth: threads, the body and thighs they lie on, and the straps that ride on top |
+| `src/ninja.blood` | The ninja: strikes, kicks and leaps from recordings, the hood, and the cape as cloth in the wind |
 | `web/edit.js` | The cut: which shot runs, and for how long |
 | `soundtrack/` | The five-note theme, players, storm, forest and close-up effects, all synthesised |
 
@@ -54,8 +55,8 @@ You need Blood, clang and lld, Node with Playwright, and ffmpeg.
 ```
 git clone https://github.com/USC-ICT/ict-facekit data/ict-facekit   # only needed for cast
 ./make.sh cast      # web/people.bin
-bash runcast.sh     # web/runner.bin, web/huntress.bin
-bash movecast.sh    # web/moves.bin
+bash runcast.sh     # web/runner.bin, web/huntress.bin, web/ninja.bin
+bash movecast.sh    # web/moves.bin, web/leaps.bin
 ./make.sh film      # web/wood.wasm
 ./make.sh sound     # out/soundtrack.wav
 ./make.sh frames 2  # frames/, two workers; can be stopped and resumed
@@ -65,6 +66,13 @@ GPU=1 EXPOSURES=16 ./make.sh frames 4   # the same on a graphics card, through V
 
 A frame is six to sixteen exposures averaged together, more where things move fast, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
+
+The ninja has a clip of his own, under twelve seconds long, with the storm from the film's soundtrack behind it:
+
+```
+CUT=ninja GPU=1 EXPOSURES=16 ./make.sh frames 4   # frames-ninja/
+CUT=ninja ./make.sh video                         # out/ninja.mp4
+```
 
 Frames that already exist are skipped, so empty `frames/` after pulling a change. The first line each run prints names the device it draws with; if it says SwiftShader, the graphics
 card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=31,33` draws only those shots (numbers in `web/edit.js`).

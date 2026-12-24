@@ -63,6 +63,8 @@ pub const TENSE: u64 = 60
 
 /// Everything about a person at one instant. Angles are in radians.
 pub struct Act {
+    /// Wears the ninja's hood: only the eyes show.
+    hood: bool = false
     who: u64 = 0
     face: [f32; 64] = [0.0; 64]
     yaw: f32 = 0.0

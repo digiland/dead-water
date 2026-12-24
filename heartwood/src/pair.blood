@@ -231,7 +231,7 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
     let her = a.who == 0
     let back = neck.try_inverse() ?? neck
     let light = Take {
-        act: a.clone(), key: back.transform_vector3(m.key).normalize_or_zero(), key_col: m.key_col.scale(0.80), rim: back.transform_vector3(vec(0.62, 0.50, -0.62)).normalize_or_zero(), rim_col: vec(3.6, 3.7, 3.3), env: [0.42, 0.9, 0.0, 0.0], fill: 1.75,
+        act: a.clone(), key: back.transform_vector3(m.key).normalize_or_zero(), key_col: m.key_col.scale(0.80), rim: back.transform_vector3(vec(0.62, 0.50, -0.62)).normalize_or_zero(), rim_col: vec(3.6, 3.7, 3.3), env: [0.42, 0.9, 0.0, 0.0], fill: if a.hood { 2.5 } else { 1.75 },
     }
     let eye = back.transform_point3(c.eye)
     let vp = c.vp.mul(neck)
@@ -249,7 +249,7 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
     head_shades(light, sky, body, mem)
     // Light arriving at the skin.
     // The shirt here is the body's own, so the skin stops a little way down inside its collar.
-    let bare: [f32; 4] = [-99.0, 1.1, if her { -2.05 } else { -2.0 }, 0.0]
+    let bare: [f32; 4] = [-99.0, 1.1, if her { -2.05 } else { -2.0 }, if a.hood { 1.0 } else { 0.0 }]
     Gl.bind(R_SOAK)
     Gl.state(1, OPAQUE)
     Gl.clear(0.0, 0.0, 0.0, 0.0)
@@ -280,6 +280,7 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
     Gl.state(3, OPAQUE)
     fibres(P_FUR, P_HAIR, light, mem, c.px, sky, eye, x.t, jit, vp)
     Gl.state(1, OPAQUE)
+    if a.hood { Gl.use_program(NIN_P_HOOD); shine(light, sky, eye, x.t, jit); ninja_hood(NIN_P_HOOD, a, vp, body) }
 }
 
 /// One exposure, drawn into `R_SCENE`.

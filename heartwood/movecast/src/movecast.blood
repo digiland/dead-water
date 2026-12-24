@@ -171,4 +171,48 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     }
     std.sys.Fs.write("web/moves.bin", out)?
     std.sys.Stdio.eprintln("${out.len()} bytes")
+    leaps()?
+}
+
+/// Whole stretches of karate and tumbling for the masked figure, sixty times a second, as they were
+/// performed: the file, and the seconds to keep.
+fn leaps() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let takes: [(str, f32, f32); 5] = [("135_01", 23.6, 33.6), ("135_07", 0.0, 2.6), ("90_05", 0.9, 4.0), ("88_06", 0.0, 1.88), ("87_04", 0.2, 1.78)]
+    let body: Vec<f32> = []
+    let head: Vec<f32> = [takes.len().to_f32(), 60.0, (JOINTS * 4 + 3).to_f32(), 0.0]
+    for (file, from, to) in takes {
+        let f = read(file)?
+        let id: Vec<u64> = []
+        for name in USED { let i: u64 = 0; while f.joints[i].name != name { i += 1 }; id.push(i) }
+        let at: Vec<math.Vec3> = []
+        let turn: Vec<math.Quat> = []
+        place(f, 0, mut at, mut turn)
+        let rest: Vec<math.Quat> = []
+        for i in id { rest.push(turn[i].conjugate()) }
+        let leg = (at[id[9]].distance(at[id[10]]) + at[id[10]].distance(at[id[11]]) + at[id[17]].distance(at[id[18]]) + at[id[18]].distance(at[id[19]])) * 0.5
+        head.push((4 + takes.len() * 4 + body.len()).to_f32())
+        let a = (from * 120.0).to_u64() + 1
+        let b = (to * 120.0).to_u64()
+        let low: f32 = 99.0
+        let rows: u64 = 0
+        let start = body.len()
+        for i in a..b { if (i - a) % 2 == 0 && i < f.frames.len() {
+            place(f, i, mut at, mut turn)
+            for k in 0..JOINTS { let q = turn[id[k]].mul(rest[k]); for x in [q.x, q.y, q.z, q.w] { body.push(x) } }
+            let h = at[id[9]].lerp(at[id[17]], 0.5).scale(1.0 / leg)
+            for x in [h.x, h.y, h.z] { body.push(x) }
+            for k in [12u64, 20] { low = std.f32.min(low, at[id[k]].y / leg) }
+            rows += 1
+        } }
+        head.push(rows.to_f32())
+        // The ground is where the lowest foot was.
+        head.push(low)
+        head.push(0.0)
+        std.sys.Stdio.eprintln("$file: $rows rows, lowest ball of the foot $low legs, first hips ${body[start + 84]} ${body[start + 85]} ${body[start + 86]}")
+    }
+    let out: Vec<u8> = []
+    for x in head { put(mut out, x) }
+    for x in body { put(mut out, x) }
+    std.sys.Fs.write("web/leaps.bin", out)?
+    std.sys.Stdio.eprintln("leaps: ${out.len()} bytes")
 }

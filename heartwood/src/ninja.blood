@@ -1,0 +1,585 @@
+namespace wood
+
+// The ninja. His moves are recordings of real martial artists and tumblers; the suit is the runner's
+// tailoring cut close, the hood is drawn over a real head so only the eyes show, and the cape is a
+// sheet of cloth that hangs from the shoulders, catches the wind and lies on whatever it touches.
+
+const NIN_P: u32 = 1701
+const NIN_P_HOOD: u32 = 1702
+const NIN_P_HOODSHADE: u32 = 1703
+const NIN_S: u32 = 1711
+const NIN_S_CAPE: u32 = 1712
+
+const NIN_FS: str = r#"
+in vec3 wp,wn,rp; in vec4 tg; in float cut; out vec4 o;
+float wt(float x,float w){ return exp(-x*x/(w*w)); }
+void main(){
+  if(cut<0.) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<0.) N=-N; float mat=floor(tg.x+.001),u=tg.z,a=tg.w; vec3 q=rp; float px=length(dFdx(rp))+length(dFdy(rp)); float near=clamp(1.5-px*900.,0.,1.);
+  vec3 c=vec3(.020,.023,.032),thru=vec3(0.); float ro=.86,f0=.03,ao=1.,h=0.,wet=uWet.x; vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3); vec3 we=sin(q*2100.); float weave=(we.x*we.y+we.z*we.y)*.00012*near;
+  if(mat>13.5){ // cape: heavy wool outside, a dark red lining; the hem is worn into long points
+    float tail=.5+.5*cos((a-.5)*18.85); float hem=1.-.15*pow(1.-tail,1.4)-.018*noise(vec3(a*9.,.3,.1)).r; if(u>hem) discard;
+    vec4 k=noise(vec3(a*3.,u*2.4,.4)); vec3 cl=sin(vec3(a*1900.,u*1400.,0.)); c=mix(vec3(.0105,.0125,.019),vec3(.018,.021,.031),k.r); h=(k.g-.5)*.003+cl.x*cl.y*.0001*near; if(gl_FrontFacing) c=vec3(.085,.009,.011)*(.7+.6*k.r); c*=1.-.35*smoothstep(hem-.025,hem-.018,u); ro=.92; thru=c*.6;
+  } else if(mat<.5){ // gloves
+    float kn=wt(a-.98,.22); c=vec3(.016,.017,.022)*(.7+.6*n2.r); h=(n2.g-.5)*.0016+weave; ro=mix(.78,.5,kn);
+  } else if(mat<1.5){ // jacket
+    c=vec3(.021,.025,.037)*(.70+.6*n1.r); vec3 fq=vec3(q.x*1.5,q.y*.6,q.z*1.5); h=(relief(fq*1.1+.2)-.5)*.0045+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*1.7)-.5)*.0035+weave;
+    if(abs(q.x)>.215&&u<2.){ float w=smoothstep(1.02,1.08,u); float b=fract(u*7.5+a*.32); float e=smoothstep(0.,.10,b)*smoothstep(1.,.86,b); c=mix(c,vec3(.030,.029,.032)*(.75+.5*n2.r),w); h+=w*(e*.0026+(noise(vec3(u*19.,a*1.3,.2)).g-.5)*.0022); ao*=mix(1.,.55+.45*e,w); }
+    else { // the left side crosses over the right
+      float fr=smoothstep(.0,.03,q.z); float l=(q.x*.93+(1.50-q.y)*.367)-.066,r=(-q.x*.93+(1.50-q.y)*.367)-.066; float band=smoothstep(.040,.037,abs(l))*step(1.0,q.y),low=smoothstep(.040,.037,abs(r))*step(0.,-l-.036)*step(1.27,q.y); float t=max(band,low)*fr; c=mix(c,vec3(.040,.043,.055)*(.8+.4*n2.r),t); h+=t*.0030-fr*.0016*wt(abs(l)-.040,.0022); }
+  } else if(mat<2.5){ // trousers, bound below the knee
+    c=vec3(.019,.022,.031)*(.70+.6*n1.r); h=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.004+weave; float w=smoothstep(.47,.45,q.y); float b=fract(q.y*21.+sin(a)*.32); float e=smoothstep(0.,.10,b)*smoothstep(1.,.86,b); c=mix(c,vec3(.030,.029,.032)*(.75+.5*n2.r),w); h+=w*(e*.0030+(noise(vec3(q.y*60.,a*1.3,.2)).g-.5)*.0022); ao*=mix(1.,.55+.45*e,w);
+  } else if(mat<4.5){ // soft boots, the big toe parted
+    c=vec3(.014,.014,.017)*(.7+.6*n1.r); h=(n2.g-.5)*.002+weave-.004*wt(abs(q.x)-.085,.006)*smoothstep(.10,.13,q.z); ro=.8; if(mat>3.5) ro=.6;
+  } else if(mat<5.5) discard;
+  else if(q.y>1.13){ c=vec3(.012,.012,.015)*(.6+.8*n1.r); h=weave+(n2.g-.5)*.001; ro=.7; }
+  else { // sash
+    c=vec3(.150,.012,.014)*(.6+.7*n1.r); h=(relief(vec3(q.x*2.,q.y*11.,q.z*2.))-.5)*.006+weave; ro=.8; thru=c*.1; }
+  float mud=smoothstep(.20,.0,q.y)*step(mat,4.5)*smoothstep(.35,.65,n1.g); c=mix(c,vec3(.07,.055,.038),mud*.45);
+  N=bump(N,wp,h); float sh=shade(wp,N)*holes(wp); ao*=mix(.5,1.,clamp(.5+.5*N.y,0.,1.));
+  // Fibres standing off dark cloth catch the light behind him.
+  vec3 fuzz=(vec3(.018,.026,.040)+uKeyCol*sh*.026*smoothstep(-.6,.4,dot(-V,uKey)))*pow(1.-clamp(abs(dot(N,V)),0.,1.),3.2)*ao;
+  o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh)+fuzz,wp),1.);
+}
+"#
+
+/// The opening for the eyes, on the resting face: below 0 inside, 1 a finger's width out.
+const NIN_SLIT: str = r#"
+float slit(vec3 p){ float x=abs(p.x),y=p.y-.035-.07*x*x; float r=pow(pow(x/.72,4.)+pow(abs(y)/(y>0.?.225:.185),2.6),.33); return p.z<-.75?9.:(r-1.)*3.2; }
+"#
+/// Cloth over the head: stretched across hollows, rolled where it is folded back at the eyes.
+const NIN_VS_HOOD: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aRest; layout(location=3) in vec4 aTag; layout(location=4) in vec4 aTag2;
+invariant gl_Position; uniform mat4 uProj; uniform float uPuff; uniform mat4 uTurn; out vec3 wp,wn,rp; out vec4 tg,tg2;
+void main(){ rp=aRest; tg=aTag; tg2=aTag2; float e=slit(rp); vec3 mid=vec3(0.,-.15,-.62),d=rp-mid; vec3 r=vec3(.80,1.18,.98); if(d.y<0.) r.y=1.12; r.z=d.z>0.?.80:.98; float l=length(d/r); vec3 hull=d/max(l,.2); float k=smoothstep(-1.30,-1.0,rp.y); vec3 en=normalize(d/(r*r));
+  // Where the hull stands proud of the skin the cloth bridges the gap.
+  float gap=max(length(hull)-length(d),0.)*k*step(rp.y,-.16); float ear=smoothstep(.45,.9,aTag.z)*step(.55,abs(rp.x)); vec3 push=normalize(d)*min(gap,.22); push=mix(push,hull*1.02-d,ear*.85); vec3 n=normalize(mix(aN,mat3(uTurn)*en,clamp(gap*14.+ear,0.,.85)));
+  wp=aPos+mat3(uTurn)*push+n*(uPuff+.030*exp(-e*e*30.)); wn=n; gl_Position=uProj*vec4(wp,1.); }
+"#
+const NIN_FS_HOODSHADE: str = r#"
+in vec3 rp; in vec4 tg2; out vec4 o; void main(){ if(slit(rp)<0.||rp.y<-2.0||tg2.w>.5) discard; o=vec4(1.); }
+"#
+const NIN_FS_HOOD: str = r#"
+in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; 
+void main(){
+  float e=slit(rp); if(e<0.||rp.y<-2.05||tg2.w>.5) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N;
+  float mask=smoothstep(.02,-.02,rp.y+.20-.10*abs(rp.x)); float az=atan(rp.x,rp.z+.62); float fold=relief(vec3(sin(az)*.35,rp.y*1.15+.16*az,cos(az)*.35)+.3)*.075+relief(vec3(rp.x*.4,rp.y*1.3,rp.z*.4)+.7)*.022; float band=exp(-pow((rp.y+.24-.10*abs(rp.x))/.020,2.)); vec3 we=sin(rp*vec3(330.)); float weave=(we.x*we.y+we.z*we.y)*.0012*clamp(1.4-length(dFdx(rp))*260.,0.,1.);
+  vec3 n=bump(N,wp,fold+weave+mask*.012-band*.010*smoothstep(.2,.5,e)); vec3 c=mix(vec3(.019,.022,.032),vec3(.015,.017,.024),mask)*(.7+.6*noise(rp*.8).r); float ao=mix(.45,1.,smoothstep(0.,.12,e))*(1.-.4*band); float a=.86,nv=clamp(dot(n,V),.05,1.); vec3 r=vec3(0.);
+  for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.012,.05),nl=max(dot(n,L),0.); if(s*nl<=0.) continue; vec3 H=normalize(L+V); r+=Lc*s*nl*(c/PI+ggx(max(dot(n,H),0.),a)*smithv(nl,nv,a)*fres(.03,max(dot(V,H),0.))); r+=Lc*s*.018*pow(1.-nv,3.)*smoothstep(-.6,.4,dot(-V,L)); }
+  vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w*ao+vec3(.016,.024,.038)*pow(1.-nv,3.)*ao; o=vec4(r,1.);
+}
+"#
+
+// ---- Moves ----
+
+/// Which recording a shot plays, from when, how fast, and which way he faces at the start.
+struct Move { clip: u64, from: f32, rate: f32, face: f32, x: f32, z: f32 }
+fn move_of(shot: u32) -> Move {
+    match shot {
+        50 => Move { clip: 0, from: 1.2, rate: 1.0, face: 0.45, x: 0.05, z: -0.7 },
+        51 => Move { clip: 1, from: 0.35, rate: 0.82, face: 0.8, x: -0.25, z: -0.3 },
+        52 => Move { clip: 2, from: 0.55, rate: 0.80, face: 0.22, x: 0.05, z: -1.7 },
+        53 => Move { clip: 3, from: 0.0, rate: 0.72, face: -2.1, x: 0.0, z: -1.5 },
+        54 => Move { clip: 4, from: 0.30, rate: 0.75, face: 0.40, x: 0.0, z: 0.9 },
+        55 => Move { clip: 0, from: 0.2, rate: 0.35, face: 0.25, x: 0.0, z: 0.0 },
+        _ => Move { clip: 0, from: 0.6, rate: 0.0, face: 0.0, x: 0.0, z: 0.0 },
+    }
+}
+
+fn leap_at(lp: [f32], clip: u64, t: f32) -> Stride {
+    let o = 4 + clip * 4
+    let at = lp[o].to_u64()
+    let x = std.f32.clamp(t * 60.0, 0.0, lp[o + 1] - 1.001)
+    let i = x.to_u64()
+    let f = x - i.to_f32()
+    let s = Stride { turn: [], hip: vec(0.0, 0.0, 0.0) }
+    for q in 0..21u64 {
+        let a = at + i * 87 + q * 4
+        let b = a + 87
+        s.turn.push(quat_mat(quat_mix(math.Vec4.new(lp[a], lp[a + 1], lp[a + 2], lp[a + 3]), math.Vec4.new(lp[b], lp[b + 1], lp[b + 2], lp[b + 3]), f)))
+    }
+    s.hip = get3(lp, at + i * 87 + 84).lerp(get3(lp, at + i * 87 + 171), f)
+    s.hip.y -= lp[o + 2]
+    s
+}
+
+/// Every bone at one instant of a shot.
+fn ninja_pose(d: [f32], lp: [f32], shot: u32, when: f32) -> Posed {
+    let mv = move_of(shot)
+    let t = std.f32.max(when, 0.0)
+    let first = leap_at(lp, mv.clip, mv.from)
+    let s = leap_at(lp, mv.clip, mv.from + t * mv.rate)
+    let way = first.turn[2].z_axis
+    let spin = math.Mat3.from_rotation_y(mv.face - std.f32.atan2(way.x, way.z))
+    for i in 0..21u64 { s.turn[i] = spin.mul(s.turn[i]) }
+    let l = leg_long(d)
+    let go = spin.mul_vec3(vec(s.hip.x - first.hip.x, 0.0, s.hip.z - first.hip.z)).scale(l)
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    let hx = mv.x + go.x
+    let hz = mv.z + go.z
+    m[0] = run_bone(s.turn[0], run_joint(d, 12).lerp(run_joint(d, 21), 0.5), vec(hx, run_ground(hx, hz) + s.hip.y * l + run_joint(d, 15).y - 0.006, hz))
+    let pel = s.turn[0]
+    let low = turn_mix(pel, s.turn[1], 0.9)
+    let chest = s.turn[2]
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    let rel = chest.transpose().mul(turn_mix(chest, s.turn[4], 0.85))
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.z_axis.y, -1.0, 1.0)), -0.50, 0.42)
+    let yaw = std.f32.clamp(std.f32.atan2(rel.z_axis.x, rel.z_axis.z), -1.0, 1.0)
+    let roll = std.f32.clamp(std.f32.atan2(rel.x_axis.y, rel.y_axis.y), -0.35, 0.35)
+    let skull = chest.mul(run_euler(pitch, yaw, roll))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let g = 5 + side * 8
+        let jc = run_joint(d, j)
+        let js = run_joint(d, j + 1)
+        let je = run_joint(d, j + 2)
+        let jw = run_joint(d, j + 3)
+        let jh = run_joint(d, j + 5)
+        let jk = run_joint(d, j + 6)
+        let ja = run_joint(d, j + 7)
+        let jb = run_joint(d, j + 8)
+        let out = vec(sg * 0.99, -0.14, 0.0).normalize_or_zero()
+        let hinge = vec(0.0, 0.0 - sg, 0.0)
+        let d0 = je.sub(js)
+        let f0 = jw.sub(je)
+        let h0 = d0.cross(f0)
+        let clav = turn_mix(chest, s.turn[g], 0.45).mul(run_euler(0.0, 0.0, 0.0 - sg * 0.12))
+        let r_up = s.turn[g + 1].mul(run_turn(out, hinge, d0, h0))
+        let r_fo = s.turn[g + 2].mul(run_turn(out, hinge, f0, h0))
+        let a = hand_axes(d, side)
+        let r_ha = turn_mix(s.turn[g + 2], s.turn[g + 3], 0.5).mul(math.Mat3.from_cols(out, vec(0.0, 0.0, 1.0), out.cross(vec(0.0, 0.0, 1.0)).scale(sg)).mul(a.transpose()))
+        let b = 8 + side * 6
+        m[b] = run_bone(clav, jc, m[5].transform_point3(jc))
+        let ps = m[b].transform_point3(js)
+        m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
+        m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
+        m[b + 2] = run_bone(r_up, js, ps)
+        let pe = m[b + 2].transform_point3(je)
+        m[b + 3] = run_bone(r_fo, je, pe)
+        let pw = m[b + 3].transform_point3(jw)
+        let line = r_fo.mul_vec3(f0).normalize_or_zero()
+        let p0 = r_fo.mul_vec3(a.y_axis)
+        let p1 = r_ha.mul_vec3(a.y_axis)
+        p0 = p0.sub(line.scale(p0.dot(line)))
+        p1 = p1.sub(line.scale(p1.dot(line)))
+        m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1)) * 0.55).mul(r_fo), je, pe)
+        m[b + 5] = run_bone(r_ha, jw, pw)
+        hand_bones(d, mut m, side, grip_mix(grip_easy(), grip_fist(), if shot == 54 { 0.25 } else { 0.95 }))
+        // Legs, kept above the ground.
+        let n = 9 + side * 8
+        let hip = m[0].transform_point3(jh)
+        let l1 = jh.distance(jk)
+        let l2 = jk.distance(ja)
+        let down = vec(0.0, -1.0, 0.0)
+        let ankle = hip.add(s.turn[n].mul_vec3(down).scale(l1)).add(s.turn[n + 1].mul_vec3(down).scale(l2))
+        let ball = ankle.add(s.turn[n + 2].mul_vec3(jb.sub(ja)))
+        let heel = ankle.add(s.turn[n + 2].mul_vec3(vec(0.0, 0.0 - ja.y, -0.055)))
+        let under = std.f32.min(ball.y - jb.y * 0.9, heel.y) - run_ground(ball.x, ball.z) + 0.012
+        if under < 0.0 { ankle.y -= under }
+        let to = ankle.sub(hip)
+        let len = std.f32.min(to.length(), (l1 + l2) * 0.9990)
+        let axis = to.normalize_or_zero()
+        let ahead = s.turn[n].mul_vec3(vec(0.0, 0.0, 1.0))
+        let forward = ahead.sub(axis.scale(ahead.dot(axis))).normalize_or_zero()
+        let hinge_ = forward.cross(axis).normalize_or_zero()
+        let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+        let thigh = axis.scale(ca).add(forward.scale(std.f32.sqrt(1.0 - ca * ca)))
+        let pk = hip.add(thigh.scale(l1))
+        let shin = hip.add(axis.scale(len)).sub(pk)
+        let x0 = vec(1.0, 0.0, 0.0)
+        let r_th = run_turn(thigh, hinge_, jk.sub(jh), x0)
+        let c = 20 + side * 4
+        m[31 + side] = run_bone(turn_mix(pel, r_th, 0.55), jh, hip)
+        m[c] = run_bone(r_th, jh, hip)
+        m[c + 1] = run_bone(run_turn(shin, hinge_, ja.sub(jk), x0), jk, pk)
+        m[c + 2] = run_bone(s.turn[n + 2], ja, hip.add(axis.scale(len)))
+        m[c + 3] = run_bone(turn_mix(s.turn[n + 2], s.turn[n + 3], 0.6), jb, m[c + 2].transform_point3(jb))
+    }
+    m[RUN_QUIVER] = m[5]
+    m[BONE_ARROW] = m[5]
+    Posed { bones: m, yaw, pitch, roll }
+}
+
+// ---- Cape ----
+
+const CAPE: u64 = 2200000
+const CAPE_W: u64 = 37
+const CAPE_H: u64 = 41
+const CAPE_N: u64 = 1517
+const CAPE_P: u64 = 2200016
+const CAPE_V: u64 = 2204567
+const CAPE_F: u64 = 2210000
+const CAPE_STEP: f32 = 0.0083333333
+const CAPE_LONG: f32 = 1.24
+
+struct Cap { a: math.Vec3, b: math.Vec3, r: f32 }
+
+/// What the cape can lie on.
+fn cape_caps(d: [f32], m: Vec<math.Mat4>) -> Vec<Cap> {
+    let out: Vec<Cap> = []
+    let hips = m[0].transform_point3(run_joint(d, 12).lerp(run_joint(d, 21), 0.5))
+    let neck = m[5].transform_point3(run_joint(d, 5))
+    out.push(Cap { a: hips, b: hips.lerp(neck, 0.80), r: 0.150 })
+    out.push(Cap { a: neck, b: m[7].transform_point3(run_joint(d, 6).add(vec(0.0, 0.10, 0.0))), r: 0.088 })
+    out.push(Cap { a: m[10].transform_point3(run_joint(d, 8)), b: m[16].transform_point3(run_joint(d, 17)), r: 0.082 })
+    for side in 0..2u64 {
+        let j = 8 + side * 9
+        let b = 10 + side * 6
+        let c = 20 + side * 4
+        out.push(Cap { a: m[b].transform_point3(run_joint(d, j)), b: m[b].transform_point3(run_joint(d, j + 1)), r: 0.072 })
+        out.push(Cap { a: m[b + 1].transform_point3(run_joint(d, j + 1)), b: m[b + 1].transform_point3(run_joint(d, j + 2)), r: 0.056 })
+        out.push(Cap { a: m[c].transform_point3(run_joint(d, j + 4)), b: m[c].transform_point3(run_joint(d, j + 5)), r: 0.105 })
+        out.push(Cap { a: m[c + 1].transform_point3(run_joint(d, j + 5)), b: m[c + 1].transform_point3(run_joint(d, j + 6)), r: 0.080 })
+    }
+    out
+}
+
+/// Where the top edge is sewn on: round the back of the neck, out to the collarbones.
+fn cape_pin(d: [f32], m: Vec<math.Mat4>, i: u64) -> math.Vec3 {
+    let u = i.to_f32() / (CAPE_W - 1).to_f32() - 0.5
+    let th = u * 3.75
+    let n = run_joint(d, 5)
+    m[5].transform_point3(vec(std.f32.sin(th) * 0.118, n.y - 0.018 - 0.050 * smooth(0.25, 0.5, u.abs()), n.z - 0.004 - std.f32.cos(th) * 0.092))
+}
+
+/// How far apart neighbours across the cape are, `j` rows down.
+fn cape_wide(j: u64) -> f32 {
+    let v = j.to_f32() / (CAPE_H - 1).to_f32()
+    mix(0.40, 2.05, std.f32.pow(v, 0.72)) / (CAPE_W - 1).to_f32()
+}
+
+fn cape_tie(mut own: [f32], a: u64, b: u64, long: f32, k: f32) {
+    let p = get3(own, CAPE_P + a * 3)
+    let q = get3(own, CAPE_P + b * 3)
+    let g = q.sub(p)
+    let l = g.length() + 0.000001
+    let e = g.scale((l - long) / l * k)
+    if a < CAPE_W { if b >= CAPE_W { set3at(mut own, CAPE_P + b * 3, q.sub(e)) } } else {
+        set3at(mut own, CAPE_P + a * 3, p.add(e.scale(0.5)))
+        set3at(mut own, CAPE_P + b * 3, q.sub(e.scale(0.5)))
+    }
+}
+
+fn cape_clear(p: math.Vec3, caps: Vec<Cap>) -> math.Vec3 {
+    let q = p
+    for c in caps {
+        let g = c.b.sub(c.a)
+        let u = clamp01(q.sub(c.a).dot(g) / std.f32.max(g.dot(g), 0.00001))
+        let o = q.sub(c.a.add(g.scale(u)))
+        let l = o.length()
+        if l < c.r { q = q.add(o.scale((c.r - l) / std.f32.max(l, 0.0001))) }
+    }
+    let y = run_ground(q.x, q.z) + 0.012
+    if q.y < y { q.y = y }
+    q
+}
+
+/// The wind at a place and time: a steady push with gusts rolling through it.
+fn cape_wind(shot: u32, p: math.Vec3, t: f32) -> math.Vec3 {
+    let w = match shot { 50 => vec(-3.6, 0.5, -2.2), 51 => vec(-3.2, 0.7, -1.5), 52 => vec(1.8, 0.4, -2.0), 55 => vec(-5.6, 0.9, -2.6), 59 => vec(-3.4, 0.5, -3.4), _ => vec(-2.2, 0.3, -1.8) }
+    let g = 1.0 + 0.45 * std.f32.sin(t * 2.3 - p.x * 0.8) + 0.25 * std.f32.sin(t * 5.1 + p.y * 2.1 + 1.0)
+    w.scale(g).add(vec(0.9 * std.f32.sin(t * 8.3 + p.y * 5.0), 1.3 * std.f32.sin(t * 7.1 + p.x * 4.0 + p.z * 3.0), 1.1 * std.f32.sin(t * 9.7 + p.y * 4.2 + p.x * 2.0)))
+}
+
+fn cape_move(d: [f32], m: Vec<math.Mat4>, shot: u32, t: f32, rest: bool, mut own: [f32]) {
+    let caps = cape_caps(d, m)
+    let down = CAPE_LONG / (CAPE_H - 1).to_f32()
+    if rest {
+        let mid = m[5].transform_point3(run_joint(d, 5))
+        for j in 0..CAPE_H { for i in 0..CAPE_W {
+            let pin = cape_pin(d, m, i)
+            let o = pin.sub(mid)
+            let flat = vec(o.x, 0.0, o.z).normalize_or_zero().add(m[5].transform_vector3(vec(0.0, 0.0, -0.8))).normalize_or_zero()
+            let s = j.to_f32() * down
+            let q = pin.add(flat.scale(std.f32.min(s, 0.22) + 0.25 * s)).add(vec(0.0, 0.0 - std.f32.max(s - 0.16, 0.0) * 0.95, 0.0))
+            set3at(mut own, CAPE_P + (j * CAPE_W + i) * 3, q)
+            set3at(mut own, CAPE_V + (j * CAPE_W + i) * 3, q)
+        } }
+        return
+    }
+    let dt = CAPE_STEP
+    for j in 1..CAPE_H { for i in 0..CAPE_W {
+        let k = (j * CAPE_W + i) * 3
+        let p = get3(own, CAPE_P + k)
+        let v = p.sub(get3(own, CAPE_V + k)).scale(1.0 / dt)
+        let l = if i > 0 { k - 3 } else { k }
+        let r = if i + 1 < CAPE_W { k + 3 } else { k }
+        let u = k - CAPE_W * 3
+        let b = if j + 1 < CAPE_H { k + CAPE_W * 3 } else { k }
+        let n = get3(own, CAPE_P + r).sub(get3(own, CAPE_P + l)).cross(get3(own, CAPE_P + b).sub(get3(own, CAPE_P + u))).normalize_or_zero()
+        let air = cape_wind(shot, p, t).sub(v)
+        let x = air.dot(n)
+        let push = n.scale(std.f32.clamp(x * (0.8 + x.abs()) * 0.95, -70.0, 70.0)).add(air.scale(0.12))
+        set3at(mut own, CAPE_V + k, p)
+        let go = v.add(push.add(vec(0.0, -9.8, 0.0)).scale(dt))
+        let fast = go.length()
+        if fast > 14.0 { go = go.scale(14.0 / fast) }
+        set3at(mut own, CAPE_P + k, p.add(go.scale(dt * 0.995)))
+    } }
+    for i in 0..CAPE_W { let q = cape_pin(d, m, i); set3at(mut own, CAPE_V + i * 3, get3(own, CAPE_P + i * 3)); set3at(mut own, CAPE_P + i * 3, q) }
+    for turn in 0..12u64 {
+        for j in 0..CAPE_H {
+            let w = cape_wide(j)
+            for i in 0..CAPE_W {
+                let a = j * CAPE_W + i
+                if i + 1 < CAPE_W && j > 0 { cape_tie(mut own, a, a + 1, w, 0.9) }
+                if j + 1 < CAPE_H {
+                    cape_tie(mut own, a, a + CAPE_W, down, 1.0)
+                    let g = std.f32.sqrt(w * w + down * down)
+                    if i + 1 < CAPE_W { cape_tie(mut own, a, a + CAPE_W + 1, g, 0.35) }
+                    if i > 0 { cape_tie(mut own, a, a + CAPE_W - 1, g, 0.35) }
+                }
+                if i + 2 < CAPE_W && j > 0 { cape_tie(mut own, a, a + 2, w * 2.0, 0.06) }
+                if j + 2 < CAPE_H { cape_tie(mut own, a, a + CAPE_W * 2, down * 2.0, 0.08) }
+            }
+        }
+        if turn % 3 == 2 {
+            for a in CAPE_W..CAPE_N {
+                let q = get3(own, CAPE_P + a * 3)
+                // Wool does not stretch: no point gets further from the neck than its thread is long.
+                let pin = get3(own, CAPE_P + a % CAPE_W * 3)
+                let o = q.sub(pin)
+                let far = down * (a / CAPE_W).to_f32() * 1.03
+                let l = o.length()
+                if l > far { q = pin.add(o.scale(far / l)) }
+                let c = cape_clear(q, caps)
+                if c.distance(q) > 0.00001 { let v = CAPE_V + a * 3; set3at(mut own, v, get3(own, v).lerp(c, 0.35)) }
+                set3at(mut own, CAPE_P + a * 3, c)
+            }
+        }
+    }
+}
+
+const CAPE_UP: u64 = 3
+const CAPE_CW: u64 = 109
+const CAPE_CH: u64 = 121
+
+fn cape_bend(a: math.Vec3, b: math.Vec3, c: math.Vec3, e: math.Vec3, t: f32) -> math.Vec3 {
+    b.scale(2.0).add(c.sub(a).scale(t)).add(a.scale(2.0).sub(b.scale(5.0)).add(c.scale(4.0)).sub(e).scale(t * t)).add(b.scale(3.0).sub(a).sub(c.scale(3.0)).add(e).scale(t * t * t)).scale(0.5)
+}
+
+/// A finer, smooth sheet through the simulated points, `part` of the way through the last step.
+fn cape_lay(part: f32, mut own: [f32]) {
+    let row: Vec<math.Vec3> = Vec.filled(CAPE_H * CAPE_CW, vec(0.0, 0.0, 0.0))
+    for j in 0..CAPE_H { for i in 0..CAPE_CW {
+        let k = i / CAPE_UP
+        if k > CAPE_W - 2 { k = CAPE_W - 2 }
+        let t = (i - k * CAPE_UP).to_f32() / CAPE_UP.to_f32()
+        let q: [math.Vec3; 4] = [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)]
+        let at: [u64; 4] = [if k > 0 { k - 1 } else { 0 }, k, k + 1, if k + 2 < CAPE_W { k + 2 } else { CAPE_W - 1 }]
+        for z in 0..4u64 { let o = (j * CAPE_W + at[z]) * 3; q[z] = get3(own, CAPE_V + o).lerp(get3(own, CAPE_P + o), part) }
+        row[j * CAPE_CW + i] = cape_bend(q[0], q[1], q[2], q[3], t)
+    } }
+    for j in 0..CAPE_CH { for i in 0..CAPE_CW {
+        let k = j / CAPE_UP
+        if k > CAPE_H - 2 { k = CAPE_H - 2 }
+        let t = (j - k * CAPE_UP).to_f32() / CAPE_UP.to_f32()
+        let a = if k > 0 { k - 1 } else { 0 }
+        let e = if k + 2 < CAPE_H { k + 2 } else { CAPE_H - 1 }
+        set3at(mut own, CAPE_F + (j * CAPE_CW + i) * 6, cape_bend(row[a * CAPE_CW + i], row[k * CAPE_CW + i], row[(k + 1) * CAPE_CW + i], row[e * CAPE_CW + i], t))
+    } }
+    for j in 0..CAPE_CH { for i in 0..CAPE_CW {
+        let k = CAPE_F + (j * CAPE_CW + i) * 6
+        let l = if i > 0 { k - 6 } else { k }
+        let r = if i + 1 < CAPE_CW { k + 6 } else { k }
+        let u = if j > 0 { k - CAPE_CW * 6 } else { k }
+        let b = if j + 1 < CAPE_CH { k + CAPE_CW * 6 } else { k }
+        set3at(mut own, k + 3, get3(own, r).sub(get3(own, l)).cross(get3(own, b).sub(get3(own, u))).normalize_or_zero())
+    } }
+}
+
+/// Brings jacket and cape up to the moment from before the shot. Gives how far between steps each is.
+fn ninja_cloth(d: [f32], lp: [f32], shot: u32, t: f32, mut own: [f32]) -> (f32, f32) {
+    let c = CLOTH[0]
+    let x = std.f32.max((t - CLOTH_FROM) / CLOTH_STEP, 1.0)
+    let want = std.f32.ceil(x)
+    if own[c + 1] != shot.to_f32() + 1.0 || own[c + 2] > want {
+        cloth_move(d, ninja_pose(d, lp, shot, CLOTH_FROM).bones, c, true, mut own)
+        own[c + 1] = shot.to_f32() + 1.0
+        own[c + 2] = 0.0
+    }
+    while own[c + 2] < want { own[c + 2] += 1.0; cloth_move(d, ninja_pose(d, lp, shot, CLOTH_FROM + own[c + 2] * CLOTH_STEP).bones, c, false, mut own) }
+    let y = std.f32.max((t + 1.0) / CAPE_STEP, 1.0)
+    let need = std.f32.ceil(y)
+    if own[CAPE] != shot.to_f32() + 1.0 || own[CAPE + 1] > need {
+        cape_move(d, ninja_pose(d, lp, shot, 0.0).bones, shot, -1.0, true, mut own)
+        own[CAPE] = shot.to_f32() + 1.0
+        own[CAPE + 1] = 0.0
+    }
+    while own[CAPE + 1] < need { own[CAPE + 1] += 1.0; let at = own[CAPE + 1] * CAPE_STEP - 1.0; cape_move(d, ninja_pose(d, lp, shot, at).bones, shot, at, false, mut own) }
+    (x - (want - 1.0), y - (need - 1.0))
+}
+
+// ---- Shots ----
+
+fn ninja_set(d: [f32], lp: [f32], shot: u32, t: f32) -> RunTake {
+    let p = ninja_pose(d, lp, shot, t).bones
+    let hip = p[0].transform_point3(run_joint(d, 0))
+    let head = p[7].transform_point3(run_joint(d, 6)).add(vec(0.0, 0.08, 0.0))
+    let base = RunTake {
+        steps: run_steady(0.0, 0.0, 0, 3), time: t, man: false, eye: vec(0.0, 1.0, 4.0), aim: vec(hip.x, 1.0, hip.z), fov: 30.0, lens: 0.010, focus: 4.0, key: vec(-0.62, 0.52, -0.60).normalize_or_zero(), key_col: vec(6.6, 8.0, 10.4), fill: 0.40, wet: 0.35, split: 11.0, clear: 2.3, lit_at: vec(hip.x, 0.9, hip.z), lit_wide: 2.4,
+        air: [0.040, 0.12, 4.0, 1.0], air_col: [0.070, 0.100, 0.135, 0.50], wood: [0.34, 3.4, 0.55, 0.0], beam: [0.0085, 24.0], soft: 0.030,
+    }
+    if shot == 50 { let e = vec(0.95 - 0.12 * t, 0.72, 3.7 - 0.08 * t); return RunTake { eye: e, aim: vec(hip.x * 0.7, 0.86, hip.z * 0.7), focus: e.distance(hip), fov: 28.0, ..base } }
+    if shot == 51 { let e = vec(-0.55 + 0.15 * t, 0.36, 3.5); return RunTake { eye: e, aim: vec(hip.x * 0.6 + 0.12, 0.93, hip.z * 0.6), focus: e.distance(hip), fov: 36.0, ..base } }
+    if shot == 55 { let e = head.add(vec(0.42 - 0.03 * t, 0.02, 1.25 - 0.05 * t)); return RunTake { eye: e, aim: head.add(vec(-0.10, -0.075, 0.0)), focus: e.distance(head) - 0.10, fov: 19.0, lens: 0.012, lit_wide: 1.4, clear: 1.6, ..base } }
+    if shot == 59 { let e = vec(hip.x + 3.6 * std.f32.sin(t), 1.15, hip.z + 3.6 * std.f32.cos(t)); return RunTake { eye: e, aim: vec(hip.x, 0.95, hip.z), focus: 3.6, lens: 0.0, fov: 34.0, time: 0.0, bare: true, key: vec(std.f32.sin(t - 0.9), 0.7, std.f32.cos(t - 0.9)).normalize_or_zero(), ..base } }
+    if shot == 52 { let e = vec(0.85, 0.42, 4.1 + 0.12 * t); return RunTake { eye: e, aim: vec(hip.x * 0.8, 0.98 + 0.35 * std.f32.max(hip.y - 0.95, 0.0), hip.z * 0.8), focus: e.distance(hip), fov: 29.0, ..base } }
+    let e = vec(0.75, 0.62, 4.4)
+    RunTake { eye: e, aim: vec(hip.x * 0.85, mix(0.98, hip.y, 0.4), hip.z * 0.85), focus: e.distance(hip), fov: 27.0, ..base }
+}
+
+fn ninja_act(shot: u32, t: f32, p: Posed) -> Act {
+    let a = Act { who: 1 }
+    feel(mut a, WILL, 0.62)
+    a.face[WIDE_L] = a.face[WIDE_L] + 0.42
+    a.face[WIDE_R] = a.face[WIDE_R] + 0.42
+    glance(mut a, t, [(0.0, 0.0, 0.0), (0.9, 0.05, 0.0), (1.7, -0.08, 0.01), (2.6, 0.03, 0.0)])
+    blink(mut a, std.f32.max(blinked(t, 1.55), blinked(t, 3.4)))
+    a.yaw = p.yaw
+    a.pitch = p.pitch
+    a.roll = p.roll
+    a.pupil = 0.30
+    a.hood = true
+    let _ = shot
+    a
+}
+
+fn ninja_ready(d: [f32]) needs { Gl, Skin } {
+    program(NIN_P, RUN_VS_MAN, "$RUN_LIGHT$NIN_FS")
+    program(NIN_P_HOOD, "$NIN_SLIT$NIN_VS_HOOD", "$LIGHT$NIN_SLIT$NIN_FS_HOOD")
+    program(NIN_P_HOODSHADE, "$NIN_SLIT$NIN_VS_HOOD", "$NIN_SLIT$NIN_FS_HOODSHADE")
+    let fixed: Vec<f32> = []
+    for v in 0..d[0].to_u64() {
+        let at = RUN_POINTS + v * RUN_WIDE
+        for k in 0..3u64 { fixed.push(d[at + k]) }
+        fixed.push(std.f32.floor(d[at + 5]))
+        fixed.push(d[at + 5] - std.f32.floor(d[at + 5]))
+        fixed.push(d[at + 6])
+        fixed.push(d[at + 7])
+        for _ in 0..4u64 { fixed.push(0.0) }
+    }
+    let tri: Vec<u32> = []
+    let f0 = run_quads_at(d)
+    for f in 0..d[1].to_u64() { let k = f0 + f * 4; run_quad(mut tri, d[k].to_u32(), d[k + 1].to_u32(), d[k + 2].to_u32(), d[k + 3].to_u32()) }
+    Skin.body(NIN_S, fixed, tri)
+    let sheet: Vec<f32> = []
+    let faces: Vec<u32> = []
+    for j in 0..CAPE_CH { for i in 0..CAPE_CW {
+        let u = i.to_f32() / (CAPE_CW - 1).to_f32()
+        let v = j.to_f32() / (CAPE_CH - 1).to_f32()
+        for q in [u, v, 0.0, 14.0, 0.0, v, u, 0.0, 0.0, 0.0, 0.0] { sheet.push(q) }
+        if i + 1 < CAPE_CW && j + 1 < CAPE_CH { let k = (j * CAPE_CW + i).to_u32(); let w = CAPE_CW.to_u32(); run_quad(mut faces, k, k + w, k + w + 1, k + 1) }
+    } }
+    Skin.body(NIN_S_CAPE, sheet, faces)
+}
+
+/// The hood, in the head's own space.
+fn ninja_hood(p: u32, a: Act, vp: math.Mat4, body: u32) needs { Gl, Skin } {
+    set_mat("uProj", vp)
+    set1("uPuff", 0.050)
+    let r = run_euler(a.pitch, a.yaw, a.roll)
+    set_mat("uTurn", math.Mat4.from_mat3_translation(r, vec(0.0, 0.0, 0.0)))
+    let _ = p
+    Skin.show(body)
+}
+
+fn ninja_draw(x: Expose, d: [f32], lp: [f32], bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    let m = ninja_set(d, lp, x.shot, if x.shot == 59 { x.t } else { x.t })
+    let when = if x.shot == 59 { 0.0 } else { x.t }
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    let c = run_camera(m, x, m.lens)
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let now = ninja_pose(d, lp, x.shot, when)
+    let late = ninja_pose(d, lp, x.shot, when - 0.03).bones
+    let part = ninja_cloth(d, lp, x.shot, when, mut own)
+    run_dress(d, now.bones, late, run_bends(d, now.bones), when, RUN_FLOW, CLOTH[0], part.0, mut own)
+    Skin.flow(NIN_S, own[RUN_FLOW..RUN_FLOW + d[0].to_u64() * 6])
+    cape_lay(part.1, mut own)
+    Skin.flow(NIN_S_CAPE, own[CAPE_F..CAPE_F + CAPE_CW * CAPE_CH * 6])
+    let act = ninja_act(x.shot, when, now)
+    let neck = pair_neck(now, true)
+
+    let up = vec(0.0, 1.0, 0.0)
+    let r = m.lit_wide
+    let light = math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 24.0).mul(math.Mat4.look_to_rh(m.lit_at.add(m.key.scale(12.0)), m.key.neg(), up))
+    Gl.bind(RUN_R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(RUN_P_DEPTH)
+    set_mat("uProj", light)
+    set("uClip", open)
+    Skin.show(NIN_S)
+    Skin.show(NIN_S_CAPE)
+    if !m.bare {
+        Gl.use_program(RUN_P_SETDEPTH)
+        set_mat("uProj", light)
+        set("uClip", open)
+        set("uSway", [0.030, m.time, 1.0, 0.0])
+        let near = RunCam { eye: vec(m.lit_at.x, 0.0, m.lit_at.z), dir: vec(0.0, 0.0, 0.0), right: vec(0.0, 0.0, 0.0), up, vp: light, wide: 0.0, px: 0.0 }
+        for k in [RUN_K_FERN, RUN_K_BROAD, RUN_K_LONG, RUN_K_TUFT] { run_kind(k, near, 0.0, r + 1.2, own) }
+        set("uSway", [0.0, 0.0, 0.0, 0.0])
+        for k in [RUN_K_TREE, RUN_K_POLE, RUN_K_LITTER, RUN_K_STONE, RUN_K_ROOT] { run_kind(k, near, 0.0, r + 2.0, own) }
+    }
+    if x.sub == 0 {
+        Gl.state(0, OPAQUE)
+        Gl.bind(RUN_R_ENV)
+        Gl.use_program(RUN_P_ENV)
+        tex("uNoise", 2, T_NOISE)
+        set3("uKey", m.key)
+        set("uWood", m.wood)
+        Gl.fill()
+        Gl.mips(RUN_R_ENV)
+        pair_forest(m)
+        let still = run_camera(m, Expose { sub: 0, subs: 1, ..x }, 0.0)
+        Gl.bind(RUN_R_FAR)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.state(0, OPAQUE)
+        Gl.use_program(RUN_P_SKY)
+        run_shine(m, still, light, jit, open)
+        set_mat("uInv", still.vp.try_inverse() ?? still.vp)
+        Gl.fill()
+        Gl.state(1, OPAQUE)
+        if !m.bare { run_set(m, still, light, jit, open, m.split, 95.0, own) }
+        run_floor(m, still, light, jit, open)
+        Gl.state(0, OPAQUE)
+        run_blur(RUN_R_FAR, RUN_R_SOFT, x, still, m, m.soft, m.pan)
+    }
+    Gl.bind(R_SCENE)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, RUN_R_SOFT)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+    Gl.use_program(NIN_P)
+    run_shine(m, c, light, jit, open)
+    Skin.show(NIN_S)
+    Skin.show(NIN_S_CAPE)
+    if !m.bare { run_set(m, c, light, jit, open, std.f32.max(m.clear, 0.7), m.split, own) }
+    let edge = m.eye.add(m.aim.sub(m.eye).normalize_or_zero().scale(m.split + 1.0))
+    run_floor(m, c, light, jit, [0.0 - c.dir.x, 0.0 - c.dir.y, 0.0 - c.dir.z, edge.dot(c.dir)])
+    pair_head(bin, topo, mut mem, act, neck, m, c, x, jit)
+    run_wetwork(m, c, light, jit, [], d, x, mut own)
+}
+
+/// Exposes one instant of a shot with the ninja. `run` is the runner's file, which holds the forest's plan.
+@export("wood_ninja")
+pub fn wood_ninja(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, bin: [f32], topo: [u32], mut mem: [f32], run: [f32], mut own: [f32], suit: [f32], leaps: [f32]) {
+    provide { Gl, Skin } {
+        let x = Expose { shot, t: t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0, frame, sub, subs, w, h }
+        if own[0] == 0.0 { own[0] = 1.0; runner_ready(run, mut own); ninja_ready(suit) }
+        let size = (w * 8192 + h).to_f32()
+        if own[1] != size { own[1] = size; runner_size(w, h) }
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 1.0)
+        Gl.state(1, OPAQUE)
+        ninja_draw(x, suit, leaps, bin, topo, mut mem, mut own)
+        expose(sub, subs)
+    }
+}

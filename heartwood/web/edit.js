@@ -1,5 +1,6 @@
-// The cut: which shot runs, and for how many seconds. 0-9 faces, 10-19 frogs, 20-29 sky, 30-39 the runner, 40-49 the two of them.
-export const edit = [
+// The cuts: which shot runs, and for how many seconds. 0-9 faces, 10-19 frogs, 20-29 sky, 30-39 the runner, 40-49 the two of them, 50-59 the ninja.
+const cuts = {
+film: [
   [20, 8.0], // dawn: a bird crosses the canopy, seen from above
   [10, 7.0], // a tree frog wakes on its leaf, gathers itself and leaps
   [0, 4.4],  // she stops mid-step; something moved
@@ -20,6 +21,17 @@ export const edit = [
   [41, 2.6], // something ahead: a hand goes back for an arrow
   [42, 3.65], // and they run
   [6, 6.4],  // she lets the breath go; the title
-];
+],
+ninja: [
+  [55, 2.2], // only his eyes; the cape in the wind
+  [50, 3.0], // strikes, and a turn that throws the cape round
+  [51, 2.2], // a high kick
+  [52, 2.0], // a leaping kick, at the camera
+  [53, 2.4], // a spinning kick through the air, and down into guard
+],
+};
+// Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.
+const wanted = globalThis.CUT || (globalThis.location ? location.search.slice(1) : '');
+export const edit = cuts[wanted] || cuts.film;
 export const length = edit.reduce((a, [, d]) => a + d, 0);
 export function pick(t) { let i = 0; while (i + 1 < edit.length && t >= edit[i][1] - 1e-4) t -= edit[i++][1]; return [edit[i][0], t]; }
