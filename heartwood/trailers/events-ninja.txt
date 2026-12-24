@@ -1,0 +1,29 @@
+600 0.05 +0.00 the beam strikes the great bell; it swings and rings on
+601 0.50 +0.00 a breath in as the head lifts
+601 2.00 +0.00 he speaks, behind the cloth
+602 0.35 +0.05 fists on the post: 0.35, 0.69, 0.97, 1.65, 1.93, 2.19, 3.60, 3.85, 4.09
+602 2.90 +0.05 kick on the post, hard; again at 5.05
+603 0.36 +0.00 the kick goes over; the standing foot slips at 0.55
+603 1.00 -0.10 he lands flat on his back on wet stone
+603 4.92 +0.30 the old man's steps: 4.92, 5.60, then 0.10 and 0.75 into 604
+605 0.00 +0.00 heavy rain through the whole shot
+605 1.00 +0.00 the kick is slowed from here to 4.0
+605 4.40 +0.05 it lands on the post; the foot is down at 5.00
+606 0.70 -0.30 a foot set on the head of a post, the water stirs: 0.70, 2.05, 3.40, 4.75
+607 0.30 +0.00 the strip goes round the wrist, pulled tight at the end of each turn: 0.30, 1.35, 2.40, 3.45
+608 0.20 -0.20 feet on tiles every 0.29 s; off the edge at 2.52, down on the next roof at 3.39
+609 0.50 -0.50 lanterns out, left to right: 0.50, 1.55, 2.60, 3.65, 4.70
+610 0.40 +0.20 loose cloth flutters at her sleeve; the wind takes it at 3.05
+611 0.30 -0.20 his steps every 0.86 s; hers from 0.70
+612 0.45 +0.00 forearms: 0.45, 0.72, 0.93, 1.12, 1.62, 1.80, 1.97, 2.95, 3.10, 3.26, 3.42, 4.35, 4.52, 4.70
+612 2.50 +0.10 his kick on her forearms, hard, she slides 13 cm; hard again at 3.90 and 5.30
+613 1.15 +0.10 his kick caught in both her hands
+613 3.60 +0.00 her palm on his chest; he stumbles back until 5.6
+614 1.10 -0.20 he leaves the ground; slowed from 1.2 to 6.0
+615 0.30 +0.00 they meet in the air and are thrown apart
+615 1.25 +0.40 she lands hard and slides
+615 1.50 -0.40 he rolls over a shoulder and is up without a sound
+616 0.20 +0.00 both out of breath, every 1.18 s
+617 0.40 -0.40 both run at each other to 5.7, he from the left
+618 0.30 +0.00 cloth in the wind, slowed; cut to black at 5.96
+619 0.00 +0.00 black; one bell

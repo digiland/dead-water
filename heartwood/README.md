@@ -15,7 +15,7 @@ people come from motion capture (below).
   in `data/LICENSE.ICT-FaceKit.txt`). It is an average head, a hundred ways a head can differ from it, and 53 facial movements. `cast/` blends
   those into two invented people. They are nobody in particular.
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
-- **Strides and moves**: nine recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`).
+- **Strides and moves**: twenty-two recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells from them.
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - **Title**: set in Anton (SIL Open Font Licence).
 

@@ -7,7 +7,7 @@ const GONE_P_BIRD: u32 = 2529
 const GONE_HAS_BIRD: u64 = 2699994
 
 const GONE_FS_BIRD: str = r#"
-  vec3 c=surface(wp,N,V,al*.8,rough,.035,al*al*thin*1.4,occ,shade(wp,N)*holes(wp))+rimmed(N,V,al,rough); o=vec4(air(c,wp),1.);
+  vec3 c=surface(wp,N,V,al*1.6,rough,.035,al*al*thin*3.,occ,shade(wp,N)*holes(wp))+rimmed(N,V,al,rough); o=vec4(air(c,wp),1.);
 }
 "#
 
@@ -56,7 +56,7 @@ fn gone_leaves(t: f32) -> Vec<f32> {
         let a = e * 4.6 + 6.0 * rand(r + 3)
         let side = 0.22 * w
         let p = vec(x + side * std.f32.sin(a), y, z + 0.6 * side * std.f32.cos(a * 0.8))
-        place(mut out, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(6.0 * rand(r + 4) + 0.9 * e)).mul(math.Mat4.from_rotation_x(0.75 * w * std.f32.cos(a) + 0.12)).mul(math.Mat4.from_rotation_z(0.55 * w * std.f32.sin(a * 0.9))).mul(math.Mat4.from_scale(math.Vec3.splat(0.070 + 0.045 * rand(r + 5)))))
+        place(mut out, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(6.0 * rand(r + 4) + 0.9 * e)).mul(math.Mat4.from_rotation_x(0.75 * w * std.f32.cos(a) + 0.12)).mul(math.Mat4.from_rotation_z(0.55 * w * std.f32.sin(a * 0.9))).mul(math.Mat4.from_scale(math.Vec3.splat(0.115 + 0.060 * rand(r + 5)))))
     }
     out
 }

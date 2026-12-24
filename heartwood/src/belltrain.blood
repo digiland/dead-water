@@ -1,0 +1,250 @@
+namespace wood
+
+// Where the ninja of NINE BELLS learns: a yard with a wooden post, posts in a pond, the roofs at night; what each of those shots shows
+// and from where; and the strip of red cloth that goes from her sleeve to his wrist.
+
+/// Heads of the posts he crosses, in the order he sets his feet on them. trailers/bout/s606.py has the same.
+fn bell_stake(n: u32) -> math.Vec3 { vec(-2.24 + 0.56 * n.to_f32(), 0.0, if n % 2 == 0 { 0.10 } else { -0.10 }) }
+const BELL_WATER: f32 = -0.62
+
+fn train_meshes() needs { Gl } {
+    // The yard: a hall behind, a wall that goes on from it, the post in the middle and three more that wait their turn.
+    let w = works()
+    put_hall(mut w, -25.0, -12.5)
+    put_plain(mut w, vec(14.0, 0.95, -11.4), vec(12.0, 0.95, 0.22), OF_PLASTER, tag_of(0, 0.4))
+    put_roof(mut w, vec(2.2, 2.35, -11.4), vec(26.0, 2.35, -11.4), 0.62, 0.36, 0.0, 0.0, 6)
+    for i in 0..3u32 { let p = [vec(4.6, 0.0, -7.9), vec(5.6, 0.0, -8.7), vec(6.4, 0.0, -7.6)][i.to_u64()]; let h = [1.55f32, 1.95, 1.25][i.to_u64()]; put_turned(mut w, p, [0.0, 0.12, h - 0.02, 0.112, h, 0.095, h + 0.002, 0.0], 18, OF_TIMBER, tag_of(1, rand(i + 41))); put_turned(mut w, p, [h - 0.62, 0.122, h - 0.60, 0.136, h - 0.26, 0.136, h - 0.24, 0.122], 18, OF_ROPE, tag_of(1, 0.4)) }
+    // A stone trough for the rain from the eaves.
+    for s in [-1.0f32, 1.0] { put_plain(mut w, vec(-4.0, 0.24, -9.9 + s * 0.34), vec(0.95, 0.24, 0.07), OF_STONE, tag_of(0, 0.7)); put_plain(mut w, vec(-4.0 + s * 0.88, 0.24, -9.9), vec(0.07, 0.24, 0.30), OF_STONE, tag_of(0, 0.3)) }
+    Gl.mesh(BELL_M_YARD, w.v, w.t)
+    let s = works()
+    let o = vec(0.0, 0.0, 0.0)
+    put_turned(mut s, o, [0.0, 0.34, 0.07, 0.33, 0.10, 0.29, 0.101, 0.12], 28, OF_STONE, tag_of(1, 0.4))
+    put_turned(mut s, o, [0.05, 0.127, 0.60, 0.122, 1.72, 0.117, 1.76, 0.105, 1.775, 0.085, 1.776, 0.0], 28, OF_TIMBER, tag_of(1, 0.55))
+    // Wound with rope where it is struck, turn upon turn.
+    for k in 0..21u32 { let y = 0.94 + 0.026 * k.to_f32(); put_turned(mut s, o, [y - 0.013, 0.119, y - 0.007, 0.131, y, 0.134, y + 0.007, 0.131, y + 0.013, 0.119], 28, OF_ROPE, tag_of(1, rand(k + 5))) }
+    Gl.mesh(BELL_M_STAKE, s.v, s.t)
+
+    // The pond: posts in the water, stones along its edge, and a landing of planks.
+    let p = works()
+    for n in 0..16u32 {
+        let a = bell_stake(n).add(vec(-2.24, 0.0, 0.0))
+        put_turned(mut p, vec(a.x, 0.0, a.z), [-2.2, 0.112, -0.62, 0.108, -0.56, 0.104, -0.025, 0.098, -0.006, 0.092, 0.0, 0.080, 0.001, 0.0], 20, OF_TIMBER, tag_of(1, rand(n + 13)))
+    }
+    for i in 0..9u32 { let x = -7.0 + 14.0 * rand(i * 3 + 2); let z = -2.0 - 4.5 * rand(i * 3 + 3); let h = -0.40 + 0.55 * rand(i * 3 + 4); put_turned(mut p, vec(x, 0.0, z), [-2.2, 0.10, h - 0.02, 0.092, h, 0.080, h + 0.001, 0.0], 14, OF_TIMBER, tag_of(1, rand(i + 80))) }
+    for i in 0..15u32 { put_plain(mut p, vec(0.55 + 0.182 * i.to_f32(), -0.031 - 0.006 * rand(i + 3), 2.95), vec(0.088, 0.03, 1.15), OF_TIMBER, tag_of(2, rand(i + 21))) }
+    for z in [1.95f32, 3.6] { put_beam(mut p, vec(0.4, -0.13, z), vec(3.3, -0.13, z), 0.06, 0.07, tag_of(2, 0.3)) }
+    for x in [0.55f32, 3.1] { put_turned(mut p, vec(x, 0.0, 1.98), [-2.0, 0.09, 0.42, 0.085, 0.45, 0.07, 0.451, 0.0], 16, OF_TIMBER, tag_of(1, 0.2)) }
+    for i in 0..46u32 {
+        let x = -17.0 + 0.78 * i.to_f32() + 0.5 * rand(i + 9)
+        let r = 0.30 + 0.75 * rand(i * 5 + 1) * rand(i * 5 + 2)
+        put_ball(mut p, vec(x, BELL_WATER + r * 0.15, -8.6 - 1.4 * rand(i * 5 + 3) + 0.010 * x * x), vec(r * 1.25, r * 0.72, r), OF_STONE, tag_of(0, rand(i + 55)))
+    }
+    Gl.mesh(BELL_M_POND, p.v, p.t)
+
+    // The roofs: one long ridge to run on, a gap, the next; and others lower down on either hand.
+    let r = works()
+    put_roof(mut r, vec(-24.0, -0.425, 0.0), vec(1.35, -0.425, 0.0), 5.6, 3.1, 0.55, 0.9, 8)
+    put_roof(mut r, vec(3.70, -0.425, 0.0), vec(28.0, -0.425, 0.0), 5.6, 3.1, 0.55, 0.9, 8)
+    put_plain(mut r, vec(-11.3, -5.2, 0.0), vec(11.6, 1.9, 4.2), OF_PLASTER, tag_of(0, 0.4))
+    put_plain(mut r, vec(15.8, -5.2, 0.0), vec(11.6, 1.9, 4.2), OF_PLASTER, tag_of(0, 0.6))
+    for i in 0..5u32 {
+        let c = [vec(-13.0, -2.6, -15.0), vec(9.0, -1.9, -17.0), vec(30.0, -3.2, -19.0), vec(-4.0, -4.4, -30.0), vec(22.0, -2.6, -34.0)][i.to_u64()]
+        let half = 7.5 + 2.5 * rand(i + 61)
+        put_roof(mut r, c.add(vec(0.0 - half, 0.0, 0.0)), c.add(vec(half, 0.0, 0.0)), 4.8, 2.7, 0.60, 0.9, 4)
+        put_plain(mut r, c.add(vec(0.0, -4.4, 0.0)), vec(half - 0.5, 2.0, 3.6), OF_PLASTER, tag_of(0, rand(i + 7)))
+        for k in 0..6u32 { if rand(i * 9 + k) > 0.55 { put_plain(mut r, c.add(vec((k.to_f32() - 2.5) * 2.3, -3.7, 3.62)), vec(0.55, 0.50, 0.03), OF_PAPER, tag_of(0, 0.5)) } }
+    }
+    Gl.mesh(BELL_M_ROOFS, r.v, r.t)
+
+    // A piece of cloth, a unit long and wide, for strips to be laid of.
+    let b = works()
+    for i in 0..2u32 { for j in 0..2u32 { let _ = run_point(mut b.v, vec(j.to_f32() - 0.5, 0.0, i.to_f32()), vec(0.0, 1.0, 0.0), 0.0, 0.0) } }
+    run_quad(mut b.t, 0, 1, 3, 2)
+    Gl.mesh(BELL_M_BAND, b.v, b.t)
+}
+
+/// What stands in these places.
+fn train_things(s: Bells, lit: bool) needs { Gl } {
+    let one: Vec<f32> = []
+    place(mut one, moved(vec(0.0, 0.0, 0.0)))
+    let pine: Vec<f32> = []
+    let rock: Vec<f32> = []
+    if s.place == AT_YARD {
+        let off: Vec<f32> = []
+        place(mut off, moved(vec(0.0, 0.0, s.back)))
+        Gl.draw(BELL_M_YARD, off)
+        Gl.draw(BELL_M_STAKE, one)
+        for p in [(8.8f32, 0.2f32, -10.4f32, 0.4f32, 1.15f32), (15.0, -0.6, -13.0, 2.1, 1.3), (2.9, -1.2, -13.5, 4.0, 1.25), (-19.5, 0.0, -9.6, 1.0, 1.2)] { place(mut pine, moved(vec(p.0, p.1, p.2)).mul(math.Mat4.from_rotation_y(p.3)).mul(math.Mat4.from_scale(math.Vec3.splat(p.4)))) }
+        Gl.draw(BELL_M_PINE, pine)
+    }
+    if s.place == AT_POND {
+        Gl.draw(BELL_M_POND, one)
+        for p in [(-7.5f32, -0.5f32, -10.5f32, 0.4f32, 1.05f32), (-13.0, -0.4, -12.5, 2.6, 1.35), (1.5, -0.6, -13.0, 4.0, 1.15), (8.5, -0.4, -10.4, 1.7, 0.95)] { place(mut pine, moved(vec(p.0, p.1, p.2)).mul(math.Mat4.from_rotation_y(p.3)).mul(math.Mat4.from_scale(math.Vec3.splat(p.4)))) }
+        Gl.draw(BELL_M_PINE, pine)
+        place(mut rock, moved(vec(-3.0, -0.45, -22.0)).mul(math.Mat4.from_scale(vec(1.9, 1.0, 1.25))))
+        Gl.draw(BELL_M_ROCK, rock)
+        let far: Vec<f32> = []
+        place(mut far, moved(vec(-20.0, 0.0, -14.0)).mul(math.Mat4.from_rotation_y(0.45)))
+        Gl.draw(BELL_M_COURT, far)
+    }
+    if s.place == AT_ROOF {
+        if lit { set("uPlace", [s.wet, 0.55, 0.0, 0.0]) }
+        Gl.draw(BELL_M_ROOFS, one)
+        if lit { set("uPlace", [s.wet, 0.0, 0.0, 0.0]) }
+        for p in [(4.5f32, -7.4f32, -9.0f32, 0.4f32, 1.2f32), (-26.0, -8.0, -10.0, 2.6, 1.4), (17.0, -7.0, -9.5, 4.0, 1.1)] { place(mut pine, moved(vec(p.0, p.1, p.2)).mul(math.Mat4.from_rotation_y(p.3)).mul(math.Mat4.from_scale(math.Vec3.splat(p.4)))) }
+        Gl.draw(BELL_M_PINE, pine)
+    }
+}
+
+/// The places and lenses of the shots before the fight, and of the two where they only stand and look. Nothing for the others.
+fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<Bells> {
+    if !(shot >= 601 && shot <= 608) && shot != 610 && shot != 616 { return .None }
+    let c = bout_row(lp, bout_part(lp, shot, if bout_has(lp, shot, BOUT_NINJA) { BOUT_NINJA } else if bout_has(lp, shot, BOUT_MASTER) { BOUT_MASTER } else { BOUT_RIVAL }), t).hip
+    let _ = d
+    // Early light through cloud: cool from above, a little warmth low in the east.
+    let grey = RunTake { key: vec(0.62, 0.50, -0.60).normalize_or_zero(), key_col: vec(7.6, 6.2, 4.9), fill: 0.55, air: [0.030, 0.06, 5.0, 1.0], air_col: [0.27, 0.30, 0.34, 0.0], rim: vec(-0.66, 0.42, -0.62), rim_col: vec(4.6, 5.4, 6.6), lit_at: vec(c.x, 0.9, c.z), lit_wide: 2.8, wet: 0.45, ..night.clone() }
+    let yard = Bells { m: grey.clone(), place: AT_YARD, day: true, zen: [0.15, 0.19, 0.25, 0.95], hor: [0.40, 0.41, 0.42, 3.0], disc: 0.0, glow: [0.95, 0.70, 0.50, 0.0], ridge: [1.1, 1.1, 0.0, 0.0], stars: 0.0, soak: 0.0, wet: 0.85, pools: 0.95, thick: [0.75, 4.5, 0.05, 1.05], leaves: 40, lying: 0.8, back: 4.4, glare: 0.10, edge: 1.0, face: 0.55, kind: 0.45 }
+    let last: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    if shot == 601 {
+        // Darkness; light comes across the eyes as they lift.
+        let e = vec(0.17 - 0.012 * t, 1.60, 1.12 - 0.022 * t)
+        let up = smooth(0.4, 1.9, t)
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(0.0, 1.625, 0.08), fov: 7.6, lens: 0.012, focus: 1.0, key: vec(-0.72, 0.30, 0.62).normalize_or_zero(), key_col: vec(5.6, 7.0, 9.6).scale(mix(0.10, 0.85, up)), rim: vec(0.80, 0.36, -0.40), rim_col: vec(8.0, 4.2, 1.7), fill: 0.45, lit_at: vec(0.0, 1.4, 0.0), lit_wide: 1.2, ..night.clone() }, lamp: last, back: 4.0, leaves: 0, thick: [0.7, 5.0, 0.05, 1.0] })
+    }
+    if shot == 602 {
+        // Past the post at his face while his fists come; then from behind his shoulder, low, for the kicks.
+        let jolt = 0.0
+        for h in [2.90f32, 5.05] { if t > h { jolt += std.f32.exp((h - t) * 18.0) * std.f32.sin((t - h) * 48.0) * 0.012 } }
+        let v: (math.Vec3, math.Vec3, f32) = match bell_cut(shot, t) { 0 => (vec(1.62 - 0.05 * t, 1.18, 2.55), vec(-0.46, 1.20, 0.0), 30.0), _ => (vec(-2.75 + 0.05 * (t - 2.6), 0.52, 3.55), vec(-0.50, 0.98, 0.0), 27.0) }
+        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.0.distance(vec(-0.5, 1.1, 0.0)), lens: 0.022, ..grey.clone() }, ..yard })
+    }
+    if shot == 603 {
+        // Low, so that the stone he falls on fills the bottom of the picture; then along him to the old man who starts towards him.
+        let jolt = if t > 1.0 { std.f32.exp((1.0 - t) * 16.0) * std.f32.sin((t - 1.0) * 46.0) * 0.022 } else { 0.0 }
+        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) { 0 => (vec(-0.15 - 0.04 * t, 0.34, 4.35), vec(-0.62 - 0.05 * t, 0.70, 0.0), 26.0, 4.4), _ => (vec(-3.30 + 0.03 * t, 0.50, 1.75), vec(-0.35, 0.74, -0.85), 30.0, mix(2.3, 5.4, smooth(4.7, 5.3, t))) }
+        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.3, lens: 0.022, lit_wide: 3.2, ..grey.clone() }, ..yard })
+    }
+    if shot == 604 {
+        // From where he lies: the old man against the sky.
+        let e = vec(-1.07, 0.62, 0.95 - 0.02 * t)
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.50, 1.40, -1.0), fov: 21.0, focus: 2.05, lens: 0.016, key: vec(-0.82, 0.46, 0.34).normalize_or_zero(), key_col: vec(7.6, 6.6, 5.7), rim: vec(0.66, 0.50, -0.58), rim_col: vec(9.0, 9.6, 10.6), ..grey.clone() }, face: 0.70, ..yard })
+    }
+    if shot == 605 {
+        // Heavy rain with the light behind it.
+        let jolt = if t > 1.97 { std.f32.exp((1.97 - t) * 16.0) * std.f32.sin((t - 1.97) * 46.0) * 0.016 } else { 0.0 }
+        let e = vec(1.55 - 0.10 * t, 0.50 + jolt, 3.95 - 0.10 * t)
+        let m = RunTake { eye: e, aim: vec(-0.42, 1.02 + jolt * 1.4, 0.0), fov: 27.0, focus: e.distance(vec(-0.5, 1.1, 0.0)), lens: 0.016, key: vec(-0.36, 0.58, -0.73).normalize_or_zero(), key_col: vec(6.8, 7.8, 9.0), fill: 0.50, air: [0.050, 0.05, 4.0, 1.0], air_col: [0.155, 0.18, 0.21, 0.0], rim: vec(0.72, 0.36, -0.60), rim_col: vec(6.0, 6.8, 8.0), wet: 0.9, ..grey.clone() }
+        return .Some(Bells { m, zen: [0.060, 0.076, 0.098, 0.95], hor: [0.20, 0.23, 0.26, 3.0], glow: [0.40, 0.46, 0.55, 0.0], drops: 0.85, wet: 1.0, pools: 1.0, rain: 2600.0, thick: [0.85, 4.0, 0.07, 1.0], leaves: 0, ..yard })
+    }
+    if shot == 606 {
+        // The old man speaks with his back to the water; behind him the other goes from post to post.
+        let e = vec(2.12 - 0.012 * t, 1.50, 4.22 - 0.02 * t)
+        let m = RunTake { eye: e, aim: vec(0.86, 1.26, 1.80), fov: 25.0, focus: e.distance(vec(1.78, 1.5, 2.55)), lens: 0.009, key: vec(0.86, 0.42, 0.10).normalize_or_zero(), key_col: vec(5.8, 5.2, 4.5), air: [0.034, 0.05, 5.0, 1.0], air_col: [0.32, 0.34, 0.37, 0.0], rim: vec(-0.70, 0.40, -0.58), rim_col: vec(7.0, 7.6, 8.4), lit_at: vec(1.0, 0.6, 1.4), lit_wide: 3.4, ..grey.clone() }
+        return .Some(Bells { m, place: AT_POND, level: BELL_WATER, zen: [0.17, 0.215, 0.28, 0.95], hor: [0.46, 0.46, 0.46, 3.0], thick: [0.95, 5.0, 0.05, 1.05], leaves: 14, lying: 0.0, back: 0.0, face: 0.62, ..yard })
+    }
+    if shot == 607 {
+        // His hands, by one lamp.
+        let e = vec(0.40 - 0.03 * t, 1.38, 1.36 - 0.02 * t)
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(0.02, 1.165, 0.28), fov: 21.0, lens: 0.012, focus: e.distance(vec(0.0, 1.12, 0.36)), key: vec(0.62, 0.46, 0.62).normalize_or_zero(), key_col: vec(7.8, 4.3, 1.9), rim: vec(-0.76, 0.30, -0.52), rim_col: vec(3.4, 4.6, 7.0), fill: 0.55, lit_at: vec(0.0, 1.1, 0.2), lit_wide: 0.9, ..night.clone() }, lamp: [0.0, 0.0, 1.0, 0.0, 0.0, 1.0], back: 2.0, leaves: 0, thick: [0.6, 5.0, 0.05, 1.0] })
+    }
+    if shot == 608 {
+        // Along with him, a little below the ridge, the moon behind.
+        let far = c.x + 1.05
+        let e = vec(far, 0.42, 6.3)
+        let m = RunTake { eye: e, aim: vec(far - 0.40, 0.98 + 0.35 * std.f32.max(c.y - 0.95, 0.0), 0.0), fov: 33.0, focus: e.distance(c), lens: 0.012, key: vec(-0.30, 0.30, -0.90).normalize_or_zero(), lit_at: vec(c.x, 0.7, 0.0), lit_wide: 3.0, air: [0.014, 0.02, 6.0, 1.0], ..night.clone() }
+        return .Some(Bells { m, place: AT_ROOF, disc: 0.045, wet: 0.45, thick: [0.95, 8.0, 0.06, 1.10], leaves: 30, lying: 0.0, blow: vec(-0.4, -0.05, 0.1) })
+    }
+    if shot == 610 {
+        // Her whole stillness first, the cloth at her sleeve the one thing that moves; then the face that says it.
+        let v: (math.Vec3, math.Vec3, f32) = match bell_cut(shot, t) { 0 => (vec(0.55 + 0.02 * t, 1.18, -1.75), vec(1.30, 1.10, -5.2), 21.0), _ => (vec(0.98, 1.50, -3.30 - 0.03 * t), vec(1.29, 1.345, -5.2), 13.0) }
+        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.0.distance(vec(1.3, 1.45, -5.12)), lens: 0.020, key: vec(-0.84, 0.44, 0.32).normalize_or_zero(), key_col: vec(4.9, 5.7, 7.0), rim: vec(0.70, 0.30, -0.62), rim_col: vec(12.0, 6.2, 2.3), lit_at: vec(1.3, 0.9, -5.2), lit_wide: 2.4, ..night.clone() }
+        return .Some(Bells { m, lamp: last, leaves: 90, back: -3.0, face: 1.0, kind: 0.30 })
+    }
+    if shot == 616 {
+        // Both of them; then her, over his shoulder, with her question; then his eyes, with the answer.
+        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) {
+            0 => (vec(-0.25 + 0.05 * t, 0.98, 4.55), vec(0.0, 1.10, 0.0), 27.0, 4.5),
+            1 => (vec(-1.38 + 0.02 * t, 1.47, 1.12), vec(1.05, 1.285, -0.29), 11.5, 2.72),
+            _ => (vec(0.55, 1.42, 0.92), vec(-1.06, 1.445, -0.20), 9.5, 1.95),
+        }
+        let her = bell_cut(shot, t) == 1
+        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.3, lens: 0.018, key: if her { vec(-0.45, 0.42, 0.78).normalize_or_zero() } else if bell_cut(shot, t) == 2 { vec(0.55, 0.40, 0.72).normalize_or_zero() } else { night.key }, key_col: if bell_cut(shot, t) == 0 { night.key_col } else { vec(4.8, 6.0, 8.2) }, rim: if her { vec(0.55, 0.32, -0.76) } else { vec(-0.62, 0.40, -0.68) }, rim_col: if her { vec(10.0, 5.4, 2.1) } else { night.rim_col }, lit_at: vec(0.0, 1.0, 0.0), lit_wide: 2.6, ..night.clone() }
+        return .Some(Bells { m, lamp: last, leaves: 40, thick: [0.75, 4.5, 0.05, 1.0], face: 1.0, kind: 0.30 })
+    }
+    .None
+}
+
+/// The red strip in shots 607 and 610, laid along a line of points.
+fn bell_strip(q: Files, shot: u32, t: f32, now: Posed) -> Vec<f32> {
+    let pts: Vec<math.Vec3> = []
+    let flat: Vec<math.Vec3> = []
+    let wide: f32 = if shot == 607 { 0.030 } else { 0.048 }
+    if shot == 607 {
+        // From the wrist it is wound on, over to the fingers that pull it, and the end hanging out of them.
+        let d = q.suit
+        let turns = clamp01(t / 4.0)
+        let l = now.bones[13].transform_point3(run_joint(d, 10).add(vec(-0.022 + 0.020 * turns, 0.0, 0.0)))
+        let r = now.bones[19].transform_point3(hand_hold(d, 1))
+        let fore = now.bones[12].transform_vector3(vec(1.0, 0.0, 0.0)).normalize_or_zero()
+        let way = r.sub(l)
+        let side = way.sub(fore.scale(way.dot(fore))).normalize_or_zero()
+        let from = l.add(side.scale(0.034))
+        let slack = 0.030 * (0.5 + 0.5 * std.f32.cos((t - 0.30) * 5.98))
+        for i in 0..15u32 { let u = i.to_f32() / 14.0; pts.push(from.lerp(r, u).add(vec(0.0, 0.0 - slack * std.f32.sin(u * 3.14159), 0.0))); flat.push(fore.lerp(vec(0.0, 1.0, 0.0), smooth(0.0, 0.35, u)).normalize_or_zero()) }
+        let long = mix(0.30, 0.12, turns)
+        for i in 1..14u32 { let u = i.to_f32() / 13.0; pts.push(r.add(vec(0.016 * std.f32.sin(t * 3.1 - u * 3.0) * u - 0.03 * u, 0.0 - long * u, 0.030 * std.f32.sin(t * 2.3 - u * 4.0 + 1.0) * u))); flat.push(fore.lerp(vec(0.92, 0.0, -0.38), 0.4 + 0.6 * u).normalize_or_zero()) }
+    } else {
+        // Hanging by a thread from her sleeve, until the wind has it.
+        let span = folk_span(q.folk, RIVAL)
+        let d = q.folk[span[0]..span[1]]
+        let root = now.bones[16].transform_point3(run_joint(d, 17).lerp(run_joint(d, 18), 0.62).add(vec(0.0, 0.035, 0.030)))
+        let off = std.f32.max(t - 3.05, 0.0)
+        let fly = vec(-0.85, 0.18, 0.42).scale(off * off * 0.9 + off * 0.5).add(vec(0.0, 0.10 * std.f32.sin(off * 5.0), 0.0))
+        let blow = vec(-0.80, -0.30 + 0.35 * std.f32.sin(t * 1.9), 0.42).normalize_or_zero()
+        for i in 0..26u32 {
+            let u = i.to_f32() / 25.0
+            let wave = std.f32.sin(u * 7.0 - t * 14.0) * 0.045 * u + std.f32.sin(u * 3.0 - t * 8.3) * 0.035 * u
+            pts.push(root.add(fly).add(blow.scale(0.50 * u)).add(vec(0.35, 0.85, 0.30).scale(wave * 1.3)))
+            flat.push(vec(0.15, 0.95, 0.25 * std.f32.sin(t * 6.0 - u * 4.0)).normalize_or_zero())
+        }
+    }
+    let v: Vec<f32> = []
+    for i in 0..pts.len() - 1 {
+        let z = pts[i + 1].sub(pts[i])
+        let x = flat[i].sub(z.scale(flat[i].dot(z) / std.f32.max(z.dot(z), 0.000001))).normalize_or_zero()
+        let y = z.cross(x).normalize_or_zero()
+        place(mut v, math.Mat4.from_cols(x.scale(wide).extend(0.0), y.extend(0.0), z.scale(1.12).extend(0.0), pts[i].extend(1.0)))
+    }
+    v
+}
+
+/// Water and rain, once everything that stands is in the picture.
+fn train_water(x: Expose, lp: [f32], s: Bells, c: RunCam, light: math.Mat4, jit: f32) needs { Gl } {
+    Gl.use_program(BELL_P_WATER)
+    bell_shine(s, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    tex("uMirror", 3, BELL_R_MIRROR)
+    set("uSize", [x.w.to_f32(), x.h.to_f32()])
+    set("uFloor", [0.0, 0.0, 0.0, 0.0])
+    let v: Vec<f32> = []
+    // Each foot set down shakes its post, and the post the water.
+    for h in bout_hits(lp, x.shot) { let age = s.m.time - h[0]; if age < 0.0 || v.len() >= 32 { continue }; for k in [h[1], h[3], age, 0.55] { v.push(k) } }
+    while v.len() < 32 { v.push(0.0) }
+    set("uRingV", v)
+    let f: Vec<f32> = []
+    place(mut f, moved(vec(0.0, BELL_WATER, 0.0)))
+    Gl.draw(BELL_M_FLOOR, f)
+}
+fn train_rain(s: Bells, c: RunCam) needs { Gl } {
+    Gl.state(2, OVER)
+    Gl.use_program(BELL_P_RAIN)
+    set_mat("uProj", c.vp)
+    set3("uEye", c.eye)
+    set3("uAt", c.eye.add(c.dir.scale(3.2)).sub(vec(0.0, 2.2, 0.0)))
+    set("uFall", [8.0, 5.0, -0.9, 0.35])
+    set1("uTime", s.m.time)
+    set1("uPx", c.px)
+    set3("uRainCol", s.m.key_col.scale(0.050).add(vec(0.05, 0.06, 0.07)))
+    Gl.points(s.rain.to_u32())
+    Gl.state(1, OPAQUE)
+}

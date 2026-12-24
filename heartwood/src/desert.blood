@@ -3,19 +3,23 @@ namespace wood
 // SANDLIGHT. A rescue crew flies into a storm of sand to bring forty people home. Shots 400 to 420.
 // Everything here is a function of the shot and its time; metres and seconds, +y up, the wind along +x.
 
-const DES_P_LAND: u32 = 2200
-const DES_P_CAST: u32 = 2201
-const DES_P_SOLID: u32 = 2202
-const DES_P_DISC: u32 = 2203
-const DES_P_SHAFT: u32 = 2204
-const DES_P_LAST: u32 = 2205
-const DES_P_WALL: u32 = 2206
-const DES_P_GRAIN: u32 = 2207
-const DES_P_PUFF: u32 = 2208
-const DES_T_PUFFS: u32 = 2230
-const DES_R_SHADE: u32 = 3040
-const DES_R_SCENE: u32 = 3041
-const DES_R_AIR: u32 = 3042
+const DES_P_LAND: u32 = 4200
+const DES_P_CAST: u32 = 4201
+const DES_P_SOLID: u32 = 4202
+const DES_P_DISC: u32 = 4203
+const DES_P_SHAFT: u32 = 4204
+const DES_P_LAST: u32 = 4205
+const DES_P_WALL: u32 = 4206
+const DES_P_GRAIN: u32 = 4207
+const DES_P_PUFF: u32 = 4208
+const DES_T_PUFFS: u32 = 4230
+const DES_R_SHADE: u32 = 4340
+const DES_R_SCENE: u32 = 4341
+const DES_R_AIR: u32 = 4342
+const DES_R_BARE: u32 = 4343
+const DES_R_PHOTO: u32 = 4344
+const DES_P_TAKEN: u32 = 4297
+const DES_P_COPY: u32 = 4296
 
 /// The plane at one moment: where, how far its ramp is down in degrees, whether the wheels are out, how fast the
 /// propellers turn (turns a second), how far the wheels have rolled in metres.
@@ -246,7 +250,11 @@ fn des_ready() needs { Gl, Skin } {
     program(DES_P_DISC, DES_VS_SOLID, "$DES_COMMON$DES_FS_DISC")
     program(DES_P_SHAFT, VS_FULL, "$DES_COMMON$DES_ROOM$DES_FS_SHAFT")
     program(DES_P_LAST, VS_FULL, "$DES_COMMON$DES_FS_LAST")
+    program(DES_P_COPY, VS_FULL, "in vec2 uv; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(textureLod(uTex,uv,0.).rgb,1.); }")
     Gl.target(DES_R_SHADE, 3072, 3072, SHADOW)
+    program(DES_P_TAKEN, VS_FULL, "in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec4 uCrop; void main(){ o=vec4(textureLod(uTex,vec2(.5+(uv.x-.5)*uCrop.x,uv.y),0.).rgb,1.); }")
+    Gl.target(DES_R_PHOTO, 512, 740, COLOR)
+    Gl.target(DES_R_BARE, 1536, 1536, 5)
     des_plane_ready()
     des_town_ready()
     des_people_ready()
@@ -279,7 +287,6 @@ fn des_things(m: DesTake, shot: u32, t: f32) -> Vec<DesThing> {
         let k: f32 = 0.0
         for q in des_candles() { all.push(des_flame(q, 0.042, t, k)); k += 1.7 }
     }
-    des_figures(des_cast(shot, t), mut all)
     des_extras(m, shot, t, mut all)
     all
 }
@@ -301,26 +308,52 @@ pub fn des_door(t: f32) -> f32 {
 
 /// Draws one exposure of a desert shot into `R_SCENE`.
 pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
-    let _ = q; let _ = bin; let _ = topo; let _ = mem
     if x.shot == 419 { return }
     if own[0] != 1.0 { own[0] = 1.0; des_ready() }
     if own[1] != x.w.to_f32() || own[2] != x.h.to_f32() {
         own[1] = x.w.to_f32()
         own[2] = x.h.to_f32()
-        Gl.target(DES_R_SCENE, x.w, x.h, COLOR_DEPTH)
+        Gl.target(DES_R_SCENE, x.w, x.h, COLOR)
         Gl.target(DES_R_AIR, larger(x.w / 2, 2), larger(x.h / 2, 2), COLOR)
     }
+    if x.shot == 403 { des_portrait(x, q, bin, topo, mut mem) }
     let m = des_take(x.shot, x.t)
     let c = des_camera(m, x)
     let light = des_sunview(m, x)
     let all = des_things(m, x.shot, x.t)
+    // The people: those under the sky, then those in the plane's own light.
+    let rc = RunCam { eye: c.eye, dir: c.f, right: c.r, up: c.u, vp: c.vp, wide: c.wide, px: c.px }
+    let open_: Vec<Folk> = []
+    let room: Vec<Folk> = []
+    for p in des_cast(x.shot, x.t) { let f = des_folk(q, p, x.shot, x.t); if p.inside || m.place == 2 { room.push(f) } else { open_.push(f) } }
+    des_packs(q, x.shot, x.t, mut all)
+    let day = des_folk_light(m, light, m.aim, false, x.shot)
+    let lamp = des_folk_light(m, light, if m.place == 0 { m.craft.at.transform_point3(vec(0.0, -0.3, -4.0)) } else { m.aim }, true, x.shot)
+    // Everything but the people, where they look up what shades them.
+    if m.place != 2 {
+        Gl.bind(DES_R_BARE)
+        Gl.state(1, OPAQUE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.use_program(DES_P_CAST)
+        set_mat("uProj", light)
+        for a in all { if a.casts && a.at.len() > 0 { Gl.draw(a.mesh, a.at) } }
+    }
+    let crowd = folk_gather(x, q, bin, topo, mut mem, if room.len() > 0 { room.clone() } else { open_.clone() }, if room.len() > 0 { lamp } else { day }, rc)
     Gl.bind(DES_R_SHADE)
     Gl.state(1, OPAQUE)
     Gl.clear(0.0, 0.0, 0.0, 0.0)
     Gl.use_program(DES_P_CAST)
     set_mat("uProj", light)
     for a in all { if a.casts && a.at.len() > 0 { Gl.draw(a.mesh, a.at) } }
-    Gl.bind(DES_R_SCENE)
+    folk_shadow(crowd, light)
+    if room.len() > 0 && open_.len() > 0 {
+        crowd = folk_gather(x, q, bin, topo, mut mem, open_.clone(), day, rc)
+        Gl.bind(DES_R_SHADE)
+        Gl.state(1, OPAQUE)
+        folk_shadow(crowd, light)
+    }
+    Gl.bind(R_SCENE)
+    Gl.state(1, OPAQUE)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     if m.place != 2 {
         let land = if m.storm[3] > 0.5 { DES_P_WALL } else { DES_P_LAND }
@@ -331,12 +364,18 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     }
     Gl.use_program(DES_P_SOLID)
     des_shine(m, c, light, x)
+    tex("uPhoto", 6, DES_R_PHOTO)
     if m.place == 3 { set("uPart", [m.part[0] * 0.30, m.part[1], m.part[2], m.part[3]]) }
     for a in all {
         if a.at.len() == 0 { continue }
         des_indoors(m, a.inside)
         set3("uWear", a.wear)
         Gl.draw(a.mesh, a.at)
+    }
+    folk_draw(crowd, x, bin, topo, mut mem, if open_.len() > 0 { day } else { lamp }, rc)
+    if room.len() > 0 && open_.len() > 0 {
+        crowd = folk_gather(x, q, bin, topo, mut mem, room, lamp, rc)
+        folk_draw(crowd, x, bin, topo, mut mem, lamp, rc)
     }
     // Light in the air.
     Gl.bind(DES_R_AIR)
@@ -345,11 +384,11 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     if m.shaft[0] > 0.0 || m.shaft[1] > 0.0 {
         Gl.use_program(DES_P_SHAFT)
         des_shine(m, c, light, x)
-        tex("uDep", 2, DES_R_SCENE + DEPTH)
+        tex("uDep", 2, R_SCENE + DEPTH)
         Gl.fill()
     }
     // What can be seen through.
-    Gl.bind(DES_R_SCENE)
+    Gl.bind(R_SCENE)
     if m.craft.on && m.craft.spin > 0.0 {
         Gl.state(2, OVER)
         Gl.use_program(DES_P_DISC)
@@ -395,13 +434,17 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
         set3("uTone", m.ground.scale(0.9).add(m.sun_col.scale(0.03)))
         Gl.points(m.grain[0].to_u32())
     }
-    Gl.bind(R_SCENE)
+    Gl.bind(DES_R_SCENE)
     Gl.state(0, OPAQUE)
     Gl.use_program(DES_P_LAST)
     des_shine(m, c, light, x)
-    tex("uTex", 3, DES_R_SCENE)
-    tex("uDep", 2, DES_R_SCENE + DEPTH)
+    tex("uTex", 3, R_SCENE)
+    tex("uDep", 2, R_SCENE + DEPTH)
     tex("uAirT", 4, DES_R_AIR)
+    Gl.fill()
+    Gl.bind(R_SCENE)
+    Gl.use_program(DES_P_COPY)
+    tex("uTex", 3, DES_R_SCENE)
     Gl.fill()
 }
 

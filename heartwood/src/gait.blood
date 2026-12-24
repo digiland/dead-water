@@ -41,7 +41,8 @@ fn mat_quat(m: math.Mat3) -> math.Vec4 {
     math.Vec4.new((c.x + a.z) / s, (c.y + b.z) / s, 0.25 * s, (a.y - b.x) / s)
 }
 /// Part way from one turn to another, however far apart they are.
-fn turn_mix(a: math.Mat3, b: math.Mat3, k: f32) -> math.Mat3 { if k <= 0.0 { a } else if k >= 1.0 { b } else { quat_mat(quat_mix(mat_quat(a), mat_quat(b), k)) } }
+/// Right hands are kept as mirrored frames; those are mixed as their unmirrored selves, or the hand would come out inside out.
+fn turn_mix(a: math.Mat3, b: math.Mat3, k: f32) -> math.Mat3 { if k <= 0.0 { a } else if k >= 1.0 { b } else if a.x_axis.cross(a.y_axis).dot(a.z_axis) < 0.0 { let m = quat_mat(quat_mix(mat_quat(math.Mat3.from_cols(a.x_axis, a.y_axis, a.z_axis.neg())), mat_quat(math.Mat3.from_cols(b.x_axis, b.y_axis, b.z_axis.neg())), k)); math.Mat3.from_cols(m.x_axis, m.y_axis, m.z_axis.neg()) } else { quat_mat(quat_mix(mat_quat(a), mat_quat(b), k)) } }
 
 /// One of the two: who, where across the path, how far ahead, and when the walk becomes a run.
 struct Walker { him: bool, lane: f32, z: f32, phase: f32, from: f32, to: f32 }

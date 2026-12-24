@@ -801,7 +801,7 @@ pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
         tex("uBloom", 3, R_RISE)
         tex("uCard", 6, T_CARD)
         set("uLook", [m.exposure, 0.0, m.fade, 0.0])
-        set("uCardP", [m.card, 1.0 + 0.012 * t, 0.62, 0.0])
+        set("uCardP", [m.card, 1.0 + 0.012 * t, 0.62, m.plate])
         set("uSize", [w.to_f32(), h.to_f32()])
         set1("uTime", frame.to_f32() / 24.0)
         Gl.fill()

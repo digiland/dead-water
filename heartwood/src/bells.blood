@@ -3,17 +3,16 @@ namespace wood
 // NINE BELLS, shots 600 to 620. Who moves and how is in bout.blood, the places are in bellset.blood and their light in
 // bellshade.blood; here is what each shot shows, from where, and when things happen. Times are those of the sound.
 //
-// The ninja wears the suit of ninja.blood. The rival and the master are stand-ins: the same body dyed another colour, with a plain
-// head. To give either to a finished person, draw that person in `bell_people` from `bout_posed(their body, q.leaps, shot, BOUT_RIVAL, t)`,
-// which reaches with their own arms and legs for the same places.
+// The ninja wears the suit of ninja.blood. The rival and the master are people of folk.blood, moved in bellfolk.blood.
 
 const BELL_P_SETDEPTH: u32 = 2411
-const BELL_S_RIVAL: u32 = 2400
-const BELL_FLOW: u64 = 500000
 const BELL_SHADE: u32 = 2048
 /// The place of a shot.
 const AT_COURT: u32 = 0
 const AT_CLIFF: u32 = 1
+const AT_YARD: u32 = 2
+const AT_POND: u32 = 3
+const AT_ROOF: u32 = 4
 
 struct Bells {
     m: RunTake
@@ -40,7 +39,7 @@ struct Bells {
     back: f32 = 0.0
     gate: bool = false
     /// How strongly the stone gives back the moon, how strong the light along edges is, and how many stars.
-    glare: f32 = 0.055
+    glare: f32 = 0.11
     edge: f32 = 1.15
     stars: f32 = 0.5
     /// Leaves: how many, the share that lies on the ground, how large the space they fill, and the wind they ride on. Loose tiles in the air.
@@ -51,13 +50,20 @@ struct Bells {
     tiles: u32 = 0
     /// The bell's size, for the shot that is about the bell.
     size: f32 = 1.0
+    /// By daylight; how strongly the sky lights the people's shaded side, and how far their key is moved round to the lens.
+    day: bool = false
+    face: f32 = 1.0
+    kind: f32 = 0.35
+    /// Rain: how many drops. How high the water or the wet floor lies that shows the world upside down.
+    rain: f32 = 0.0
+    level: f32 = 0.0
     /// Water thrown up: when and where, how hard, which way.
     burst: Vec<f32> = []
 }
 
 /// Wind on the cape, in the shots of this trailer.
 fn bell_wind(shot: u32, p: math.Vec3, t: f32) -> math.Vec3 {
-    let w = match shot { 614 => vec(-2.8, 2.0, -1.0), 618 => vec(-3.4, 1.7, -1.1), 612 => vec(-1.7, 0.25, -0.6), 613 => vec(-1.8, 0.30, -0.8), 606 => vec(-3.2, 0.5, -0.9), 609 => vec(-1.7, 0.2, -0.5), 611 => vec(-1.3, 0.2, -0.5), _ => vec(-0.9, 0.1, -0.5) }
+    let w = match shot { 614 => vec(-2.8, 2.0, -1.0), 618 => vec(-3.4, 1.7, -1.1), 608 => vec(-4.6, 0.9, -0.4), 602 | 603 | 604 => vec(-0.7, 0.1, -0.3), 605 => vec(-1.6, 0.1, 0.4), 612 => vec(-1.7, 0.25, -0.6), 613 => vec(-1.8, 0.30, -0.8), 606 => vec(-3.2, 0.5, -0.9), 609 => vec(-1.7, 0.2, -0.5), 611 => vec(-1.3, 0.2, -0.5), _ => vec(-0.9, 0.1, -0.5) }
     let g = 1.0 + 0.35 * std.f32.sin(t * 2.1 - p.x * 0.8) + 0.20 * std.f32.sin(t * 4.7 + p.y * 2.1 + 1.0)
     w.scale(g).add(vec(0.35 * std.f32.sin(t * 5.9 + p.y * 5.0), 0.40 * std.f32.sin(t * 4.9 + p.x * 4.0 + p.z * 3.0), 0.40 * std.f32.sin(t * 6.3 + p.y * 4.2 + p.x * 2.0)))
 }
@@ -73,7 +79,7 @@ fn bell_mid(d: [f32], lp: [f32], shot: u32, t: f32) -> (math.Vec3, f32) {
 
 /// Which of its views a shot is in: it changes on a blow, so that the eye is carried over.
 fn bell_cut(shot: u32, t: f32) -> u32 {
-    let at: [f32; 3] = match shot { 612 => [1.58, 2.32, 3.70], 613 => [1.62, 2.95, 99.0], 615 => [3.45, 99.0, 99.0], _ => [99.0, 99.0, 99.0] }
+    let at: [f32; 3] = match shot { 602 => [2.60, 99.0, 99.0], 603 => [3.40, 99.0, 99.0], 610 => [2.45, 99.0, 99.0], 616 => [2.05, 4.62, 99.0], 612 => [1.58, 2.32, 3.70], 613 => [1.62, 2.95, 99.0], 615 => [3.45, 99.0, 99.0], 617 => [1.86, 3.70, 99.0], _ => [99.0, 99.0, 99.0] }
     let n: u32 = 0
     for x in at { if t >= x { n += 1 } }
     n
@@ -87,6 +93,7 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
     }
     // One lantern, by the bell, burns on through the fight.
     let last: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    if train_set(d, lp, shot, t, night) is .Some(s) { return s }
     let has = bout_has(lp, shot, BOUT_NINJA)
     let c = if has { bell_mid(d, lp, shot, t).0 } else { vec(0.0, 0.95, 0.0) }
     if shot == 600 {
@@ -105,7 +112,7 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
         for i in 0..5u64 { let z = t - out[i]; lamp[i] = if z < 0.0 { 1.0 + 0.05 * std.f32.sin(t * 9.0 + i.to_f32() * 3.0) + 0.35 * std.f32.exp(z * 18.0) } else { std.f32.exp(0.0 - z * 11.0) * 1.35 } }
         let e = vec(-2.6 + 0.10 * t, 1.55, 11.4 - 0.28 * t)
         let m = RunTake { eye: e, aim: vec(-1.9 + 0.05 * t, 2.55, -6.0), fov: 42.0, lens: 0.010, focus: e.distance(c), key: vec(0.42, 0.44, -0.80).normalize_or_zero(), lit_at: vec(c.x - 1.0, 0.5, c.z + 1.4), lit_wide: 4.2, ..night }
-        return Bells { m, lamp, thick: [0.90, 4.0, 0.06, 1.15], leaves: 130, room: vec(22.0, 3.2, 20.0), back: -4.0 }
+        return Bells { m, lamp, thick: [0.90, 4.0, 0.06, 1.15], leaves: 130, room: vec(22.0, 3.2, 20.0), back: -4.0, glare: 0.05 }
     }
     if shot == 611 {
         let g = 0.30 - 0.09 * t
@@ -141,13 +148,13 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
         // From low behind her shoulder: he goes up against the sky, and she turns her face to him.
         let e = vec(3.25 + 0.05 * t, 0.34, 2.75 - 0.05 * t)
         let low = vec(-0.62, 0.47, -0.74).normalize_or_zero()
-        return Bells { m: RunTake { eye: e, aim: vec(c.x * 0.55 + 0.15, 1.15 + 0.80 * std.f32.max(c.y - 0.95, 0.0), c.z), fov: 42.0, focus: e.distance(c), lit_at: vec(c.x, c.y, c.z), lit_wide: 2.6, key: low, ..night }, lamp: last, disc: 0.050, back: -9.0, glare: 0.045, leaves: 60, lying: 0.35, tiles: 4 }
+        return Bells { m: RunTake { eye: e, aim: vec(c.x * 0.55 + 0.15, 1.15 + 0.80 * std.f32.max(c.y - 0.95, 0.0), c.z), fov: 42.0, focus: e.distance(c), lit_at: vec(c.x, c.y, c.z), lit_wide: 2.6, key: low, ..night }, lamp: last, disc: 0.050, back: -9.0, glare: 0.09, leaves: 60, lying: 0.35, tiles: 4 }
     }
     if shot == 618 {
         // Low, looking up as they rise, until there is nothing behind them but the sky, and the moon stands in what is left between them.
         let e = vec(0.30 - 0.03 * t, 0.25, 5.0 - 0.02 * t)
-        let low = vec(-0.115, 0.415, -1.0).normalize_or_zero()
-        return Bells { m: RunTake { eye: e, aim: vec(c.x * 0.6, 0.10 + 0.76 * c.y, c.z), fov: 28.5, focus: e.distance(c), lit_at: vec(c.x, c.y, c.z), lit_wide: 2.8, key: low, rim: vec(0.70, -0.52, 0.22), rim_col: vec(5.4, 2.5, 0.85), ..night }, lamp: last, disc: 0.060, back: -13.0, glare: 0.045, leaves: 80, lying: 0.25, room: vec(9.0, 4.6, 9.0), blow: vec(0.9, 0.35, 0.15), tiles: 7 }
+        let low = vec(-0.028, 0.505, -1.0).normalize_or_zero()
+        return Bells { m: RunTake { eye: e, aim: vec(c.x * 0.6, 0.24 + 0.77 * c.y, c.z), fov: 27.0, focus: e.distance(c), lit_at: vec(c.x, c.y, c.z), lit_wide: 2.8, key: low, rim: vec(0.70, -0.52, 0.22), rim_col: vec(3.3, 1.75, 0.80), ..night }, lamp: last, disc: 0.060, back: -13.0, glare: 0.09, leaves: 80, lying: 0.25, room: vec(9.0, 4.6, 9.0), blow: vec(0.9, 0.35, 0.15), tiles: 7 }
     }
     if shot == 615 {
         // Wide while they fly apart, so that both falls are seen: hers is hard, his is not. Then past his shoulder, across all that lies between them.
@@ -159,7 +166,14 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
         return Bells { m: RunTake { eye: e, aim: a, fov: if far { 31.0 } else { 33.0 }, focus: if far { 7.0 } else { 7.6 }, lit_at: vec(c.x, 0.9, c.z), lit_wide: 4.4, ..night }, lamp: last, leaves: 90, lying: 0.8 }
     }
     if shot == 617 {
-        // The lens runs in as they do: at first the whole yard lies between them, at the end an arm's length.
+        // Along with him, then along with her; then both, and the lens runs in as they do until an arm's length is left between them.
+        let n = bell_cut(shot, t)
+        if n < 2 {
+            let r = bout_row(lp, bout_part(lp, shot, if n == 0 { BOUT_NINJA } else { BOUT_RIVAL }), t).hip
+            let g: f32 = if n == 0 { 1.0 } else { -1.0 }
+            let e = vec(r.x + g * (2.30 - 0.25 * t), 0.52 + 0.012 * std.f32.sin(t * 26.0), r.z + 3.7)
+            return Bells { m: RunTake { eye: e, aim: vec(r.x + g * 0.55, 0.98, r.z), fov: 29.0, focus: e.distance(r), lens: 0.014, lit_at: vec(r.x, 0.9, r.z), lit_wide: 2.4, ..night }, lamp: last, leaves: 110, room: vec(26.0, 3.2, 20.0) }
+        }
         let half = std.f32.max(bell_mid(d, lp, shot, t).1 * 0.5, 1.9)
         let k = smooth(3.0, 20.0, half)
         let e = vec(0.35, mix(0.55, 2.6, k), mix(1.3, 2.0, k) + half * 1.30)
@@ -170,7 +184,6 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
 
 fn bells_ready(q: Files) needs { Gl, Skin } {
     ninja_ready(q.suit)
-    ninja_body(BELL_S_RIVAL, q.suit)
     program(BELL_P_SKY, VS_FULL, "uniform sampler3D uNoise;$BELL_SKY$BELL_FS_SKY")
     program(BELL_P_ENV, VS_FULL, "uniform sampler3D uNoise;$BELL_SKY$BELL_FS_ENV")
     program(BELL_P_SET, BELL_VS_SET, "$RUN_LIGHT$BELL_LAMPS$BELL_FS_SET")
@@ -191,9 +204,11 @@ fn bells_ready(q: Files) needs { Gl, Skin } {
     bell_floor_mesh()
     bell_lantern_mesh()
     bell_ball_mesh()
-    bell_head_mesh()
     bell_house_mesh()
     bell_rock_mesh()
+    train_meshes()
+    program(BELL_P_RAIN, BELL_VS_RAIN, BELL_FS_RAIN)
+    program(BELL_P_WATER, BELL_VS_SET, "$RUN_LIGHT$BELL_LAMPS$BELL_FS_WATER")
     bell_pine_mesh()
 }
 
@@ -225,6 +240,7 @@ fn moved(p: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(p) }
 
 /// Draws what stands still, with whatever program is in use.
 fn bell_things(s: Bells, lit: bool) needs { Gl } {
+    if s.place >= AT_YARD { train_things(s, lit); return }
     let one = moved(vec(0.0, 0.0, 0.0))
     let bell = math.Mat4.from_rotation_z(s.swing)
     let list: Vec<f32> = []
@@ -281,37 +297,11 @@ fn bell_things(s: Bells, lit: bool) needs { Gl } {
 }
 
 fn bell_lump(m: math.Mat4, j: math.Vec3, at: math.Vec3, r: math.Vec3) -> math.Mat4 { m.mul(moved(j.add(at))).mul(math.Mat4.from_scale(r)) }
-/// A stand-in's head: skull, jaw, hair and a tied tail that swings, from simple rounds.
-fn bell_head(d: [f32], now: Vec<math.Mat4>, tail: Vec<math.Vec3>, who: u32, lit: bool) needs { Gl } {
-    let j = run_joint(d, 6)
-    if who != BOUT_NINJA {
-        let face: Vec<f32> = []
-        place(mut face, now[7].mul(moved(j.add(vec(0.0, 0.078, 0.016)))))
-        if lit { set("uFace", [1.0, if who == BOUT_MASTER { 1.0 } else { 0.0 }, 0.0, 1.0]); set("uTint", [0.36, 0.205, 0.140, 0.5]) }
-        Gl.draw(BELL_M_HEAD, face)
-        let neck: Vec<f32> = []
-        place(mut neck, bell_lump(now[7], j, vec(0.0, -0.045, -0.012), vec(0.050, 0.095, 0.052)))
-        if lit { set("uFace", [0.0, 0.0, 0.0, 0.0]); set("uTint", [0.33, 0.185, 0.125, 0.55]) }
-        Gl.draw(BELL_M_BALL, neck)
-        let hair: Vec<f32> = []
-        place(mut hair, bell_lump(now[7], j, vec(0.0, 0.135, -0.082), vec(0.036, 0.036, 0.032)))
-        let root = now[7].transform_point3(j.add(vec(0.0, 0.132, -0.105)))
-        // The tail follows where the head has been, link by link, and hangs.
-        let at = root
-        for k in 0..7u32 {
-            let u = (k + 1).to_f32() / 7.0
-            let to = tail[k.to_u64()].add(vec(0.0, -0.24 * u, 0.0)).add(now[7].transform_vector3(vec(0.0, 0.0, -0.05 * u)))
-            at = at.add(to.sub(at).normalize_or_zero().scale(0.034))
-            place(mut hair, moved(at).mul(math.Mat4.from_scale(vec(0.026, 0.034, 0.026).scale(1.0 - 0.50 * u))))
-        }
-        if lit { set("uTint", if who == BOUT_MASTER { [0.32, 0.31, 0.30, 0.6] } else { [0.012, 0.010, 0.010, 0.42] }) }
-        Gl.draw(BELL_M_BALL, hair)
-        return
-    }
-    // For the wet stone only: there the ninja's hood is as simple.
+/// For the wet stone only: there the ninja's hood is as simple as this.
+fn bell_hood(d: [f32], now: Vec<math.Mat4>, lit: bool) needs { Gl } {
     let hood: Vec<f32> = []
-    place(mut hood, bell_lump(now[7], j, vec(0.0, 0.072, 0.010), vec(0.088, 0.122, 0.106)))
-    if lit { set("uFace", [0.0, 0.0, 0.0, 0.0]); set("uTint", [0.0165, 0.020, 0.031, 0.86]) }
+    place(mut hood, bell_lump(now[7], run_joint(d, 6), vec(0.0, 0.072, 0.010), vec(0.088, 0.122, 0.106)))
+    if lit { set("uTint", [0.0165, 0.020, 0.031, 0.86]) }
     Gl.draw(BELL_M_BALL, hood)
 }
 
@@ -340,31 +330,26 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     // People first: where they are, their clothes, and what their shapes keep from the floor.
     let blobs: Vec<f32> = []
-    let cast: Vec<Posed> = []
-    let trail: Vec<Vec<math.Vec3>> = []
-    let whos: Vec<u32> = []
-    for who in 0..3u32 {
-        if !bout_has(lp, x.shot, who) { continue }
-        let now = bout_posed(d, lp, x.shot, who, x.t)
-        let late = bout_posed(d, lp, x.shot, who, x.t - 0.03).bones
-        let slot: u32 = if who == BOUT_NINJA { 0 } else { 1 }
-        let flow = if slot == 0 { RUN_FLOW } else { BELL_FLOW }
-        let part = bout_cloth(d, lp, x.shot, who, x.t, slot == 0, mut own)
-        run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, flow, CLOTH[slot.to_u64()], part.0, mut own)
-        ninja_legs(d, now.bones, flow, mut own)
-        run_smear(d, now.bones, bout_posed(d, lp, x.shot, who, x.t + step).bones, next.sub(m.eye), m.eye, c.px, flow, mut own)
-        Skin.flow(if slot == 0 { NIN_S } else { BELL_S_RIVAL }, own[flow..flow + d[0].to_u64() * 6])
-        if slot == 0 {
-            cape_lay(part.1, step, next.sub(m.eye), mut own)
-            Skin.flow(NIN_S_CAPE, own[CAPE_F..CAPE_F + CAPE_ALL * 6])
-        }
+    let ninja = bout_has(lp, x.shot, BOUT_NINJA)
+    let rival = bout_has(lp, x.shot, BOUT_RIVAL)
+    let gone = Posed { bones: Vec.filled(RUN_BONES, moved(vec(0.0, -50.0, 0.0))), yaw: 0.0, pitch: 0.0, roll: 0.0 }
+    let now = if ninja { bout_posed(d, lp, x.shot, BOUT_NINJA, x.t) } else { gone.clone() }
+    if ninja {
+        let late = bout_posed(d, lp, x.shot, BOUT_NINJA, x.t - 0.03).bones
+        let part = bout_cloth(d, lp, x.shot, BOUT_NINJA, x.t, true, mut own)
+        run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, RUN_FLOW, CLOTH[0], part.0, mut own)
+        ninja_legs(d, now.bones, RUN_FLOW, mut own)
+        run_smear(d, now.bones, bout_posed(d, lp, x.shot, BOUT_NINJA, x.t + step).bones, next.sub(m.eye), m.eye, c.px, RUN_FLOW, mut own)
+        Skin.flow(NIN_S, own[RUN_FLOW..RUN_FLOW + d[0].to_u64() * 6])
+        cape_lay(part.1, step, next.sub(m.eye), mut own)
+        Skin.flow(NIN_S_CAPE, own[CAPE_F..CAPE_F + CAPE_ALL * 6])
         bell_blobs(d, now.bones, mut blobs)
-        let tail: Vec<math.Vec3> = []
-        if who != BOUT_NINJA { for k in 1..8u32 { tail.push(bout_posed(d, lp, x.shot, who, x.t - 0.022 * k.to_f32()).bones[7].transform_point3(run_joint(d, 6).add(vec(0.0, 0.132, -0.105)))) } }
-        trail.push(tail)
-        cast.push(now.clone())
-        whos.push(who)
     }
+    let fl = bell_folk_light(s)
+    let crowd = bell_crowd(x, q, bin, topo, mut mem, s, fl, c)
+    for who in [BOUT_RIVAL, BOUT_MASTER] { if bout_has(lp, x.shot, who) { bell_blobs(d, bout_posed(d, lp, x.shot, who, x.t).bones, mut blobs) } }
+    let hers = if rival { bout_posed(q.folk[folk_span(q.folk, RIVAL)[0]..folk_span(q.folk, RIVAL)[1]], lp, x.shot, BOUT_RIVAL, x.t) } else { gone.clone() }
+    let tail: Vec<f32> = if rival { bell_tail(q, x.shot, x.t) } else { [] }
     while blobs.len() < 64 { blobs.push(0.0) }
 
     let up = vec(0.0, 1.0, 0.0)
@@ -376,12 +361,13 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
     Gl.use_program(BELL_P_DEPTH)
     set_mat("uProj", light)
     set("uClip", open)
-    for who in whos { Skin.show(if who == BOUT_NINJA { NIN_S } else { BELL_S_RIVAL }); if who == BOUT_NINJA { Skin.show(NIN_S_CAPE) } }
+    if ninja { Skin.show(NIN_S); Skin.show(NIN_S_CAPE) }
+    folk_shadow(crowd, light)
     Gl.use_program(BELL_P_SETDEPTH)
     set_mat("uProj", light)
     set("uClip", open)
-    for i in 0..whos.len() { bell_head(d, cast[i].bones, trail[i], whos[i], false) }
-    if s.place == AT_CLIFF { bell_things(s, false) }
+    if ninja { bell_hood(d, now.bones, false) }
+    if s.place != AT_COURT { bell_things(s, false) }
 
     if x.sub == 0 {
         // The sky as light, for surfaces and for the eyes behind the mask.
@@ -389,10 +375,12 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
         for e in [BELL_R_ENV, R_ENV] { Gl.bind(e); Gl.use_program(BELL_P_ENV); bell_heaven(s); Gl.fill(); Gl.mips(e) }
     }
     // The world upside down, for the wet floor to show.
-    let under = RunCam { eye: vec(c.eye.x, 0.0 - c.eye.y, c.eye.z), vp: c.vp.mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0))), ..c }
-    let above: [f32; 4] = [0.0, 1.0, 0.0, -0.002]
+    let over = moved(vec(0.0, 2.0 * s.level, 0.0)).mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0)))
+    let under = RunCam { eye: vec(c.eye.x, 2.0 * s.level - c.eye.y, c.eye.z), vp: c.vp.mul(over), ..c }
+    let above: [f32; 4] = [0.0, 1.0, 0.0, -0.002 - s.level]
     for pass in 0..2u32 {
         let mirror = pass == 0
+        if mirror && (s.place == AT_CLIFF || s.place == AT_ROOF) { continue }
         let v = if mirror { under } else { c }
         let clip = if mirror { above } else { open }
         Gl.bind(if mirror { BELL_R_MIRROR } else { R_SCENE })
@@ -400,15 +388,20 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
         Gl.state(0, OPAQUE)
         Gl.use_program(BELL_P_SKY)
         bell_heaven(s)
-        set_mat("uInv", (if mirror { c.vp.mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0))) } else { c.vp }).try_inverse() ?? c.vp)
+        // What is that far away is not doubled by a lens as wide as this one's.
+        let calm = run_camera(m, x, m.lens * 0.15).vp
+        set_mat("uInv", (if mirror { c.vp.mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0))) } else { calm }).try_inverse() ?? c.vp)
         Gl.fill()
         Gl.state(1, OPAQUE)
         Gl.use_program(BELL_P_SET)
         bell_shine(s, v, light, jit, clip)
         bell_things(s, true)
-        if !mirror && s.place == AT_COURT {
+        if !mirror && s.place == AT_POND { train_water(x, lp, s, v, light, jit) }
+        if !mirror && (s.place == AT_COURT || s.place == AT_YARD) {
             Gl.use_program(BELL_P_STONE)
             bell_shine(s, v, light, jit, open)
+            // The stone has a shine of its own.
+            set("uSoakP", [s.soak, 0.0, 1.0, 0.0])
             tex("uMirror", 3, BELL_R_MIRROR)
             set("uSize", [x.w.to_f32(), x.h.to_f32()])
             set("uFloor", [s.pools, s.drops, s.glare, 0.0])
@@ -417,25 +410,31 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
             place(mut f, moved(vec(0.0, 0.0, 0.0)))
             Gl.draw(BELL_M_FLOOR, f)
         }
-        for i in 0..whos.len() {
-            let who = whos[i]
+        if ninja {
             Gl.use_program(BELL_P_SUIT)
             bell_shine(s, v, light, jit, clip)
             set("uSoakP", [s.soak, s.edge, 1.0, 0.0])
-            if who == BOUT_NINJA && x.shot >= 608 { set("uDye", [0.0, 0.0, 0.0, 2.0]) }
-            if who == BOUT_RIVAL { set("uDye", [0.105, 0.0085, 0.011, 1.0]) }
-            if who == BOUT_MASTER { set("uDye", [0.060, 0.056, 0.050, 1.0]) }
-            Skin.show(if who == BOUT_NINJA { NIN_S } else { BELL_S_RIVAL })
-            if who == BOUT_NINJA { Skin.show(NIN_S_CAPE) }
-            if mirror || who != BOUT_NINJA {
-                Gl.use_program(BELL_P_HEAD)
-                bell_shine(s, v, light, jit, clip)
-                bell_head(d, cast[i].bones, trail[i], who, true)
-            }
+            if x.shot >= 607 { set("uDye", [if x.shot == 607 { clamp01(x.t / 4.1) } else { 1.0 }, if x.shot == 607 { 1.0 } else { 0.0 }, 0.0, 2.0]) }
+            Skin.show(NIN_S)
+            Skin.show(NIN_S_CAPE)
         }
+        if mirror { bell_folk_under(crowd, x, FolkLight { rim_col: fl.rim_col.scale(0.35), ..fl.clone() }, v) } else { folk_draw(crowd, x, bin, topo, mut mem, fl, c) }
+        if (ninja && mirror) || rival {
+            Gl.use_program(BELL_P_HEAD)
+            bell_shine(s, v, light, jit, clip)
+            if ninja && mirror { bell_hood(d, now.bones, true) }
+            if rival { set("uTint", [0.020, 0.013, 0.011, 0.46]); Gl.draw(BELL_M_BALL, tail) }
+        }
+        if !mirror && (x.shot == 607 || x.shot == 610) {
+            Gl.use_program(BELL_P_HEAD)
+            bell_shine(s, v, light, jit, clip)
+            set("uTint", [0.135, 0.0110, 0.0125, 0.80])
+            Gl.draw(BELL_M_BAND, bell_strip(q, x.shot, x.t, if ninja { now.clone() } else { hers.clone() }))
+        }
+        if !mirror && s.rain > 0.0 { train_rain(s, v) }
         if !mirror { bell_leaves(lp, x.shot, s, v, light, jit); bell_drops(lp, x.shot, s, v, c.px); bell_mist(s, v, light, jit) }
         if mirror { continue }
-        for i in 0..whos.len() { if whos[i] == BOUT_NINJA { pair_head(bin, topo, mut mem, ninja_act(50, x.t, cast[i]), pair_neck(cast[i], true), m, c, x, jit) } }
+        if ninja { pair_head(bin, topo, mut mem, ninja_act(50, x.t, now), pair_neck(now, true), m, c, x, jit) }
     }
 }
 
@@ -460,7 +459,7 @@ fn bell_drops(lp: [f32], shot: u32, s: Bells, c: RunCam, px: f32) needs { Gl } {
         let hard = near[k + 7]
         let up = std.f32.min(0.7 + 0.013 * hard, 2.6)
         let to = 0.012
-        for x in [near[k], 0.02, near[k + 2], near[k + 3], if hard > 0.0 { up } else { 0.0 }, near[k + 4] * to, near[k + 6] * to, 0.09 + 0.0011 * hard] { v.push(x) }
+        for x in [near[k], 0.02, near[k + 2], near[k + 3], if hard > 0.0 { up } else { 0.0 }, near[k + 4] * to, near[k + 6] * to, 0.17 + 0.0011 * hard] { v.push(x) }
     }
     Gl.state(2, OVER)
     Gl.use_program(BELL_P_SPLASH)
@@ -468,7 +467,7 @@ fn bell_drops(lp: [f32], shot: u32, s: Bells, c: RunCam, px: f32) needs { Gl } {
     set3("uEye", c.eye)
     set1("uPx", px)
     set("uBurstV", v)
-    set3("uRainCol", s.m.key_col.scale(0.050).add(vec(0.02, 0.03, 0.04)))
+    set3("uRainCol", s.m.key_col.scale(0.022).add(vec(0.01, 0.014, 0.018)))
     Gl.points(360)
     Gl.state(1, OPAQUE)
 }
@@ -499,7 +498,11 @@ fn bell_mist(s: Bells, c: RunCam, light: math.Mat4, jit: f32) needs { Gl } {
     set("uThick", s.thick)
     set3("uAcross", vec(c.right.x, 0.0, c.right.z).normalize_or_zero())
     let v: Vec<f32> = []
-    if s.place == AT_COURT {
+    if s.place == AT_POND {
+        for i in 0..12u32 { let k = i.to_f32(); for q in [(rand(i * 3 + 1) - 0.5) * 26.0, BELL_WATER - 0.35, -15.0 + 1.15 * k, 6.5 + 4.0 * rand(i * 3 + 2)] { v.push(q) } }
+    } else if s.place == AT_ROOF {
+        for i in 0..12u32 { let k = i.to_f32(); for q in [s.m.eye.x + (rand(i * 3 + 1) - 0.5) * 50.0, -11.0 + 0.25 * k, -40.0 + 3.0 * k, 16.0 + 6.0 * rand(i * 3 + 2)] { v.push(q) } }
+    } else if s.place != AT_CLIFF {
         for i in 0..9u32 { let k = i.to_f32(); for q in [(rand(i * 3 + 1) - 0.5) * 34.0, -0.3, -10.6 + s.back * 0.6 + 1.05 * k, 9.0 + 5.0 * rand(i * 3 + 2)] { v.push(q) } }
     } else {
         for i in 0..16u32 { let k = i.to_f32(); for q in [mix(48.0, 6.0, k / 15.0) + (rand(i * 3 + 1) - 0.5) * 40.0, mix(-10.0, -8.0, k / 15.0), mix(-90.0, -9.0, k / 15.0), mix(48.0, 18.0, k / 15.0)] { v.push(q) } }

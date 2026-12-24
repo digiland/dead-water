@@ -18,7 +18,7 @@ void main(){ float az=(uv.x-.5)*6.2831853,el=(uv.y-.5)*3.14159265; vec3 d=vec3(c
 /// When the arrow leaves, how long it flies.
 fn yard_loose(shot: u32) -> [f32; 2] { if shot == 702 { [2.7, 0.40] } else { [2.2, 0.38] } }
 /// Where it ends: past the target into the leaves, or the middle.
-fn yard_mark(shot: u32) -> math.Vec3 { if shot == 702 { vec(-0.95, 1.95, 47.9) } else { vec(TARGET[0] + 0.012, TARGET[1] + 0.006, TARGET[2] + 0.030) } }
+fn yard_mark(shot: u32) -> math.Vec3 { if shot == 702 { vec(-0.74, 1.08, 51.35) } else { vec(TARGET[0] + 0.012, TARGET[1] + 0.006, TARGET[2] + 0.030) } }
 
 /// Her, in the yard.
 fn yard_how(shot: u32, t: f32) -> Archer {
@@ -55,7 +55,7 @@ fn yard_how(shot: u32, t: f32) -> Archer {
         q.sway = 0.018 * smooth(0.0, 0.1, e) * smooth(1.0, 0.3, e)
         // She looks after it, then round to him.
         let round = if shot == 702 { smooth(1.25, 1.85, e) * smooth(4.4, 3.8, e) } else { smooth(0.45, 1.0, e) }
-        q.look = if shot == 702 { to.add(vec(0.0, -0.10 * down, 0.0)).lerp(vec(0.9, 0.06, 0.15), round * 0.92) } else { to.lerp(vec(0.80, 0.08, 0.60), round) }
+        q.look = if shot == 702 { to.add(vec(0.0, -0.10 * down, 0.0)).lerp(vec(0.9, 0.06, 0.15), round * 0.92) } else { to.lerp(vec(0.97, 0.07, 0.24), round) }
         q.looks = smooth(0.1, 0.5, e)
         q.open = [mix(0.92, if shot == 702 { 1.05 } else { 1.30 }, down), mix(1.12, if shot == 702 { 1.35 } else { 1.72 }, down)]
         q.tilt = -0.04 * round
@@ -81,12 +81,11 @@ fn yard_arrow(q: PairData, shot: u32, t: f32) -> Vec<math.Mat4> {
     let p = from.lerp(end, u).add(vec(0.0, arc * u * (1.0 - u), 0.0))
     let dir = flat.add(vec(0.0, arc * (1.0 - 2.0 * u) / way.length(), 0.0))
     if u >= 1.0 {
-        if shot == 702 { return [math.Mat4.from_translation(vec(0.0, -60.0, 0.0))] }
         // It drives in and shivers from its buried end.
         let s = e - go[1]
         let w = 0.030 * std.f32.exp(0.0 - s * 7.0) * std.f32.sin(s * 95.0)
         dir = flat.add(vec(w * 0.4, w - 0.02, 0.0)).normalize_or_zero()
-        p = to.sub(dir.scale(long)).add(flat.scale(0.085))
+        p = to.sub(dir.scale(long)).add(flat.scale(if shot == 702 { 0.16 } else { 0.085 }))
     }
     [arrow_lay(q.her, p, dir, vec(0.3, 1.0, 0.0))]
 }
@@ -122,7 +121,7 @@ fn crew_figure(q: PairData, shot: u32, him: bool, t: f32) -> Figure {
         let here = vec(x, 1.17, -0.70)
         let fire = vec(-1.6, 0.70, 1.6)
         let at = piece_
-        if him { at = piece_.lerp(fire, smooth(2.25, 2.75, t) * smooth(3.9, 3.45, t)).lerp(vec(-0.43, 1.13, -0.60), smooth(4.55, 5.0, t)) } else { at = piece_.lerp(vec(0.40, 1.18, -0.62), smooth(1.35, 1.75, t) * smooth(3.35, 2.95, t) + smooth(4.10, 4.5, t)) }
+        if him { at = piece_.lerp(fire, smooth(2.25, 2.75, t) * smooth(3.9, 3.45, t)).lerp(vec(-0.43, 1.13, -0.05), smooth(4.55, 5.0, t)) } else { at = piece_.lerp(vec(0.40, 1.18, 0.12), smooth(1.35, 1.75, t) * smooth(3.35, 2.95, t) + smooth(4.10, 4.5, t)) }
         // The head goes most of the way, the eyes the rest.
         f.gaze = at.add(vec(0.0, 0.17, 0.22).scale(smooth(1.0, 0.8, at.y))).sub(here).normalize_or_zero()
         for side in 0..2u64 {
@@ -150,8 +149,8 @@ fn crew_figure(q: PairData, shot: u32, him: bool, t: f32) -> Figure {
     let hers = vec(YARD_X, 1.50, YARD_Z)
     let f = Figure { him, x: -0.15, z: 65.98, yaw: 2.70, chest: [0.03 + 0.007 * slow, 2.62 + 0.012 * drift(t * 0.7, 4.0), 0.0], wide: 0.30, gear: true }
     if shot == 703 {
-        f.x = 0.02
-        f.z = 65.62
+        f.x = 0.10
+        f.z = 65.46
         f.yaw = 2.86
         let k = smooth(0.45, 1.15, t) * smooth(4.15, 3.45, t)
         f.chest = [0.05 + 0.05 * k, 2.90, 0.0]
@@ -159,12 +158,12 @@ fn crew_figure(q: PairData, shot: u32, him: bool, t: f32) -> Figure {
         let hs = crew_stand(q, shot, false, t).pose.bones[8 + 6 + 3]
         let el = hs.transform_point3(run_joint(q.her, 7 + 9 + 2))
         let turn = reach_turn(d, 1, vec(0.10, 0.28, -0.95), vec(0.97, 0.16, 0.10))
-        let lift = hand_about(d, 1, el.add(vec(0.0, -0.040, 0.015)), turn, vec(-0.65, -0.70, 0.35), grip_mix(grip_open(), grip_easy(), 0.8))
+        let lift = hand_about(d, 1, el.add(vec(0.060, -0.200, -0.270)), turn, vec(-0.65, -0.70, 0.35), grip_mix(grip_open(), grip_easy(), 0.8))
         f.right = [hand_go(yard_rest(d, f, 1), lift, k)]
         f.gaze = el.lerp(vec(TARGET[0], TARGET[1], TARGET[2]), smooth(2.75, 3.3, t)).sub(vec(f.x, 1.62, f.z)).normalize_or_zero()
         return f
     }
-    if shot == 704 { f.x = 1.18; f.z = 65.75; f.yaw = 3.55; f.chest = [0.02 + 0.007 * slow, 3.70, 0.0]; f.gaze = hers.sub(vec(f.x, 1.60, f.z)).normalize_or_zero(); f.tilt = 0.05 * smooth(3.7, 4.3, t); return f }
+    if shot == 704 { f.x = 1.02; f.z = 65.72; f.yaw = 3.55; f.chest = [0.02 + 0.007 * slow, 3.70, 0.0]; f.gaze = vec(-0.34, -0.05, -0.94); f.tilt = 0.05 * smooth(3.7, 4.3, t); return f }
     // 702: he watches the arrow, then her, then the leaves it went into.
     let mark = yard_mark(702)
     let at = mark.lerp(hers.add(vec(0.0, 0.0, 0.0)), smooth(0.2, 0.0, t) + smooth(3.25, 3.75, t) * smooth(5.55, 5.1, t) + smooth(6.0, 6.4, t))
@@ -191,6 +190,7 @@ fn yard_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
             blink(mut a, std.f32.max(blinked(t, 1.32), std.f32.max(blinked(t, 2.95), blinked(t, 4.08))))
             a.face[PART] = a.face[PART] + 0.12 * smooth(4.6, 5.3, t)
         }
+        if him { eyes_to(mut a, p, vec(-0.83, -0.03, 0.10).normalize_or_zero(), smooth(4.52, 4.70, t)) } else { eyes_to(mut a, p, vec(0.83, 0.05, 0.10).normalize_or_zero(), smooth(1.32, 1.50, t) * smooth(3.05, 2.92, t) + smooth(4.08, 4.25, t)) }
         a.look_y -= 0.16 * (if him { 1.0 - smooth(2.25, 2.75, t) * smooth(3.9, 3.45, t) - smooth(4.55, 5.0, t) } else { 1.0 - smooth(1.35, 1.75, t) * smooth(3.35, 2.95, t) - smooth(4.10, 4.5, t) })
         breathe(mut a, t, 0.35, 0.45)
         a.wet = 0.0
@@ -203,6 +203,7 @@ fn yard_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
         blink(mut a, std.f32.max(blinked(t, 0.55), std.f32.max(blinked(t, 3.2), std.f32.max(blinked(t, 5.08), blinked(t, 4.55)))))
         breathe(mut a, t, 0.3, 0.3)
         if shot == 702 { speak(mut a, 7001, t - 3.5, 0.95) }
+        if shot == 704 { eyes_to(mut a, p, vec(-0.98, -0.12, -0.95).normalize_or_zero(), 1.0) }
         if shot == 704 { speak(mut a, 7003, t - 4.0, 0.95); a.face[SMILE] = a.face[SMILE] + 0.42 * smooth(3.3, 4.0, t) }
         a.wet = 0.05
         a.sweat = 0.12
@@ -224,6 +225,7 @@ fn yard_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
             glance(mut a, t, [(0.0, 0.0, 0.0), (0.45, 0.02, 0.01), (1.25, 0.0, 0.0), (3.0, 0.08, 0.0), (3.4, 0.0, 0.0)])
             blink(mut a, std.f32.max(blinked(t, 0.22), blinked(t, 3.0)))
             lids(mut a, 0.16 * smooth(0.3, 1.2, t) * smooth(2.6, 2.2, t))
+            eyes_to(mut a, p, vec(0.98, 0.14, 0.95).normalize_or_zero(), smooth(2.75, 2.95, t))
             speak(mut a, 7002, t - 3.0, 0.9)
             a.face[SMILE] = a.face[SMILE] + 0.55 * smooth(2.9, 3.4, t)
         }
@@ -243,7 +245,7 @@ fn yard_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
 
 /// Which of a shot's views it is: 0 on the people, 1 after the arrow, 2 on them again.
 fn yard_view(shot: u32, t: f32) -> u32 {
-    if shot == 702 { if t < 64.5 / 24.0 { 0 } else if t < 81.5 / 24.0 { 1 } else { 2 } }
+    if shot == 702 { if t < 64.5 / 24.0 { 0 } else if t < 83.5 / 24.0 { 1 } else { 2 } }
     else if shot == 704 { if t < 53.5 / 24.0 { 0 } else if t < 71.5 / 24.0 { 1 } else { 2 } }
     else if shot == 705 { if t < 22.5 / 24.0 { 1 } else { 2 } }
     else { 0 }
@@ -256,7 +258,7 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
         let flick = 1.0 + 0.10 * std.f32.sin(t * 7.3 + 2.0 * std.f32.sin(t * 3.1)) + 0.06 * std.f32.sin(t * 17.0 + std.f32.sin(t * 5.0))
         let base = RunTake {
             steps: [], man: false, time: t, eye: vec(0.0, 1.0, 1.0), aim: vec(0.0, 1.0, -0.7), fov: 30.0, lens: 0.012, focus: 2.0, bare: true, wet: 0.0,
-            key: vec(-0.74 + 0.02 * drift(t * 5.0, 3.0), 0.26 + 0.015 * drift(t * 6.0, 8.0), 0.62).normalize_or_zero(), key_col: vec(5.2, 2.55, 0.95).scale(flick), rim: vec(0.62, 0.42, -0.66).normalize_or_zero(), rim_col: vec(0.45, 0.70, 1.15), fill: 0.02,
+            key: vec(-0.74 + 0.02 * drift(t * 5.0, 3.0), 0.26 + 0.015 * drift(t * 6.0, 8.0), 0.62).normalize_or_zero(), key_col: vec(6.6, 3.3, 1.25).scale(flick), rim: vec(0.62, 0.42, -0.66).normalize_or_zero(), rim_col: vec(0.45, 0.70, 1.15), fill: 0.02,
             air: [0.0, 0.1, 50.0, 0.0], air_col: [0.02, 0.012, 0.006, 0.0], split: 90.0, lit_at: vec(0.0, 0.85, -0.7), lit_wide: 2.1,
         }
         if view == 1 {
@@ -266,7 +268,7 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
         }
         let k = smooth(1.0, 5.8, t)
         let eye = vec(mix(-0.16, 0.02, k), mix(1.20, 1.18, k), mix(1.75, 1.42, k)).add(hand.scale(0.006))
-        return RunTake { eye, aim: vec(mix(-0.02, 0.04, k), mix(1.03, 1.06, k), -0.72), fov: 25.5, focus: eye.distance(vec(0.35, 1.15, -0.64)), fine: true, ..base }
+        return RunTake { eye, aim: vec(mix(-0.02, 0.04, k), mix(1.00, 1.035, k), -0.72), fov: 22.0, focus: eye.distance(vec(0.35, 1.15, -0.64)), fine: true, ..base }
     }
     let base = RunTake {
         steps: [], man: false, time: t, eye: vec(0.0, 1.5, 58.0), aim: vec(-1.0, 2.5, 71.0), fov: 34.0, lens: 0.010, focus: 11.0,
@@ -282,25 +284,25 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
     if view == 1 && shot == 702 {
         // Past her bow, down the yard: over the target and into the leaves.
         let k = smooth(2.68, 3.4, t)
-        let eye = vec(1.02, 1.62, 63.9).add(hand.scale(0.010))
-        return RunTake { eye, aim: vec(mix(-0.55, -0.60, k), mix(1.50, 1.62, k), 50.0), fov: 20.0, lens: 0.016, focus: 12.5, split: 30.0, lit_at: vec(-0.2, 1.4, 52.0), lit_wide: 5.0, ..close }
+        let eye = vec(0.62, 1.72, 63.5).add(hand.scale(0.010))
+        return RunTake { eye, aim: vec(-0.14, mix(1.36, 1.34, k), 52.0), fov: mix(13.0, 12.0, k), lens: 0.012, focus: 10.6, split: 30.0, lit_at: vec(-0.2, 1.4, 51.5), lit_wide: 4.2, key: vec(0.66, 0.56, 0.50).normalize_or_zero(), key_col: vec(12.0, 8.6, 5.4), fill: 1.1, ..close }
     }
     if view == 1 {
         // The target, near enough to see the straw.
         let k = smooth(2.2, 3.0, t)
         let eye = vec(0.98, 1.42, mix(54.55, 54.50, k)).add(hand.scale(0.004))
         let hit = std.f32.exp(0.0 - std.f32.max(t - 2.58, 0.0) * 9.0) * (if t > 2.58 { 1.0 } else { 0.0 })
-        return RunTake { eye, aim: vec(TARGET[0] + 0.05, TARGET[1] + 0.004 * hit * std.f32.sin((t - 2.58) * 70.0), TARGET[2] + 0.12), fov: 30.0, lens: 0.012, focus: 1.62, split: 20.0, lit_at: vec(TARGET[0], 1.2, TARGET[2] + 0.4), lit_wide: 1.8, clear: 0.5, ..close }
+        return RunTake { eye, aim: vec(TARGET[0] + 0.05, TARGET[1] + 0.004 * hit * std.f32.sin((t - 2.58) * 70.0), TARGET[2] + 0.12), fov: 30.0, lens: 0.012, focus: 1.62, split: 20.0, lit_at: vec(TARGET[0], 1.2, TARGET[2] + 0.4), lit_wide: 1.8, clear: 0.5, key: vec(0.72, 0.52, 0.46).normalize_or_zero(), key_col: vec(12.0, 8.6, 5.4), fill: 1.0, ..close }
     }
     if shot == 702 {
         if view == 0 {
             let k = smooth(0.0, 2.7, t)
             let eye = vec(mix(3.35, 3.15, k), mix(1.44, 1.47, k), mix(62.45, 62.25, k)).add(hand.scale(0.010))
-            return RunTake { eye, aim: vec(0.10, 1.34, 64.75), fov: 24.0, focus: eye.distance(vec(YARD_X + 0.1, 1.45, YARD_Z)), ..close }
+            return RunTake { eye, aim: vec(0.02, 1.40, 64.75), fov: 17.5, focus: eye.distance(vec(YARD_X + 0.1, 1.45, YARD_Z)), ..close }
         }
         let k = smooth(3.4, 7.0, t)
         let eye = vec(mix(2.45, 2.25, k), 1.52, mix(62.75, 62.95, k)).add(hand.scale(0.008))
-        return RunTake { eye, aim: vec(mix(0.02, -0.02, k), 1.46, 65.35), fov: 22.0, focus: eye.distance(vec(0.02, 1.5, 65.5)), fine: true, ..close }
+        return RunTake { eye, aim: vec(mix(0.02, -0.02, k), 1.50, 65.35), fov: 17.0, focus: eye.distance(vec(0.02, 1.5, 65.5)), fine: true, ..close }
     }
     if shot == 703 {
         let k = smooth(0.4, 5.6, t)
@@ -312,12 +314,12 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
         let how = crew_how(704, false, t)
         let from = vec(YARD_X, 1.44, YARD_Z)
         let k = smooth(0.0, 2.2, t)
-        let eye = from.add(how.aim.scale(mix(1.42, 1.30, k))).add(vec(mix(0.24, 0.20, k), 0.055, 0.0)).add(hand.scale(0.0025))
-        return RunTake { eye, aim: from.add(vec(0.055, 0.050, 0.0)), fov: 13.5, lens: 0.012, focus: eye.distance(from.add(vec(0.06, 0.05, -0.02))), clear: 0.3, lit_wide: 1.6, fine: true, ..close }
+        let eye = from.add(how.aim.scale(mix(1.42, 1.30, k))).add(vec(mix(0.42, 0.38, k), 0.075, 0.0)).add(hand.scale(0.0025))
+        return RunTake { eye, aim: from.add(vec(0.075, 0.050, 0.0)), fov: 12.5, lens: 0.018, focus: eye.distance(from.add(vec(0.06, 0.05, -0.02))), clear: 0.3, lit_wide: 1.6, fine: true, ..close }
     }
     let k = smooth(3.0, 5.0, t)
     let eye = vec(mix(2.30, 2.20, k), 1.54, mix(62.85, 63.0, k)).add(hand.scale(0.008))
-    RunTake { eye, aim: vec(0.66, 1.47, 65.25), fov: 23.0, focus: eye.distance(vec(0.35, 1.5, 64.9)), fine: true, ..close }
+    RunTake { eye, aim: vec(0.60, 1.52, 65.25), fov: 16.5, focus: eye.distance(vec(0.60, 1.5, 65.1)), fine: true, ..close }
 }
 
 fn yard_haze(shot: u32) -> StagFog {
@@ -360,11 +362,11 @@ fn yard_bits(shot: u32, t: f32) -> Vec<f32> {
     let e = t - go[0] - go[1]
     if shot != 702 || e <= 0.0 { return out }
     let from = yard_mark(shot)
-    for i in 0..16u32 {
+    for i in 0..26u32 {
         let a = vec(rand(i * 7) - 0.5, rand(i * 7 + 1) - 0.2, rand(i * 7 + 2) - 0.2)
         let slow = (1.0 - std.f32.exp(0.0 - e * 3.5)) / 3.5
-        let p = from.add(a.scale(0.6)).add(vec(a.x * 2.4, a.y * 2.2, a.z * 3.0 + 0.8).scale(slow)).add(vec(0.05 * std.f32.sin(e * 6.0 + a.x * 9.0), 0.0 - 0.75 * (e - slow), 0.0))
-        let s = 0.06 + 0.05 * rand(i * 7 + 3)
+        let p = from.add(vec(0.0, 0.10, 0.45)).add(a.scale(0.5)).add(vec(a.x * 2.4, a.y * 2.2, a.z * 3.0 + 0.8).scale(slow)).add(vec(0.05 * std.f32.sin(e * 6.0 + a.x * 9.0), 0.0 - 0.75 * (e - slow), 0.0))
+        let s = 0.08 + 0.07 * rand(i * 7 + 3)
         place(mut out, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(a.x * 9.0 + e * 4.0)).mul(math.Mat4.from_rotation_x(a.y * 7.0 + e * (3.0 + 4.0 * a.z))).mul(math.Mat4.from_scale(math.Vec3.splat(s))))
     }
     out

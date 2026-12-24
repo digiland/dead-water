@@ -10,18 +10,18 @@ pub const DES_WHEELS: f32 = -2.86
 /// Share of the way round, either side of straight down, that the ramp fills.
 const DES_GAP: f32 = 0.70
 
-const DES_M_SKIN: u32 = 2200
-const DES_M_RAMP: u32 = 2201
-const DES_M_AFT: u32 = 2202
-const DES_M_SHUT: u32 = 2211
-const DES_M_LEGS: u32 = 2203
-const DES_M_WHEEL: u32 = 2204
-const DES_M_DISC: u32 = 2205
-const DES_M_HOLD: u32 = 2206
-const DES_M_SEATS: u32 = 2207
-const DES_M_STRAP: u32 = 2208
-const DES_M_DECK: u32 = 2209
-const DES_M_PHOTO: u32 = 2210
+const DES_M_SKIN: u32 = 4200
+const DES_M_RAMP: u32 = 4201
+const DES_M_AFT: u32 = 4202
+const DES_M_SHUT: u32 = 4211
+const DES_M_LEGS: u32 = 4203
+const DES_M_WHEEL: u32 = 4204
+const DES_M_DISC: u32 = 4205
+const DES_M_HOLD: u32 = 4206
+const DES_M_SEATS: u32 = 4207
+const DES_M_STRAP: u32 = 4208
+const DES_M_DECK: u32 = 4209
+const DES_M_PHOTO: u32 = 4210
 
 // What things are made of, as the shader knows them.
 const DES_PAINT: f32 = 1.0
@@ -396,7 +396,7 @@ fn des_build_bits() needs { Gl } {
     let p = des_mesh()
     for s in 0..2u32 {
         let g: f32 = if s == 0 { 1.0 } else { -1.0 }
-        des_sheet(mut p, 14, 20, 13.0, s.to_f32(), vec(0.0, 0.0, 0.0 - g), { u, v => vec((u - 0.5) * DES_PHOTO_SIZE[0], (v - 0.5) * DES_PHOTO_SIZE[1], 0.0002 * g + 0.004 * (u - 0.5) * (u - 0.5) * 4.0 + 0.003 * v * v) }, { _, _ => true })
+        des_sheet(mut p, 14, 20, 13.0, s.to_f32(), vec(0.0, 0.0, 0.0 - g), { u, v => vec((u - 0.5) * DES_PHOTO_SIZE[0], (v - 0.5) * DES_PHOTO_SIZE[1], 0.0008 * g + 0.004 * (u - 0.5) * (u - 0.5) * 4.0 + 0.003 * v * v) }, { _, _ => true })
     }
     Gl.mesh(DES_M_PHOTO, p.v, p.t)
 }

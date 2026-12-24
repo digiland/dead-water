@@ -29,7 +29,7 @@ const BELL_M_POND: u32 = 2408
 const BELL_M_HOUSE: u32 = 2409
 const BELL_M_PINE: u32 = 2410
 const BELL_M_STAKE: u32 = 2411
-const BELL_M_HEAD: u32 = 2412
+const BELL_M_BAND: u32 = 2412
 const BELL_M_ROCK: u32 = 2413
 const BELL_M_GATE: u32 = 2414
 const BELL_M_TILE: u32 = 2415
@@ -451,31 +451,6 @@ fn bell_pine_mesh() needs { Gl } {
         }
     }
     Gl.mesh(BELL_M_PINE, w.v, w.t)
-}
-/// The stand-ins' head, in the skull's own space, metres: a smooth face with a brow, a nose, a mouth and a chin, and no more. The hair is drawn on it.
-fn bell_head_mesh() needs { Gl } {
-    let n: u32 = 72
-    let v: Vec<f32> = []
-    let t: Vec<u32> = []
-    for i in 0..n + 1 { for j in 0..n + 1 {
-        let e = i.to_f32() / n.to_f32() * 3.14159265
-        let g = j.to_f32() / n.to_f32() * TAU
-        let o = vec(std.f32.sin(e) * std.f32.sin(g), std.f32.cos(e), std.f32.sin(e) * std.f32.cos(g))
-        let p = vec(o.x * 0.074, o.y * 0.112, o.z * 0.092)
-        let low = smooth(0.01, -0.095, p.y)
-        p = vec(p.x * (1.0 - 0.34 * low), p.y, if p.z > 0.0 { p.z * (1.0 - 0.10 * low) } else { p.z * (1.0 - 0.42 * low) })
-        let f = smooth(0.02, 0.06, p.z)
-        let x = p.x.abs()
-        let push = 0.0055 * bell_hill(x, p.y, 0.020, 0.030, 0.020, 0.008) - 0.0085 * bell_hill(x, p.y, 0.029, 0.012, 0.013, 0.009) + 0.0055 * bell_hill(x, p.y, 0.041, -0.014, 0.016, 0.014)
-        push += 0.0165 * bell_hill(x, p.y, 0.0, -0.022, 0.0085, 0.012) + 0.0090 * bell_hill(x, p.y, 0.0, 0.000, 0.0070, 0.018) + 0.0045 * bell_hill(x, p.y, 0.0, -0.053, 0.017, 0.008) + 0.0060 * bell_hill(x, p.y, 0.0, -0.085, 0.015, 0.012) - 0.0030 * bell_hill(x, p.y, 0.0, -0.066, 0.015, 0.005)
-        p.z += push * f
-        // Ears.
-        if p.z.abs() < 0.03 { p.x += (if p.x > 0.0 { 1.0 } else { -1.0 }) * 0.010 * bell_hill(p.z, p.y, -0.006, 0.000, 0.011, 0.022) }
-        let _ = run_point(mut v, p, o, 0.0, 0.0)
-    } }
-    for i in 0..n { for j in 0..n { let k = i * (n + 1) + j; run_quad(mut t, k, k + 1, k + n + 2, k + n + 1) } }
-    put_smooth(mut v, t, 0)
-    Gl.mesh(BELL_M_HEAD, v, t)
 }
 fn bell_hill(x: f32, y: f32, a: f32, b: f32, w: f32, h: f32) -> f32 { std.f32.exp(0.0 - ((x - a) / w) * ((x - a) / w) - ((y - b) / h) * ((y - b) / h)) }
 /// The top of a crag, 60 metres across: level in the middle, then broken rock going down into the mist.

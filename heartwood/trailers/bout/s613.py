@@ -29,8 +29,8 @@ def done():
     z=sm(3.22,3.62,N.t)[:,None]; C=C*(1-z)+(N.fk()['hips']+np.array([.30,-.64,.34]))*z+np.array([0,0,.16])*np.sin(np.pi*z)
     N.leg(1,C,held)
     o=N.fk(); a=o['AR']; k=nz(a-o['KR'])
-    # near arm hooked under the ankle, far hand over the top of the shin
-    for i,W,pole in((0,a+k*.05+np.array([.045,-.085,.05]),r['SL']+np.array([.10,-.36,.16])),(1,a-k*.09+np.array([.05,.085,-.045]),r['SR']+np.array([.05,-.30,-.22]))):
+    # near hand laid round the heel, far hand over the top of the shin
+    for i,W,pole in((0,a+k*.05+np.array([.03,.03,.095]),r['SL']+np.array([.10,-.36,.16])),(1,a-k*.09+np.array([.05,.085,-.045]),r['SR']+np.array([.05,-.30,-.22]))):
         g=sm(.80,1.12,R.t)*(1-(sm(3.30,3.50,R.t) if i==0 else sm(3.12,3.30,R.t))); R.arm(i,W,pole,g); R.grip[:,i]=.55*g
     # her open hand meets his chest at the blow
     oN=N.fk(); oR=R.fk(); hit=bump(R.t,3.60,.20,.25,.05); tgt=oN['chest']+np.array([.20,.02,.0]); R.arm(1,tgt,oR['ER'],hit); R.grip[:,1]=np.maximum(R.grip[:,1],1.6*bump(R.t,3.5,.3,.6))

@@ -50,7 +50,7 @@ void main(){
   float l=dot(k,vec3(.2126,.7152,.0722)); float lo=1./(1.+l*9.); k=mix(vec3(l),k,1.06); k*=mix(vec3(1.04,1.,.94),vec3(.86,1.02,1.02),lo); k=max(k,0.); k=pow(abs(k/.18),vec3(1.08))*.18;
   k=aces(k*1.35); k=pow(abs(k),vec3(1./2.2));
   float gr=hash(vec3(gl_FragCoord.xy,floor(uTime*24.)))-.5; k+=gr*.022*(1.-l*.4); k*=uLook.z;
-if(uCardP.x>0.){ vec2 q=(uv-.5)/uCardP.y+.5; vec4 t=texture(uCard,q); float grain=.86+.14*sin(q.y*260.+7.*sin(q.x*9.)+3.*sin(q.x*23.)); float sw=exp(-pow(abs((uv.x-uCardP.z)*3.2),2.)); vec3 m=mix(vec3(.62,.50,.34),vec3(.97,.91,.78),smoothstep(.38,.62,uv.y))*grain*(.70+.36*sw); k=mix(k,m,t.r*uCardP.x); k+=vec3(.20,.17,.06)*t.g*uCardP.x*(.10+.22*sw)*(1.-t.r); }
+if(uCardP.x>0.){ vec2 q=(uv-.5)/uCardP.y+.5; vec4 t=texture(uCard,q); float grain=.86+.14*sin(q.y*260.+7.*sin(q.x*9.)+3.*sin(q.x*23.)); float sw=exp(-pow(abs((uv.x-uCardP.z)*3.2),2.)); vec3 m=mix(vec3(.62,.50,.34),vec3(.97,.91,.78),smoothstep(.38,.62,uv.y))*grain*(.70+.36*sw); m=mix(m,vec3(1.,.87,.60),uCardP.w); k*=1.-uCardP.w*uCardP.x*(1.-t.r)*(.30*exp(-pow(abs((uv.y-.5)*4.2),2.))+.55*smoothstep(0.,.8,t.g)); k=mix(k,m,t.r*uCardP.x); k+=vec3(.20,.17,.06)*(1.-uCardP.w)*t.g*uCardP.x*(.10+.22*sw)*(1.-t.r); }
   o=vec4(k,1.);
 }
 "#

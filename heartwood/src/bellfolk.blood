@@ -1,0 +1,238 @@
+namespace wood
+
+// The rival and the master of NINE BELLS: the people of folk.blood, moved by the recordings in bout.blood. What they feel and say
+// in each shot is in `bell_act`; the rival's hair, tied behind, trails after her head.
+
+const BELL_TAIL: u32 = 15
+
+/// The light of a shot, as people understand it.
+fn bell_folk_light(s: Bells) -> FolkLight {
+    let m = s.m
+    let lift: f32 = if s.place == AT_CLIFF || s.day { 1.0 } else { 2.0 }
+    FolkLight {
+        key: m.key, key_col: m.key_col.scale(0.80), rim: m.rim, rim_col: m.rim_col.scale(if s.day { 1.25 } else { 2.2 }),
+        sky: vec(s.zen[0], s.zen[1], s.zen[2]).scale(lift), haze: vec(s.hor[0], s.hor[1], s.hor[2]).scale(lift), ground: vec(s.hor[0], s.hor[1], s.hor[2]).scale(0.30),
+        fill: s.face * (if s.day { 1.0 } else { 1.6 }), air: [m.air[0], m.air[2], m.air[3]], air_col: vec(m.air_col[0], m.air_col[1], m.air_col[2]), kind: s.kind,
+    }
+}
+
+/// What she or he feels, sees and says.
+fn bell_act(shot: u32, who: u32, t: f32, p: Posed, foe: math.Vec3) -> Act {
+    let him = who == BOUT_MASTER
+    let a = Act { who: if him { MASTER } else { RIVAL }, sweat: if shot >= 612 { 0.45 } else { 0.10 }, pupil: 0.36 }
+    let head = p.bones[RUN_HEAD].transform_point3(vec(0.0, 1.62, 0.08))
+    let to = foe.sub(head).normalize_or_zero()
+    let hold: f32 = 1.0
+    match shot {
+        602 | 603 | 604 => {
+            feel(mut a, WILL, 0.30)
+            feel(mut a, HEED, 0.20)
+            glance(mut a, t, [(0.0, 0.0, 0.0), (2.7, 0.02, 0.0), (3.4, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 0.55), blinked(t, 3.55)))
+            breathe(mut a, t, 0.24, 0.3)
+            if shot == 603 { speak(mut a, 6002, t - 3.5, 1.0) }
+            if shot == 604 { speak(mut a, 6002, t + 1.5, 1.0); a.face[SMILE] = a.face[SMILE] + 0.10 * smooth(3.4, 4.2, t) }
+        },
+        606 => {
+            // He says it to nobody, and it costs him something.
+            feel(mut a, GRIEF, 0.28 + 0.14 * smooth(3.6, 5.0, t))
+            feel(mut a, HEED, 0.25 * smooth(1.6, 2.4, t))
+            glance(mut a, t, [(0.0, 0.0, -0.03), (1.75, 0.16, 0.02), (3.3, 0.05, -0.04), (4.9, 0.0, -0.12)])
+            blink(mut a, std.f32.max(blinked(t, 1.65), std.f32.max(blinked(t, 3.25), blinked(t, 4.85))))
+            breathe(mut a, t, 0.24, 0.4)
+            speak(mut a, 6004, t - 0.2, 0.95)
+            hold = 0.0
+        },
+        610 => {
+            // Amused; then not quite.
+            feel(mut a, RELIEF, 0.26 * smooth(5.2, 3.6, t))
+            a.face[SMILE_L] = a.face[SMILE_L] + 0.26
+            a.face[BROW_R] = a.face[BROW_R] + 0.24 * smooth(2.6, 3.2, t)
+            feel(mut a, WILL, 0.22 + 0.30 * smooth(4.2, 5.2, t))
+            for k in [WIDE_L, WIDE_R] { a.face[k] = a.face[k] + 0.30 }
+            glance(mut a, t, [(0.0, 0.0, 0.0), (1.55, 0.0, -0.09), (2.15, 0.0, 0.0), (4.1, 0.03, 0.01), (4.6, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 1.5), blinked(t, 3.95)))
+            breathe(mut a, t, 0.25, 0.3)
+            speak(mut a, 6006, t - 0.2, 1.0)
+        },
+        616 => {
+            // Out of breath, and she would like to know. At his answer she knows.
+            feel(mut a, STRAIN, 0.14)
+            feel(mut a, HEED, 0.40)
+            a.face[PART] = a.face[PART] + 0.22
+            a.face[GRIEF_L] = a.face[GRIEF_L] + 0.20 * smooth(4.0, 5.4, t)
+            a.face[BROW_L] = a.face[BROW_L] + 0.22 * smooth(3.6, 4.2, t)
+            glance(mut a, t, [(0.0, 0.0, 0.0), (1.2, 0.05, -0.05), (1.9, 0.0, 0.0), (4.4, -0.02, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 1.15), blinked(t, 4.35)))
+            breathe(mut a, t, 0.85, 1.0)
+            speak(mut a, 6008, t - 2.4, 0.95)
+        },
+        618 => { feel(mut a, WILL, 0.60); feel(mut a, STRAIN, 0.40); blink(mut a, 0.17); breathe(mut a, t, 0.2, 0.4) },
+        611 => { feel(mut a, WILL, 0.45); a.face[SMILE_L] = a.face[SMILE_L] + 0.14; blink(mut a, blinked(t, 3.7)); breathe(mut a, t, 0.3, 0.4) },
+        _ => {
+            feel(mut a, WILL, 0.62)
+            // Every blow is felt in the face.
+            let hurt: f32 = 0.0
+            let at: Vec<f32> = match shot { 612 => [0.45, 0.93, 1.62, 1.97, 2.50, 2.95, 3.42, 3.90, 4.52, 5.30], 613 => [1.15, 3.60], 615 => [0.30, 1.25], _ => [] }
+            for h in at { if t > h - 0.05 { hurt = std.f32.max(hurt, smooth(h - 0.05, h + 0.02, t) * std.f32.exp((h - t) * 5.0)) } }
+            if shot == 613 { hurt = std.f32.max(hurt, 0.6 * smooth(1.3, 1.6, t) * smooth(3.0, 2.5, t)) }
+            feel(mut a, STRAIN, 0.10 + 0.75 * std.f32.min(hurt, 1.0))
+            blink(mut a, std.f32.min(hurt * 0.55, 0.6))
+            breathe(mut a, t, 0.7, 0.7)
+        },
+    }
+    eyes_to(mut a, p, to, hold * 0.8)
+    a.yaw = p.yaw
+    a.pitch = p.pitch
+    a.roll = p.roll
+    a
+}
+
+/// One of them, ready to be drawn, from bones that are already in the world. The way folds and grips follow from bones is folk.blood's.
+fn bell_person(q: Files, who: u64, now: Posed, act: Act) -> FolkPosed {
+    let span = folk_span(q.folk, who)
+    let d = q.folk[span[0]..span[1]]
+    let bones: Vec<math.Mat4> = []
+    for b in now.bones { bones.push(b) }
+    // Set back a finger's breadth, so that the skin under the collar stays under it when the chest is bent.
+    let neck = bones[RUN_CHEST].mul(math.Mat4.from_translation(get3(d, RUN_JOINTS + 75).add(if who == MASTER { vec(0.0, -0.010, -0.026) } else { vec(0.0, -0.004, -0.013) }))).mul(math.Mat4.from_scale(math.Vec3.splat(0.1 * look_of(who).size)))
+    let palm = [neck, neck]
+    let bend: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    for side in 0..2u64 {
+        palm[side] = bones[13 + side * 6].mul(math.Mat4.from_mat3_translation(hand_axes(d, side), hand_hold(d, side)))
+        let j = 7 + side * 9
+        let u = bones[10 + side * 6].transform_vector3(run_joint(d, j + 2).sub(run_joint(d, j + 1))).normalize_or_zero()
+        let w = bones[11 + side * 6].transform_vector3(run_joint(d, j + 3).sub(run_joint(d, j + 2))).normalize_or_zero()
+        bend[side] = std.f32.min((1.0 - u.dot(w)) * 1.1, 1.2)
+        let g = bones[20 + side * 4].transform_vector3(run_joint(d, j + 6).sub(run_joint(d, j + 5))).normalize_or_zero()
+        let h = bones[21 + side * 4].transform_vector3(run_joint(d, j + 7).sub(run_joint(d, j + 6))).normalize_or_zero()
+        bend[2 + side] = std.f32.min((1.0 - g.dot(h)) * 1.1, 1.2)
+    }
+    let folds: Vec<f32> = []
+    let seat: Vec<f32> = []
+    for part in 0..3u64 { for side in 0..2u64 {
+        let j = 7 + side * 9
+        let at = [j + 6, j + 2, j + 5][part]
+        let upper: u64 = [20 + side * 4, 10 + side * 6, 0u64][part]
+        let lower: u64 = [21 + side * 4, 11 + side * 6, 20 + side * 4][part]
+        let rest = run_joint(d, at)
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let a0 = if part == 2 { vec(sg * 0.45, 0.9, 0.0).normalize_or_zero() } else { run_joint(d, at - 1).sub(rest).normalize_or_zero() }
+        let to_a = bones[upper].transform_vector3(if part == 2 { vec(0.0, 1.0, 0.0) } else { a0 }).normalize_or_zero()
+        let to_b = bones[lower].transform_vector3(run_joint(d, at + 1).sub(rest)).normalize_or_zero()
+        let joint = bones[lower].transform_point3(rest)
+        let on = smooth(-0.35, 0.20, to_a.dot(to_b))
+        let n = to_a.sub(to_b).normalize_or_zero()
+        let inn = to_a.add(to_b).normalize_or_zero()
+        for x in [joint.x, joint.y, joint.z, on, n.x, n.y, n.z, 0.0, inn.x, inn.y, inn.z, 0.098 * run_joint(d, 12).y / 0.93, rest.x, rest.y, rest.z, [0.32f32, 0.17, 0.26][part], a0.x, a0.y, a0.z, 0.0] { folds.push(x) }
+        if part == 2 { let up = to_a.sub(to_b.scale(to_a.dot(to_b))).normalize_or_zero(); for x in [up.x, up.y, up.z, run_joint(d, 13).y] { seat.push(x) } }
+    } }
+    FolkPosed { folds, seat, bones, act: act.clone(), neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
+}
+
+/// Where she or he looks: the other one's face, or for the master the ninja wherever he is.
+fn bell_foe(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> math.Vec3 {
+    let other = if who == BOUT_NINJA { BOUT_RIVAL } else { BOUT_NINJA }
+    if shot == 610 { return vec(0.0, 1.5, 8.0) }
+    if shot == 604 { return vec(-0.80, 0.55, 0.90) }
+    if !bout_has(lp, shot, other) { return vec(0.0, 0.4, 0.0) }
+    bout_posed(d, lp, shot, other, t).bones[RUN_HEAD].transform_point3(run_joint(d, 6).add(vec(0.0, 0.07, 0.09)))
+}
+
+/// Works out the finished people of a shot and the shadows they throw on each other.
+fn bell_crowd(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], s: Bells, l: FolkLight, c: RunCam) -> Crowd needs { Gl, Skin } {
+    if mem[note(2, 6) + 1] == 0.0 { mem[note(2, 6) + 1] = 1.0; folk_begin() }
+    let w = Crowd { folk: [], posed: [], near: [], fine: [], cast: FolkCast { on: true, m: c.vp, deep: 1.0 }, t: x.t }
+    let table: Vec<f32> = Vec.filled(192 * 64 * 4, 0.0)
+    for part in [BOUT_RIVAL, BOUT_MASTER] {
+        if !bout_has(q.leaps, x.shot, part) { continue }
+        let who = if part == BOUT_RIVAL { RIVAL } else { MASTER }
+        let i = w.folk.len()
+        if mem[note(who, 6)] == 0.0 { mem[note(who, 6)] = 1.0; folk_body_ready(q.folk, who) }
+        let made = mem[note(who, 5)].to_u32()
+        if made % 2 == 0 { mem[note(who, 5)] = (made + 1).to_f32(); folk_far_head(bin, read_book(bin), topo, who, BARE) }
+        let span = folk_span(q.folk, who)
+        let d = q.folk[span[0]..span[1]]
+        let now = bout_posed(d, q.leaps, x.shot, part, x.t)
+        let p = bell_person(q, who, now, bell_act(x.shot, part, x.t, now, bell_foe(q.suit, q.leaps, x.shot, part, x.t)))
+        folk_row(mut table, i, p.bones)
+        folk_row(mut table, i + 32, bout_posed(d, q.leaps, x.shot, part, x.t - 0.06).bones)
+        let off = p.neck.transform_point3(vec(0.0, 0.0, -0.6)).sub(c.eye)
+        let high = if off.dot(c.dir) < -0.3 { 0.0 } else { 0.25 / (std.f32.max(off.length(), 0.05) * c.px) }
+        let wind = bell_wind(x.shot, now.bones[0].transform_point3(vec(0.0, 0.9, 0.0)), x.t)
+        w.near.push(high > 45.0)
+        w.fine.push(true)
+        if high > 45.0 { folk_ready(bin, topo, mut mem, who) }
+        w.folk.push(Folk { who, act: p.act.clone(), wind: wind.scale(0.022) })
+        w.posed.push(p)
+    }
+    Skin.table(FOLK_T_BONES, 192, 64, table)
+    if w.folk.len() > 0 {
+        let mid = w.posed[0].bones[0].transform_point3(vec(0.0, 0.95, 0.0))
+        let r: f32 = 1.5
+        let key = l.key.normalize_or_zero()
+        let up = if key.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+        let deep = r * 2.0 + 6.0
+        w.cast = FolkCast { on: true, m: math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, deep).mul(math.Mat4.look_to_rh(mid.add(key.scale(r + 5.0)), key.neg(), up)), deep }
+        Gl.bind(FOLK_R_CAST)
+        Gl.state(1, OPAQUE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        folk_shadow(w, w.cast.m)
+        if x.sub == 0 { folk_sky(l) }
+    } else { w.cast.on = false }
+    w
+}
+
+/// The same people in the wet floor: bodies and plain heads are enough there.
+fn bell_folk_under(w: Crowd, x: Expose, l: FolkLight, c: RunCam) needs { Gl, Skin } {
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    let id = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    for i in 0..w.folk.len() {
+        let f = w.folk[i]
+        Gl.use_program(FOLK_P_BODY)
+        folk_plain(l, w.cast, id, c, x, jit)
+        folk_bent(w, i)
+        let g = dyes_of(f.who, 0)
+        set("uDyeAV", g.a)
+        set("uDyeBV", g.b)
+        set("uCutF", g.cut)
+        set("uBend", w.posed[i].bend)
+        set("uTone", look_of(f.who).tone)
+        set("uMarks", w.posed[i].marks)
+        set("uEdgeV", w.posed[i].edge)
+        set1("uRow4", f.who.to_f32() * 1.37)
+        Skin.show(FOLK_S_BODY + f.who.to_u32())
+        Gl.use_program(FOLK_P_FARHEAD)
+        folk_plain(l, w.cast, id, c, x, jit)
+        Gl.draw(FOLK_M_FAR + f.who.to_u32() * 8, floats(w.posed[i].neck.mul(folk_tilt(w.posed[i].act))))
+    }
+}
+
+/// Where the knot of her hair is at a moment.
+fn bell_knot(q: Files, shot: u32, t: f32) -> math.Vec3 {
+    let span = folk_span(q.folk, RIVAL)
+    let d = q.folk[span[0]..span[1]]
+    let p = bout_posed(d, q.leaps, shot, BOUT_RIVAL, t)
+    let a = Act { who: RIVAL, yaw: p.yaw, pitch: p.pitch, roll: p.roll }
+    p.bones[RUN_CHEST].mul(math.Mat4.from_translation(get3(d, RUN_JOINTS + 75))).mul(math.Mat4.from_scale(math.Vec3.splat(0.1 * look_of(RIVAL).size))).mul(folk_tilt(a)).transform_point3(knot_of(RIVAL).add(vec(0.0, 0.06, -0.42)))
+}
+/// Her hair hangs from the knot and follows where the knot has been, link after link, all of one length.
+fn bell_tail(q: Files, shot: u32, t: f32) -> Vec<f32> {
+    let v: Vec<f32> = []
+    let at = bell_knot(q, shot, t)
+    let back = bout_row(q.leaps, bout_part(q.leaps, shot, BOUT_RIVAL), t).turn[2].mul_vec3(vec(0.0, 0.0, -1.0))
+    let wind = bell_wind(shot, at, t).scale(0.020)
+    for k in 0..BELL_TAIL {
+        let u = (k + 1).to_f32() / BELL_TAIL.to_f32()
+        let was = bell_knot(q, shot, t - 0.012 * (k + 1).to_f32())
+        let to = was.add(vec(0.0, -0.30 * u, 0.0)).add(back.scale(0.035 + 0.02 * u)).add(wind.scale(u * u * 2.0))
+        let way = to.sub(at).normalize_or_zero()
+        let from = at
+        at = at.add(way.scale(0.0195))
+        let side = way.cross(vec(0.13, 0.05, 0.99)).normalize_or_zero()
+        let r = 0.0215 * smooth(-0.35, 0.25, u) * (1.0 - 0.72 * smooth(0.45, 1.05, u))
+        let m = math.Mat4.from_cols(side.scale(r).extend(0.0), way.scale(0.020).extend(0.0), side.cross(way).scale(r * 0.86).extend(0.0), from.lerp(at, 0.5).extend(1.0))
+        place(mut v, m)
+    }
+    v
+}

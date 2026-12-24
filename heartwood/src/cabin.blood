@@ -46,15 +46,16 @@ void main(){
   else if(kind<5.5){ float r=nz(q*21.,l+4.).r; c=mix(vec3(.050,.048,.046),vec3(.110,.060,.032),smoothstep(.5,.7,r)); f0=.35; ro=.42+.3*r; c=mix(c,vec3(.42,.42,.41),mt.x); ro=mix(ro,.24,mt.x); }
   else if(kind<6.5){
     // Straw rope wound from the middle, sewn, with rings daubed on it and the paint worn off where arrows have been.
-    float r=length(lp.xy),an=atan(lp.y,lp.x),turn=r/.030-an/6.2831853,ro_=fract(turn),n=floor(turn),along=(an+6.2831853*n)*max(r,.03); vec4 s=nz(vec3(along*9.,ro_*.9+n*.37,n*.61),l+3.5),f=nz(vec3(along*3.,ro_*3.+n,.2),l+4.5); float cord=1.-pow(abs(ro_*2.-1.),2.5); vec3 st=mix(vec3(.130,.088,.040),vec3(.420,.320,.170),s.r*.5+f.g*.6); float sew=smoothstep(.82,.95,sin(along*70.+n*1.7)); st*=1.-.45*sew;
-    float worn=smoothstep(.38,.62,nz(vec3(lp.xy*4.,.3),l).r+.25*(s.g-.5)); vec3 paint=r<.085?vec3(.330,.040,.022):r<.105?vec3(.40,.37,.31):r<.235?st:r<.262?vec3(.050,.045,.042):st; c=mix(st,paint*(.6+.6*f.r),worn*.90); c*=mix(.40,1.,smoothstep(0.,.5,cord)); h=cord*.0080+(s.g-.5)*.003; ro=.85; thru=c*.2; ao=mix(.45,1.,cord);
+    float r=length(lp.xy),an=atan(lp.y,lp.x),turn=r/.030-an/6.2831853,ro_=fract(turn),n=floor(turn),along=(an+6.2831853*n)*max(r,.03); vec4 s=nz(vec3(along*9.,ro_*.9+n*.37,n*.61),l+3.5),f=nz(vec3(along*3.,ro_*3.+n,.2),l+4.5); float cord=1.-pow(abs(ro_*2.-1.),2.5); vec3 st=mix(vec3(.210,.145,.066),vec3(.560,.430,.230),s.r*.5+f.g*.6); float sew=smoothstep(.82,.95,sin(along*70.+n*1.7)); st*=1.-.45*sew;
+    float worn=smoothstep(.24,.46,nz(vec3(lp.xy*4.,.3),l).r+.25*(s.g-.5)); vec3 paint=r<.085?vec3(.330,.040,.022):r<.105?vec3(.40,.37,.31):r<.235?st:r<.262?vec3(.050,.045,.042):st; c=mix(st,paint*(.6+.6*f.r),worn*.90); c*=mix(.58,1.,smoothstep(0.,.5,cord)); h=cord*.0080+(s.g-.5)*.003; ro=.85; thru=c*.2; ao=mix(.45,1.,cord);
     if(mt.x<.5){ c=st*(.5+.5*sin(lp.z*180.)*.4); h=0.; }
   } else {
     // An old piece of antler, handled smooth, with a running stag cut into it and lines round both ends.
     float b=nz(q*vec3(17.,5.,17.),l+3.).g,pit=nz(q*41.,l+5.).r; c=mix(vec3(.165,.105,.058),vec3(.470,.375,.245),smoothstep(.25,.75,b+.35*mt.y)); float cutl=mt.x; c=mix(c,vec3(.045,.026,.014),clamp(cutl,0.,1.)*.88); h=(b-.5)*.0016-cutl*.0016+(pit-.5)*.0005; ro=.34+.25*cutl; f0=.045; thru=c*.25;
   }
+  vec3 Nb=bump(N,wp,h*1.5);
   if(kind<3.5||kind>4.5){
-    N=bump(N,wp,h*1.5); float sh=shade(wp,N)*holes(wp); ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.))*uKind.w; vec3 wet=mix(vec3(1.),vec3(.72),uWet.x*.6); c*=wet; ro=mix(ro,ro*.8,uWet.x*.5); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); o=vec4(air(r,wp),1.);
+    N=Nb; float sh=shade(wp,N)*holes(wp); ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.))*uKind.w; vec3 wet=mix(vec3(1.),vec3(.72),uWet.x*.6); c*=wet; ro=mix(ro,ro*.8,uWet.x*.5); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); o=vec4(air(r,wp),1.);
   }
   if(cut<0.) discard;
 }
@@ -382,7 +383,7 @@ fn cabin_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, h: Cabin, open:
     run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
     let axe = cabin_axe()
     let s = cabin_shutter(open)
-    cabin_kind(0.0, 0.80, 0.0, 1.0)
+    cabin_kind(0.0, 0.58, 0.0, 1.0)
     Gl.draw(CABIN_M_BOX, h.boards)
     Gl.draw(CABIN_M_BOX, s[0])
     cabin_kind(0.0, 0.0, 0.0, 0.10)
@@ -461,6 +462,9 @@ fn cabin_yard(mut own: [f32]) {
         let size = 0.75 + 0.7 * rand(s + 2)
         run_stand(mut own, if i % 3 == 0 { RUN_K_BROAD } else if i % 3 == 1 { RUN_K_LONG } else { RUN_K_FERN }, x, z, 0.03, rand(s + 4) * TAU, size, 0.1 * (rand(s + 5) - 0.5))
     }
+    // The clump the first arrow goes into.
+    run_stand(mut own, RUN_K_BROAD, -0.80, 50.95, 0.03, 0.8, 1.35, 0.0)
+    run_stand(mut own, RUN_K_BROAD, -0.62, 50.70, 0.03, 2.6, 1.20, 0.05)
     for i in 0..260u32 { s += 9; run_stand(mut own, RUN_K_LITTER, 9.0 * (rand(s) - 0.5), 52.0 + 16.0 * rand(s + 1), -0.006, rand(s + 3) * TAU, 0.055 + 0.085 * rand(s + 4), 0.35 * (rand(s + 5) - 0.5)) }
 }
 

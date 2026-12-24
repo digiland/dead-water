@@ -100,7 +100,8 @@ pub fn bout_posed(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> Posed {
         let d0 = je.sub(js)
         let f0 = jw.sub(je)
         let h0 = d0.cross(f0)
-        let clav = turn_mix(chest, s.turn[g], 0.45).mul(run_euler(0.0, 0.0, 0.0 - sg * 0.12))
+        // Under a collar the shoulders move less, or skin would show through the cloth.
+        let clav = turn_mix(chest, s.turn[g], if who == BOUT_NINJA { 0.45 } else { 0.12 }).mul(run_euler(0.0, 0.0, 0.0 - sg * (if who == BOUT_NINJA { 0.12 } else { 0.17 })))
         let b = 8 + side * 6
         m[b] = run_bone(clav, jc, m[5].transform_point3(jc))
         let ps = m[b].transform_point3(js)

@@ -161,8 +161,8 @@ fn sav_sheet(mut k: SavKit, nx: u32, nz: u32, mat: f32, tag: f32) {
 
 // ---- The meshes ----
 
-const SAV_M: u32 = 2300
-const SAV_BLADES: u32 = 2380
+const SAV_M: u32 = 2800
+const SAV_BLADES: u32 = 2880
 
 const MG_MANGO: u64 = 0
 const MG_MANGO_LOW: u64 = 1
@@ -220,6 +220,15 @@ const MG_GRAZER_NECK: u64 = 51
 const MG_KINDS: u64 = 52
 
 fn sav_keep(id: u64, k: SavKit) needs { Gl } { Gl.mesh(SAV_M + id.to_u32(), k.v, k.t) }
+
+/// The surface left by a bite, one across; `r` from its bottom to its edge, `a` round it.
+fn sav_dish(r: f32, a: f32) -> math.Vec3 {
+    let th = r * 0.92
+    let teeth = 0.055 * std.f32.sin(a * 6.0 + 0.4).abs() * smooth(0.45, 0.95, r)
+    let torn = 0.030 * std.f32.sin(std.f32.cos(a) * r * 23.0) * std.f32.sin(std.f32.sin(a) * r * 9.0 + 1.0)
+    let l = 1.0 - teeth - torn
+    vec(std.f32.sin(th) * std.f32.cos(a) * l, std.f32.sin(th) * std.f32.sin(a) * l, 0.0 - std.f32.cos(th) * l)
+}
 
 fn sav_make_fruit() needs { Gl } {
     let k = sav_kit()
@@ -284,17 +293,19 @@ fn sav_make_fruit() needs { Gl } {
     k = sav_kit()
     sav_ball(mut k, math.Mat4.from_scale(vec(0.15, 0.13, 0.15)), SB_ROUND, 14, SM_MELON, 0.0)
     sav_keep(MG_MELON, k)
-    // A cheek of mango cut from the stone: the cut faces +z.
+    // Where a mouthful is gone: a dish one across, deepest toward -z, ridged by teeth and torn along the fibres.
     k = sav_kit()
-    for i in 0..13u32 { for j in 0..33u32 {
-        let r = i.to_f32() / 12.0
-        let a = j.to_f32() / 32.0 * TAU
-        let x = std.f32.cos(a) * r * 0.036
-        let y = std.f32.sin(a) * r * 0.052
-        let z = 0.0016 * std.f32.sin(x * 210.0) * std.f32.sin(y * 170.0) * (1.0 - r * r) - 0.002 * r * r
-        let _ = sav_dot(mut k, vec(x, y, z), vec(0.0 - 0.22 * std.f32.cos(x * 210.0) * std.f32.sin(y * 170.0), 0.0 - 0.20 * std.f32.sin(x * 210.0) * std.f32.cos(y * 170.0), 1.0).normalize_or_zero(), SM_FLESH, 0.0)
+    for i in 0..17u32 { for j in 0..65u32 {
+        let r = i.to_f32() / 16.0
+        let a = j.to_f32() / 64.0 * TAU
+        let p = sav_dish(r, a)
+        let da = sav_dish(r, a + 0.03).sub(sav_dish(r, a - 0.03))
+        let dr = sav_dish(r + 0.03, a).sub(sav_dish(std.f32.max(r - 0.03, 0.0), a))
+        let n = if i == 0 { vec(0.0, 0.0, 1.0) } else { dr.cross(da).normalize_or_zero() }
+        if n.dot(p) > 0.0 { n = n.neg() }
+        let _ = sav_dot(mut k, p, n, SM_FLESH, r)
     } }
-    for i in 0..12u32 { for j in 0..32u32 { let o = i * 33 + j; sav_quad(mut k, o, o + 1, o + 34, o + 33) } }
+    for i in 0..16u32 { for j in 0..64u32 { let o = i * 65 + j; sav_quad(mut k, o, o + 1, o + 66, o + 65) } }
     sav_keep(MG_FLESH, k)
 }
 

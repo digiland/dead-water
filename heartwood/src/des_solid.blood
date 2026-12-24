@@ -15,7 +15,7 @@ const DES_FS_CAST: str = "void main(){}"
 
 /// Inside the plane light comes in by the ramp and the small round windows, and from lamps.
 const DES_ROOM: str = r#"
-uniform mat4 uRoomM; uniform vec4 uRoomA,uGleam,uLampV[24]; uniform vec3 uRoomC,uDim;
+uniform mat4 uRoomM; uniform vec4 uRoomA,uGleam,uLampV[24]; uniform vec3 uRoomC,uDim; uniform sampler2D uPhoto;
 const float HOLE=.21;
 float holeZ(float z){ return (floor((z+3.7)/2.1)+.5)*2.1-3.7; }
 // The sun, as seen from a point in the hold: through a window or out of the open end.
@@ -130,10 +130,10 @@ void stuff(inout Mat m,vec3 q,vec3 nq,mat3 tb,float t){
   }
   else if(k<12.5){ m.al=vec3(.012+.05*tag)*(.7+.6*fbm(q*2.)); m.ro=mix(.9,.4,tag); m.al=mix(m.al,vec3(.36,.25,.15),.12*tag); }
   else if(k<13.5){
-    // The photograph. A plain likeness holds the place of the real one: a woman with dark hair in a white coat.
-    vec2 g=q.xy/vec2(.09,.13)+.5; float ed=min(min(g.x,1.-g.x)*.9,min(g.y,1.-g.y)*1.3); if(tag<.5){ vec3 c=mix(vec3(.40,.33,.24),vec3(.58,.52,.42),g.y+.25*(nz(vec3(g*.5,.3)).r-.5)); vec2 h=(g-vec2(.5,.60))*vec2(.72,1.)*1.0; float hair=1.-smoothstep(.150,.160,length((h-vec2(0.,.012))*vec2(1.,.86))),neck=(1.-smoothstep(.045,.052,abs(h.x)))*step(h.y,0.)*step(-.22,h.y),face=1.-smoothstep(.098,.106,length((h+vec2(0.,.020))*vec2(1.06,.80))); float sh=1.-smoothstep(-.005,.005,h.y+.185+.75*h.x*h.x+.22*smoothstep(.17,.30,abs(h.x))); vec3 coat=vec3(.74,.73,.69)*(1.-.35*mask(.010,.0,abs(abs(h.x)-.035-(-.18-h.y)*.35))); vec3 sk=vec3(.44,.255,.165); c=mix(c,vec3(.035,.022,.016),hair*step(-.10,h.y)); c=mix(c,coat,sh); c=mix(c,sk*.86,neck*(1.-smoothstep(.0,.05,abs(h.x)-(h.y+.235)*.5))); c=mix(c,sk,face); float ey=1.-smoothstep(.010,.014,length((vec2(abs(h.x)-.040,h.y+.004))*vec2(.75,1.3))),mo=1.-smoothstep(.0,.006,abs(h.y+.068-.35*h.x*h.x)-.003); c=mix(c,vec3(.05,.03,.02),max(ey,mo*(1.-smoothstep(.026,.034,abs(h.x)))*.7)*face); c=mix(c,vec3(.035,.022,.016),(1.-smoothstep(.0,.01,.066-h.y-.5*abs(h.x)))*hair); m.al=mix(vec3(.70,.67,.60),c,smoothstep(.055,.060,ed)); }
+    // The photograph: the doctor herself, taken in better days, the colours a little gone.
+    vec2 g=q.xy/vec2(.09,.13)+.5; float ed=min(min(g.x,1.-g.x)*.9,min(g.y,1.-g.y)*1.3); if(tag<.5){ vec3 c=textureLod(uPhoto,clamp((g-.5)*1.11+.5,0.,1.),0.).rgb; c=c/(1.+.35*c); float gy=dot(c,vec3(.30,.59,.11)); c=mix(vec3(gy),c,.72)*vec3(1.03,.98,.88)*.92+vec3(.030,.024,.016); m.al=mix(vec3(.70,.67,.60),c,smoothstep(.055,.060,ed)); }
     else { m.al=vec3(.66,.62,.53); m.al*=.9+.15*fbm(vec3(g*.9,.2)); }
-    float cre=1.-smoothstep(.0,.012,abs(g.x*.6+g.y-1.02)); m.al=mix(m.al,vec3(.78,.75,.68),cre*.55); m.al*=1.-.35*mask(.05,.0,ed)*nz(vec3(g*2.,.7)).g; m.ro=.28; }
+    float cre=1.-smoothstep(.0,.012,abs(g.x*.6+g.y-.40)); m.al=mix(m.al,vec3(.78,.75,.68),cre*.55); m.al*=1.-.35*mask(.05,.0,ed)*nz(vec3(g*2.,.7)).g; m.ro=.28; }
   else town(m,q,nq,tb,t);
 }
 void main(){

@@ -485,7 +485,7 @@ fn deer_pose(m: DeerMood) -> Vec<math.Mat4> {
         b[B_EAR + s] = skull.mul(deer_about(root, math.Mat4.from_axis_angle(axis, 0.0 - sg * m.ear[s]).mul(math.Mat4.from_rotation_z(0.0 - sg * 0.35 * m.ear[s].abs())))).mul(back)
         let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
         let corner = deer_lids(sg)
-        b[B_LID + s] = skull.mul(deer_about(e, math.Mat4.from_axis_angle(corner, sg * (0.10 * m.look[1] - 1.24 * m.blink)))).mul(back)
+        b[B_LID + s] = skull.mul(deer_about(e, math.Mat4.from_axis_angle(corner, sg * (0.10 * m.look[1] - 1.38 * m.blink)))).mul(back)
         b[B_LID + 2 + s] = skull.mul(deer_about(e, math.Mat4.from_axis_angle(corner, sg * (0.06 * m.look[1] + 0.16 * m.blink)))).mul(back)
     }
     for s in 0..2u64 {
@@ -787,23 +787,25 @@ fn deer_lidhair(mut out: Vec<f32>) {
         let r = 52000 + i * 9 + s.to_u32() * 40009 + low.to_u32() * 80021
         let u = 0.5 - 0.5 * std.f32.cos(mix(0.04, 0.96, rand(r)) * 3.14159265)
         let under = low == 1
-        let edge: f32 = if under { -0.62 } else { 0.70 }
+        let edge: f32 = if under { -0.66 } else { 0.82 }
         let far: f32 = if under { -1.75 } else { 1.95 }
         let v = rand(r + 1)
         let a = mix(edge, far, v)
         let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
-        let p = deer_lid_at(sg, under, u, a, 1.056)
+        let p = deer_lid_at(sg, under, u, a, 1.056 + deer_lid_rise(u, a))
         let n = p.sub(e).normalize_or_zero()
-        let go = deer_lid_at(sg, under, u, a + (if under { -0.12 } else { 0.12 }), 1.056).sub(p).normalize_or_zero()
+        let go = deer_lid_at(sg, under, u, a + (if under { -0.12 } else { 0.12 }), 1.056 + deer_lid_rise(u, a + (if under { -0.12 } else { 0.12 }))).sub(p).normalize_or_zero()
         let g = vec(rand(r + 2) - 0.5, rand(r + 3) - 0.5, rand(r + 4) - 0.5).scale(0.35)
-        let c = vec(0.014, 0.0105, 0.0085).lerp(vec(0.046, 0.030, 0.0185), smooth(0.10, 0.60, v) * mix(0.6, 1.2, rand(r + 5)))
+        let c = vec(0.014, 0.0105, 0.0085).lerp(vec(0.060, 0.041, 0.026), smooth(0.10, 0.70, v) * mix(0.6, 1.2, rand(r + 5)))
         let one = DeerHold { bone: [B_LID + s + low * 2, 0, 0], share: [1.0, 0.0, 0.0] }
-        deer_hair(mut out, deer_head0().transform_point3(p), deer_unskull(go.add(g).add(n.scale(0.24)).normalize_or_zero().scale(mix(0.0035, 0.0065, v) * mix(0.7, 1.2, rand(r + 6)))), 0.00026, deer_unskull(n), rand(r + 7), one, c, 0.0)
+        deer_hair(mut out, deer_head0().transform_point3(p), deer_unskull(go.add(g).add(n.scale(0.24)).normalize_or_zero().scale(mix(0.0035, 0.0100, v) * mix(0.7, 1.2, rand(r + 6)))), 0.00026, deer_unskull(n), rand(r + 7), one, c, 0.0)
     } } }
 }
 
+/// Away from its edge a lid rises to meet the skin round the socket.
+fn deer_lid_rise(u: f32, a: f32) -> f32 { 0.40 * smooth(0.98, 1.75, a.abs()) * smooth(0.0, 0.45, std.f32.sin(u * 3.14159265)) }
 /// A point on the edge of an open lid, `u` from the front corner to the back one, in the head's own space.
-fn deer_lid_edge(sg: f32, low: bool, u: f32) -> math.Vec3 { deer_lid_at(sg, low, u, if low { -0.60 } else { 0.74 }, 1.060) }
+fn deer_lid_edge(sg: f32, low: bool, u: f32) -> math.Vec3 { deer_lid_at(sg, low, u, if low { -0.63 } else { 0.85 }, 1.060) }
 /// A point on the shell the lids are cut from: `a` is how far it is turned up from the line of sight.
 fn deer_lid_at(sg: f32, low: bool, u: f32, a: f32, r: f32) -> math.Vec3 {
     let _ = low
@@ -1136,7 +1138,7 @@ void main(){
   // The window bulges over the iris.
   float cg=dot(N,g); vec3 F=normalize(N+(N-g*cg)*.22*smoothstep(.45,.80,cg)); vec3 T=refract(-V,F,.75); vec3 q=N; float down_=max(-dot(T,g),.15); float tt=max(dot(q,g)-.62,0.)/down_; vec3 at=q+T*tt; vec2 e=vec2(dot(at,x),dot(at,y)); float r=length(e); float px=max(length(dFdx(e))+length(dFdy(e)),1e-4);
   float an=atan(e.y,e.x); float l=0.; float fib=nz(vec3(an*1.9,r*.35,.2),l).r*.6+nz(vec3(an*5.7,r*.8,.7),l).g*.4; vec2 pu=e/vec2(.47,.235)/uLens.x; float hole=1.-smoothstep(.90-px*2.,1.06+px*2.,pow(pow(abs(pu.x),2.6)+pow(abs(pu.y),2.6),1./2.6));
-  vec3 iris=mix(vec3(.020,.0105,.0056),vec3(.070,.034,.0140),smoothstep(.25,.80,fib))*(1.1-.75*smoothstep(.55,.90,r)); iris=mix(iris,vec3(.0035,.0032,.0034),hole); vec3 white=vec3(.060,.040,.030); vec3 c=mix(iris,vec3(.008,.005,.004),smoothstep(.74,.84,r)); c=mix(c,white,smoothstep(.90,.99,r));
+  vec3 iris=mix(vec3(.022,.0118,.0062),vec3(.076,.038,.0160),smoothstep(.25,.80,fib))*(1.1-.75*smoothstep(.55,.90,r)); iris=mix(iris,vec3(.0035,.0032,.0034),hole); vec3 white=vec3(.060,.040,.030); vec3 c=mix(iris,vec3(.008,.005,.004),smoothstep(.74,.84,r)); c=mix(c,white,smoothstep(.90,.99,r));
   // Lids shade the top of it.
   float lid=smoothstep(1.02,.30,dot(N,y)+.10); float sh=shade(wp,N)*holes(wp); vec3 inn=around(normalize(N+vec3(0.,.4,0.)),1.)*1.6+uKeyCol*sh*(.12+.55*max(dot(N,uKey),0.)+.9*pow(max(dot(-T,uKey)*.5+.5,0.),4.)*.2)+uNear.y*.7; vec3 col=c*inn*lid;
   // The glow at the back of the well when light passes over it.
@@ -1223,11 +1225,11 @@ fn deer_ready(mut own: [f32]) needs { Gl, Skin } {
         for i in 0..15u32 { for j in 0..33u32 {
             let u = j.to_f32() / 32.0
             let k = i.to_f32() / 14.0
-            let edge: f32 = if low { -0.50 } else { 0.64 }
+            let edge: f32 = if low { -0.54 } else { 0.76 }
             let far: f32 = if low { -1.9 } else { 2.2 }
             // The edge rounds over onto the eye.
             let a = mix(far, edge, clamp01(k / 0.80)) + (if low { 0.05 } else { -0.05 }) * std.f32.sin(clamp01((k - 0.80) / 0.20) * 3.14159)
-            let r = mix(1.060, 1.010, smooth(0.80, 1.0, k)) + 0.018 * std.f32.sin(clamp01((k - 0.55) / 0.35) * 3.14159)
+            let r = mix(1.060, 1.010, smooth(0.80, 1.0, k)) + 0.018 * std.f32.sin(clamp01((k - 0.55) / 0.35) * 3.14159) + deer_lid_rise(u, a)
             let p = deer_lid_at(sg, low, u, a, r)
             let n = p.sub(e).normalize_or_zero()
             for x in [p.x, p.y, p.z, n.x, n.y, n.z, 0.0, k] { v.push(x) }

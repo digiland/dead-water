@@ -6,7 +6,7 @@ def done():
        (.13,.14,Seg('75_16',[(-.2,1.78),(.07,1.90),(.37,1.99),(.51,2.05),(1.8,2.07)],ref=.47,face='AR'))],P/2,(-2.6,.0))
     R=Man(T,[(-2,0,Seg('49_04',[(-1.1,.45),(-.45,1.10),(-.26,1.27),(-.09,1.42),(.14,1.54),(.37,1.62),(1.8,1.66)],ref=-.2,face='hip')),
        (.27,.16,Seg('14_02',[(-.2,5.0),(.21,5.36),(.47,5.66),(1.8,5.70)],ref=.47,face='FR'))],-P/2,(2.6,0))
-    N.path([(-1.1,-4.6,0,-.05),(-.3,-2.35,0,-.05),(.44,-.72,0,-.05),(1.0,.45,0,0)]); R.path([(-1.1,4.6,0,.05),(-.3,2.35,0,.05),(.44,.49,0,.05),(1.0,-.75,0,0)])
+    N.path([(-1.1,-4.6,0,-.05),(-.3,-2.35,0,-.05),(.44,-.72,0,-.05),(1.0,.45,0,0)]); R.path([(-1.1,4.6,0,.05),(-.3,2.35,0,.05),(.44,.62,0,.05),(1.0,-.45,0,0)])
     N.fly(-.28,.77,N.hip[N.i(-.28),1],1.35,1.36); R.fly(-.24,.76,R.hip[R.i(-.24),1],1.35,1.22)
     N.feet(free=[(-.28,3.)],speed=1.7,high=.09,least=.05); R.feet(free=[(-.24,3.)],speed=1.7,high=.09,least=.05)
     k=sm(.08,.40,N.t); up_=np.array([0,1.,0])
@@ -22,7 +22,7 @@ def done():
     # She is wound the other way: near arm out across his shin, far fist drawn back behind the ear, front knee up, rear leg long behind.
     g=sm(-.03,.36,R.t); R.lean([0,0,1],.10*g); R.twist(-1.05*g); o=R.fk(); h=o['hips']
     R.leg(1,h+np.array([.02,-.40,-.14]),g,o['HR']+np.array([-.50,.22,-.10])); R.leg(0,h+np.array([.52,-.50,.12]),g,o['HL']+np.array([.02,-.50,.10]))
-    foot=N.fk()['AR']; o=R.fk(); near=o['neck']+np.array([-.36,.02,.14]); over=foot+np.array([-.07,.17,.06]); far=np.linalg.norm(over-o['SL'],axis=1); z=sm(.80,.55,far); z=1-sm(.52,.80,far)
+    foot=N.fk()['AR']; o=R.fk(); near=o['neck']+np.array([-.36,.02,.14]); over=foot+np.array([-.07,.21,.08]); far=np.linalg.norm(over-o['SL'],axis=1); z=sm(.80,.55,far); z=1-sm(.52,.80,far)
     R.arm(0,near*(1-z)[:,None]+over*z[:,None],o['SL']+np.array([-.12,-.05,.40]),g); R.arm(1,o['neck']+np.array([.26,.06,-.30]),o['SR']+np.array([.45,.10,-.05]),g)
     R.grip[:,0]=1.2*g
     print('turned back by at most %.0f and %.0f degrees'%tuple(np.degrees([coast(N,-.28,.46),coast(R,-.24,.46)])))

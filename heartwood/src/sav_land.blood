@@ -244,6 +244,8 @@ const SAV_R_AIR: u32 = 3061
 const SAV_R_NEAR: u32 = 3062
 const SAV_R_WIDE: u32 = 3063
 const SAV_R_DOWN: u32 = 3064
+/// The finest shadows again without the people in them, in the plain form in which people look them up.
+const SAV_R_BARE: u32 = 3065
 
 fn sav_ready() needs { Gl } {
     program(SAV_P_CLOUD, VS_FULL, "$SAV_BASE$SAV_LIGHT$SAV_RAY$SAV_FS_CLOUD")
@@ -261,6 +263,7 @@ fn sav_ready() needs { Gl } {
     Gl.target(SAV_R_NEAR, 2048, 2048, SHADOW)
     Gl.target(SAV_R_WIDE, 2048, 2048, SHADOW)
     Gl.target(SAV_R_DOWN, 1024, 1024, SHADOW)
+    Gl.target(SAV_R_BARE, 640, 640, 5)
     sav_make_fruit()
     sav_make_market()
     sav_make_house()
@@ -355,8 +358,8 @@ fn sav_reach(k: u64) -> f32 {
     match k { 16 | 17 | 41 => 6.0, 50 | 51 => 1.5, 20 | 22 | 23 | 24 | 36 => 7.0, 13 | 14 => 3.0, 12 | 18 | 37 | 44 => 2.5, _ => 1.2 }
 }
 
-/// Casts the shadows of whatever stands within `r` of `at`.
-fn sav_cast(m: SavTake, light: math.Mat4, target: u32, at: math.Vec3, r: f32, sun: math.Vec3) needs { Gl } {
+/// Casts the shadows of whatever stands within `r` of `at`, and of the people if `folk` says so.
+fn sav_cast(m: SavTake, crowd: Crowd, folk: bool, light: math.Mat4, target: u32, at: math.Vec3, r: f32, sun: math.Vec3) needs { Gl, Skin } {
     Gl.bind(target)
     Gl.state(1, OPAQUE)
     Gl.clear(0.0, 0.0, 0.0, 0.0)
@@ -378,6 +381,7 @@ fn sav_cast(m: SavTake, light: math.Mat4, target: u32, at: math.Vec3, r: f32, su
             if list.len() > 0 { Gl.draw(SAV_M + k.to_u32(), list) }
         }
     }
+    if folk { folk_shadow(crowd, light) }
 }
 
 /// Lays the patches of grass each distance needs, where the lens can see them.
@@ -414,17 +418,31 @@ fn sav_mow(m: SavTake, c: SavCam) needs { Gl } {
 }
 
 /// Draws one exposure of a take into `R_SCENE`.
-fn sav_show(m: SavTake, x: Expose) needs { Gl, Skin } {
+fn sav_show(m: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
     let c = sav_camera(m, x)
     let s = sav_suns(m)
+    let people: Vec<Folk> = []
+    for p in cast {
+        let f = sav_folk(q, m, p, x.t)
+        // The four of the story keep their real hair for as long as it can be seen.
+        if p.who < WHO_CROWD && 0.25 / (p.at.w_axis.truncate().distance(c.eye) * c.px) > 13.0 { f.detail = 1 }
+        people.push(f)
+    }
+    let light = sav_light(m, if cast.len() > 0 { cast[0].spot(0.0, 0.85 * cast[0].tall, 0.0) } else { m.near })
+    light.shade_m = s.near
+    let rc = RunCam { eye: c.eye, dir: c.dir, right: c.right, up: c.up, vp: c.vp, wide: c.tall * c.aspect, px: c.px }
+    let crowd = folk_gather(x, q, bin, topo, mut mem, people, light, rc)
     let lamp = m.lamp_col[3] > 0.5
-    if lamp { sav_cast(m, s.near, SAV_R_NEAR, m.near, 8.0, vec(0.0, 0.0, 0.0)) } else { sav_cast(m, s.near, SAV_R_NEAR, m.near, m.near_r, m.sun) }
+    if lamp { sav_cast(m, crowd, true, s.near, SAV_R_NEAR, m.near, 8.0, vec(0.0, 0.0, 0.0)) } else {
+        sav_cast(m, crowd, true, s.near, SAV_R_NEAR, m.near, m.near_r, m.sun)
+        if cast.len() > 0 { sav_cast(m, crowd, false, s.near, SAV_R_BARE, m.near, m.near_r, m.sun) }
+    }
     let f = vec(c.dir.x, 0.0, c.dir.z).normalize_or_zero()
-    sav_cast(m, s.wide, SAV_R_WIDE, m.eye.add(f.scale(m.wide_r * 0.82)), m.wide_r, m.sun)
-    sav_cast(m, s.down, SAV_R_DOWN, m.near, std.f32.max(m.near_r * 1.5, 4.0), vec(0.0, 1.0, 0.0))
+    sav_cast(m, crowd, true, s.wide, SAV_R_WIDE, m.eye.add(f.scale(m.wide_r * 0.82)), m.wide_r, m.sun)
+    sav_cast(m, crowd, true, s.down, SAV_R_DOWN, m.near, std.f32.max(m.near_r * 1.5, 4.0), vec(0.0, 1.0, 0.0))
     Gl.state(0, OPAQUE)
-    // The clouds hardly move while the shutter is open: four looks at them a frame are enough to smooth their grain.
-    if x.sub == 0 || x.sub % 6 == 0 {
+    // The clouds hardly move while the shutter is open: eight looks at them a frame are enough to smooth their grain.
+    if x.sub == 0 || x.sub % 3 == 0 {
         Gl.bind(SAV_R_CLOUD)
         Gl.use_program(SAV_P_CLOUD)
         sav_shine(m, c, s, x)
@@ -438,8 +456,10 @@ fn sav_show(m: SavTake, x: Expose) needs { Gl, Skin } {
     Gl.use_program(SAV_P_THING)
     sav_shine(m, c, s, x)
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
-    // Figures with programs of their own belong here, before the leaves: `sav_shine` hands any program this light,
-    // and whatever they are made of should also be drawn in `sav_cast`, so that they throw their shadows.
+    // The people, before the leaves.
+    folk_draw(crowd, x, bin, topo, mut mem, light, rc)
+    Gl.bind(R_SCENE)
+    Gl.state(1, OPAQUE)
     Gl.use_program(SAV_P_LEAF)
     sav_shine(m, c, s, x)
     for k in 0..MG_KINDS { if sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }

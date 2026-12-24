@@ -12,6 +12,7 @@ def done():
     # the ground takes his back: head and heels go on, and come down after
     hit=dict(t=1.0,limb='FR',p=N.fk()['chest'][N.i(1.)]+[0,0,.02],d=nz(np.array([-1,-.3,0])),J=95.,v=3.8,m=25); shake(N,hit,1,gain=.5); N.clear(); fall(N,.55,1.0,push=.0001,ends=False); N.feet(**f); breath=.012*np.sin((N.t-1.12)*4.2)*sm(1.1,1.4,N.t); N.hip[:,1]+=breath*.6; N.lean([0,0,1],-breath*2.)
     N.look(np.array([3.2,1.5,.4]),.8*sm(4.3,5.0,N.t)); N.clear(); N.jumps=[(.55,.99)]; hp=N.hip[N.i(1.0)]; N.floor=[(1.0,np.array([hp[0]-.35,.02,0]),np.array([-60.,0,30])),(1.01,np.array([hp[0],.02,0]),np.array([80.,0,-30])),(1.06,np.array([hp[0]-.5,.02,.3]),np.array([-40.,0,60]))]; N.grip[:]=.7
-    m={'ninja':N}; print(report(m,T)); return m
+    from s604 import elder; M=elder(T,-.60,[(4.92,0,1.45,-2.10),(5.60,1,1.36,-1.97)],(-1.6,.5,0.),.60)
+    m={'ninja':N,'master':M}; print(report(m,T)); return m
 if __name__=='__main__':
     from check import tell; m=done(); tell('603',m,T); strip(OUT+'s603.png',m,((-.2,.7,5.),(-.6,.7,0),30),[0,.2,.36,.45,.55,.65,.75,.85,.95,1.0,1.1,1.3,2,3,3.6,4.2,4.8,5.4],cell=(300,200),per=6)

@@ -1,0 +1,239 @@
+namespace wood
+
+// The real people of the desert: what `des_cast` says of each one, put the way folk.blood wants it, and the light of the
+// hold, the cockpit, the cellar and the sand as it falls on them.
+
+/// The faces under the helmets; those of the captain and the rookie are theirs alone.
+const DES_FACES: [u64; 5] = [DRIVER, OFFICER, EXPLORER, RIVAL, OFFICER]
+/// The people of the village: a face, a body, and what is on the head.
+const DES_VILLAGE: [(u64, u64, u32); 8] = [(CUSTOMER, CUSTOMER, WRAP), (SELLER, FATHER, WRAP), (FATHER, SELLER, BARE), (CUSTOMER, DOCTOR, WRAP), (SELLER, SELLER, CAP), (FATHER, FATHER, WRAP), (CUSTOMER, CUSTOMER, WRAP), (FATHER, FATHER, CAP)]
+
+/// Face, body, dye, hat.
+fn des_who(p: DesPerson) -> (u64, u64, u32, u32) {
+    let hard: u32 = if p.helmet { HELMET } else { BARE }
+    match p.who {
+        0 => (CAPTAIN, CAPTAIN, 0, hard),
+        1 => (ROOKIE, ROOKIE, 0, hard),
+        2 => (OFFICER, DRIVER, 0, CAP),
+        3 => (DRIVER, DRIVER, 0, CAP),
+        4 => (DES_FACES[(p.id * 3u32 % 5u32).to_u64()], if p.id % 2 == 0 { CAPTAIN } else { ROOKIE }, 0, hard),
+        5 => (DOCTOR, DOCTOR, 0, BARE),
+        6 => (SON, SON, p.id * 5 + 3, [BARE, WRAP, BARE, CAP][(p.id % 4u32).to_u64()]),
+        _ => { let v = DES_VILLAGE[(p.id * 5u32 % 8u32).to_u64()]; (v.0, v.1, p.id * 3 + 1, v.2) },
+    }
+}
+
+/// One person of the cast, ready to be drawn.
+fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
+    let w = des_who(p)
+    let body = w.1
+    let k = p.tall / (folk_eyes(q.folk, body) + 0.115)
+    let small = math.Mat4.from_scale(math.Vec3.splat(k))
+    let f = Folk { who: w.0, body, dye: w.2, hat: w.3, seed: p.id.to_f32() * 2.3 + p.who.to_f32() }
+    f.at = p.at.mul(small)
+    let lean = p.bent
+    match p.does {
+        0 => {
+            f.does = SIT
+            f.amount = 0.45 / k
+            let up = p.rise
+            f.next = STAND
+            f.blend = up
+            // Weight goes over the feet first; the feet stay.
+            lean += 0.55 * std.f32.sin(up * 3.14159265) * (1.0 - 0.4 * up)
+            f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.45, 0.45 * k * up))).mul(small)
+        },
+        2 | 3 => { f.does = if p.does == DES_RUNS { RUN } else { WALK }; f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == DES_RUNS { 1.0 } else { 0.0 }) * k) + p.id.to_f32() * 0.37 },
+        4 => { f.does = KNEEL },
+        5 => {
+            // On the ground, knees drawn up, arms round them.
+            f.does = SIT
+            f.amount = 0.05 / k
+            f.held = [1.0, 1.0]
+            f.hold = [vec(0.03, 0.33, 0.44), vec(-0.05, 0.36, 0.45)]
+        },
+        6 => {
+            f.does = STAND
+            f.next = FALL
+            f.blend = 0.22 + 0.05 * std.f32.sin(t * 1.1 + p.id.to_f32())
+            f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.95 * k, 0.0))).mul(small)
+            f.held = [1.0, 1.0]
+            f.hold = [vec(0.21, 1.66, 0.06), vec(-0.21, 1.68, 0.06)]
+        },
+        7 => {
+            f.does = FALL
+            f.at = p.at.mul(math.Mat4.from_cols(vec(1.0, 0.0, 0.0).extend(0.0), vec(0.0, 0.0, 1.0).extend(0.0), vec(0.0, -1.0, 0.0).extend(0.0), vec(0.0, 0.0, 0.0).extend(1.0))).mul(math.Mat4.from_translation(vec(0.0, -0.95 * k, 0.0))).mul(small)
+        },
+        _ => {},
+    }
+    if shot == 403 && p.who == DES_ROOKIE { f.arms = CARRY }
+    if shot == 418 && p.who == DES_ROOKIE { f.arms = GIVE; lean -= 0.09 }
+    if shot == 405 { f.arms = PUSH; lean -= 0.20 }
+    if shot == 408 || shot == 409 {
+        // One hand closed round the strap, the other by the thigh.
+        f.arms = FISTS
+        f.held = [1.0, 1.0]
+        f.hold = [vec(0.27, 0.80, 0.07), vec(-0.27, 0.80, 0.07)]
+    }
+    f.lean = [lean, if shot == 418 && p.who == DES_CAPTAIN { 0.10 * smooth(0.8, 2.4, t) } else { 0.0 }, 0.0]
+    let home = f.at.try_inverse() ?? f.at
+    if p.left[3] > 0.0 { f.held[0] = p.left[3]; f.hold[0] = home.transform_point3(vec(p.left[0], p.left[1], p.left[2])) }
+    if p.right[3] > 0.0 { f.held[1] = p.right[3]; f.hold[1] = home.transform_point3(vec(p.right[0], p.right[1], p.right[2])) }
+    let a = Act { who: w.0, sweat: 0.22 }
+    if p.turns > 0.0 {
+        // The eyes get there first, the face follows most of the way.
+        f.act = a.clone()
+        let eye = home.transform_point3(folk_stance(q, f, t).neck.transform_point3(vec(0.0, 0.3, 0.2)))
+        let to = home.transform_point3(p.look).sub(eye)
+        let yaw = std.f32.atan2(to.x, to.z)
+        let pitch = 0.0 - std.f32.atan2(to.y, std.f32.max(vec(to.x, 0.0, to.z).length(), 0.05))
+        let on = smooth(0.0, 0.5, p.turns)
+        a.yaw = std.f32.clamp(yaw * p.turns * 0.90, -1.05, 1.05)
+        a.pitch = std.f32.clamp(pitch * p.turns * 0.80, -0.58, 0.55)
+        a.look_x = std.f32.clamp(yaw * on - a.yaw, -0.40, 0.40)
+        a.look_y = std.f32.clamp((0.0 - pitch) * on + a.pitch, -0.34, 0.26)
+    }
+    let u = (t + 9.0 * rand(p.id * 5 + p.who * 17 + 4)) / 2.9
+    let jump = 0.014 * (rand((t * 2.6).to_u32() + p.id * 31) - 0.5)
+    a.look_x += jump
+    a.look_y += jump * 0.6
+    des_moods(mut a, p, shot, t)
+    breathe(mut a, t + p.id.to_f32(), if p.does == DES_RUNS { 1.0 } else { 0.4 }, 0.45)
+    blink(mut a, blinked(std.f32.fract(u) * 2.9, 0.5 + rand(u.to_u32() + p.id) * 1.8))
+    let line: u32 = match shot { 402 => 4001, 404 => 4002, 405 => 4003, 408 => 4005, 415 => if p.who == DES_DOCTOR { 4007 } else { 4008 }, 416 => 4008, 418 => 4009, _ => 0 }
+    if line > 0 && p.speaks > -1.0 { speak(mut a, line, p.speaks, 1.0) }
+    a.pupil = if p.inside || shot == 415 { 0.42 } else { 0.26 }
+    f.act = a
+    if shot >= 408 && !p.inside && p.who != DES_PILOT && p.who != DES_COPILOT { f.wind = if shot >= 416 { vec(0.10, 0.01, -0.04) } else { vec(0.03, 0.0, 0.0) } }
+    f
+}
+
+/// What is on their minds.
+fn des_moods(mut a: Act, p: DesPerson, shot: u32, t: f32) {
+    let r = rand(p.id + 90)
+    match p.who {
+        0 => {
+            feel(mut a, WILL, match shot { 404 => 0.42, 415 => 0.15, 418 => 0.40, _ => 0.45 })
+            if shot == 404 { feel(mut a, GRIEF, 0.16 * smooth(0.3, 1.2, t)) }
+            if shot == 415 { feel(mut a, RELIEF, 0.35) }
+            if shot == 418 { feel(mut a, STRAIN, 0.45 * smooth(0.5, 3.0, t)) }
+        },
+        1 => {
+            if shot == 418 { feel(mut a, STRAIN, 0.42); feel(mut a, FEAR, 0.25) }
+            else { feel(mut a, HEED, 0.35); feel(mut a, DREAD, if shot == 402 { 0.45 } else { 0.30 }) }
+        },
+        2 | 3 => { feel(mut a, HEED, 0.45); feel(mut a, DREAD, 0.40 * smooth(0.0, 1.0, t)) },
+        5 => {
+            if shot == 415 { feel(mut a, GRIEF, 0.34 * (1.0 - 0.5 * smooth(2.2, 3.6, t))); feel(mut a, RELIEF, 0.45 * smooth(2.0, 3.8, t)); a.red = 0.35 } else { feel(mut a, HEED, 0.4) }
+        },
+        6 => { feel(mut a, HEED, 0.35); feel(mut a, DREAD, 0.25 + 0.2 * r) },
+        7 => { feel(mut a, GRIEF, 0.15 + 0.2 * r); feel(mut a, HEED, 0.3); if shot == 415 { feel(mut a, RELIEF, 0.30 * r * smooth(1.0, 4.0, t)) } },
+        _ => { feel(mut a, WILL, 0.25 + 0.3 * r); feel(mut a, HEED, 0.25) },
+    }
+}
+
+/// The light there is at `at`, for people.
+fn des_folk_light(m: DesTake, sun: math.Mat4, at: math.Vec3, inside: bool, shot: u32) -> FolkLight {
+    let day = m.sun_col.scale(std.f32.max(m.sun.y, 0.0) * 0.9).add(m.zen.scale(0.8))
+    let l = FolkLight { key: m.sun, key_col: m.sun_col, sky: m.zen.scale(1.25), haze: m.hor.scale(0.75), ground: vec(m.ground.x * day.x, m.ground.y * day.y, m.ground.z * day.z) }
+    l.shade = DES_R_BARE + DEPTH
+    l.shade_m = sun
+    l.shade_deep = m.reach * 4.0
+    l.shade_gap = 0.10
+    l.rim = vec(0.0 - m.sun.x, 0.35, 0.0 - m.sun.z)
+    l.rim_col = m.hor.scale(0.35)
+    if m.place == 3 { l.fill = 1.5 }
+    l.air = [m.air[0] + m.dust[0] * 0.75, 1.0, 1.0]
+    l.air_col = m.haze.lerp(m.ground.scale(1.0), if m.dust[0] > 0.0 { 0.35 } else { 0.0 })
+    if !inside && m.lamps.len() == 0 { return l }
+    // Lamps: the strongest is the key, what faces it the rim, the others lie about everywhere.
+    let best: [f32; 2] = [0.0, 0.0]
+    let way = [l.key, l.rim]
+    let col = [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)]
+    let rest = vec(0.0, 0.0, 0.0)
+    for i in 0..m.lamps.len() / 12 {
+        let o = i * 12
+        let to = vec(m.lamps[o], m.lamps[o + 1], m.lamps[o + 2]).sub(at)
+        let c = vec(m.lamps[o + 4], m.lamps[o + 5], m.lamps[o + 6]).scale(1.0 / (to.dot(to) + m.lamps[o + 3] * m.lamps[o + 3]))
+        let s = c.x + c.y + c.z
+        if s > best[0] { rest = rest.add(col[1]); best[1] = best[0]; way[1] = way[0]; col[1] = col[0]; best[0] = s; way[0] = to.normalize_or_zero(); col[0] = c }
+        else if s > best[1] { rest = rest.add(col[1]); best[1] = s; way[1] = to.normalize_or_zero(); col[1] = c }
+        else { rest = rest.add(c) }
+    }
+    if inside {
+        l.shade = 0
+        l.key = way[0]
+        l.key_col = col[0]
+        l.rim = way[1]
+        l.rim_col = col[1]
+        let gain: f32 = match shot { 402 => 4.4, 404 => 4.2, 403 => 1.4, 415 => 2.0, _ => 1.0 }
+        l.key_col = l.key_col.scale(gain)
+        l.rim_col = l.rim_col.scale(gain)
+        if shot == 407 || shot == 408 {
+            // Red from the ramp's end, and against it the cold of the windows behind us.
+            l.key_col = l.key_col.scale(1.05)
+            l.rim = m.craft.at.transform_vector3(vec(0.30, 0.45, 0.80))
+            l.rim_col = vec(0.50, 0.68, 0.96)
+        }
+        if shot == 415 {
+            // Candles to the eye, not to the lens: her coat stays nearly white.
+            let e = (l.key_col.x + l.key_col.y + l.key_col.z) / 3.0
+            l.key_col = l.key_col.lerp(vec(e, e * 0.92, e * 0.78), 0.72)
+        }
+        if shot >= 416 {
+            // Aboard, on the ground: what comes in over the ramp, and the lamps from above.
+            l.rim = way[0]
+            l.rim_col = col[0].scale(1.4)
+            l.key = m.craft.at.transform_vector3(vec(-0.25, 0.20, -1.0))
+            l.key_col = m.mouth.scale(1.1)
+            rest = rest.add(m.mouth.scale(0.5))
+        }
+        let dim = m.dim.add(rest.scale(0.16)).add(col[0].scale(0.05))
+        l.sky = dim.scale(1.2)
+        l.haze = dim.add(m.mouth.scale(0.06 * m.open))
+        l.ground = dim.scale(0.6)
+        l.air = [m.inner, 0.5, 1.0]
+        l.air_col = m.dim.scale(0.4)
+    } else if shot >= 416 {
+        // Blown dust hands the light round to every side.
+        l.rim_col = l.rim_col.scale(1.8).add(col[0].scale(0.5))
+        l.fill = if shot == 416 { 3.0 } else { 2.2 }
+    }
+    let _ = shot
+    l
+}
+
+/// The parachutes on their backs, before they jump: a bright bag over each man's own.
+fn des_packs(q: Files, shot: u32, t: f32, mut all: Vec<DesThing>) {
+    let at: Vec<f32> = []
+    let inside = false
+    for p in des_cast(shot, t) {
+        if !p.pack { continue }
+        inside = p.inside
+        place(mut at, folk_stance(q, des_folk(q, p, shot, t), t).bones[RUN_CHEST].mul(math.Mat4.from_translation(DES_PACK_AT)))
+    }
+    if at.len() > 0 { all.push(DesThing { mesh: DES_M_PACK, inside, wear: vec(0.44, 0.13, 0.03), at }) }
+}
+const DES_PACK_AT: math.Vec3 = math.Vec3.new(0.0, 1.24, -0.24)
+
+/// The doctor in better days, for the photograph: drawn afresh for each exposure and laid by before the shot itself is drawn.
+fn des_portrait(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
+    let l = FolkLight { key: vec(-0.60, 0.55, 0.70).normalize_or_zero(), key_col: vec(3.3, 3.1, 2.7), rim: vec(0.75, 0.40, -0.45), rim_col: vec(1.1, 1.1, 1.1), sky: vec(0.62, 0.68, 0.74), haze: vec(0.55, 0.56, 0.54), ground: vec(0.32, 0.28, 0.22) }
+    let a = Act { who: DOCTOR, sweat: 0.03, pupil: 0.24, yaw: -0.10, pitch: 0.02, roll: 0.05, look_x: 0.10 }
+    feel(mut a, RELIEF, 0.62)
+    blink(mut a, 0.17)
+    let high = folk_eyes(q.folk, DOCTOR)
+    let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, high + 0.02, 2.4), aim: vec(0.0, high - 0.115, 0.0), fov: 13.4, lens: 0.0, focus: 2.4 }
+    let c = run_camera(m, x, 0.0)
+    let w = folk_gather(x, q, bin, topo, mut mem, [Folk { who: DOCTOR, at: folk_at(vec(0.0, 0.0, 0.0), 0.22), act: a, detail: 1 }], l, c)
+    Gl.bind(R_SCENE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.30, 0.335, 0.315, 1.0)
+    folk_draw(w, x, bin, topo, mut mem, l, c)
+    Gl.bind(DES_R_PHOTO)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(DES_P_TAKEN)
+    tex("uTex", 3, R_SCENE)
+    set("uCrop", [512.0 / 740.0 * x.h.to_f32() / x.w.to_f32(), 0.0, 0.0, 0.0])
+    Gl.fill()
+}

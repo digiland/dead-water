@@ -46,7 +46,7 @@
 513 3.50 0.0 mango put on the pyramid
 513 4.65 0.0 the last mango, on top
 514 0.0 0.0 wind, cloth moving a little, nobody; whole shot
-515 0.2 0.0 coins in a palm, a finger goes through them
+515 0.2 0.0 a few coins chink in an open palm
 515 0.8 0.2 far thunder
 515 4.1 0.0 first rain, more by 6.0
 516 0.0 0.0 dripping cloth, birds after rain, whole shot

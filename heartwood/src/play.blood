@@ -31,6 +31,8 @@ pub struct Take {
     exposure: f32 = 1.0
     fade: f32 = 1.0
     card: f32 = 0.0
+    /// The title in one plain warm colour on a darkened picture, for pale skies: how much.
+    plate: f32 = 0.0
 }
 
 fn ramp(a: f32, b: f32, t: f32) -> f32 { smooth(a, b, t) }

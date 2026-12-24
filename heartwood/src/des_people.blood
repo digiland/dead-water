@@ -37,6 +37,8 @@ pub struct DesPerson {
     does: u32 = 1
     /// Strides taken so far (two steps each) when walking or running; otherwise seconds.
     phase: f32 = 0.0
+    /// Metres gone over the ground, for feet that hold it.
+    gone: f32 = 0.0
     tall: f32 = 1.78
     /// What they look at, in the world, and how much of the way the head turns to it.
     look: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
@@ -57,15 +59,15 @@ pub struct DesPerson {
     speaks: f32 = -1.0
 }
 
-const DES_M_LIMB: u32 = 2240
-const DES_M_TRUNK: u32 = 2241
-const DES_M_HEAD: u32 = 2242
-const DES_M_HELM: u32 = 2243
-const DES_M_BOOT: u32 = 2244
-const DES_M_PACK: u32 = 2245
-const DES_M_SKIRT: u32 = 2246
-const DES_M_SCARF: u32 = 2247
-const DES_M_BALL: u32 = 2248
+const DES_M_LIMB: u32 = 4240
+const DES_M_TRUNK: u32 = 4241
+const DES_M_HEAD: u32 = 4242
+const DES_M_HELM: u32 = 4243
+const DES_M_BOOT: u32 = 4244
+const DES_M_PACK: u32 = 4245
+const DES_M_SKIRT: u32 = 4246
+const DES_M_SCARF: u32 = 4247
+const DES_M_BALL: u32 = 4248
 
 pub fn des_people_ready() needs { Gl } {
     // A limb: radius 1, from y = 0 to 1, fuller above.
@@ -105,7 +107,17 @@ pub fn des_people_ready() needs { Gl } {
     des_box(mut b, vec(0.0, 0.016, 0.055), vec(0.046, 0.016, 0.125), 42.0, 0.0)
     Gl.mesh(DES_M_BOOT, b.v, b.t)
     let p = des_mesh()
-    des_ball(mut p, vec(0.0, 0.0, 0.0), vec(0.20, 0.27, 0.13), 12, 40.0, 0.0)
+    des_ball(mut p, vec(0.0, 0.0, 0.0), vec(1.0, 1.0, 1.0), 16, 40.0, 0.0)
+    // Squared off, like a full bag.
+    for i in 0..p.v.len() / 8 {
+        let half: [f32; 3] = [0.195, 0.27, 0.135]
+        for k in 0..3u64 {
+            let d: f32 = p.v[i * 8 + k]
+            let g: f32 = if d < 0.0 { -1.0 } else { 1.0 }
+            p.v[i * 8 + k] = g * std.f32.pow(d.abs(), 0.42) * half[k]
+            p.v[i * 8 + 3 + k] = g * std.f32.pow(d.abs(), 1.58) / half[k] * 0.1
+        }
+    }
     Gl.mesh(DES_M_PACK, p.v, p.t)
     // A long gown from the hips down, and a cloth over the head and shoulders.
     let s = des_mesh()

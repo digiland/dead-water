@@ -257,8 +257,8 @@ vec3 folds(vec3 q){
     vec3 d=q-J.xyz; float in_=smoothstep(0.,.035,dot(d,b.xyz))*near*J.w,h=dot(d,n.xyz); float want=up>0.?max(h,.002):min(h,-.002); q+=n.xyz*(want-h)*in_; }
   // What sits, or squats, is no deeper than the thigh it rests on.
   int w=aPos.x>0.?0:1,k=(4+w)*5; vec4 J=uFoldV[k],up=uSeatV[w]; float lim=uFoldV[k+2].w,h=-dot(q-J.xyz,up.xyz); if(J.w>0.&&h>lim) q+=up.xyz*(h-lim)*.80*J.w*smoothstep(up.w+.10,up.w+.20,aPos.y)*(1.-smoothstep(uFoldV[k+3].y+.10,uFoldV[k+3].y+.26,aPos.y));
-  // A skirt or a coat is carried by the legs under it.
-  if(floor(aTag.x+.001)==7.) for(int s=0;s<2;s++){ vec3 A=uFoldV[20+s*5].xyz,B=uFoldV[s*5].xyz,ab=B-A; float t=clamp(dot(q-A,ab)/max(dot(ab,ab),1e-4),.0,1.),R=uFoldV[22+s*5].w*mix(1.30,1.26,t)+.012*fract(aTag.x); vec3 d=q-A-ab*t; float l=length(d); if(l<R&&l>1e-4){ vec3 o=normalize(d/l+normalize(wn+1e-6)*.6); q+=o*(R-l)*smoothstep(0.,.25,t); } }
+  // A skirt or a coat is carried by the legs under it, and spans from one to the other.
+  if(floor(aTag.x+.001)==7.){ vec3 n=wn*(dot(aN.xz,aPos.xz)<0.?-1.:1.); n.y*=.25; n=normalize(n+1e-6); float push=0.; for(int s=0;s<2;s++){ vec3 A=uFoldV[20+s*5].xyz,B=uFoldV[s*5].xyz,ab=B-A; float t=clamp(dot(q-A,ab)/max(dot(ab,ab),1e-4),0.,1.); vec3 e=A+ab*t-q; float need=uFoldV[22+s*5].w*1.09+dot(e,n); vec3 l=e-n*dot(e,n); push=max(push,need*exp(-dot(l,l)/.055)*smoothstep(0.,.25,t)); } q+=n*push; }
   return q;
 }
 void main(){
@@ -295,7 +295,7 @@ void main(){
     float w=1.; if(k==2.) w=.5+.5*sin((t.x+t.y)*2600.); else if(k==5.) w=.5+.5*sin(t.x*2600.)*sin(t.y*1700.+3.*abs(fract(t.x*414.)-.5)); else w=.5+.5*sin(t.x*2400.)*sin(t.y*2400.); c*=mix(1.,.80+.34*w,near*.8); h+=w*.00018*near;
     if(k==6.){ float s1=noise(vec3(t.x*1.2,t.y*22.,.3)).r,s2=noise(vec3(t.x*22.,t.y*1.2,.7)).r; c*=.80+.22*s1+.20*s2; h+=(s1+s2-1.)*.0010*mid; }
     if(k==2.) c=mix(c,B.rgb,.10*n2.g); if(k==8.){ f0=.045; fuzz=.15; c*=.85+.3*n2.r; }
-    if(k==1.){ float s=abs(fract(t.x*(arm?36.:34.))-.5)*2.; float e=clamp(px*34.,.03,.9); c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.40,.13,clamp(e*1.4,0.,1.))); }
+    if(k==1.){ float s=abs(fract(t.x*(arm?36.:34.))-.5)*2.; float e=clamp(px*34.,.03,.9); c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.50,.15,clamp(e*1.4,0.,1.))); s=abs(fract(t.y*32.)-.5)*2.; c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.50,.15,clamp(e*1.4,0.,1.))); }
     if(k==9.){ float rb=.5+.5*sin(t.x*(m==1?1.:1.)*1180.); float rn_=clamp(1.7-px*560.,0.,1.); c*=mix(1.,.74+.36*rb,rn_); h+=rb*.0006*rn_; }
     if(k==3.){ // A bold print: rows of leaves and discs that meet all round.
       vec2 g=vec2(a*24./6.2831853*(arm?.42:1.),(arm?U*.1:q.y)*15.5); float row=floor(g.y); g.x+=.5*mod(row,2.); vec2 f=fract(g)-.5; float ed=clamp(px*15.,.02,.4); float r=length(f*vec2(1.,1.05)); float disc=1.-smoothstep(.30-ed,.30+ed,r),ring=1.-smoothstep(.055-ed*.4,.055+ed*.6,abs(r-.375)); float th=atan(f.y,f.x+1e-6); float petal=1.-smoothstep(-ed,ed,r-.24*abs(cos(th*3.))-.02); vec2 f2=fract(g+.5)-.5; float lz=1.-smoothstep(.13-ed,.13+ed,abs(f2.x)*1.3+abs(f2.y));

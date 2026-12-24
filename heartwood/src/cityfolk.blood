@@ -1,0 +1,188 @@
+namespace wood
+
+// The people of LAST LIGHT: the driver, the chief of police, the two who take the case, whoever sits in the other cars, and those
+// on their way home under umbrellas. Where they are comes from `city_scene`; here is how they sit, look, speak and are lit.
+
+/// Someone walking: where they are now, how far they have come, and a number that tells them from the rest.
+pub struct CityWalk { at: math.Mat4, gone: f32, q: u32, far: f32 }
+
+/// Turns eyes and head to a place given in the person's own space. The head does most of it, a little late.
+fn city_faces(mut a: Act, to: math.Vec3, eyes: math.Vec3, head: f32) {
+    let d = to.sub(eyes)
+    if d.length() < 0.05 { return }
+    let side = std.f32.atan2(d.x, std.f32.max(d.z, 0.02))
+    let up = std.f32.atan2(d.y, city_hyp(d.x, d.z))
+    a.yaw += std.f32.clamp(side * head, -1.0, 1.0)
+    a.pitch -= std.f32.clamp(up * head, -0.45, 0.45)
+    a.look_x = std.f32.clamp(side * (1.0 - head), -0.42, 0.42)
+    a.look_y = std.f32.clamp(up * (1.0 - head), -0.35, 0.30)
+}
+
+/// What the driver goes through, shot by shot. `t` is story time in the shot.
+fn city_driver_act(shot: u32, t: f32, mut a: Act) {
+    match shot {
+        302 => { feel(mut a, HEED, 0.8); blink(mut a, blinked(t, 1.6) + blinked(t, 4.4)) },
+        303 => {
+            // He has been looking at it for a while. He asks, and does not like how long the answer takes.
+            feel(mut a, HEED, 0.55 * (1.0 - smooth(3.6, 4.3, t)))
+            feel(mut a, GRIEF, 0.22)
+            feel(mut a, DREAD, 0.85 * smooth(4.35, 4.75, t))
+            speak(mut a, 3002, t - 1.0, 0.95)
+            blink(mut a, blinked(t, 0.75) + blinked(t, 2.95) + blinked(t, 3.9))
+            breathe(mut a, t, 0.32, 0.5)
+        },
+        304 => feel(mut a, DREAD, 0.6),
+        305 | 306 | 307 | 309 | 310 | 312 | 313 | 316 => feel(mut a, WILL, 0.8),
+        308 => {
+            // Out of ideas, at eighty. His eyes keep going to the side streets.
+            feel(mut a, FEAR, 0.42)
+            feel(mut a, STRAIN, 0.30 + 0.25 * smooth(1.4, 1.9, t) * (1.0 - smooth(3.6, 4.4, t)))
+            speak(mut a, 3005, t - 1.5, 1.1)
+            blink(mut a, blinked(t, 1.15) + blinked(t, 3.75))
+            breathe(mut a, t, 0.75, 0.9)
+        },
+        314 => {
+            feel(mut a, FEAR, 0.35 * (1.0 - smooth(2.2, 2.8, t)))
+            feel(mut a, WILL, 0.35 + 0.65 * smooth(2.2, 2.9, t))
+            feel(mut a, RELIEF, 0.16 * smooth(3.3, 3.8, t))
+            speak(mut a, 3008, t - 2.8, 0.85)
+            blink(mut a, blinked(t, 2.35))
+            breathe(mut a, t, 0.5, 0.7)
+        },
+        315 => feel(mut a, FEAR, 0.8),
+        318 => {
+            feel(mut a, STRAIN, 0.22 * (1.0 - smooth(4.6, 5.6, t)))
+            feel(mut a, GRIEF, 0.35)
+            feel(mut a, RELIEF, 0.35 * smooth(5.4, 6.4, t))
+            speak(mut a, 3009, t - 3.0, 1.0)
+            blink(mut a, blinked(t, 2.7) + blinked(t, 4.9) + blinked(t, 6.3))
+            breathe(mut a, t, 0.8, 0.9)
+        },
+        _ => {
+            // It is done, and he waits for what comes for him. Then the window.
+            feel(mut a, GRIEF, 0.30)
+            feel(mut a, RELIEF, 0.55 * smooth(5.6, 6.4, t))
+            blink(mut a, blinked(t, 0.9) + blinked(t, 2.55))
+            breathe(mut a, t, 0.38, 0.9)
+        },
+    }
+}
+
+/// The people the story is about, as `folk` wants them.
+fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
+    let all: Vec<Folk> = []
+    let t = s.time
+    for w in s.who {
+        let a = Act {}
+        // 0 the driver, 1 the chief, 2 police at their wheels, 3 the doctor, 4 the nurse.
+        let who: u64 = match w.who { 0 => DRIVER, 1 => OFFICER, 2 => OFFICER, 3 => DOCTOR, _ => CUSTOMER }
+        let body: u64 = match w.who { 4 => DOCTOR, _ => 0 }
+        let high: f32 = 0.30 + 0.095 * 0.97
+        let at = if w.sits { w.at.mul(math.Mat4.from_translation(vec(0.0, 0.0 - high, 0.0))) } else { w.at }
+        let back = at.try_inverse() ?? at
+        let eyes = vec(0.0, if w.sits { high + 0.75 } else { folk_eyes(q.folk, if body > 0 { body } else { who }) }, 0.05)
+        let f = Folk { who, body, at, hat: if w.who == 1 || w.who == 2 { PEAKED } else { BARE }, seed: w.who.to_f32() * 3.1 }
+        match w.who {
+            0 => city_driver_act(shot, t, mut a),
+            1 => {
+                // He says it to himself more than to anyone; he has just understood something.
+                feel(mut a, HEED, 0.55)
+                feel(mut a, WILL, 0.35)
+                speak(mut a, 3006, t - 1.5, 0.95)
+                blink(mut a, blinked(t, 1.1) + blinked(t, 3.7))
+                breathe(mut a, t, 0.28, 0.4)
+            },
+            3 | 4 => { feel(mut a, HEED, 0.7); feel(mut a, GRIEF, 0.2); blink(mut a, blinked(t, 1.4 + 0.6 * w.who.to_f32()) + blinked(t, 5.0)) },
+            _ => feel(mut a, WILL, 0.7),
+        }
+        if w.look.length() > 0.0 { city_faces(mut a, back.transform_point3(w.look), eyes, w.turns) }
+        a.yaw += drift(t * 0.8, 3.0 + w.who.to_f32()) * 0.020
+        a.roll += drift(t * 0.7, 6.0 + w.who.to_f32()) * 0.014
+        if w.sits { f.does = DRIVE } else if w.steps >= 0.0 { f.does = WALK; f.phase = w.steps / folk_cycle(q.folk, if body > 0 { body } else { who }, 0.0); f.next = STAND; f.blend = w.stood } else { f.does = STAND }
+        if w.sits { f.phase = w.turned }
+        if w.left.length() > 0.0 { f.held[0] = w.holds; f.hold[0] = back.transform_point3(w.left) }
+        if w.right.length() > 0.0 { f.held[1] = w.holds; f.hold[1] = back.transform_point3(w.right) }
+        f.lean = w.lean
+        f.arms = w.arms
+        // Whoever we have come to see is never drawn plainly, however small the picture.
+        if w.who < 2 && (s.inside || shot == 311 || shot == 318) { f.detail = 1 }
+        f.act = a
+        all.push(f)
+    }
+    all
+}
+
+/// People in the street. Collars up, heads down, and none the same as the last.
+fn city_crowd(s: CityScene, q: Files) -> Vec<Folk> {
+    let all: Vec<Folk> = []
+    for w in s.crowd {
+        let r = w.q
+        let who: u64 = [CUSTOMER, FATHER, SELLER, DOCTOR, RIVAL, MASTER, FATHER, SELLER][(rand(r + 21) * 7.99).to_u64()]
+        let body: u64 = if rand(r + 22) < 0.55 { DRIVER } else { DOCTOR }
+        let a = Act {}
+        a.pitch = 0.16 + 0.10 * rand(r + 23)
+        blink(mut a, 0.25)
+        let up = vec(-0.115, 1.300, 0.262)
+        all.push(Folk { who, body, dye: 1 + r % 40, hat: BARE, at: w.at, does: WALK, phase: w.gone / folk_cycle(q.folk, body, 0.0) + rand(r + 24), held: [0.0, 1.0], hold: [vec(0.0, 0.0, 0.0), up], act: a, seed: rand(r + 25) * 9.0 })
+    }
+    all
+}
+
+/// The lamps of the street as people see them: what falls on the side turned to us, and what comes from behind.
+/// Both are sums over all lamps, so nothing jumps when one of them passes.
+fn city_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
+    let to = v.eye.sub(at).normalize_or_zero()
+    let front = s.key.scale(s.key_col.x + s.key_col.y + s.key_col.z)
+    let front_col = s.key_col
+    let behind = vec(0.0, 0.0, 0.0)
+    let behind_col = vec(0.0, 0.0, 0.0)
+    if s.key.dot(to) < -0.35 { behind = front; behind_col = front_col; front = vec(0.0, 0.0, 0.0); front_col = vec(0.0, 0.0, 0.0) }
+    for i in 0..40u64 {
+        let o = i * 12
+        if i.to_f32() >= v.count { break }
+        let reach = v.lamps[o + 3]
+        let d = vec(v.lamps[o] - at.x, v.lamps[o + 1] - at.y, v.lamps[o + 2] - at.z)
+        let d2 = d.dot(d)
+        if d2 > reach * reach { continue }
+        let w = 1.0 - d2 / (reach * reach)
+        let k = w * w / (d2 + 0.06)
+        let e = d.normalize_or_zero()
+        let cone = v.lamps[o + 11]
+        if cone > -1.5 { k *= smooth(cone, mix(cone, 1.0, 0.55), 0.0 - e.dot(vec(v.lamps[o + 8], v.lamps[o + 9], v.lamps[o + 10]))) }
+        let c = vec(v.lamps[o + 4], v.lamps[o + 5], v.lamps[o + 6]).scale(k)
+        let much = c.x + c.y + c.z
+        let f = smooth(-0.35, 0.25, e.dot(to))
+        front = front.add(e.scale(much * f))
+        front_col = front_col.add(c.scale(f))
+        behind = behind.add(e.scale(much * (1.0 - f)))
+        behind_col = behind_col.add(c.scale(1.0 - f))
+    }
+    let all = front_col.add(behind_col)
+    // Many lamps all round make a softer, weaker one.
+    let one = front.length() / std.f32.max(front_col.x + front_col.y + front_col.z, 0.0001)
+    let two = behind.length() / std.f32.max(behind_col.x + behind_col.y + behind_col.z, 0.0001)
+    let g = vec(s.glow[0], s.glow[1], s.glow[2])
+    let key = if front.length() > 0.0001 { front.normalize_or_zero() } else { vec(0.2, 0.8, 0.5) }
+    let rim = if behind.length() > 0.0001 { behind.normalize_or_zero() } else { vec(-0.4, 0.5, -0.7) }
+    FolkLight {
+        key, key_col: front_col.scale(one), rim, rim_col: behind_col.scale(two * 0.9),
+        sky: s.dusk.scale(1.5).add(all.scale(0.030)), haze: s.dusk.scale(0.8).add(g.scale(0.8)).add(all.scale(0.050)), ground: g.scale(0.4).add(all.scale(0.045)),
+        fill: 1.0, air: [s.air[0] * 0.0, 0.0, 0.0], kind: 0.30,
+    }
+}
+
+fn city_run_cam(v: CityView) -> RunCam { RunCam { eye: v.eye, dir: v.dir, right: v.right, up: v.up, vp: v.proj, wide: v.w / v.h, px: v.px } }
+
+/// Lays what has been drawn into `R_SCENE` into the picture at hand, each dot at its own distance.
+const CITY_FS_LAY: str = r#"
+uniform sampler2D uTex,uDepth; out vec4 o;
+void main(){ ivec2 q=ivec2(gl_FragCoord.xy); float d=texelFetch(uDepth,q,0).r; if(d>=.99999) discard; gl_FragDepth=d; o=vec4(texelFetch(uTex,q,0).rgb,1.); }
+"#
+const CITY_P_LAY: u32 = 2113
+fn city_lay() needs { Gl } {
+    Gl.state(1, OPAQUE)
+    Gl.use_program(CITY_P_LAY)
+    tex("uTex", 4, R_SCENE)
+    tex("uDepth", 5, R_SCENE + DEPTH)
+    Gl.fill()
+}

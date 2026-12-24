@@ -3,32 +3,32 @@ namespace wood
 // Shapes for the city. Anything with curves is written as a distance (how far a point is from the thing's skin)
 // and turned into a mesh once, at the start: cars, wheels, seats, people. Straight things are put together from boxes and tubes.
 
-pub const CITY_M_HOUSE: u32 = 2100
-pub const CITY_M_PLANE: u32 = 2101
-pub const CITY_M_BOX: u32 = 2102
-pub const CITY_M_TUBE: u32 = 2103
-pub const CITY_M_BALL: u32 = 2104
-pub const CITY_M_QUAD: u32 = 2105
-pub const CITY_M_LAMP: u32 = 2106
-pub const CITY_M_TREE: u32 = 2107
-pub const CITY_M_WHEEL: u32 = 2108
-pub const CITY_M_SEATS: u32 = 2109
-pub const CITY_M_STEER: u32 = 2110
-pub const CITY_M_STALL: u32 = 2111
-pub const CITY_M_CRATE: u32 = 2112
-pub const CITY_M_SIGNAL: u32 = 2113
-pub const CITY_M_BALCONY: u32 = 2114
-pub const CITY_M_WALKER: u32 = 2115
-pub const CITY_M_MAN: u32 = 2116
-pub const CITY_M_SITTER: u32 = 2117
-pub const CITY_M_BAR: u32 = 2118
-pub const CITY_M_CASE: u32 = 2119
-pub const CITY_M_MIRRORS: u32 = 2120
-pub const CITY_M_DASH: u32 = 2121
-pub const CITY_M_BLADE: u32 = 2122
-pub const CITY_M_TRIM: u32 = 2123
+pub const CITY_M_HOUSE: u32 = 2600
+pub const CITY_M_PLANE: u32 = 2601
+pub const CITY_M_BOX: u32 = 2602
+pub const CITY_M_TUBE: u32 = 2603
+pub const CITY_M_BALL: u32 = 2604
+pub const CITY_M_QUAD: u32 = 2605
+pub const CITY_M_LAMP: u32 = 2606
+pub const CITY_M_TREE: u32 = 2607
+pub const CITY_M_WHEEL: u32 = 2608
+pub const CITY_M_SEATS: u32 = 2609
+pub const CITY_M_STEER: u32 = 2610
+pub const CITY_M_STALL: u32 = 2611
+pub const CITY_M_CRATE: u32 = 2612
+pub const CITY_M_SIGNAL: u32 = 2613
+pub const CITY_M_BALCONY: u32 = 2614
+pub const CITY_M_WALKER: u32 = 2615
+pub const CITY_M_MAN: u32 = 2616
+pub const CITY_M_SITTER: u32 = 2617
+pub const CITY_M_BAR: u32 = 2618
+pub const CITY_M_CASE: u32 = 2619
+pub const CITY_M_MIRRORS: u32 = 2620
+pub const CITY_M_DASH: u32 = 2621
+pub const CITY_M_BLADE: u32 = 2622
+pub const CITY_M_TRIM: u32 = 2623
 /// The five bodies follow one another from here.
-pub const CITY_M_BODY: u32 = 2130
+pub const CITY_M_BODY: u32 = 2630
 
 /// The measures of a car, in metres from the middle of its wheelbase line, forward along z.
 pub struct CityBody {
@@ -240,26 +240,16 @@ fn city_man_d(p: math.Vec3, sits: bool) -> f32 {
     city_join(d, city_min(left_, right_), 0.04)
 }
 
-/// Somebody hurrying home: a long coat, a stride, and an umbrella that hides the face.
+/// An umbrella, as it is carried by someone standing at the middle of the ground under it: the stick in the right hand.
 fn city_walker_d(p: math.Vec3) -> f32 {
-    let coat = city_rod(vec(p.x * 0.76, p.y, p.z), vec(0.0, 0.62, 0.0), vec(0.0, 1.32, 0.03), 0.185, 0.125)
-    let head = city_rod(p, vec(0.0, 1.50, 0.05), vec(0.0, 1.62, 0.07), 0.055, 0.095)
-    let fore = city_rod(p, vec(0.08, 0.72, 0.04), vec(0.09, 0.09, 0.27), 0.075, 0.045)
-    let hind = city_rod(p, vec(-0.08, 0.72, -0.02), vec(-0.09, 0.13, -0.28), 0.075, 0.045)
-    let f2 = city_rod(p, vec(0.09, 0.05, 0.27), vec(0.09, 0.05, 0.42), 0.045, 0.036)
-    let arm = city_rod(p, vec(-0.17, 1.33, 0.02), vec(-0.17, 1.12, 0.20), 0.055, 0.045)
-    let hold = city_rod(p, vec(-0.17, 1.12, 0.20), vec(-0.12, 1.30, 0.26), 0.042, 0.036)
     let stick = city_rod(p, vec(-0.12, 1.22, 0.26), vec(-0.06, 2.12, 0.16), 0.008, 0.008)
-    // The umbrella: a shallow dome, thin, scalloped at the rim.
-    let c = vec(-0.06, 1.52, 0.14)
-    let q = p.sub(c)
+    // A shallow dome, thin, scalloped at the rim.
+    let q = p.sub(vec(-0.06, 1.52, 0.14))
     let a = std.f32.atan2(q.x, q.z)
     let r = city_hyp(q.x, q.z)
     let dome = (q.length() - 0.60 + 0.014 * std.f32.cos(a * 8.0) * r).abs() - 0.006
     dome = city_max(dome, 0.36 - 0.05 * std.f32.cos(a * 8.0) * r - q.y)
-    let d = city_join(coat, head, 0.05)
-    d = city_join(d, city_min(city_join(fore, f2, 0.02), hind), 0.05)
-    city_min(city_join(d, city_join(arm, hold, 0.02), 0.03), city_min(stick, dome * 0.8))
+    city_min(stick, dome * 0.8)
 }
 
 /// The case: a squat box with rounded corners, a ribbed lid, two latches, a handle, and a small lit window that tells how cold it is inside.
@@ -679,7 +669,7 @@ fn city_strokes(c: u8) -> Vec<u32> {
     }
 }
 
-pub const CITY_T_WORDS: u32 = 2190
+pub const CITY_T_WORDS: u32 = 2690
 /// Words on the city's walls: plain trades, no names. The first few are used by number elsewhere.
 const CITY_WORDS: [str; 32] = ["POLICE", "HOSPITAL", "EMERGENCY", "TUNNEL 4", "NOODLES", "HOTEL", "PHARMACY", "BAKERY", "BOOKS", "TEA HOUSE", "LAUNDRY", "RADIO", "TAILOR", "FISH", "FLOWERS", "OPEN", "CAFE", "MUSIC", "REPAIRS", "SHOES", "BAR", "FRUIT", "BARBER", "KIOSK", "KR 4-17", "RT 82-0", "MN 7-42", "EH 1-58", "42 HARBOUR", "BRIDGE", "NIGHT BUS", "4C"]
 

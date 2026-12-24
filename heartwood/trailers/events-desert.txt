@@ -36,16 +36,16 @@
 410 5.92 +0.00 jump 5: last step on the ramp, then gone
 411 0.00 -0.40 nearest canopy taut and creaking (its opening crack belongs just before the cut)
 411 3.10 +0.25 lightning in the wall behind them
-412 0.10 +0.00 last man's step in the sand, moving away
-412 0.72 +0.00 last man's step in the sand, moving away
+412 0.44 +0.00 last man's step in the sand, moving away
+412 1.09 +0.00 last man's step in the sand, moving away
 412 1.20 +0.00 lens rises to the ridge, wind opens up
-412 1.35 +0.00 last man's step in the sand, moving away
-412 1.98 +0.00 last man's step in the sand, moving away
-412 2.60 +0.00 last man's step in the sand, moving away
-412 3.23 +0.00 last man's step in the sand, moving away
-412 3.85 +0.00 last man's step in the sand, moving away
-412 4.47 +0.00 last man's step in the sand, moving away
-412 5.10 +0.00 last man's step in the sand, moving away
+412 1.66 +0.00 last man's step in the sand, moving away
+412 2.31 +0.00 last man's step in the sand, moving away
+412 2.88 +0.00 last man's step in the sand, moving away
+412 3.53 +0.00 last man's step in the sand, moving away
+412 4.10 +0.00 last man's step in the sand, moving away
+412 4.75 +0.00 last man's step in the sand, moving away
+412 5.32 +0.00 last man's step in the sand, moving away
 413 0.00 +0.00 empty street: wind round corners, cloth flapping on the lines, bucket creaking at the well
 413 1.61 -0.35 door slams against its post, small knock after
 413 2.15 -0.35 door caught by the wind, hinge creaks open
@@ -70,23 +70,31 @@
 417 0.40 -0.10 wheels break loose and start to roll
 417 3.35 +0.00 wheels pass nearest the lens, two metres away
 417 4.60 +0.30 tail and open ramp go by
-418 0.00 -0.30 captain's running step on sand
-418 0.33 -0.30 captain's running step on sand
-418 0.67 -0.30 captain's running step on sand
-418 1.00 -0.30 captain's running step on sand
-418 1.33 -0.30 captain's running step on sand
-418 1.67 -0.30 captain's running step on sand
+418 0.12 -0.30 captain's running step on sand
+418 0.42 -0.30 captain's running step on sand
+418 0.71 -0.30 captain's running step on sand
+418 0.98 -0.30 captain's running step on sand
+418 1.25 -0.30 captain's running step on sand
+418 1.51 -0.30 captain's running step on sand
+418 1.76 -0.30 captain's running step on sand
 418 2.00 -0.30 captain's running step on sand
-418 2.33 -0.30 captain's running step on sand
-418 2.67 -0.30 captain's running step on sand
-418 3.00 -0.30 captain's running step on sand
-418 3.33 -0.30 captain's running step on sand
-418 3.67 -0.30 captain's running step on sand
-418 4.00 -0.30 captain's running step on sand
-418 4.33 -0.30 captain's running step on sand
-418 4.67 -0.30 captain's running step on sand
-418 5.00 -0.30 captain's running step on sand
-418 5.30 +0.00 the two hands all but meet; cut before the grip
-418 5.33 -0.30 captain's running step on sand
+418 2.24 -0.30 captain's running step on sand
+418 2.48 -0.30 captain's running step on sand
+418 2.71 -0.30 captain's running step on sand
+418 2.94 -0.30 captain's running step on sand
+418 3.16 -0.30 captain's running step on sand
+418 3.39 -0.30 captain's running step on sand
+418 3.62 -0.30 captain's running step on sand
+418 3.84 -0.30 captain's running step on sand
+418 4.07 -0.30 captain's running step on sand
+418 4.29 -0.30 captain's running step on sand
+418 4.52 -0.30 captain's running step on sand
+418 4.75 -0.30 captain's running step on sand
+418 4.98 -0.30 captain's running step on sand
+418 5.20 +0.10 the two hands all but touch; cut before the grip
+418 5.21 -0.30 captain's running step on sand
+418 5.44 -0.30 captain's running step on sand
+418 5.66 -0.30 captain's running step on sand
+418 5.89 -0.30 captain's running step on sand
 420 0.00 +0.00 calm: light wind, one far plane going home
 420 1.50 +0.00 its shadow crosses the crest under the title

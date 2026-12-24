@@ -190,13 +190,16 @@ fn rested(a: Act) -> Act {
     let wide: f32 = match a.who { 13 => 0.06, 8 => 0.16, 7 => 0.14, 3 => 0.10, 2 | 4 | 12 => 0.14, _ => 0.18 }
     r.face[WIDE_L] = r.face[WIDE_L] + wide * open
     r.face[WIDE_R] = r.face[WIDE_R] + wide * open
+    // Lids at rest sit a little over the iris; heavy ones are lifted clear of the light in the eye.
+    let lift: f32 = match a.who { 2 => 0.20, 6 => 0.24, 9 => 0.19, 3 => 0.15, 12 => 0.17, 11 => 0.10, 10 => 0.13, 13 => 0.03, _ => 0.10 }
+    for m in [SHUT_L, SHUT_R] { r.face[m] = r.face[m] - lift * (1.0 - smooth(0.25, 0.70, r.face[m])) }
     let own: Vec<(u64, f32)> = match a.who {
         2 => [(FROWN_L, 0.14), (FROWN_R, 0.10), (BROW_R, 0.12), (SMILE_L, 0.06)],
         3 => [(FROWN_L, 0.30), (FROWN_R, 0.30), (PRESS, 0.22), (SLIT_L, 0.12), (SLIT_R, 0.16)],
         4 => [(BROW_L, 0.26), (BROW_R, 0.22), (PART, 0.10), (GRIEF_L, 0.10), (GRIEF_R, 0.10)],
         5 => [(GRIEF_L, 0.24), (GRIEF_R, 0.20), (SAD, 0.10), (PRESS, 0.08)],
         6 => [(BROW_L, 0.08), (GRIEF_L, 0.08), (SMILE, 0.09), (CHEEK_L, 0.06), (CHEEK_R, 0.06)],
-        7 => [(BROW_L, 0.24), (BROW_R, 0.24), (SMILE, 0.13), (PART, 0.05), (CHEEK_L, 0.10), (CHEEK_R, 0.10)],
+        7 => [(BROW_L, 0.06), (BROW_R, 0.12), (SMILE, 0.05), (PART, 0.10)],
         8 => [(BROW_R, 0.20), (BROW_L, 0.06), (SMILE_L, 0.18), (SMILE_R, 0.10), (PRESS, 0.06)],
         9 => [(BROW_L, 0.20), (BROW_R, 0.12), (SMILE, 0.14), (SLIT_L, 0.18), (SLIT_R, 0.18), (CHEEK_L, 0.18), (CHEEK_R, 0.18)],
         10 => [(FROWN_L, 0.22), (FROWN_R, 0.22), (TENSE, 0.12), (PRESS, 0.10)],

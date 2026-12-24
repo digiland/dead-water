@@ -18,6 +18,7 @@ fn pair_walker(shot: u32, him: bool) -> Walker {
     // Out of step with each other by a little, as two people are.
     let phase: f32 = if him { 0.0 } else { 0.54 }
     if shot == 40 { return Walker { him, lane, z: if him { -27.0 } else { -26.80 }, phase, from: 0.0, to: 0.0 } }
+    if shot == 706 { return Walker { him, lane: lane * 0.90, z: if him { -28.0 } else { -27.70 }, phase: if him { -0.187 } else { -0.42 }, from: 0.0, to: 0.0 } }
     if shot == 41 { return Walker { him, lane, z: if him { -21.5 } else { -21.15 }, phase: phase + 0.70, from: 0.0, to: 0.0 } }
     if shot == 42 { return Walker { him, lane: lane * 1.05, z: if him { -18.0 } else { -17.45 }, phase: phase + 0.05, from: if him { 0.35 } else { 0.20 }, to: if him { 1.45 } else { 1.30 } } }
     Walker { him, lane, z: -26.0, phase, from: if shot == 49 { -2.0 } else { 0.0 }, to: if shot == 49 { -1.9 } else { 0.0 } }
@@ -25,6 +26,18 @@ fn pair_walker(shot: u32, him: bool) -> Walker {
 
 fn pair_deed(shot: u32, him: bool, t: f32) -> Deed {
     let d = Deed {}
+    if shot == 706 {
+        // She asks. He turns to her, does not answer, and looks at the way ahead again.
+        if him {
+            d.yaw = 0.03 - 0.60 * smooth(1.35, 1.95, t) * smooth(3.0, 2.35, t)
+            d.pitch = 0.05 + 0.10 * smooth(2.5, 3.4, t)
+            d.roll = 0.04 * smooth(1.5, 2.0, t) * smooth(3.0, 2.4, t)
+        } else {
+            d.yaw = 0.62 * smooth(0.05, 0.50, t) * smooth(4.1, 3.3, t)
+            d.pitch = 0.03 - 0.10 * smooth(0.1, 0.5, t) * smooth(4.0, 3.3, t) + 0.05 * smooth(3.6, 4.4, t)
+            d.roll = -0.07 * smooth(0.4, 0.9, t) * smooth(3.8, 3.0, t)
+        }
+    }
     if shot == 40 {
         if him {
             d.yaw = 0.04 - 0.62 * smooth(1.35, 1.95, t) * (1.0 - smooth(3.05, 3.7, t))
@@ -59,7 +72,21 @@ fn pair_deed(shot: u32, him: bool, t: f32) -> Deed {
 /// Faces for these shots.
 fn pair_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
     let a = Act { who: if him { 1 } else { 0 } }
-    if shot == 40 {
+    if shot == 706 {
+        if him {
+            feel(mut a, GRIEF, 0.12 + 0.24 * smooth(1.6, 2.6, t))
+            feel(mut a, WILL, 0.18)
+            glance(mut a, t, [(0.0, 0.0, 0.0), (1.25, -0.30, 0.0), (1.90, -0.12, 0.0), (2.45, 0.10, -0.05), (3.1, 0.0, -0.02), (4.6, 0.05, 0.03)])
+            blink(mut a, std.f32.max(blinked(t, 1.27), std.f32.max(blinked(t, 2.48), blinked(t, 4.5))))
+        } else {
+            feel(mut a, HEED, 0.30)
+            glance(mut a, t, [(0.0, 0.32, 0.05), (0.5, 0.16, 0.06), (2.2, 0.13, 0.03), (3.2, -0.10, 0.0), (4.0, 0.0, 0.0), (5.0, 0.04, 0.02)])
+            blink(mut a, std.f32.max(blinked(t, 0.10), std.f32.max(blinked(t, 1.75), blinked(t, 3.25))))
+            speak(mut a, 7005, t - 0.6, 1.0)
+            a.face[GRIEF_L] = a.face[GRIEF_L] + 0.20 * smooth(1.4, 2.0, t) * smooth(3.6, 2.8, t)
+        }
+        breathe(mut a, t, 0.45, 0.4)
+    } else if shot == 40 {
         if him {
             glance(mut a, t, [(0.0, 0.05, -0.02), (0.9, -0.04, 0.0), (1.30, -0.34, -0.04), (1.95, -0.16, -0.03), (3.0, 0.10, 0.02), (3.6, 0.0, 0.0)])
             blink(mut a, std.f32.max(blinked(t, 0.5), std.f32.max(blinked(t, 1.32), blinked(t, 3.02))))
@@ -124,6 +151,12 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
         let k = smooth(0.0, 4.0, t)
         let eye = vec(mix(-0.55, 0.12, k), mix(1.25, 1.50, k), z + mix(4.5, 2.75, k)).add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.022))
         return RunTake { eye, aim: vec(0.0, mix(0.95, 1.36, k), z).add(vec(drift(t, 4.0), drift(t, 6.0), 0.0).scale(0.012)), fov: mix(25.5, 23.5, k), lens: 0.018, focus: eye.z - z - 0.1, lit_at: vec(0.0, 0.9, z), clear: 1.2, ..base }
+    }
+    if shot == 706 {
+        // Close on her while she asks, then back until the forest is round them both.
+        let k = smooth(1.2, 5.4, t)
+        let eye = vec(mix(-0.52, 0.10, k), mix(1.50, 1.42, k), z + mix(2.30, 3.90, k)).add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.018))
+        return RunTake { eye, aim: vec(mix(-0.20, 0.0, k), mix(1.42, 1.22, k), z).add(vec(drift(t, 4.0), drift(t, 6.0), 0.0).scale(0.010)), fov: 24.0, lens: 0.018, focus: eye.z - z - mix(0.30, 0.15, k), lit_at: vec(0.0, 0.9, z), clear: 1.2, fine: true, ..base }
     }
     // For looking at them while building: 46 from the front, 47 from her side, 48 the reach, 49 running, all kept level with them.
     let a: f32 = match shot { 46 => 0.0, 47 => -1.3, 48 => 2.6, 49 => 0.9, _ => t }
