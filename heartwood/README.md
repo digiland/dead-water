@@ -41,6 +41,7 @@ Everything after that is this project's own: acting, skin, eyes, hair, sweat, ra
 | `src/gait.blood` | Walking, breaking into a run, planted feet, and the arm that goes back for an arrow |
 | `src/hands.blood` | Fingers that fold joint by joint |
 | `src/pair.blood` | The two of them together, with the close-up heads and hair on moving bodies |
+| `src/cloth.blood` | Shirts as cloth: threads, the body and thighs they lie on, and the straps that ride on top |
 | `web/edit.js` | The cut: which shot runs, and for how long |
 | `soundtrack/` | The five-note theme, players, storm, forest and close-up effects, all synthesised |
 
@@ -61,12 +62,12 @@ bash movecast.sh    # web/moves.bin
 ./make.sh video     # out/heartwood.mp4
 ```
 
-A frame is six exposures averaged together, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
+A frame is six to sixteen exposures averaged together, more where things move fast, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
 
 ## Known limits
 
-- The people are stylised. In the shots where he runs alone, and from far away, he has a simpler head than in the others.
-- Clothes follow the body and lag a little; they are not simulated cloth. Shirts can look padded at the shoulder.
+- The people are stylised. In the very wide shots, and in reflections, he has a simpler head than in the others.
+- Shirts are simulated as cloth and rest on the trousers and straps, but not on themselves; trousers only follow the legs. Hems can look a little ragged close up.
 - In the middle of the splash the edge of the water can look like a drawn outline for a few frames.
 - Small highlights on wet leaves can sparkle.

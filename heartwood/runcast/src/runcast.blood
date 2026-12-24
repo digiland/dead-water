@@ -219,6 +219,22 @@ fn bar(mut s: Suit, path: Vec<math.Vec3>, radius: Vec<f32>, n: u64, w: Vec<Vec<f
     }
 }
 
+/// Every pair of points two squares apart in a straight line, with the point between them.
+fn across(quad: Vec<u64>) -> Vec<(u64, u64, u64)> {
+    let side: Map<u64, u64> = Map.new()
+    let out: Vec<(u64, u64, u64)> = []
+    for f in 0..quad.len() / 4 { for k in 0..4u64 { side.insert(quad[f * 4 + k] * 1000000 + quad[f * 4 + (k + 1) % 4], quad[f * 4 + (k + 3) % 4]) } }
+    for f in 0..quad.len() / 4 { for k in 0..4u64 {
+        // The next square round this corner keeps the same edge the other way about.
+        let a = quad[f * 4 + k]
+        let b = quad[f * 4 + (k + 1) % 4]
+        if a > b { continue }
+        let c = side.get(b * 1000000 + a) ?? 99999999
+        if c != 99999999 { out.push((quad[f * 4 + (k + 2) % 4], c, b)) }
+    } }
+    out
+}
+
 /// Lets a piece of cloth settle: every thread a little longer than the figure needs, gravity, and the
 /// body underneath to rest on. Points held by a belt, cuff or collar stay where they are.
 fn drape(mut p: Vec<math.Vec3>, quad: Vec<u64>, under: Vec<math.Vec3>, out: Vec<math.Vec3>, slack: Vec<f32>, held: Vec<f32>, gap: Vec<f32>, down: math.Vec3) {
@@ -234,6 +250,7 @@ fn drape(mut p: Vec<math.Vec3>, quad: Vec<u64>, under: Vec<math.Vec3>, out: Vec<
             ties.push((a, b, p[a].distance(p[b]) * (1.0 + 0.5 * (slack[a] + slack[b])), if k < 4 { 0.5 } else { 0.12 }))
         }
     }
+    for (a, b, _) in across(quad) { ties.push((a, b, p[a].distance(p[b]) * (1.0 + 0.35 * (slack[a] + slack[b])), 0.0 - 0.30)) }
     let was = p.clone()
     for i in 0..p.len() { p[i] = p[i].add(out[i].scale(0.05 * wob(p[i].x * 5.0 + p[i].z * 4.0, p[i].y * 6.0) * (1.0 - held[i]))) }
     for step in 0..170u64 {
@@ -248,7 +265,9 @@ fn drape(mut p: Vec<math.Vec3>, quad: Vec<u64>, under: Vec<math.Vec3>, out: Vec<
                 let d = p[b].sub(p[a])
                 let l = std.f32.max(d.length(), 0.0001)
                 // Cloth gives way when squeezed, so it folds; it hardly stretches at all.
-                let e = d.scale((l - long) / l * (if l < long { k * 0.55 } else { k }))
+                // A tie with a minus sign spans two squares and only keeps them from folding sharply.
+                if k < 0.0 && l >= long { continue }
+                let e = d.scale((l - long) / l * (if k < 0.0 { 0.0 - k } else { if l < long { k * 0.55 } else { k } }))
                 let wa = 1.0 - held[a]
                 let wb = 1.0 - held[b]
                 if wa + wb <= 0.0 { continue }
@@ -537,7 +556,9 @@ fn strap(mut s: Suit, first: u64, last: u64, c: math.Vec3, u: math.Vec3, v: math
         if s.tag[i * 4] != SHIRT { continue }
         let arm: f32 = 0.0
         for b in [9u64, 10, 11, 12, 13, 15, 16, 17, 18, 19, 29, 30] { arm += s.w[i * BONES + b] }
-        if arm > 0.30 || (mat == BELT && reach > 3.0 && s.p[i].y < floor_) { continue }
+        // The sling goes over the top of the shoulder; anything lower on the arm is not in its way.
+        let top = reach > 3.0 && s.p[i].y > c.y + 0.8
+        if (if top { s.p[i].x.abs() > (if reach > 3.3 { 1.40 } else { 1.15 }) } else { arm > 0.30 }) || (mat == BELT && reach > 3.0 && s.p[i].y < floor_) { continue }
         let d = s.p[i].sub(c)
         if d.dot(across).abs() > half + 0.12 { continue }
         let x = d.dot(u)
@@ -675,6 +696,8 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
     let sleeve = fit.sleeve
     let belt_y = fit.belt
     let shirt_last: u64 = 0
+    let room: Vec<f32> = []
+    let hold_: Vec<f32> = []
     for piece in 0..2u64 {
         let c = Cut { inside: [], along: [] }
         for i in 0..body.len() {
@@ -715,17 +738,17 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
                     let e1 = axis.cross(vec(0.0, 0.3, 1.0)).normalize_or_zero()
                     let phi = std.f32.atan2(n.dot(axis.cross(e1)), n.dot(e1))
                     let cuff = smooth(sleeve - 0.42, sleeve - 0.34, along)
-                    let off = 0.13 + 0.07 * bump(-0.4, 0.7, along) + 0.09 * bump(sleeve - 0.55, 0.22, along) - 0.03 * cuff + 0.10 * bump(-2.0, 0.7, along) * smooth(0.0, -0.8, n.y)
-                    off += 0.035 * std.f32.sin(along * 9.0 + 1.6 * std.f32.sin(phi + 0.6) + wob(phi, along)) * (1.0 - cuff) * smooth(-2.4, -1.4, along)
+                    let off = 0.17 + 0.07 * bump(-0.4, 0.7, along) + 0.09 * bump(sleeve - 0.55, 0.22, along) - 0.03 * cuff + 0.10 * bump(-2.0, 0.7, along) * smooth(0.0, -0.8, n.y)
+                    off += 0.030 * std.f32.sin(along * 4.6 + 2.2 * std.f32.sin(phi + 0.6) + 2.0 * wob(phi, along)) * (1.0 - cuff) * smooth(-2.4, -1.4, along)
                     p2[i] = p.add(n.scale(off * fit.ease))
                     tags.push([SHIRT, mix(0.35, 0.10, cuff), along, phi])
                 } else {
                     let u = p.y - belt_y
                     let out = vec(n.x, 0.0, n.z).normalize_or_zero()
                     // Bloused over the belt, tight under it, flaring below.
-                    let off = 0.13 + 0.16 * bump(0.55, 0.42, u) + 0.05 * bump(1.7, 0.8, u) - 0.10 * bump(0.0, 0.24, u) + 0.12 * smooth(-0.1, -0.5, u) + 0.24 * smooth(-0.3, -1.6, u)
+                    let off = 0.17 + 0.24 * bump(0.60, 0.55, u) + 0.12 * bump(1.7, 0.9, u) - 0.10 * bump(0.0, 0.24, u) + 0.12 * smooth(-0.1, -0.5, u) + 0.24 * smooth(-0.3, -1.6, u)
                     let pleat = std.f32.sin(az * 13.0 + 2.2 * wob(az * 2.0, u * 0.5) + u * 0.7)
-                    off += 0.055 * pleat * (bump(0.42, 0.55, u) + 0.8 * smooth(-0.15, -0.5, u)) * smooth(0.02, 0.2, u.abs())
+                    off += 0.045 * pleat * (bump(0.42, 0.55, u) + 0.8 * smooth(-0.15, -0.5, u)) * smooth(0.02, 0.2, u.abs())
                     p2[i] = p.add(n.lerp(out, 0.6 * smooth(1.5, 0.5, u)).scale(off * fit.ease))
                     tags.push([SHIRT, 0.10 + 0.55 * smooth(-0.25, -1.4, u) + 0.35 * bump(0.6, 0.6, u), u, az])
                 }
@@ -749,6 +772,17 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
         let under: Vec<math.Vec3> = []
         for i in 0..p2.len() { under.push(body[old[i]]) }
         relax(mut under, q2, 26, 0.5)
+        if piece == 0 {
+            // Cloth hangs from the shoulders and the chest; it does not follow each muscle.
+            let plain = under.clone()
+            relax(mut plain, q2, 170, 0.5)
+            for i in 0..p2.len() {
+                let side: u64 = if p2[i].x > 0.0 { 0 } else { 1 }
+                let y = body[old[i]].y
+                let k = (1.0 - smooth(0.15, 0.6, arm_of(at[old[i] * wide + 3..old[i] * wide + wide], side))) * smooth(belt_y + 0.2, belt_y + 0.9, y) * smooth(6.2 + fit.neck, 5.4 + fit.neck, y)
+                under[i] = under[i].lerp(plain[i], 0.9 * k)
+            }
+        }
         let out = normals(under, q2)
         let slack: Vec<f32> = []
         let held: Vec<f32> = []
@@ -758,7 +792,7 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
             let y = body[old[i]].y
             if piece == 0 {
                 if tags[i][1] > 0.0 && p2[i].x.abs() > fit.arm && u < 2.0 {
-                    slack.push(0.13 * (1.0 - smooth(sleeve - 0.42, sleeve - 0.36, u)) + 0.05)
+                    slack.push(0.05 * (1.0 - smooth(sleeve - 0.42, sleeve - 0.36, u)) + 0.03)
                     held.push(smooth(sleeve - 0.40, sleeve - 0.32, u))
                 } else {
                     slack.push(0.09 * smooth(3.6, 2.2, u) + 0.05 + 0.05 * bump(0.45, 0.5, u))
@@ -776,10 +810,16 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
         }
         drape(mut p2, q2, under, out, slack, held, gap, vec(0.0, -1.0, 0.0))
         relax(mut p2, q2, 1, 0.35)
+        if piece == 0 {
+            // The nape is smooth under a collar.
+            let flat = p2.clone()
+            relax(mut flat, q2, 40, 0.5)
+            for i in 0..p2.len() { p2[i] = p2[i].lerp(flat[i], smooth(1.0, 0.6, p2[i].x.abs()) * smooth(4.9, 5.4, body[old[i]].y - fit.neck) * smooth(0.5, 0.1, p2[i].z - fit.neck_z)) }
+        }
         let first = s.p.len()
         for i in 0..p2.len() { let _ = add_point(mut s, p2[i], at[old[i] * wide + 3..old[i] * wide + 3 + BONES], tags[i]) }
         for q in q2 { s.quad.push(first + q) }
-        if piece == 0 { shirt_last = s.p.len() }
+        if piece == 0 { for i in 0..p2.len() { room.push(std.f32.max(p2[i].sub(under[i]).dot(out[i]), 0.0)); hold_.push(held[i]) } }
         let n2 = normals(p2, q2)
         for ring in loops(q2) {
             let mid = vec(0.0, 0.0, 0.0)
@@ -813,12 +853,17 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
                 hem(mut s, abs, inn, deep, 0.05)
             }
         }
+        if piece == 0 {
+            shirt_last = s.p.len()
+            // The turned edges: collar and cuffs keep still, the tail hangs free.
+            for i in room.len()..shirt_last { room.push(0.06); hold_.push(if s.tag[i * 4 + 2] < -0.3 && s.p[i].x.abs() < fit.arm { 0.0 } else { 1.0 }) }
+        }
         std.sys.Stdio.eprintln("piece $piece: ${p2.len()} points")
     }
 
     strap(mut s, 0, shirt_last, vec(0.0, belt_y, 0.02), vec(0.0, 0.0, 1.0), vec(1.0, 0.0, 0.0), 0.21, 0.045, BELT, 2.6, 0.0)
     // Over the shoulder the quiver hangs from, his left and her right, down to the other hip.
-    let slope = vec(if his { 0.62 } else { -0.62 }, -0.78, 0.0).normalize_or_zero()
+    let slope = vec(if his { 0.54 } else { -0.54 }, -0.84, 0.0).normalize_or_zero()
     strap(mut s, 0, shirt_last, vec(0.0, if his { 4.05 } else { 3.15 }, if his { -0.15 } else { 0.05 }), vec(0.0, 0.0, 1.0), slope, 0.19 * fit.boot, 0.035, BELT, if his { 3.6 } else { 3.05 }, belt_y + 0.23)
     // The buckle.
     {
@@ -833,6 +878,11 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
         bar(mut s, ring, rad, 6, w, METAL, false)
         let w2: Vec<Vec<f32>> = [borrow(s, 0, shirt_last, c)]
         bar(mut s, [vec(c.x - 0.02, belt_y, c.z + 0.06), vec(c.x + 0.24, belt_y + 0.01, c.z + 0.09)], [0.025, 0.02], 6, w2, METAL, true)
+    }
+    for i in 0..shirt_last {
+        let near: f32 = 9.0
+        for j in shirt_last..s.p.len() { if s.tag[j * 4] == BELT { near = std.f32.min(near, s.p[i].distance_sq(s.p[j])) } }
+        hold_[i] = std.f32.max(hold_[i], smooth(0.42, 0.20, std.f32.sqrt(near)))
     }
     std.sys.Stdio.eprintln("belts: ${s.p.len()} points")
 
@@ -1049,7 +1099,7 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
     // Pack it up.
     let out: Vec<u8> = []
     let points = s.p.len()
-    for x in [points.to_f32(), (s.quad.len() / 4).to_f32(), face.len().to_f32(), (fq.len() / 4).to_f32(), hairs.to_f32(), BONES.to_f32(), fit.arm * 0.1, 0.0] { put(mut out, x) }
+    for x in [points.to_f32(), (s.quad.len() / 4).to_f32(), face.len().to_f32(), (fq.len() / 4).to_f32(), hairs.to_f32(), BONES.to_f32(), fit.arm * 0.1, shirt_last.to_f32()] { put(mut out, x) }
     // Joints: pelvis, spine up to the head, then for each side clavicle, shoulder, elbow, wrist, knuckles, hip, knee, ankle, ball of the foot.
     let up = vec(0.0, GROUND, 0.0)
     for name in ["spine05", "spine04", "spine03", "spine02", "spine01", "neck01", "head"] { put3(mut out, head_of(rig, spot, name).add(up).scale(0.1)) }
@@ -1092,6 +1142,8 @@ fn make(his: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { st
         put3(mut out, (spot.get((rig.bones.get("finger$f-3.$e") ?? RigBone { head: "", tail: "" }).tail) ?? up).add(up).scale(0.1))
     } }
     for q in [nock, point, mouth, foot] { put3(mut out, q.add(up).scale(0.1)) }
+    // For each point of the shirt, how far it stands off the body and how firmly it is held.
+    for i in 0..shirt_last { put(mut out, room[i] * 0.1); put(mut out, hold_[i]) }
     std.sys.Fs.write(to, out)?
     std.sys.Stdio.eprintln("$points points, ${s.quad.len() / 4} faces, $hairs hairs, ${out.len()} bytes")
 }

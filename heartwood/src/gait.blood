@@ -278,6 +278,10 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         let r_fo = s.turn[g + 2].mul(run_turn(out, hinge, f0, h0))
         // An arm with a bow in it swings less and hangs straighter.
         if side != draws && deed.bow { r_fo = turn_mix(r_fo, turn_mix(r_up, r_fo, 0.42), 0.4 + 0.6 * k) }
+        // Room between the hands and the shirt tails.
+        let wide = math.Mat3.from_axis_angle(chest.z_axis, sg * (if w.him { 0.05 } else { 0.12 }) * (1.0 - 0.6 * k))
+        r_up = wide.mul(r_up)
+        r_fo = wide.mul(r_fo)
         let a = hand_axes(d, side)
         let r_ha = turn_mix(s.turn[g + 2], s.turn[g + 3], 0.5).mul(math.Mat3.from_cols(out, vec(0.0, 0.0, 1.0), out.cross(vec(0.0, 0.0, 1.0)).scale(sg)).mul(a.transpose()))
         // Hands hang and swing with the thumb leading, a little turned in.
@@ -379,6 +383,14 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         let q = reach_at(d, w.him, REACH_GRASP)
         let then = run_bone(q.turn, run_joint(d, 10 + draws * 9), q.wrist)
         m[BONE_ARROW] = m[13 + draws * 6].mul(then.try_inverse() ?? one)
+        if deed.clock > 8.0 {
+            // On the run it is carried by the feathers, its point down and ahead, clear of the face.
+            let marks = run_hair_at(d) + d[4].to_u64() * 12 + 120
+            let down = get3(d, marks + 3).sub(get3(d, marks)).normalize_or_zero()
+            let a = hand_axes(d, draws)
+            let r = run_turn(a.y_axis.scale(-0.88).add(a.x_axis.scale(0.47)).normalize_or_zero(), a.z_axis, down, down.cross(vec(1.0, 0.0, 0.0)).normalize_or_zero())
+            m[BONE_ARROW] = m[13 + draws * 6].mul(math.Mat4.from_mat3_translation(r, hand_hold(d, draws).sub(r.mul_vec3(get3(d, marks).add(down.scale(0.16))))))
+        }
     }
     Posed { bones: m, yaw, pitch, roll }
 }

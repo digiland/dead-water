@@ -350,7 +350,7 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
             // A natural wave, which water pulls out.
             // Neighbours wave together, so the hair falls in broad shapes.
             let lq = mem[ROOTS + (GUIDES + lead) * 8 + 7]
-            let w = (1.0 - 0.55 * wet) * 0.085 * smooth(0.10, 0.6, s)
+            let w = (1.0 - 0.55 * wet) * 0.120 * smooth(0.10, 0.7, s)
             let th = s * (9.5 + 2.0 * r) + lq * 2.4 + q * 0.9 + r_side
             p = p.add(vec(std.f32.cos(th), 0.25 * std.f32.sin(th * 0.7), std.f32.sin(th)).scale(w))
             p = clear_of(mem, a, p, mix(0.036, 0.030, wet) + 0.016 * r)
@@ -364,7 +364,7 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
         let r1 = mem[o + 6]
         let r2 = mem[o + 7]
         let off = r.p.sub(get3(lock, c * NODES * 3))
-        let stray = (if r1 > 0.955 { 1.0 } else { 0.10 }) * (1.0 - 0.88 * wet)
+        let stray = (if r1 > 0.972 { 0.75 } else { 0.07 }) * (1.0 - 0.88 * wet)
         let th = r2 * TAU
         let ph = r1 * 40.0
         let cut = 0.66 + 0.16 * r2 + 0.18 * mem[ROOTS + (GUIDES + c) * 8 + 6]
@@ -378,8 +378,8 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
             let x = s * cut * (NODES - 1).to_f32()
             let j = if x.to_u64() + 1 < NODES { x.to_u64() } else { NODES - 2 }
             let p = get3(lock, (c * NODES + j) * 3).lerp(get3(lock, (c * NODES + j + 1) * 3), x - j.to_f32())
-            let open = mix(mix(1.0, 0.62, s), 1.0 - smooth(0.0, 0.26, s), wet)
-            p = p.add(off.scale(open)).add(tube.scale(smooth(0.0, 0.3, s) * mix(1.3, 1.0 - 0.7 * s, wet)))
+            let open = mix(mix(1.0, 0.34, smooth(0.0, 0.9, s)), 1.0 - smooth(0.0, 0.26, s), wet)
+            p = p.add(off.scale(open)).add(tube.scale(smooth(0.0, 0.3, s) * mix(1.45 - 1.05 * s * s, 1.0 - 0.7 * s, wet)))
             let f = stray * smooth(0.05, 1.0, s)
             p = p.add(vec(std.f32.sin(s * 7.0 + ph) + 0.4 * std.f32.sin(s * 19.0 + ph * 1.7), 0.5 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(f * 0.17))
             let t = STRANDS + (h * NODES + i) * 4

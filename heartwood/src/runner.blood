@@ -288,10 +288,13 @@ fn run_pose(d: [f32], steps: Vec<RunStep>, mind: RunMind, t: f32) -> Vec<math.Ma
 }
 
 /// Puts his clothes on the bones. Loose cloth follows where the bones were a moment ago; joints
-/// that fold push the cloth over them into ridges. Writes positions and normals.
-fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4], t: f32, flow: u64, mut own: [f32]) {
+/// that fold push the cloth over them into ridges. The shirt comes from `cloth` where there is one.
+/// Writes positions and normals.
+fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4], t: f32, flow: u64, cloth: u64, part: f32, mut own: [f32]) {
     let n = d[0].to_u64()
+    let shirt = if cloth > 0 { cloth_count(d) } else { 0 }
     for v in 0..n {
+        if v < shirt { set3at(mut own, flow + v * 6, cloth_point(d, cloth, v, part, own)); set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0)); continue }
         let at = RUN_POINTS + v * RUN_WIDE
         let p = get3(d, at)
         let bones = d[at + 3].to_u64()
@@ -318,12 +321,13 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
         set3at(mut own, flow + v * 6, q)
         set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0))
     }
+    if shirt > 0 { cloth_ease(d, flow, mut own); leg_settle(d, now, cloth, flow, mut own) }
     run_normals(d, n, flow, mut own)
     // Folds: thrown up where cloth is squeezed, laid along the skin's own direction.
     for v in 0..n {
         let at = RUN_POINTS + v * RUN_WIDE
         let mat = std.f32.floor(d[at + 5])
-        if mat != 1.0 && mat != 2.0 { continue }
+        if (mat != 1.0 && mat != 2.0) || v < shirt { continue }
         let u = d[at + 6]
         let a = d[at + 7]
         let side: u64 = if d[at] > 0.0 { 0 } else { 1 }
@@ -345,6 +349,7 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
         let f = flow + v * 6
         set3at(mut own, f, get3(own, f).add(get3(own, f + 3).scale(h)))
     }
+    if shirt > 0 { strap_lay(d, cloth, flow, mut own) }
     for v in 0..n { set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0)) }
     run_normals(d, n, flow, mut own)
 }
@@ -378,7 +383,7 @@ float fres(float f0,float x){ return f0+(1.-f0)*pow(clamp(1.-x,0.,1.),5.); }
 vec3 bump(vec3 N,vec3 p,float h){ vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*N-g); }
 // Holes in the canopy: where the strong light gets down to the path.
 float holes(vec3 p){ vec3 u=normalize(cross(uKey,vec3(.1,.2,1.))),v=cross(uKey,u); vec2 q=vec2(dot(p,u),dot(p,v)); float a=noiz(vec3(q*.045,.31)).r*.65+noiz(vec3(q*.13,.77)).r*.35; return mix(1.,smoothstep(.40,.60,a),uAirCol.w); }
-float shade(vec3 p,vec3 N){ vec3 s=(uSM*vec4(p+N*.012,1.)).xyz*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.) return 1.; float r=hash(gl_FragCoord.xy+uJit*61.)*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=texture(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uNear.x*sqrt((float(k)+.5)/4.),s.z-.0012)); } return v*.25; }
+float shade(vec3 p,vec3 N){ vec3 s=(uSM*vec4(p+N*.012,1.)).xyz*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.) return 1.; float r=fract(hash(gl_FragCoord.xy)+uJit)*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=texture(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uNear.x*sqrt((float(k)+.5)/4.),s.z-.0012)); } return v*.25; }
 // Air: thin near, silver far away, brighter toward the light.
 vec3 airGlow(vec3 d){ float k=max(dot(d,uKey),0.); return uAirCol.rgb*(.45+.55*smoothstep(-.35,.5,d.y))+uKeyCol*(.020*pow(k,3.)+.050*pow(k,16.)); }
 vec3 air(vec3 c,vec3 p){ vec3 d=p-uEye; float l=length(d); d/=l; float dens=uAir.x*exp(-max(p.y,0.)*uAir.y*.5); float f=1.-exp(-max(l-uAir.z,0.)*dens); return mix(c,airGlow(d),f*uAir.w); }
@@ -431,12 +436,12 @@ void main(){
   vec3 c=vec3(.3),thru=vec3(0.); float ro=.6,f0=.04,ao=1.,h=0.; float wet=uWet.x; vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3);
   float mudline=smoothstep(.62,.05,q.y+.25*(n1.r-.5)+.12*(n2.g-.5)); float spat=smoothstep(.60,.72,noise(q*9.+.11).b*.7+n2.g*.4)*smoothstep(1.05,.25,q.y);
   if(mat<.5){ // skin
-    float fold=wt(a-1.52,.13)+wt(a-2.50,.11),kk=wt(a-.98,.22); c=uSkinC.rgb*(.86+.28*n2.r)*(1.-.12*fold); c*=mix(vec3(1.),vec3(1.10,.86,.80),clamp(kk*.8+smoothstep(2.3,3.,a)*.8+fold*.4,0.,1.)); ro=mix(.50,.27,wet*(.5+.5*n1.g)); f0=.035;
+    float fold=wt(a-1.52,.13)+wt(a-2.50,.11),kk=wt(a-.98,.22); c=uSkinC.rgb*(.86+.28*n2.r)*(1.-.12*fold); c*=mix(vec3(1.),vec3(1.10,.86,.80),clamp(kk*.8+smoothstep(2.3,3.,a)*.8+fold*.4,0.,1.)); ro=mix(.62,.40,smoothstep(.4,1.,wet)*(.5+.5*n1.g)); f0=.027;
     h=(noise(q*23.).r-.5)*.0006+(n2.r-.5)*.0013*uSkinC.a-.00045*fold*(.5+.5*sin(a*85.+n2.g*3.))-(relief(vec3(q.x*6.,q.y*6.,q.z*6.))-.5)*.0016*uSkinC.a; thru=uSkinC.rgb*vec3(.22,.08,.05);
   } else if(mat<1.5){ // canvas shirt
-    c=uShirtC.rgb*(.72+.55*n1.r); float hem=0.; vec3 fq=vec3(q.x*1.5,q.y*.6,q.z*1.5); h+=(relief(fq*1.1+.2)-.5)*.010+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*1.7)-.5)*.006;
-    if(abs(q.x)>uShirtC.a&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=((noise(vec3(u*.75+a*.10,a*.26,.4)).r-.5)*.012+(noise(vec3(u*1.7-a*.16,a*.3,.8)).g-.5)*.004)*(1.-hem); }
-    else { float pk=wt(q.x-.0,.017)*step(0.,q.z)*step(1.0,q.y); h+=pk*.0010-.0008*wt(abs(q.x)-.0145,.0012)*step(0.,q.z); for(int i=0;i<5;i++){ vec2 b=vec2(q.x,q.y-1.08-.075*float(i)); float r=length(b); if(q.z>0.&&r<.0075){ h+=.0022*smoothstep(.0075,.0055,r); c=mix(c,vec3(.05,.03,.018),.9); } } if(u>5.9) h+=.001*smoothstep(5.95,6.05,u);
+    c=uShirtC.rgb*(.72+.55*n1.r); float hem=0.; vec3 fq=vec3(q.x*1.5,q.y*.6,q.z*1.5); h+=(relief(fq*1.1+.2)-.5)*.0045+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*1.7)-.5)*.004;
+    if(abs(q.x)>uShirtC.a&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=(noise(vec3(u*1.7-a*.16,a*.3,.8)).g-.5)*.004*(1.-hem); }
+    else { float fore=step(.05,q.z),pk=wt(q.x,.017)*fore*step(1.0,q.y); h+=pk*.0010-.0008*wt(abs(q.x)-.0145,.0012)*fore; for(int i=0;i<5;i++){ vec2 b=vec2(q.x,q.y-1.08-.075*float(i)); float r=length(b); if(q.z>.05&&r<.0075){ h+=.0022*smoothstep(.0075,.0055,r); c=mix(c,vec3(.05,.03,.018),.9); } } if(u>5.9) h+=.001*smoothstep(5.95,6.05,u);
       float yoke=wt(q.y-1.415+.05*abs(q.x),.0016)*step(q.z,0.); h-=.0014*yoke; }
     vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.40,soak); ro=mix(.95,.60,soak); f0=.03; thru=c*.10;
   } else if(mat<2.5){ // trousers
@@ -448,11 +453,11 @@ void main(){
     float cap=wt(u-4.95,.045),cap2=wt(u-5.10,.045); h-=(cap+cap2)*.0011*step(aa,1.62); float face=.36+.05*(u-6.)/8.+.13; float fl=smoothstep(face,face-.03,aa)*smoothstep(5.7,5.9,u); float tongue=smoothstep(.20,.17,aa)*smoothstep(5.8,6.,u); h+=fl*.0012-tongue*.0026-.0008*wt(aa-face+.035,.010)*step(5.8,u); c*=1.-.35*tongue; ao*=1.-.45*tongue*(1.-.4*smoothstep(.12,0.,aa));
     h-=.0011*wt(u-(8.2-1.2*cos(a)),.045)*step(1.,aa); h-=.0011*wt(aa-2.75,.012)*smoothstep(.6,1.,u); float crease=smoothstep(.10,.13,q.z)*smoothstep(.20,.17,q.z); h-=.0022*crease*pow(.5+.5*sin(q.z*420.+aa*2.+9.*n1.r),3.)*step(u,8.)*step(4.8,u);
     float st=step(.5,fract(q.z*190.+q.y*190.)); h+=.0006*st*near*(wt(u-4.88,.03)+wt(u-5.17,.03))*step(aa,1.62);
-    float scuff=smoothstep(.62,.75,n2.g*.6+noise(q*17.).g*.5)*.5; c=mix(c,vec3(.17,.11,.07),scuff*.35); ro=mix(.46,.20,wet)+.10*n2.r; f0=.045; ao*=smoothstep(0.,.25,u)*.45+.55;
+    float scuff=smoothstep(.62,.75,n2.g*.6+noise(q*17.).g*.5)*.5; c=mix(c,vec3(.17,.11,.07),scuff*.35); ro=mix(.56,.36,wet)+.10*n2.r; f0=.042; ao*=smoothstep(0.,.25,u)*.45+.55;
   } else if(mat<4.5){ c=vec3(.020,.017,.015)*(.7+.6*n2.r); ro=.55; h+=(noise(q*19.).b-.5)*.001; if(u>.29) c=vec3(.11,.070,.036)*(.6+.6*n2.r); }
   else if(mat<5.5){ c=vec3(.100,.075,.048)*(.7+.5*sin(q.y*900.+q.x*700.)*near*.5+.2); ro=.7; h+=.0004*sin((q.x+q.y)*1400.)*near; }
-  else if(mat<6.5){ c=vec3(.064,.031,.015)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*17.).b-.5)*.0016-.0010*wt(abs(a)-.82,.05); ro=mix(.50,.24,wet); f0=.045; }
-  else if(mat<7.5){ c=vec3(.070,.034,.016)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*13.).b-.5)*.002-.0016*wt(sin(a*.5),.03); ro=mix(.52,.25,wet); f0=.045; }
+  else if(mat<6.5){ c=vec3(.064,.031,.015)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*17.).b-.5)*.0005-.0010*wt(abs(a)-.82,.05); ro=mix(.72,.38,wet); f0=.030; }
+  else if(mat<7.5){ c=vec3(.070,.034,.016)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*13.).b-.5)*.0007-.0016*wt(sin(a*.5),.03); ro=mix(.74,.40,wet); f0=.030; }
   else if(mat<8.5){ c=vec3(.16,.095,.045)*(.7+.5*n2.r); ro=.45; }
   else if(mat<9.5){ float bar=noise(vec3(u*.35,a*.04,rp.x*2.)).r; c=mix(vec3(.26,.24,.21),vec3(.060,.045,.033),smoothstep(.45,.55,bar)); c*=.8+.3*sin(u*150.-a*30.)*near; ro=.6; thru=c*.5; }
   else if(mat<10.5){ c=vec3(.20,.17,.12); ro=.34; f0=.45; }
@@ -929,8 +934,8 @@ void main(){
   if(uKind.x>1.5||mt.x>3.5){ vec4 a=noise(wp*2.3),b=noise(wp*9.); c=mix(vec3(.055,.040,.026),vec3(.030,.048,.016),smoothstep(.45,.65,a.r+.25*N.y))*(.6+.8*b.g); N=bump(N,wp,(b.g-.5)*.010); ro=.34; ao=.55+.45*smoothstep(-.3,.8,N.y); }
   else if(uKind.x>.5){ float v=abs(mt.x); vec4 a=noise(vec3(mt*.4,id*3.)); c=mix(vec3(.090,.048,.020),vec3(.17,.115,.040),id)*(.5+.8*a.r); c=mix(c,vec3(.05,.07,.02),step(.82,id)); float ve=exp(-pow(v/.06,2.)); c*=1.+.5*ve; ro=.28; thru=c*.4; ao=.75; N=bump(N,wp,.0008*sin((mt.y*9.-v*2.)*6.283)*near); }
   else if(mt.x>2.5){ c=vec3(.040,.060,.018); ro=.40; ao=.6+.4*mt.y; }
-  else { float v=abs(mt.x),side=(mt.y*uKind.y-v*uKind.z); float ve=exp(-pow(v/.035,2.)),w=abs(fract(side)-.5); float lat=smoothstep(.10,.0,w)*near; vec4 a=noise(vec3(lp.xz*.8,id*3.)+.2); vec3 g=mix(vec3(.020,.052,.014),vec3(.045,.085,.018),clamp(id*.7+a.r*.5,0.,1.)); g=mix(g,vec3(.10,.10,.025),smoothstep(.72,.9,a.g)*.5); c=g*(.8+.4*a.r)+vec3(.030,.045,.014)*(ve+.35*lat); thru=vec3(.13,.24,.030)*(.65+.6*a.r)*(1.-.55*lat-.7*ve); N=bump(N,wp,((1.-ve)*.0012-lat*.0008+(a.g-.5)*.002)*uKind.w); ro=mix(.38,.20,uWet.x*(.4+a.g)); ao=mix(.35,1.,smoothstep(0.,.5,uKind.x<-.5?1.:wp.y+.25)); if(near>.5){ float bd=smoothstep(.70,.78,noise(vec3(mt*vec2(.5,1.3),id)).b); ro=mix(ro,.12,bd*uWet.x*.7); N=bump(N,wp,bd*.0004*uKind.w*uKind.w); } }
-  float sh=shade(wp,N)*holes(wp); o=vec4(air(surface(wp,N,V,c,ro,.045,thru,ao,sh),wp),1.);
+  else { float v=abs(mt.x),side=(mt.y*uKind.y-v*uKind.z); float ve=exp(-pow(v/.035,2.)),w=abs(fract(side)-.5); float lat=smoothstep(.10,.0,w)*near; vec4 a=noise(vec3(lp.xz*.8,id*3.)+.2); vec3 g=mix(vec3(.020,.052,.014),vec3(.045,.085,.018),clamp(id*.7+a.r*.5,0.,1.)); g=mix(g,vec3(.10,.10,.025),smoothstep(.72,.9,a.g)*.5); c=g*(.8+.4*a.r)+vec3(.030,.045,.014)*(ve+.35*lat); thru=vec3(.13,.24,.030)*(.65+.6*a.r)*(1.-.55*lat-.7*ve); N=bump(N,wp,((1.-ve)*.0012-lat*.0008+(a.g-.5)*.002)*uKind.w); ro=mix(.44,.24,uWet.x*(.4+a.g)); ao=mix(.35,1.,smoothstep(0.,.5,uKind.x<-.5?1.:wp.y+.25)); if(near>.5){ float bd=smoothstep(.70,.78,noise(vec3(mt*vec2(.5,1.3),id)).b); ro=mix(ro,.12,bd*uWet.x*.7); N=bump(N,wp,bd*.0004*uKind.w*uKind.w); } }
+  float sh=shade(wp,N)*holes(wp); vec3 r=surface(wp,N,V,c,ro,.045,thru,ao,sh); float hot=max(r.r,max(r.g,r.b)); if(hot>.45) r*=(.45+(hot-.45)/(1.+(hot-.45)*1.6))/hot; o=vec4(air(r,wp),1.);
 }
 "#
 
@@ -985,7 +990,7 @@ float coc(float z){ return uSpan.z*abs(1./uSpan.w-1./z); }
 void main(){
   float z0=zed(textureLod(uDepth,uv,0.).r),most=max(uSpan.z/uSpan.w,.8); vec4 s=vec4(0.); float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832;
   if(uMove.w>.5){ float c0=coc(z0)*.24; for(int i=0;i<9;i++){ float r=sqrt(float(i)/8.),a=float(i)*2.39996; s+=vec4(textureLod(uTex,uv+vec2(cos(a),sin(a))*r*c0*uSpan.xy,0.).rgb,1.); } o=vec4(s.rgb/9.,1.); return; }
-  for(int i=0;i<30;i++){ float r=sqrt((float(i)+.5)/30.),a=float(i)*2.39996+h*.25; vec2 k=vec2(cos(a),sin(a))*r; vec2 q=uv+(k*coc(z0)+vec2(uMove.x/z0*(fract(float(i)*.618)-.5),0.))*uSpan.xy; float z=zed(textureLod(uDepth,q,0.).r); vec3 c=min(textureLod(uTex,q,0.).rgb,vec3(9.)); float w=smoothstep(-.5,.5,coc(z)-r*coc(z0)+.6)*(1.+min(dot(c,vec3(.3,.6,.1)),4.)*.35); s+=vec4(c,1.)*w; }
+  for(int i=0;i<30;i++){ float r=sqrt((float(i)+.5)/30.),a=float(i)*2.39996+h*.25; vec2 k=vec2(cos(a),sin(a))*r; vec2 q=uv+(k*coc(z0)+vec2(uMove.x/z0*(fract(float(i)*.618)-.5),0.))*uSpan.xy; float z=zed(textureLod(uDepth,q,0.).r); vec3 c=textureLod(uTex,q,0.).rgb; bool bad=any(isnan(c))||any(isinf(c)); c=bad?vec3(0.):min(c,vec3(2.4)); float w=bad?0.:smoothstep(-.5,.5,coc(z)-r*coc(z0)+.6)*(1.+dot(c,vec3(.3,.6,.1))*.25); s+=vec4(c,1.)*w; }
   o=vec4(s.rgb/max(s.a,1e-3),1.);
 }
 "#
@@ -1393,11 +1398,19 @@ in vec2 q; in float br,so; in vec3 wp; out vec4 o; void main(){ float e=1.-q.x*q
 /// Shafts: light the wet air catches on its way down through the holes in the canopy.
 const RUN_FS_SHAFT: str = r#"
 in vec2 uv; out vec4 o; uniform mat4 uInv; uniform sampler2D uDepth; uniform vec4 uBeam;
-void main(){ vec4 a=uInv*vec4(uv*2.-1.,-1.,1.); float z=textureLod(uDepth,uv,0.).r; vec4 b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); vec3 A=a.xyz/a.w,B=b.xyz/b.w; vec3 d=B-A; float l=min(length(d),uBeam.y); d=normalize(d); float r=hash(gl_FragCoord.xy+uJit*17.),s=0.; const int N=22; for(int i=0;i<N;i++){ float t=(float(i)+r)/float(N)*l; vec3 p=A+d*t; vec3 q=(uSM*vec4(p,1.)).xyz*.5+.5; float h=holes(p); if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&q.z<1.) h*=texture(uShade,vec3(q.xy,q.z-.002)); s+=h*h*(.6+.8*noiz(p*vec3(.21,.21,.21)+vec3(uTime*.02,0.,0.)).r)*exp(-t*uAir.x*.8); } s*=l/float(N); float k=max(dot(d,uKey),0.); o=vec4(uKeyCol*s*uBeam.x*(.10+.35*k*k+1.2*pow(k,9.)),1.); }
+void main(){ vec4 a=uInv*vec4(uv*2.-1.,-1.,1.); float z=textureLod(uDepth,uv,0.).r; vec4 b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); vec3 A=a.xyz/a.w,B=b.xyz/b.w; vec3 d=B-A; float l=clamp(length(d),1e-3,uBeam.y); d/=max(length(d),1e-6); float r=fract(hash(gl_FragCoord.xy)+uJit),s=0.; const int N=22; for(int i=0;i<N;i++){ float t=(float(i)+r)/float(N)*l; vec3 p=A+d*t; vec3 q=(uSM*vec4(p,1.)).xyz*.5+.5; float h=holes(p); if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&q.z<1.) h*=texture(uShade,vec3(q.xy,q.z-.002)); s+=h*h*(.6+.8*noiz(p*vec3(.21,.21,.21)+vec3(uTime*.02,0.,0.)).r)*exp(-t*uAir.x*.8); } s*=l/float(N); float k=max(dot(d,uKey),0.); o=vec4(uKeyCol*s*uBeam.x*(.10+.35*k*k+1.2*pow(k,9.)),l); }
 "#
 /// Softens the coarse shafts as they are laid over the picture.
 const RUN_FS_LAY: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec4 uSpan; void main(){ vec4 c=vec4(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=textureLod(uTex,uv+vec2(x,y)*uSpan.xy,0.)*float((2-abs(x))*(2-abs(y))); o=vec4(c.rgb/16.,uSpan.z>.5?1.-c.a/16.:1.); }
+"#
+/// Lays the coarse shafts over the picture, taking only those that reached the same distance, so no
+/// glow spills round the edge of anything near.
+const RUN_FS_LAYBEAM: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex,uDepth,uCopy; uniform mat4 uInv; uniform vec4 uSpan;
+void main(){ float z=textureLod(uDepth,uv,0.).r; vec4 a=uInv*vec4(uv*2.-1.,-1.,1.),b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); float l=clamp(distance(a.xyz/a.w,b.xyz/b.w),1e-2,uSpan.z);
+  vec2 n=vec2(textureSize(uTex,0)),q=uv*n-.5,i=floor(q); vec4 c=vec4(0.); for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++){ vec2 k=vec2(x,y); vec4 e=texelFetch(uTex,ivec2(clamp(i+k,vec2(0.),n-1.)),0); vec2 d=k-(q-i); float w=exp(-dot(d,d)*.7)/(1e-4+pow(abs(e.a-l)/l,2.)); c+=vec4(e.rgb*min(l/max(e.a,.05),1.4),1.)*w; }
+  o=vec4(textureLod(uCopy,uv,0.).rgb+c.rgb/c.a,1.); }
 "#
 /// Smears what whips past the lens along its way across the picture.
 const RUN_FS_WHIP: str = r#"
@@ -1437,6 +1450,7 @@ const RUN_P_WHIP: u32 = 1418
 const RUN_P_PUFF: u32 = 1419
 const RUN_P_BLADE: u32 = 1420
 const RUN_P_BLADEDEPTH: u32 = 1421
+const RUN_P_LAYBEAM: u32 = 1422
 
 const RUN_M_POOL: u32 = 1413
 const RUN_M_DROP: u32 = 1414
@@ -1687,6 +1701,7 @@ pub fn runner_ready(data: [f32], mut own: [f32]) needs { Gl, Skin } {
     program(RUN_P_SHAFT, VS_FULL, "$RUN_LIGHT$RUN_FS_SHAFT")
     program(RUN_P_LAY, VS_FULL, RUN_FS_LAY)
     program(RUN_P_WHIP, VS_FULL, RUN_FS_WHIP)
+    program(RUN_P_LAYBEAM, VS_FULL, RUN_FS_LAYBEAM)
     program(RUN_P_BLADE, RUN_VS_BLADE, "$RUN_LIGHT$RUN_FS_PLANT")
     program(RUN_P_BLADEDEPTH, RUN_VS_BLADE, RUN_FS_DEPTH)
     program(RUN_P_PUFF, RUN_VS_PUFF, "$RUN_LIGHT$RUN_FS_PUFF")
@@ -1745,6 +1760,9 @@ pub fn runner_take(shot: u32, t: f32) -> Take { let _ = shot; let _ = t; Take {}
 struct RunCam { eye: math.Vec3, dir: math.Vec3, right: math.Vec3, up: math.Vec3, vp: math.Mat4, wide: f32, px: f32 }
 
 /// The camera for one exposure, moved about inside the lens opening so only one distance stays sharp.
+/// Where in the pixel's neighbourhood an exposure falls: mostly near the middle, up to a pixel off.
+fn tent(u: f32) -> f32 { if u < 0.5 { std.f32.sqrt(2.0 * u) - 1.0 } else { 1.0 - std.f32.sqrt(2.0 - 2.0 * u) } }
+
 fn run_camera(m: RunTake, x: Expose, open: f32) -> RunCam {
     let s = x.sub.to_f32()
     let ang = s * 2.399963 + 0.7
@@ -1756,8 +1774,8 @@ fn run_camera(m: RunTake, x: Expose, open: f32) -> RunCam {
     let look = m.eye.add(dir.scale(m.focus)).sub(eye)
     let aspect = x.w.to_f32() / x.h.to_f32()
     let high = std.f32.tan(m.fov * DEG * 0.5) * m.focus
-    let jx = (std.f32.fract(0.5 + s * 0.754877) - 0.5) * 2.0 / x.w.to_f32()
-    let jy = (std.f32.fract(0.5 + s * 0.569840) - 0.5) * 2.0 / x.h.to_f32()
+    let jx = tent(std.f32.fract(0.5 + s * 0.754877)) * 2.0 / x.w.to_f32()
+    let jy = tent(std.f32.fract(0.5 + s * 0.569840)) * 2.0 / x.h.to_f32()
     let slide = math.Mat4.from_translation(vec(0.0 - look.dot(right) / (high * aspect) + jx, 0.0 - look.dot(up) / high + jy, 0.0))
     let vp = slide.mul(math.Mat4.perspective_rh_no(m.fov * DEG, aspect, 0.06, 140.0)).mul(math.Mat4.look_to_rh(eye, dir, up))
     RunCam { eye, dir, right, up, vp, wide: std.f32.tan(m.fov * DEG * 0.5) * aspect, px: 2.0 * std.f32.tan(m.fov * DEG * 0.5) / x.h.to_f32() }
@@ -1852,12 +1870,13 @@ fn run_wear(him: bool) needs { Gl } {
     set("uTrouC", if him { [0.040, 0.043, 0.040, 0.0] } else { [0.070, 0.046, 0.030, 0.0] })
 }
 
-fn run_man(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, clip: [f32; 4], bones: Vec<math.Mat4>, data: [f32]) needs { Gl, Skin } {
+fn run_man(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, clip: [f32; 4], bones: Vec<math.Mat4>, data: [f32], plain: bool) needs { Gl, Skin } {
     let at = floats(math.Mat4.from_scale(math.Vec3.splat(1.0)))
     Gl.use_program(RUN_P_MAN)
     run_shine(m, c, light, jit, clip)
     run_wear(true)
     Skin.show(RUN_S_MAN)
+    if !plain { return }
     Gl.use_program(RUN_P_HEAD)
     run_shine(m, c, light, jit, clip)
     set_mat("uHead", bones[RUN_HEAD])
@@ -1873,9 +1892,11 @@ fn run_man(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, clip: [f32; 4], bo
 }
 
 /// One exposure, drawn into `R_SCENE`.
-pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
+/// Where `bin` holds the face's numbers, he gets the close shots' own head and a shirt that moves as cloth.
+pub fn runner_draw(x: Expose, data: [f32], mut own: [f32], bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
     let m = run_take(x.shot, x.t)
-    let jit = std.f32.fract((x.frame * 17 + x.sub).to_f32() * 0.754877)
+    let faced = bin.len() > 0 && m.man && !m.distant && !m.pool
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
     let c = run_camera(m, x, m.lens)
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     let bones: Vec<math.Mat4> = []
@@ -1889,7 +1910,9 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         bones[RUN_QUIVER] = late[RUN_QUIVER]
         bones[BONE_ARROW] = late[RUN_QUIVER]
         let bends = run_bends(data, bones)
-        run_dress(data, bones, late, bends, m.time, RUN_FLOW, mut own)
+        let part: f32 = 0.0
+        if faced { part = run_shirt(data, m, x.shot, mut own) }
+        run_dress(data, bones, late, bends, m.time, RUN_FLOW, if faced { CLOTH[1] } else { 0 }, part, mut own)
         Skin.flow(RUN_S_MAN, own[RUN_FLOW..RUN_FLOW + data[0].to_u64() * 6])
     }
 
@@ -1949,7 +1972,7 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
             // He comes out of the mist rather than from nowhere.
             let thick = mix(16.0, 1.0, smooth(0.62, 1.45, m.time))
             let veiled = RunTake { air: [m.air[0] * thick, m.air[1], m.air[2], m.air[3]], ..m.clone() }
-            run_man(veiled, still, light, jit, open, bones, data)
+            run_man(veiled, still, light, jit, open, bones, data, true)
         }
         if !m.bare { run_set(m, still, light, jit, open, m.split, 95.0, own) }
         run_floor(m, still, light, jit, open)
@@ -1968,7 +1991,7 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
             set_mat("uInv", below.vp.try_inverse() ?? below.vp)
             Gl.fill()
             Gl.state(1, OPAQUE)
-            if m.man { let veiled = RunTake { air: [m.air[0] * (if m.distant { mix(16.0, 1.0, smooth(0.62, 1.45, m.time)) } else { 1.0 }), m.air[1], m.air[2], m.air[3]], ..m.clone() }; run_man(veiled, below, light, jit, over, bones, data) }
+            if m.man { let veiled = RunTake { air: [m.air[0] * (if m.distant { mix(16.0, 1.0, smooth(0.62, 1.45, m.time)) } else { 1.0 }), m.air[1], m.air[2], m.air[3]], ..m.clone() }; run_man(veiled, below, light, jit, over, bones, data, true) }
             run_set(m, below, light, jit, over, 0.0, 60.0, own)
             run_floor(m, below, light, jit, over)
             Gl.state(0, OPAQUE)
@@ -1998,7 +2021,7 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
     set1("uGain", 1.0)
     Gl.fill()
     Gl.state(1, OPAQUE)
-    if m.man && !m.distant { run_man(m, c, light, jit, open, bones, data) }
+    if m.man && !m.distant { run_man(m, c, light, jit, open, bones, data, !faced) }
     if !m.bare { run_set(m, c, light, jit, open, m.clear, m.split, own) }
     if m.blades {
         Gl.use_program(RUN_P_BLADE)
@@ -2008,6 +2031,13 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
     }
     let edge = m.eye.add(m.aim.sub(m.eye).normalize_or_zero().scale(m.split + 1.0))
     run_floor(m, c, light, jit, [0.0 - c.dir.x, 0.0 - c.dir.y, 0.0 - c.dir.z, edge.dot(c.dir)])
+    if faced {
+        if x.sub == 0 { pair_forest(m) }
+        Gl.bind(R_SCENE)
+        Gl.state(1, OPAQUE)
+        let p = run_posed(bones)
+        pair_head(bin, topo, mut mem, run_act(x.shot, x.t, p), pair_neck(p, true), m, c, x, jit)
+    }
     run_wetwork(m, c, light, jit, bones, data, x, mut own)
 }
 
@@ -2167,22 +2197,29 @@ fn run_wetwork(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, bones: Vec<mat
         Gl.draw(RUN_M_DROP, drops)
     }
     // Shafts, once a frame at a quarter size.
-    if x.sub == 0 && m.beam[0] > 0.0 {
+    if m.beam[0] > 0.0 {
         Gl.bind(RUN_R_BEAM)
         Gl.state(0, OPAQUE)
         Gl.use_program(RUN_P_SHAFT)
         run_shine(m, c, light, jit, open)
         tex("uDepth", 3, R_SCENE + DEPTH)
-        set_mat("uInv", c.vp.try_inverse() ?? c.vp)
+        let back = c.vp.try_inverse() ?? c.vp
+        set_mat("uInv", back)
         set("uBeam", [m.beam[0], m.beam[1], 0.0, 0.0])
         Gl.fill()
-        Gl.bind(R_SCENE)
-    }
-    if m.beam[0] > 0.0 {
-        Gl.state(0, ADD)
-        Gl.use_program(RUN_P_LAY)
+        // The picture cannot be read while it is drawn on, so the two are joined aside and put back.
+        Gl.bind(RUN_R_COPY)
+        Gl.use_program(RUN_P_LAYBEAM)
         tex("uTex", 2, RUN_R_BEAM)
-        set("uSpan", [4.0 / size[0], 4.0 / size[1], 0.0, 0.0])
+        tex("uDepth", 3, R_SCENE + DEPTH)
+        tex("uCopy", 4, R_SCENE)
+        set_mat("uInv", back)
+        set("uSpan", [0.0, 0.0, m.beam[1], 0.0])
+        Gl.fill()
+        Gl.bind(R_SCENE)
+        Gl.use_program(P_COPY)
+        tex("uTex", 2, RUN_R_COPY)
+        set1("uGain", 1.0)
         Gl.fill()
     }
     if m.puffs { run_breath(m, c, light, jit, bones, data) }

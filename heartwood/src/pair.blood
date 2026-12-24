@@ -88,11 +88,11 @@ fn pair_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
     a.yaw = p.yaw
     a.pitch = p.pitch
     a.roll = p.roll
-    a.sweat = 0.35
-    a.rain = 0.10
-    a.wet = if him { 0.20 } else { 0.30 }
+    a.sweat = 0.10
+    a.rain = 0.0
+    a.wet = 0.05
     a.pupil = 0.27
-    a.coat = 0.16
+    a.coat = 0.34
     a
 }
 
@@ -102,7 +102,7 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
     let z = way_look(way.z, t)
     let base = RunTake {
         steps: run_steady(0.0, 0.0, 0, 3), time: t, man: false, eye: vec(0.0, 1.3, 0.0), aim: vec(0.0, 1.0, 0.0), key: vec(-0.64, 0.56, 0.52).normalize_or_zero(), key_col: vec(8.2, 7.3, 5.6), fill: 0.42, wet: 0.45, split: 11.0, lit_wide: 2.3,
-        air: [0.030, 0.12, 6.0, 1.0], air_col: [0.30, 0.34, 0.27, 0.50], wood: [0.95, 5.0, 0.8, 0.0], beam: [0.020, 24.0], soft: 0.030,
+        air: [0.030, 0.12, 6.0, 1.0], air_col: [0.30, 0.34, 0.27, 0.50], wood: [0.95, 5.0, 0.8, 0.0], beam: [0.0062, 24.0], soft: 0.030,
     }
     if shot == 41 {
         let k = smooth(0.0, 2.5, t)
@@ -143,6 +143,25 @@ fn pair_neck(p: Posed, him: bool) -> math.Mat4 {
 
 /// When each step of the hair is. It starts swinging well before the shot does.
 fn pair_tick(i: u32) -> f32 { i.to_f32() / 96.0 - 0.75 }
+
+/// Brings a shirt up to the moment `t`, step by step from before the shot. Gives how far between the
+/// last two steps that is.
+fn pair_shirt(q: PairData, shot: u32, him: bool, v: Way, t: f32, mut own: [f32]) -> f32 {
+    let d = if him { q.him } else { q.her }
+    let c = CLOTH[if him { 1 } else { 0 }]
+    let x = std.f32.max((t - CLOTH_FROM) / CLOTH_STEP, 1.0)
+    let want = std.f32.ceil(x)
+    if own[c + 1] != shot.to_f32() + 1.0 || own[c + 2] > want {
+        cloth_move(d, pair_stand(d, q.moves, shot, him, v, CLOTH_FROM).bones, c, true, mut own)
+        own[c + 1] = shot.to_f32() + 1.0
+        own[c + 2] = 0.0
+    }
+    while own[c + 2] < want {
+        own[c + 2] += 1.0
+        cloth_move(d, pair_stand(d, q.moves, shot, him, v, CLOTH_FROM + own[c + 2] * CLOTH_STEP).bones, c, false, mut own)
+    }
+    x - (want - 1.0)
+}
 
 /// Her long hair, carried along: it lags when she speeds up, lifts as she drops, and streams behind.
 fn pair_keep_up(q: PairData, shot: u32, v: Way, t: f32, mut mem: [f32]) {
@@ -230,7 +249,7 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
     head_shades(light, sky, body, mem)
     // Light arriving at the skin.
     // The shirt here is the body's own, so the skin stops a little way down inside its collar.
-    let bare: [f32; 4] = [-99.0, 0.4, if her { -2.05 } else { -2.0 }, 0.0]
+    let bare: [f32; 4] = [-99.0, 1.1, if her { -2.05 } else { -2.0 }, 0.0]
     Gl.bind(R_SOAK)
     Gl.state(1, OPAQUE)
     Gl.clear(0.0, 0.0, 0.0, 0.0)
@@ -264,9 +283,65 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
 }
 
 /// One exposure, drawn into `R_SCENE`.
+/// The forest as the faces see it.
+fn pair_forest(m: RunTake) needs { Gl } {
+    Gl.state(0, OPAQUE)
+    Gl.bind(R_ENV)
+    Gl.use_program(P_ENV)
+    tex("uNoise", 2, T_NOISE)
+    set3("uKey", m.key)
+    set("uWood", [0.42, 0.9, 0.0, 0.0])
+    Gl.fill()
+    Gl.mips(R_ENV)
+}
+
+/// How his head sits on his chest when he runs alone.
+fn run_posed(bones: Vec<math.Mat4>) -> Posed {
+    let chest = bones[RUN_CHEST].try_inverse() ?? bones[RUN_CHEST]
+    let z = chest.transform_vector3(bones[RUN_HEAD].transform_vector3(vec(0.0, 0.0, 1.0)))
+    let x = chest.transform_vector3(bones[RUN_HEAD].transform_vector3(vec(1.0, 0.0, 0.0)))
+    Posed { bones: bones.clone(), yaw: std.f32.clamp(std.f32.atan2(z.x, z.z), -1.05, 1.05), pitch: std.f32.asin(std.f32.clamp(0.0 - z.y, -0.6, 0.6)), roll: std.f32.asin(std.f32.clamp(x.y, -0.4, 0.4)) }
+}
+
+/// His face when he runs alone in the rain: set hard, then spent, then listening.
+fn run_act(shot: u32, t: f32, p: Posed) -> Act {
+    let a = Act { who: 1 }
+    let done = if shot == 33 { smooth(1.8, 2.9, t) } else { 0.0 }
+    feel(mut a, WILL, 0.75 * (1.0 - 0.7 * done))
+    glance(mut a, t, if shot == 33 { [(0.0, 0.0, 0.0), (2.2, 0.10, -0.02), (2.95, -0.30, 0.04), (3.6, -0.12, 0.02)] } else { [(0.0, 0.0, 0.0), (0.8, 0.08, 0.0), (1.9, -0.06, 0.02), (2.7, 0.0, 0.0)] })
+    blink(mut a, std.f32.max(blinked(t, 0.45), std.f32.max(blinked(t, 1.75), blinked(t, 2.9))))
+    breathe(mut a, t, mix(1.4, 1.8, done), 1.0)
+    a.face[PART] = a.face[PART] + 0.30
+    a.yaw = p.yaw
+    a.pitch = p.pitch
+    a.roll = p.roll
+    a.sweat = 0.2
+    a.rain = 0.45
+    a.wet = 0.75
+    a.pupil = 0.3
+    a
+}
+
+/// Brings his shirt up to the moment, as `pair_shirt` does for two.
+fn run_shirt(d: [f32], m: RunTake, shot: u32, mut own: [f32]) -> f32 {
+    let c = CLOTH[1]
+    let x = std.f32.max((m.time - CLOTH_FROM) / CLOTH_STEP, 1.0)
+    let want = std.f32.ceil(x)
+    if own[c + 1] != shot.to_f32() + 1.0 || own[c + 2] > want {
+        cloth_move(d, run_pose(d, m.steps, m.mind, CLOTH_FROM), c, true, mut own)
+        own[c + 1] = shot.to_f32() + 1.0
+        own[c + 2] = 0.0
+    }
+    while own[c + 2] < want {
+        own[c + 2] += 1.0
+        cloth_move(d, run_pose(d, m.steps, m.mind, CLOTH_FROM + own[c + 2] * CLOTH_STEP), c, false, mut own)
+    }
+    x - (want - 1.0)
+}
+
 fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
     let m = pair_set(x.shot, x.t)
-    let jit = std.f32.fract((x.frame * 17 + x.sub).to_f32() * 0.754877)
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
     let c = run_camera(m, x, m.lens)
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     let one = floats(math.Mat4.from_scale(math.Vec3.splat(1.0)))
@@ -280,7 +355,8 @@ fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mu
         let late = pair_stand(d, q.moves, x.shot, him, v, x.t - lag).bones
         let carry = math.Mat4.from_translation(vec(0.0, 0.0, way_look(v.z, x.t) - way_look(v.z, x.t - lag)))
         for b in 0..RUN_BONES { late[b] = carry.mul(late[b]) }
-        run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, PAIR_FLOW[i], mut own)
+        let part = pair_shirt(q, x.shot, him, v, x.t, mut own)
+        run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, PAIR_FLOW[i], CLOTH[i], part, mut own)
         Skin.flow(PAIR_S[i], own[PAIR_FLOW[i]..PAIR_FLOW[i] + d[0].to_u64() * 6])
         if !him { pair_keep_up(q, x.shot, v, x.t, mut mem) }
         posed.push(now)
@@ -325,14 +401,7 @@ fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mu
         set("uWood", m.wood)
         Gl.fill()
         Gl.mips(RUN_R_ENV)
-        // The faces' own forest.
-        Gl.bind(R_ENV)
-        Gl.use_program(P_ENV)
-        tex("uNoise", 2, T_NOISE)
-        set3("uKey", m.key)
-        set("uWood", [0.42, 0.9, 0.0, 0.0])
-        Gl.fill()
-        Gl.mips(R_ENV)
+        pair_forest(m)
         let still = run_camera(m, Expose { sub: 0, subs: 1, ..x }, 0.0)
         Gl.bind(RUN_R_FAR)
         Gl.clear(0.0, 0.0, 0.0, 0.0)

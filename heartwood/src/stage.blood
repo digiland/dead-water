@@ -73,12 +73,12 @@ pub fn wood_start(bin: [f32], mut topo: [u32], mut mem: [f32]) {
         program(P_SOAK, VS_BODY, "$LIGHT$SKIN$FS_SKINLIGHT")
         program(P_SKIN, VS_BODY, "$LIGHT$SKIN$FS_SKIN")
         program(P_EYE, VS_EYE, "$LIGHT$FS_EYE")
-        program(P_FUR, VS_FUR, "$LIGHT$HAIRLIGHT$FS_FUR")
-        program(P_FURSHADE, VS_FUR, FS_FURSHADE)
-        program(P_HAIR, VS_HAIR, "$LIGHT$HAIRLIGHT$FS_FUR")
-        program(P_HAIRSHADE, VS_HAIR, FS_FURSHADE)
-        program(P_FURDEPTH, VS_FUR, FS_FURDEPTH)
-        program(P_HAIRDEPTH, VS_HAIR, FS_FURDEPTH)
+        program(P_FUR, "$FEWER$VS_FUR", "$LIGHT$HAIRLIGHT$FS_FUR")
+        program(P_FURSHADE, "$FEWER$VS_FUR", FS_FURSHADE)
+        program(P_HAIR, "$FEWER$VS_HAIR", "$LIGHT$HAIRLIGHT$FS_FUR")
+        program(P_HAIRSHADE, "$FEWER$VS_HAIR", FS_FURSHADE)
+        program(P_FURDEPTH, "$FEWER$VS_FUR", FS_FURDEPTH)
+        program(P_HAIRDEPTH, "$FEWER$VS_HAIR", FS_FURDEPTH)
         program(P_CLOTH, VS_BODY, "$LIGHT$FS_CLOTH")
         program(P_RAIN, VS_RAIN, FS_RAIN)
         program(P_PROP, VS_PROP, "$LIGHT$FS_PROP")
@@ -362,7 +362,7 @@ fn person(m: Take, t: f32) needs { Gl } {
     let her = a.who == 0
     set("uTone", if her { [0.51, 0.278, 0.196, 0.80] } else { [0.300, 0.165, 0.105, 0.70] })
     set("uAge", if her { [0.06, 0.0, 9.0, 0.0] } else { [1.0, 1.0, 9.0, 1.0] })
-    set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet) * 0.9)])
+    set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet - 0.3) * 0.9)])
     let f = a.face
     set("uFaceA", [
         clamp01((f[BROW_L] + f[BROW_R] + f[GRIEF_L] + f[GRIEF_R]) * 0.4), clamp01((f[FROWN_L] + f[FROWN_R]) * 0.5 + (f[GRIEF_L] + f[GRIEF_R]) * 0.22),
@@ -410,7 +410,7 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
         let steps: f32 = if kind == CROP { 8.0 } else { 6.0 }
         let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.55 } else { if kind == LASH { 0.0 } else { 0.62 } } }
         set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
-        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.034, 0.0170, 0.0095, 0.42] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.060, 0.052, 0.046, 0.42] } })
+        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.034, 0.0170, 0.0095, 0.42] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
         set("uFurB", [grey, if kind == DOWN { 0.22 } else { 1.0 }, wet, 0.0])
         Skin.strands(count, (steps.to_u32() + 1) * 2)
     }
@@ -422,8 +422,8 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     tex("uFur", 3, T_HAIR)
     set("uFurA", [32.0, NODES.to_f32(), 0.0068, 1.0])
     let k = 1.0 - 0.62 * wet
-    set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.34, 0.24, wet)])
-    set("uFurB", [0.0, 1.0, wet, 1.0 - 0.6 * wet])
+    set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.39, 0.24, wet)])
+    set("uFurB", [0.0, 1.0, wet, 0.6 - 0.2 * wet])
     Skin.strands(MANY.to_u32(), 66)
 }
 
@@ -530,7 +530,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
             comb(topo, a, mut mem)
             Skin.table(T_HAIR, (HAIR_ROW * NODES).to_u32(), (MANY / HAIR_ROW).to_u32(), mem[STRANDS..STRANDS + MANY * NODES * 4])
         }
-        let jit = std.f32.fract((frame * 17 + sub).to_f32() * 0.754877)
+        let jit = std.f32.fract(sub.to_f32() * 0.754877)
 
         // The forest, once a frame.
         if sub == 0 {
@@ -700,7 +700,7 @@ pub struct Expose {
 /// Exposes one instant of a shot without faces. Each scene draws into `R_SCENE`, which has a depth
 /// buffer and arrives cleared. `own` belongs to the scene; its first two numbers are kept here.
 @export("wood_scene")
-pub fn wood_scene(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, data: [f32], mut own: [f32]) {
+pub fn wood_scene(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, data: [f32], mut own: [f32], bin: [f32], topo: [u32], mut mem: [f32]) {
     provide { Gl, Skin } {
         let x = Expose { shot, t: t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0, frame, sub, subs, w, h }
         let scene = shot / 10
@@ -716,7 +716,7 @@ pub fn wood_scene(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h:
         Gl.bind(R_SCENE)
         Gl.clear(0.0, 0.0, 0.0, 1.0)
         Gl.state(1, OPAQUE)
-        match scene { 1 => frogs_draw(x, data, mut own), 2 => sky_draw(x, data, mut own), _ => runner_draw(x, data, mut own) }
+        match scene { 1 => frogs_draw(x, data, mut own), 2 => sky_draw(x, data, mut own), _ => runner_draw(x, data, mut own, bin, topo, mut mem) }
         expose(sub, subs)
     }
 }
