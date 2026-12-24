@@ -75,3 +75,4 @@ card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=
 - Shirts are simulated as cloth and rest on the trousers and straps, but not on themselves; trousers only follow the legs. Hems can look a little ragged close up.
 - In the middle of the splash the edge of the water can look like a drawn outline for a few frames.
 - Small highlights on wet leaves can sparkle.
+- Close-up hair is drawn as three or four fine strands for each one that is simulated, so nearby strands move alike.

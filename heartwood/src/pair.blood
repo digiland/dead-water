@@ -101,7 +101,7 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
     let way = way_of(pair_walker(shot, true), std.f32.max(t, 0.0) + 0.1)
     let z = way_look(way.z, t)
     let base = RunTake {
-        steps: run_steady(0.0, 0.0, 0, 3), time: t, man: false, eye: vec(0.0, 1.3, 0.0), aim: vec(0.0, 1.0, 0.0), key: vec(-0.80, 0.52, -0.20).normalize_or_zero(), key_col: vec(10.4, 8.9, 6.4), fill: 0.52, wet: 0.45, split: 11.0, lit_wide: 2.3,
+        steps: run_steady(0.0, 0.0, 0, 3), time: t, man: false, eye: vec(0.0, 1.3, 0.0), aim: vec(0.0, 1.0, 0.0), key: vec(-0.76, 0.50, 0.16).normalize_or_zero(), key_col: vec(10.0, 8.7, 6.4), fill: 0.80, wet: 0.45, split: 11.0, lit_wide: 2.3,
         air: [0.024, 0.12, 6.5, 1.0], air_col: [0.19, 0.225, 0.175, 0.50], wood: [0.80, 4.6, 0.48, 0.0], beam: [0.0062, 24.0], soft: 0.030,
     }
     if shot == 41 {

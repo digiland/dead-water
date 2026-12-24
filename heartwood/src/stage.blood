@@ -410,9 +410,12 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
         let steps: f32 = if kind == CROP { 8.0 } else { 6.0 }
         let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.55 } else { if kind == LASH { 0.0 } else { 0.62 } } }
         set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
-        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.034, 0.0170, 0.0095, 0.42] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
+        set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.034, 0.0170, 0.0095, 0.42] } else if kind == CROP { [0.150, 0.066, 0.034, 0.46] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
         set("uFurB", [grey, if kind == DOWN { 0.22 } else { 1.0 }, wet, 0.0])
-        Skin.strands(count, (steps.to_u32() + 1) * 2)
+        // Lashes and down are fine enough already.
+        let kids: u32 = if m.fov < 19.5 && (kind == BROW || kind == BEARD || kind == CROP) { 3 } else { 1 }
+        set1("uKids", kids.to_f32())
+        Skin.strands(count * kids, (steps.to_u32() + 1) * 2)
     }
     if !her { return }
     Gl.use_program(long)
@@ -424,7 +427,9 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     let k = 1.0 - 0.36 * wet
     set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.39, 0.24, wet)])
     set("uFurB", [0.0, 1.0, wet, 0.6 - 0.2 * wet])
-    Skin.strands(MANY.to_u32(), 66)
+    let kids: u32 = if m.fov < 19.5 { 4 } else { 1 }
+    set1("uKids", kids.to_f32())
+    Skin.strands(MANY.to_u32() * kids, 66)
 }
 
 /// Shadows a head throws on itself, for the key, the rim and eight patches of forest.
