@@ -1,0 +1,14 @@
+namespace wood
+
+/// Draws one exposure of a savannah shot into `R_SCENE`.
+pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    let _ = q; let _ = bin; let _ = topo; let _ = mem; let _ = own
+    Gl.clear(0.10 + 0.05 * std.f32.sin(x.t), 0.08, 0.06, 1.0)
+}
+
+/// How its frames are developed: exposure, fade, title.
+pub fn savannah_take(shot: u32, t: f32) -> Take {
+    let m = Take {}
+    if shot % 100 == 20 { m.card = smooth(0.3, 0.9, t) }
+    m
+}

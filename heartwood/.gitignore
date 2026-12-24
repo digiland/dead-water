@@ -13,3 +13,5 @@ time.js
 data/ict-facekit
 push.sh
 frames-*/
+__pycache__/
+frames-*

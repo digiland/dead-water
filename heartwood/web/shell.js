@@ -112,11 +112,14 @@ export async function open(canvas, wasm, people, extra = []) {
   let both; const pair = () => both ??= [3, 4].flatMap(k => { const data = room(extra[k].byteLength / 4); f32(...data).set(new Float32Array(extra[k])); return data; });
   // The ninja has his own six million numbers, his suit and his moves.
   let nin; const ninja = () => nin ??= [extra[2], null, extra[5], extra[6]].flatMap(b => { if (!b) return room(5700000); const data = room(b.byteLength / 4); f32(...data).set(new Float32Array(b)); return data; });
+  // Each trailer has numbers of its own to work in, and may draw people from any of the files.
+  const worlds = {}, files = {}, file = k => files[k] ??= (() => { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); return data; })();
+  const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6)].flat();
   const film = {
     gl, errors, ex, all, skip, scenes, f32,
     resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
     length, pick,
-    sub(shot, t, frame, i, n) { if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { if (i === 0 && shot < 7) ex.wood_plate(shot, t, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },
+    sub(shot, t, frame, i, n) { if (shot >= 300) ex.wood_world(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...world(shot / 100 | 0)); else if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { if (i === 0 && shot < 9) ex.wood_plate(shot, t, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },
     develop(shot, t, frame) { ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
     time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 1, 2); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
     frame(shot, t, n) { const f = Math.round(t * 24); for (let i = 0; i < n; i++) film.sub(shot, t, f, i, n); film.develop(shot, t, f); },

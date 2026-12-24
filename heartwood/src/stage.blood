@@ -608,7 +608,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         Gl.clear(0.0, 0.0, 0.0, 0.0)
         Gl.state(0, OPAQUE)
         Gl.use_program(P_COPY)
-        tex("uTex", 2, if shot < 7 { PLATE } else { R_BACK })
+        tex("uTex", 2, if shot < 9 { PLATE } else { R_BACK })
         set1("uGain", 1.0)
         Gl.fill()
         Gl.state(1, OPAQUE)
@@ -793,7 +793,7 @@ pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
         }
         Gl.state(0, OPAQUE)
         Gl.bind(0)
-        if m.card > 0.0 { Page.card(std.bytes.of_str("0.22 HEARTWOOD").view_of()) }
+        if m.card > 0.0 { Page.card(std.bytes.of_str(match shot / 100 { 3 => "0.22 LAST LIGHT", 4 => "0.22 SANDLIGHT", 5 => "0.22 MANGO SEASON", 6 => "0.22 NINE BELLS", _ => "0.22 HEARTWOOD" }).view_of()) }
         Gl.use_program(P_FILM)
         tex("uTex", 2, R_SUM)
         tex("uBloom", 3, R_RISE)

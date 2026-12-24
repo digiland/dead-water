@@ -22,6 +22,126 @@ film: [
   [42, 3.65], // and they run
   [6, 6.4],  // she lets the breath go; the title
 ],
+// The five trailers, two minutes each, from trailers/scripts.py.
+city: [
+  [300, 7], // The city at dusk from above, lights coming on
+  [301, 5], // Rain on a windscreen, wipers
+  [302, 6], // A small red car waits under a bridge
+  [303, 5], // The driver looks at the case on the seat
+  [304, 5], // Blue lights in the mirror
+  [305, 4], // The wheels spin
+  [306, 6], // The chase begins: down a wide avenue
+  [307, 6], // Through traffic, low on the bumper
+  [308, 5], // Inside the car: hands on the wheel
+  [309, 5], // Police cars slide round a corner
+  [310, 6], // A tunnel: lights streaking
+  [311, 5], // The chief on the radio
+  [312, 6], // A narrow market street, boxes flying
+  [313, 6], // From above: three police cars close in
+  [314, 5], // The driver sees the raised bridge
+  [315, 7], // The jump, slowed
+  [316, 5], // Landing, sparks
+  [317, 6], // The police stop at the edge
+  [318, 7], // The car stops at a hospital; the case is handed over
+  [319, 7], // The driver, alone, sirens coming; hands on the wheel
+  [320, 6], // Title
+],
+desert: [
+  [400, 8], // Endless dunes at sunrise, the shadow of a plane
+  [401, 6], // The plane, low over the sand
+  [402, 6], // Inside the hold: soldiers in two rows
+  [403, 5], // A young soldier turns a photograph over
+  [404, 6], // The captain leans in
+  [405, 5], // The cockpit; the horizon goes brown
+  [406, 7], // A wall of sand a kilometre high
+  [407, 5], // Red light in the hold; they stand
+  [408, 5], // The plane shakes; hands on straps
+  [409, 6], // The ramp opens on light
+  [410, 7], // They jump, slowed
+  [411, 6], // Parachutes over the dunes
+  [412, 6], // Boots on sand, a line of figures on a ridge
+  [413, 6], // An empty mud-brick village, a door moving
+  [414, 6], // A lantern in a window
+  [415, 6], // The doctor and the children in the cellar
+  [416, 6], // They run for the plane as the storm comes
+  [417, 6], // The plane rolls, wheels in sand
+  [418, 6], // The captain is the last, hand held out
+  [419, 3], // Black
+  [420, 3], // Title
+],
+savannah: [
+  [500, 8], // The savannah before sunrise, one tree, a small house
+  [501, 6], // The father counts coins at a table by lamplight
+  [502, 5], // The son is already dressed, waiting
+  [503, 6], // They walk the red road with a handcart; giraffes far off
+  [504, 7], // The fruit market wakes: colours, crates, awnings
+  [505, 6], // The father bargains
+  [506, 5], // The son smells a mango and nods
+  [507, 6], // The crates are loaded on a small bus roof
+  [508, 6], // The bus on the red road, dust, sunrise
+  [509, 6], // Father and son on the back step, laughing
+  [510, 6], // The bus breaks down
+  [511, 6], // They push the cart the rest of the way
+  [512, 6], // They build the stall: poles, cloth, a painted sign
+  [513, 6], // The son stacks mangoes in a pyramid
+  [514, 6], // Nobody stops. Long shadows
+  [515, 6], // Rain clouds; the father looks at the coins
+  [516, 6], // One woman stops
+  [517, 6], // She buys one mango; tastes it
+  [518, 5], // A queue behind her
+  [519, 3], // The son grins
+  [520, 3], // Title
+],
+bells: [
+  [600, 7], // A mountain temple in mist, a great bell
+  [601, 5], // Only his eyes
+  [602, 6], // Training at dawn: strikes against a wooden post
+  [603, 5], // He falls on wet stone
+  [604, 5], // The master looks down at him
+  [605, 6], // Up again: kicks in the rain, slowed
+  [606, 6], // Balancing on posts over water, cape in the wind
+  [607, 5], // Hands binding with cloth
+  [608, 6], // He runs across roofs at night
+  [609, 6], // Lanterns go out one by one
+  [610, 6], // The rival in red waits in the courtyard
+  [611, 6], // They circle
+  [612, 6], // First exchange: fast blocks
+  [613, 6], // High kick caught
+  [614, 6], // A leap, slowed, cape open
+  [615, 6], // Both thrown back, both rise
+  [616, 6], // Close: both breathing hard
+  [617, 6], // They run at each other
+  [618, 6], // Both in the air, slowed, about to strike
+  [619, 3], // Black; one bell
+  [620, 6], // Title
+],
+stag: [
+  [700, 8], // Dawn over the canopy; the bird crosses
+  [701, 6], // The cabin in its clearing, smoke, first light
+  [702, 7], // Outside the cabin she draws her bow; the arrow misses the target
+  [703, 6], // He corrects her elbow
+  [704, 5], // Her eye along the arrow; she looses; it strikes the middle
+  [705, 6], // Night in the cabin: he lays a piece of carved antler on the table
+  [706, 6], // They walk into the trees with bows
+  [707, 5], // A huge hoofprint filling with rain
+  [708, 5], // Frogs go quiet and leap
+  [709, 5], // Her eyes: something moved
+  [710, 7], // The storm front takes the forest
+  [711, 6], // He runs
+  [712, 5], // The boot in the puddle, slowed
+  [713, 5], // He finds her in the rain
+  [714, 5], // She has seen it, behind him
+  [715, 8], // The stag steps out of the mist, antlers like living branches
+  [716, 6], // Both bows drawn
+  [717, 6], // The stag looks at her, very close
+  [718, 6], // Slowly she lowers her bow; he lowers his
+  [719, 4], // It is gone; leaves settle
+  [720, 3], // Title
+],
+talk: [
+  [7, 5.1],  // a test of speech: hers
+  [8, 8.3],  // and his
+],
 ninja: [
   [55, 2.2], // only his eyes; the cape in the wind
   [50, 3.0], // strikes, and a turn that throws the cape round

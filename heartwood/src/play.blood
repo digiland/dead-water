@@ -101,6 +101,7 @@ fn hold(mut m: Take, t: f32, seed: f32, much: f32) {
 
 /// What happens at time `t` of a shot. Shots from 100 on are portraits for checking the look.
 pub fn play(shot: u32, t: f32) -> Take {
+    if shot >= 300 { return world_take(shot, t) }
     if shot >= 100 { return portrait(shot, t) }
     if shot >= 30 { return runner_take(shot, t) }
     if shot >= 20 { return sky_take(shot, t) }
@@ -112,6 +113,8 @@ pub fn play(shot: u32, t: f32) -> Take {
         3 => downpour(t),
         4 => found(t),
         5 => seen(t),
+        7 => she_speaks(t),
+        8 => he_speaks(t),
         _ => after(t),
     }
 }
@@ -353,6 +356,43 @@ fn seen(t: f32) -> Take {
     m.env = [0.27, 0.62, 0.0, 0.0]
     m.wind = vec(6.0 + 10.0 * std.f32.sin(t * 1.7), 0.0, 3.0)
     m.exposure = 1.06
+    m
+}
+
+/// Her line, in the rain: "You came back."
+fn she_speaks(t: f32) -> Take {
+    let m = seen(3.0)
+    m.act.face = [0.0; 64]
+    m.act.yaw = 0.10 + 0.05 * drift(t * 0.9, 3.0) - 0.10 * smooth(1.6, 2.2, t) + 0.12 * smooth(2.9, 3.5, t)
+    m.act.pitch = 0.0
+    m.act.roll = -0.03 + 0.05 * smooth(2.8, 3.6, t)
+    feel(mut m.act, GRIEF, 0.42 + 0.20 * smooth(2.4, 3.2, t) - 0.25 * smooth(4.0, 4.6, t))
+    feel(mut m.act, RELIEF, 0.30 * (1.0 - smooth(1.4, 2.2, t)) + 0.42 * smooth(3.9, 4.7, t))
+    glance(mut m.act, t, [(0.0, 0.0, 0.0), (1.35, -0.16, -0.08), (2.05, 0.02, 0.0), (3.05, 0.08, -0.10), (3.80, 0.0, 0.0)])
+    blink(mut m.act, std.f32.max(blinked(t, 1.33), blinked(t, 3.02)))
+    speak(mut m.act, 7, t, 1.0)
+    m.eye = vec(0.72 - 0.05 * t, -0.16, 7.3 - 0.16 * t)
+    m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
+    hold(mut m, t, 7.0, 0.6)
+    m
+}
+
+/// His line, under the first rain: "That is no ordinary storm."
+fn he_speaks(t: f32) -> Take {
+    let m = first_drops(4.2)
+    m.act.face = [0.0; 64]
+    m.act.yaw = -0.26 + 0.38 * smooth(2.6, 3.4, t) + 0.03 * drift(t * 0.8, 5.0)
+    m.act.pitch = -0.06 * (1.0 - smooth(2.5, 3.3, t))
+    m.act.roll = 0.0
+    feel(mut m.act, HEED, 0.35)
+    feel(mut m.act, WILL, 0.30 + 0.25 * smooth(6.2, 6.8, t))
+    feel(mut m.act, GRIEF, 0.16)
+    glance(mut m.act, t, [(0.0, -0.20, 0.14), (1.30, -0.10, 0.16), (2.55, 0.10, 0.0), (4.70, 0.02, -0.03), (6.10, 0.06, 0.0)])
+    blink(mut m.act, std.f32.max(blinked(t, 2.52), std.f32.max(blinked(t, 4.72), blinked(t, 6.12))))
+    speak(mut m.act, 8, t, 1.0)
+    m.eye = vec(1.30 - 0.04 * t, -0.28, 7.8 - 0.14 * t)
+    m.focus = m.eye.distance(vec(0.0, 0.0, 0.2))
+    hold(mut m, t, 3.0, 0.7)
     m
 }
 

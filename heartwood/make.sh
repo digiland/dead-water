@@ -28,9 +28,19 @@ frames) # Every frame at full quality. Frames already in frames/ are kept, so it
 video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundtrack.
   frames=frames from=0 long=106.25 to=out/heartwood.mp4
   if [ "${CUT:-}" = ninja ]; then frames=frames-ninja from=57 long=14.1 to=out/ninja.mp4; fi
+  if [ "${CUT:-}" = talk ]; then frames=frames-talk from=0 long=13.4 to=out/talk.mp4; fi
+  for n in city desert savannah bells stag; do if [ "${CUT:-}" = "$n" ]; then frames=frames-$n from=0 long=120 to=out/$n.mp4; fi; done
   node farm.js check || { echo "draw them first: ./make.sh frames"; exit 1; }
-  [ -f out/soundtrack.wav ] || { echo "make the sound first: ./make.sh sound"; exit 1; }
-  ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i out/soundtrack.wav -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \
+  sound=out/soundtrack.wav
+  case "${CUT:-}" in city|desert|savannah) sound=trailers/mix/$CUT.m4a ;; bells) sound=trailers/mix/ninja.m4a ;; stag) sound=trailers/mix/heartwood.m4a ;; esac
+  [ -f "$sound" ] || { echo "make the sound first: ./make.sh sound"; exit 1; }
+  # The two spoken lines, each at the start of its shot, over the rain from behind her close-up.
+  if [ "${CUT:-}" = talk ]; then
+    sound=out/talk.wav
+    ffmpeg -loglevel error -y -ss 72.4 -t 13.4 -stream_loop 1 -i out/nature.wav -i speech/voice/7.wav -i speech/voice/8.wav -filter_complex \
+      "[0]volume=0.35[r];[1]aresample=48000,pan=stereo|c0=c0|c1=c0[a];[2]aresample=48000,adelay=5100:all=1,pan=stereo|c0=c0|c1=c0[b];[r][a][b]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.9[o]" -map "[o]" "$sound"
+  fi
+  ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i "$sound" -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
 *) sed -n 2p "$0"; exit 2 ;;

@@ -1,0 +1,63 @@
+namespace wood
+
+// Speaking: the sounds of a line, from `line`, become movements of the jaw and lips.
+
+/// Jaw, lips drawn back, teeth shown, rounded, pushed forward, pressed, lower lip under the teeth, upper lip rolled.
+fn shape(k: u32) -> [f32; 8] {
+    match k {
+        1 => [0.000, 0.00, 0.00, 0.00, 0.06, 0.46, 0.30, 0.24],
+        2 => [0.035, 0.05, 0.10, 0.00, 0.00, 0.00, 0.62, 0.00],
+        3 => [0.085, 0.10, 0.34, 0.00, 0.00, 0.00, 0.00, 0.00],
+        4 => [0.055, 0.16, 0.42, 0.00, 0.00, 0.00, 0.00, 0.00],
+        5 => [0.100, 0.10, 0.24, 0.00, 0.00, 0.00, 0.00, 0.00],
+        6 => [0.050, 0.00, 0.30, 0.52, 0.20, 0.00, 0.00, 0.00],
+        7 => [0.080, 0.00, 0.18, 0.26, 0.30, 0.00, 0.00, 0.00],
+        8 => [0.055, 0.00, 0.00, 0.26, 0.72, 0.00, 0.00, 0.00],
+        9 => [0.200, 0.00, 0.06, 0.46, 0.34, 0.00, 0.00, 0.00],
+        10 => [0.300, 0.16, 0.26, 0.00, 0.00, 0.00, 0.00, 0.00],
+        11 => [0.165, 0.08, 0.22, 0.00, 0.00, 0.00, 0.00, 0.00],
+        12 => [0.170, 0.30, 0.30, 0.00, 0.00, 0.00, 0.00, 0.00],
+        13 => [0.075, 0.42, 0.34, 0.00, 0.00, 0.00, 0.00, 0.00],
+        _ => [0.0; 8],
+    }
+}
+
+/// Moves the mouth for whatever is being said at `t`. `force` is how strongly the words are shaped.
+pub fn speak(mut a: Act, shot: u32, t: f32, force: f32) {
+    let s = line(shot)
+    // Lips are ready a little before the sound is heard.
+    let now = t + 0.045
+    let sum: [f32; 8] = [0.0; 8]
+    let all: f32 = 0.0
+    let stress: f32 = 0.0
+    for i in 0..s.len() / 3 {
+        let from = s[i * 3]
+        let long = s[i * 3 + 1]
+        let k = s[i * 3 + 2].to_u32()
+        // Neighbouring sounds run into each other, but lips that have to meet do meet.
+        let edge: f32 = if k == 1 || k == 2 { 0.050 } else { 0.075 }
+        if now < from - edge || now > from + long + edge { if k > 8 { stress += lean_on(t, from, long) }; continue }
+        let w = smooth(from - edge, from + 0.02, now) * smooth(from + long + edge, from + long - 0.02, now) * (if k == 1 || k == 2 { 3.2 } else { 1.0 }) + 0.0001
+        // A sound that is over in a moment is never fully shaped.
+        let full = if k == 1 || k == 2 { 1.0 } else { 0.62 + 0.38 * clamp01(long / 0.13) }
+        let q = shape(k)
+        for j in 0..8u64 { sum[j] += q[j] * w * full }
+        all += w
+        if k > 8 { stress += lean_on(t, from, long) }
+    }
+    if all > 0.0 {
+        let to: [u64; 8] = [OPEN, STRETCH, PART, FUNNEL, POUT, PRESS, ROLL_LOWER, ROLL_UPPER]
+        for j in 0..8u64 { a.face[to[j]] = a.face[to[j]] + sum[j] / all * force }
+    }
+    // The head dips and the brows lift on the words that matter.
+    let much = std.f32.min(stress, 1.0) * force
+    a.pitch += 0.030 * much
+    a.face[BROW_L] = a.face[BROW_L] + 0.16 * much
+    a.face[BROW_R] = a.face[BROW_R] + 0.13 * much
+}
+
+/// How much weight a long vowel carries at `t`.
+fn lean_on(t: f32, from: f32, long: f32) -> f32 {
+    let d = (t - from - long * 0.4) / 0.20
+    smooth(0.10, 0.30, long) * std.f32.exp(0.0 - d * d)
+}

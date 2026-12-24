@@ -76,6 +76,15 @@ CUT=ninja GPU=1 ./make.sh frames 4   # frames-ninja/
 CUT=ninja ./make.sh video            # out/ninja.mp4
 ```
 
+Lip sync has a test of its own, one line each. `speech/lines.json` names the recordings and their words; `speech/align.py` finds when each sound is made and writes `src/lines.blood`, and `src/speech.blood` turns the sounds into mouth shapes. After changing a line, run `align.py` and then `build.sh`:
+
+```sh
+CUT=talk GPU=1 ./make.sh frames 4    # frames-talk/
+CUT=talk ./make.sh video             # out/talk.mp4
+```
+
+Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them together into `trailers/mix/`. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
+
 If the graphics card drops out, the worker stops and starts again rather than saving black frames, and `video` refuses to run while frames are missing.
 
 Frames that already exist are skipped, so empty `frames/` after pulling a change. The first line each run prints names the device it draws with; if it says SwiftShader, the graphics
