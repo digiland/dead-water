@@ -125,6 +125,8 @@ struct Deed {
     grip: f32 = 0.0
     /// Carries the bow.
     bow: bool = true
+    /// Turns the bow hand must add so that the bow clears the body.
+    clear: [math.Vec3; 3] = [math.Vec3.new(1.0, 0.0, 0.0), math.Vec3.new(0.0, 1.0, 0.0), math.Vec3.new(0.0, 0.0, 1.0)]
 }
 
 struct Posed { bones: Vec<math.Mat4>, yaw: f32, pitch: f32, roll: f32 }
@@ -208,8 +210,8 @@ fn reach_at(d: [f32], him: bool, t: f32) -> Reach {
     let axis = nock.sub(point).normalize_or_zero()
     let shoulder = run_joint(d, 8 + side * 9)
     let wrist = run_joint(d, 10 + side * 9)
-    let hold = hand_hold(d, side).sub(wrist)
-    let near = nock.sub(axis.scale(0.118))
+    let hold = hand_pinch(d, side).sub(wrist)
+    let near = nock.sub(axis.scale(0.135))
     // Fingers back over the shoulder, thumb down the shaft; then up; then over and forward.
     let back = reach_turn(d, side, vec(0.0 - sg * 0.25, -0.28, -0.95), axis.neg())
     let high = reach_turn(d, side, vec(sg * 0.10, 0.75, -0.55), axis.neg().add(vec(0.0, 0.0, 0.42)))
@@ -227,8 +229,27 @@ fn reach_at(d: [f32], him: bool, t: f32) -> Reach {
     Reach { wrist: w, turn: r }
 }
 
-/// Every bone at one instant.
+/// Every bone at one instant, with the bow kept out of the body: posed once to see where it would
+/// go, then again with the wrist turned to suit.
 fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Posed {
+    let first = pair_pose_(d, mv, w, v, deed, t)
+    if !deed.bow { return first }
+    let side: u64 = if w.him { 1 } else { 0 }
+    let m = first.bones[BONE_BOW]
+    let hold = m.transform_point3(vec(0.0, 0.845, 0.0))
+    let pts: Vec<math.Vec3> = []
+    for i in 0..15u64 {
+        let e = i.to_f32() / 7.0 - 1.0
+        if e.abs() < 0.13 { continue }
+        let y = e * 0.76
+        for z in [0.0 - 0.135 * std.f32.pow(e.abs(), 2.1), -0.14] { pts.push(m.transform_vector3(vec(0.0, y, z))) }
+    }
+    let r = held_clear(body_caps(d, first.bones, side), hold, pts, 0.030)
+    let again = Deed { clear: [r.x_axis, r.y_axis, r.z_axis], ..deed }
+    pair_pose_(d, mv, w, v, again, t)
+}
+
+fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Posed {
     let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
     let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
     let k = way_look(v.run, t)
@@ -282,7 +303,7 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         // An arm with a bow in it swings less and hangs straighter.
         if side != draws && deed.bow { r_fo = turn_mix(r_fo, turn_mix(r_up, r_fo, 0.42), 0.4 + 0.6 * k) }
         // Room between the hands and the shirt tails.
-        let wide = math.Mat3.from_axis_angle(chest.z_axis, sg * (if w.him { 0.05 } else { 0.12 }) * (1.0 - 0.6 * k))
+        let wide = math.Mat3.from_axis_angle(chest.z_axis, sg * (if w.him { 0.05 } else { 0.12 }) * (1.0 - 0.6 * k) + (if side != draws && deed.bow { sg * mix(if w.him { 0.17 } else { 0.10 }, 0.13, k) } else { 0.0 }))
         r_up = wide.mul(r_up)
         r_fo = wide.mul(r_fo)
         let a = hand_axes(d, side)
@@ -327,10 +348,11 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         if side != draws && deed.bow {
             // The wrist keeps the bow steady: dipping ahead in a walk, lifted a little in a run.
             let is_ = r_ha.mul_vec3(a.y_axis.scale(0.88).add(a.x_axis.scale(0.47))).normalize_or_zero()
-            let want = vec(sg * 0.10, mix(-0.24, 0.26, k), 0.93).normalize_or_zero()
+            let want = vec(0.0 - sg * 0.12 * k + sg * 0.04 * (1.0 - k), mix(-0.24, 0.22, k), 0.93).normalize_or_zero()
             let turn = is_.cross(want)
             let off = std.f32.atan2(turn.length(), is_.dot(want))
             if off > 0.001 { r_ha = math.Mat3.from_axis_angle(turn.normalize_or_zero(), std.f32.min(off * 0.8, 0.95)).mul(r_ha) }
+            r_ha = math.Mat3.from_cols(deed.clear[0], deed.clear[1], deed.clear[2]).mul(r_ha)
         }
         m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
         m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
@@ -395,7 +417,14 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
             let down = get3(d, marks + 3).sub(get3(d, marks)).normalize_or_zero()
             let a = hand_axes(d, draws)
             let r = run_turn(a.y_axis.scale(-0.88).add(a.x_axis.scale(0.47)).normalize_or_zero(), a.z_axis, down, down.cross(vec(1.0, 0.0, 0.0)).normalize_or_zero())
-            m[BONE_ARROW] = m[13 + draws * 6].mul(math.Mat4.from_mat3_translation(r, hand_hold(d, draws).sub(r.mul_vec3(get3(d, marks).add(down.scale(0.16))))))
+            let nip = m[13 + draws * 6].transform_point3(hand_pinch(d, draws))
+            let hang = m[13 + draws * 6].transform_vector3(r.mul_vec3(down))
+            let pts: Vec<math.Vec3> = []
+            for i in 0..12u64 { let s = -0.17 + 0.80 * i.to_f32() / 11.0; if s.abs() > 0.06 { pts.push(hang.scale(s)) } }
+            // It stays pinched and swings clear of leg, belt and beard.
+            let off = held_clear(body_caps(d, m, draws), nip, pts, 0.020)
+            let whole = off.mul(math.Mat3.from_cols(m[13 + draws * 6].transform_vector3(r.x_axis), m[13 + draws * 6].transform_vector3(r.y_axis), m[13 + draws * 6].transform_vector3(r.z_axis)))
+            m[BONE_ARROW] = math.Mat4.from_mat3_translation(whole, nip.sub(whole.mul_vec3(get3(d, marks).add(down.scale(0.17)))))
         }
     }
     Posed { bones: m, yaw, pitch, roll }

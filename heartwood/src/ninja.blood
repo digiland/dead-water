@@ -217,8 +217,6 @@ const CAPE_F: u64 = 2210000
 const CAPE_STEP: f32 = 0.0083333333
 const CAPE_LONG: f32 = 1.24
 
-struct Cap { a: math.Vec3, b: math.Vec3, r: f32 }
-
 /// What the cape can lie on.
 fn cape_caps(d: [f32], m: Vec<math.Mat4>) -> Vec<Cap> {
     let out: Vec<Cap> = []
@@ -499,6 +497,8 @@ fn ninja_draw(x: Expose, d: [f32], lp: [f32], bin: [f32], topo: [u32], mut mem: 
     let late = ninja_pose(d, lp, x.shot, when - 0.03).bones
     let part = ninja_cloth(d, lp, x.shot, when, mut own)
     run_dress(d, now.bones, late, run_bends(d, now.bones), when, RUN_FLOW, CLOTH[0], part.0, mut own)
+    let step = 0.5 / 24.0 / x.subs.to_f32()
+    if x.shot != 59 { run_smear(d, now.bones, ninja_pose(d, lp, x.shot, when + step).bones, ninja_set(d, lp, x.shot, x.t + step).eye.sub(m.eye), m.eye, c.px, RUN_FLOW, mut own) }
     Skin.flow(NIN_S, own[RUN_FLOW..RUN_FLOW + d[0].to_u64() * 6])
     cape_lay(part.1, mut own)
     Skin.flow(NIN_S_CAPE, own[CAPE_F..CAPE_F + CAPE_CW * CAPE_CH * 6])

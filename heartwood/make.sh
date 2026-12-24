@@ -14,9 +14,9 @@ film) # The Blood program, as WebAssembly.
 sound)
   (cd soundtrack && blood build --release wood.main -o ../out/sound)
   ./out/sound ;;
-frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card; EXPOSURES=16 is smoother.
-  n=${2:-2}; pids=()
-  for ((i = 0; i < n; i++)); do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-6}" "$i" "$n" & pids+=($!); done
+frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card, and takes 24 exposures a frame.
+  n=${2:-2}; pids=(); subs=6; if [ -n "${GPU:-}" ]; then subs=24; fi
+  for ((i = 0; i < n; i++)); do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$i" "$n" & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p"; done ;;
 video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundtrack.
   frames=frames from=0 long=106.25 to=out/heartwood.mp4

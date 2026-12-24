@@ -13,6 +13,7 @@ const P_HAIR: u32 = 10
 const P_HAIRSHADE: u32 = 11
 const P_CLOTH: u32 = 12
 const P_COPY: u32 = 13
+const P_RESOLVE: u32 = 1710
 const P_DOWN: u32 = 14
 const P_UP: u32 = 15
 const P_FILM: u32 = 16
@@ -84,6 +85,7 @@ pub fn wood_start(bin: [f32], mut topo: [u32], mut mem: [f32]) {
         program(P_PROP, VS_PROP, "$LIGHT$FS_PROP")
         program(P_LEAF, VS_FULL, "$LIGHT$FS_LEAF")
         program(P_COPY, VS_FULL, FS_COPY)
+        program(P_RESOLVE, VS_FULL, FS_RESOLVE)
         program(P_DOWN, VS_FULL, FS_DOWN)
         program(P_UP, VS_FULL, FS_UP)
         program(P_FILM, VS_FULL, FS_FILM)
@@ -685,9 +687,22 @@ fn expose(sub: u32, subs: u32) needs { Gl } {
     Gl.bind(R_SUM)
     if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
     Gl.state(0, ADD)
+    Gl.use_program(P_RESOLVE)
+    tex("uTex", 2, R_SCENE)
+    set1("uBack", 0.0)
+    set1("uGain", 1.0 / subs.to_f32())
+    Gl.fill()
+    if sub + 1 < subs { return }
+    // The last one: let the highlights up again, by way of the scene's own picture.
+    Gl.state(0, OPAQUE)
+    Gl.bind(R_SCENE)
+    set1("uBack", 1.0)
+    tex("uTex", 2, R_SUM)
+    Gl.fill()
+    Gl.bind(R_SUM)
     Gl.use_program(P_COPY)
     tex("uTex", 2, R_SCENE)
-    set1("uGain", 1.0 / subs.to_f32())
+    set1("uGain", 1.0)
     Gl.fill()
 }
 

@@ -336,8 +336,8 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
             // Behind the knee, and rings of slack below it.
             let bend = bends[side + 2]
             let back = 0.5 - 0.5 * std.f32.cos(a)
-            h = 0.011 * bend * std.f32.sin(u * 13.0 + 1.2 * std.f32.sin(a * 2.0) + 1.0) * std.f32.exp(0.0 - u * u * 1.3) * (0.15 + 0.85 * back)
-            h += 0.004 * bend * std.f32.sin(u * 7.0 + a * 1.5) * smooth(0.3, 1.2, u.abs())
+            h = 0.0055 * bend * std.f32.sin(u * 13.0 + 1.2 * std.f32.sin(a * 2.0) + 1.0) * std.f32.exp(0.0 - u * u * 1.3) * (0.15 + 0.85 * back)
+            h += 0.0018 * bend * std.f32.sin(u * 7.0 + a * 1.5) * smooth(0.3, 1.2, u.abs())
         } else if d[at].abs() > d[6] && u < 2.0 {
             let bend = bends[side]
             h = 0.008 * bend * std.f32.sin(u * 15.0 + 1.5 * std.f32.sin(a + 0.5)) * std.f32.exp(0.0 - u * u * 1.6)
@@ -352,6 +352,46 @@ fn run_dress(d: [f32], now: Vec<math.Mat4>, late: Vec<math.Mat4>, bends: [f32; 4
     if shirt > 0 { strap_lay(d, cloth, flow, mut own) }
     for v in 0..n { set3at(mut own, flow + v * 6 + 3, vec(0.0, 0.0, 0.0)) }
     run_normals(d, n, flow, mut own)
+}
+
+/// Stretches arms, legs, bow and arrow along the way they move before the next exposure, so that one
+/// exposure ends where the next begins. Without it a thin string that moves fast shows as several
+/// strings side by side, and a swinging hand as several hands. The string is also never drawn thinner than a pixel; `pixel` is how wide one is a
+/// metre away.
+fn run_smear(d: [f32], now: Vec<math.Mat4>, soon: Vec<math.Mat4>, drift: math.Vec3, eye: math.Vec3, pixel: f32, flow: u64, mut own: [f32]) {
+    for v in 0..d[0].to_u64() {
+        let at = RUN_POINTS + v * RUN_WIDE
+        let who = d[at + 3].to_u64()
+        let b = who & 63
+        let p = get3(d, at)
+        let f = flow + v * 6
+        let q = get3(own, f)
+        let n = get3(own, f + 3)
+        if b != 61 && b != 62 {
+            // The trunk and head hardly move against the picture; shoulders and hips share the difference.
+            let ws = d[at + 4].to_u64()
+            let go = vec(0.0, 0.0, 0.0)
+            for k in 0..3u64 {
+                let c = (who >> (k * 6)) & 63
+                let w = ((ws >> (k * 8)) & 255).to_f32() / 255.0
+                if w < 0.01 || c < 8 || c == RUN_QUIVER { continue }
+                go = go.add(soon[c].transform_point3(p).sub(now[c].transform_point3(p)).sub(drift).scale(w))
+            }
+            let far = go.length()
+            if far > 0.0004 { set3at(mut own, f, q.add(go.scale(clamp01(n.dot(go) / far * 3.0)))) }
+            continue
+        }
+        let go = soon[b].transform_point3(p).sub(now[b].transform_point3(p)).sub(drift)
+        let thick: f32 = if b == 61 { 0.008 } else { 0.020 }
+        if std.f32.floor(d[at + 5]) == 12.0 {
+            let r = std.f32.max(0.0018, 0.55 * pixel * q.distance(eye))
+            q = q.add(n.scale(r - 0.0018))
+            thick = 2.0 * r
+        }
+        let far = go.length()
+        if far > thick && n.dot(go) > 0.0 { q = q.add(go.scale(1.0 - thick / far)) }
+        set3at(mut own, f, q)
+    }
 }
 
 fn run_normals(d: [f32], n: u64, flow: u64, mut own: [f32]) {
@@ -461,7 +501,7 @@ void main(){
   else if(mat<6.5){ c=vec3(.064,.031,.015)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*17.).b-.5)*.0005-.0010*wt(abs(a)-.82,.05); ro=mix(.72,.38,wet); f0=.030; }
   else if(mat<7.5){ c=vec3(.070,.034,.016)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*13.).b-.5)*.0007-.0016*wt(sin(a*.5),.03); ro=mix(.74,.40,wet); f0=.030; }
   else if(mat<8.5){ c=vec3(.16,.095,.045)*(.7+.5*n2.r); ro=.45; }
-  else if(mat<9.5){ float bar=noise(vec3(u*.35,a*.04,rp.x*2.)).r; c=mix(vec3(.26,.24,.21),vec3(.060,.045,.033),smoothstep(.45,.55,bar)); c*=.8+.3*sin(u*150.-a*30.)*near; ro=.6; thru=c*.5; }
+  else if(mat<9.5){ float bar=noise(vec3(u*.35,a*.04,rp.x*2.)).r; c=mix(vec3(.44,.41,.36),vec3(.125,.095,.068),smoothstep(.45,.55,bar)); c*=.8+.3*sin(u*150.-a*30.)*near; ro=.6; thru=c*.5; }
   else if(mat<10.5){ c=vec3(.20,.17,.12); ro=.34; f0=.45; }
   else if(mat<11.5){ float g=noise(vec3(q.x*9.,q.y*.7,q.z*9.)).r; c=mix(vec3(.115,.052,.020),vec3(.225,.120,.050),smoothstep(.3,.7,g)); c*=mix(1.,.55,smoothstep(.0,.02,q.z+.135*pow(abs(q.y)/.76,2.1))); h+=(g-.5)*.0006; ro=.30; f0=.045; }
   else if(mat<12.5){ c=vec3(.20,.18,.14); ro=.7; }
@@ -1918,6 +1958,10 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32], bin: [f32], topo: [u3
         let part: f32 = 0.0
         if faced { part = run_shirt(data, m, x.shot, mut own) }
         run_dress(data, bones, late, bends, m.time, RUN_FLOW, if faced { CLOTH[1] } else { 0 }, part, mut own)
+        let next = run_take(x.shot, x.t + 0.5 / 24.0 / x.subs.to_f32())
+        let soon = run_pose(data, next.steps, next.mind, next.time)
+        soon[BONE_ARROW] = bones[BONE_ARROW]
+        run_smear(data, bones, soon, next.eye.sub(m.eye), m.eye, c.px, RUN_FLOW, mut own)
         Skin.flow(RUN_S_MAN, own[RUN_FLOW..RUN_FLOW + data[0].to_u64() * 6])
     }
 

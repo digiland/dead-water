@@ -358,6 +358,8 @@ fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mu
         for b in 0..RUN_BONES { late[b] = carry.mul(late[b]) }
         let part = pair_shirt(q, x.shot, him, v, x.t, mut own)
         run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, PAIR_FLOW[i], CLOTH[i], part, mut own)
+        let step = 0.5 / 24.0 / x.subs.to_f32()
+        run_smear(d, now.bones, pair_stand(d, q.moves, x.shot, him, v, x.t + step).bones, pair_set(x.shot, x.t + step).eye.sub(m.eye), m.eye, c.px, PAIR_FLOW[i], mut own)
         Skin.flow(PAIR_S[i], own[PAIR_FLOW[i]..PAIR_FLOW[i] + d[0].to_u64() * 6])
         if !him { pair_keep_up(q, x.shot, v, x.t, mut mem) }
         posed.push(now)

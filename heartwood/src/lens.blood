@@ -11,6 +11,14 @@ pub const FS_COPY: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain; void main(){ vec4 c=texture(uTex,uv); o=vec4(min(c.rgb,vec3(400.))*uGain,c.a); }
 "#
 
+/// Exposures are averaged after pressing down the highlights, and let up again at the end. Averaged as
+/// they are, one glint in one exposure would outweigh all the others, and bright edges would be jagged.
+pub const FS_RESOLVE: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain,uBack; const float K=3.;
+void main(){ vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb; float m=max(c.r,max(c.g,c.b));
+  if(uBack>.5) o=vec4(c/max(1.-m/K,.0075),1.); else { c=min(c,vec3(400.)); m=min(m,400.); o=vec4(c/(1.+m/K)*uGain,1.); } }
+"#
+
 pub const FS_DOWN: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst;
 vec3 s(vec2 k){ vec3 c=texture(uTex,uv+k*uPx).rgb; return uFirst>.5?c/(1.+max(c.r,max(c.g,c.b))*.02):c; }

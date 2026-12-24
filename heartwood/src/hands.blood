@@ -7,16 +7,17 @@ const BONE_ARROW: u64 = 61
 const BONE_BOW: u64 = 62
 
 /// How far each joint is folded, in degrees from the knuckle out: thumb, first two fingers, last two.
-pub struct Grip { thumb: [f32; 3], point: [f32; 3], rest: [f32; 3] }
+/// `lean` is how far the thumb folds sideways, toward the little finger, as against out of the palm.
+pub struct Grip { thumb: [f32; 3], point: [f32; 3], rest: [f32; 3], lean: f32 = 0.75 }
 
 /// Hanging easy, reaching, pinching an arrow, and closed round a bow.
 pub fn grip_easy() -> Grip { Grip { thumb: [6.0, 12.0, 14.0], point: [22.0, 30.0, 18.0], rest: [32.0, 38.0, 24.0] } }
 pub fn grip_open() -> Grip { Grip { thumb: [-14.0, 4.0, 4.0], point: [6.0, 14.0, 8.0], rest: [14.0, 20.0, 12.0] } }
-pub fn grip_pinch() -> Grip { Grip { thumb: [14.0, 26.0, 26.0], point: [54.0, 62.0, 30.0], rest: [70.0, 82.0, 46.0] } }
-pub fn grip_fist() -> Grip { Grip { thumb: [22.0, 34.0, 36.0], point: [66.0, 80.0, 46.0], rest: [72.0, 84.0, 48.0] } }
+pub fn grip_pinch() -> Grip { Grip { thumb: [14.1, 23.8, 22.3], point: [41.4, 43.9, 21.5], rest: [58.0, 68.0, 40.0] } }
+pub fn grip_fist() -> Grip { Grip { thumb: [50.0, 47.5, 14.0], point: [67.4, 37.5, 43.8], rest: [74.0, 14.0, 60.0], lean: 1.19 } }
 
 pub fn grip_mix(a: Grip, b: Grip, k: f32) -> Grip {
-    let g = Grip { thumb: a.thumb, point: a.point, rest: a.rest }
+    let g = Grip { thumb: a.thumb, point: a.point, rest: a.rest, lean: mix(a.lean, b.lean, k) }
     for i in 0..3u64 { g.thumb[i] = mix(a.thumb[i], b.thumb[i], k); g.point[i] = mix(a.point[i], b.point[i], k); g.rest[i] = mix(a.rest[i], b.rest[i], k) }
     g
 }
@@ -35,7 +36,10 @@ fn hand_axes(d: [f32], side: u64) -> math.Mat3 {
 /// Where something held in the fist passes through it, at rest.
 fn hand_hold(d: [f32], side: u64) -> math.Vec3 {
     let a = hand_axes(d, side)
-    finger_joint(d, side, 1, 0).lerp(finger_joint(d, side, 3, 0), 0.4).add(a.z_axis.scale(0.030)).add(a.x_axis.scale(0.020))
+    let wrist = run_joint(d, 10 + side * 9)
+    let long = finger_joint(d, side, 2, 0).distance(wrist)
+    // Inside the closed fingers, against the palm.
+    wrist.add(a.x_axis.scale(0.72 * long)).add(a.y_axis.scale(0.008)).add(a.z_axis.scale(0.25 * long))
 }
 
 /// Folds the fingers of one hand, whose own bone is already in place.
@@ -50,7 +54,7 @@ fn hand_bones(d: [f32], mut m: Vec<math.Mat4>, side: u64, g: Grip) {
             let h = finger_joint(d, side, f, j)
             let dir = finger_joint(d, side, f, j + 1).sub(h).normalize_or_zero()
             // The thumb folds across the palm rather than into it.
-            let axis = dir.cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(0.75)) } else { a.z_axis }).normalize_or_zero()
+            let axis = dir.cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(g.lean)) } else { a.z_axis }).normalize_or_zero()
             let deg = if f == 0 { g.thumb[j] } else if f < 3 { g.point[j] } else { g.rest[j] + (if f == 4 { 4.0 } else { 0.0 }) }
             base = base.add(turn.mul_vec3(h.sub(from)))
             from = h
@@ -60,4 +64,72 @@ fn hand_bones(d: [f32], mut m: Vec<math.Mat4>, side: u64, g: Grip) {
             m[FIN + side * 14 + f * 3 + j] = hand.mul(run_bone(turn, h, base))
         }
     }
+}
+
+/// Where the tips of the thumb and first two fingers are when the hand is closed by `g`, about the resting hand.
+fn hand_tips(d: [f32], side: u64, g: Grip) -> [math.Vec3; 3] {
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, math.Mat4.from_scale(math.Vec3.splat(1.0)))
+    hand_bones(d, mut m, side, g)
+    let tip = [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)]
+    for f in 0..3u64 { tip[f] = m[FIN + side * 14 + f * 3 + 2].transform_point3(finger_joint(d, side, f, 3)) }
+    tip
+}
+
+/// Where a thin shaft lies when it is pinched: between the pads of the thumb and first two fingers.
+fn hand_pinch(d: [f32], side: u64) -> math.Vec3 {
+    let t = hand_tips(d, side, grip_pinch())
+    t[0].lerp(t[1].lerp(t[2], 0.4), 0.5)
+}
+
+struct Cap { a: math.Vec3, b: math.Vec3, r: f32 }
+
+/// The body in rounded pieces, clothes and all, without the arm on `side`.
+fn body_caps(d: [f32], m: Vec<math.Mat4>, side: u64) -> Vec<Cap> {
+    let him = run_joint(d, 6).y > 1.52
+    let k: f32 = if him { 1.0 } else { 0.86 }
+    let hips = m[0].transform_point3(run_joint(d, 12).lerp(run_joint(d, 21), 0.5))
+    let neck = m[5].transform_point3(run_joint(d, 5))
+    let out: Vec<Cap> = []
+    // Two abreast, as a trunk is wider than it is deep.
+    for q in 0..2u64 {
+        let j = 12 + q * 9
+        let hip = m[0].transform_point3(run_joint(d, j)).lerp(hips, 0.25)
+        out.push(Cap { a: hip, b: hip.add(neck.sub(hips).scale(0.72)), r: 0.130 * k })
+        let c = 20 + q * 4
+        out.push(Cap { a: m[c].transform_point3(run_joint(d, j)), b: m[c].transform_point3(run_joint(d, j + 1)), r: 0.112 * k })
+        out.push(Cap { a: m[c + 1].transform_point3(run_joint(d, j + 1)), b: m[c + 1].transform_point3(run_joint(d, j + 2)), r: 0.082 * k })
+    }
+    out.push(Cap { a: neck, b: m[7].transform_point3(run_joint(d, 6).add(vec(0.0, 0.10, 0.02))), r: 0.115 * k })
+    let o = 1 - side
+    out.push(Cap { a: m[10 + o * 6].transform_point3(run_joint(d, 8 + o * 9)), b: m[10 + o * 6].transform_point3(run_joint(d, 9 + o * 9)), r: 0.070 * k })
+    out.push(Cap { a: m[11 + o * 6].transform_point3(run_joint(d, 9 + o * 9)), b: m[11 + o * 6].transform_point3(run_joint(d, 11 + o * 9)), r: 0.055 * k })
+    out
+}
+
+/// The least turn about the hand that takes every point of something held clear of the body.
+/// `pts` are measured from the hand, already in the world's directions.
+fn held_clear(caps: Vec<Cap>, hold: math.Vec3, pts: Vec<math.Vec3>, room: f32) -> math.Mat3 {
+    let turn = math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))
+    for _ in 0..40u64 {
+        let sum = vec(0.0, 0.0, 0.0)
+        let worst: f32 = 0.0
+        for o in pts {
+            let arm = turn.mul_vec3(o)
+            let p = hold.add(arm)
+            for c in caps {
+                let g = c.b.sub(c.a)
+                let u = clamp01(p.sub(c.a).dot(g) / std.f32.max(g.dot(g), 0.00001))
+                let away = p.sub(c.a.add(g.scale(u)))
+                let l = std.f32.max(away.length(), 0.0001)
+                let deep = c.r + room - l
+                if deep <= 0.0 { continue }
+                worst = std.f32.max(worst, deep)
+                sum = sum.add(arm.cross(away.scale(deep / l)).scale(1.0 / arm.dot(arm)))
+            }
+        }
+        let a = sum.length()
+        if worst < 0.002 || a < 0.00001 { break }
+        turn = math.Mat3.from_axis_angle(sum.scale(1.0 / a), std.f32.min(a, 0.06)).mul(turn)
+    }
+    turn
 }
