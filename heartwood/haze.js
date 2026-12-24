@@ -1,6 +1,0 @@
-const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path');const dir=__dirname+'/web',[shot,t0,n]=process.argv.slice(2,5).map(Number),skip=process.argv[5]||'',out=process.argv[6],N=process.argv[7]||4;
-const s=http.createServer((q,r)=>{const f=path.join(dir,q.url.slice(1));if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.js':'text/javascript','.html':'text/html','.wasm':'application/wasm'}[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(0,async()=>{
- const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:960,height:402}});p.on('pageerror',e=>console.log(e.message));
- await p.goto(`http://localhost:${s.address().port}/lab.html`);await p.evaluate(()=>window.boot);
- for(let i=0;i<n;i++){const u=await p.evaluate(([s,t,k,N])=>{film.resize(960,402);film.skip.clear();k.split(',').filter(Boolean).forEach(x=>film.skip.add(+x));film.frame(s,t,+N);return film.gl.canvas.toDataURL('image/jpeg',.94)},[shot,t0+i/24,skip,N]);fs.writeFileSync(`out/${out}${i}.jpg`,Buffer.from(u.split(',')[1],'base64'))}
- await b.close();s.close()});

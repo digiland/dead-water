@@ -228,20 +228,6 @@ fn smooth_body(bin: [f32], b: Book, topo: [u32], a: Act, mut mem: [f32]) {
         }
     }
     finish(topo, n1, one, mut mem[FLOW..FLOW + n1.nv * 6])
-    if a.carve <= 0.0 { return }
-    // Carved brows are solid blocks standing off the face.
-    let rest: Vec<f32> = Vec.filled(n1.nv * 3, 0.0)
-    divide(topo, n0, 3, bin[b.rest..b.rest + n0.nv * 3], mut rest, mut fans)
-    for v in 0..n1.nv {
-        let p = get3(rest, v * 3)
-        if p.z < -0.15 || p.y < 0.05 || p.y > 0.40 { continue }
-        let u = along_brow(p.x.abs())
-        if u < -0.02 || u > 1.02 { continue }
-        let half = 0.037 * (1.0 - 0.50 * smooth(0.40, 1.0, u))
-        let k = smooth(half + 0.007, half - 0.009, (p.y - arch(clamp01(u)) + 0.014).abs()) * smooth(-0.02, 0.02, u) * smooth(1.02, 0.97, u)
-        if k > 0.0 { let to = get3(one, v * 3).add(get3(mem, FLOW + v * 6 + 3).scale(0.030 * k * a.carve)); set3at(mut one, v * 3, to) }
-    }
-    finish(topo, n1, one, mut mem[FLOW..FLOW + n1.nv * 6])
 }
 
 /// Where one eye points, in the head's own space. The eyes turn in slightly to meet at arm's length.
@@ -384,11 +370,10 @@ fn person(m: Take, t: f32) needs { Gl } {
         clamp01((f[BROW_L] + f[BROW_R] + f[GRIEF_L] + f[GRIEF_R]) * 0.4), clamp01((f[FROWN_L] + f[FROWN_R]) * 0.5 + (f[GRIEF_L] + f[GRIEF_R]) * 0.22),
         clamp01((f[SLIT_L] + f[SLIT_R]) * 0.6), clamp01(f[SMILE]),
     ])
-    set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), if her { 0.7 } else { 0.9 }, if her { 0.78 } else { 0.25 }, 0.0])
+    set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), if her { 0.7 } else { 0.9 }, if her { 0.78 } else { 0.25 }, clamp01(f[OPEN] * 5.0 + f[PART] * 0.9 + f[SMILE] * 0.25)])
     set("uTone2", if her { [0.315, 0.18, 0.0, 0.0] } else { [0.315, 0.30, 0.0, 0.0] })
     set("uRoot", if her { [0.046, 0.0205, 0.0115, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
     set("uPaint", [0.012, 0.055, 0.050, 0.0])
-    set1("uCarve", a.carve)
     set("uMud", [m.mud, if her { 1.0 } else { -1.0 }, 0.0, 0.0])
 }
 
@@ -402,7 +387,7 @@ fn keep_up(shot: u32, t: f32, mut mem: [f32]) {
     let step: f32 = 1.0 / 96.0
     let want = (t / step + 0.5).to_u32()
     let done = mem[CLOCK + 1].to_u32()
-    if mem[CLOCK] != shot.to_f32() + 1.0 || done > want { settle(play(shot, 0.0).act, mut mem); mem[CLOCK] = shot.to_f32() + 1.0; done = 0 }
+    if mem[CLOCK] != shot.to_f32() + 1.0 || done > want { settle(play(shot, 0.0).act, mut mem); mem[CLOCK] = shot.to_f32() + 1.0; mem[PAIR_CLOCK] = 0.0; done = 0 }
     while done < want {
         done += 1
         let m = play(shot, done.to_f32() * step)
@@ -423,11 +408,12 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     tex("uFur", 3, T_FUR)
     for kind in 0..5u64 {
         let count = mem[note(a.who, kind) + 1].to_u32()
-        if count == 0 || (a.hood && kind != BROW && kind != LASH) || (a.carve > 0.5 && (kind == BROW || kind == DOWN)) { continue }
+        if count == 0 || (a.hood && kind != BROW && kind != LASH) { continue }
         let steps: f32 = if kind == CROP { 8.0 } else { 6.0 }
         let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.55 } else { if kind == LASH { 0.0 } else { 0.62 } } }
         set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
         set("uHair", if kind == DOWN { [0.30, 0.22, 0.15, 0.45] } else { if her { if kind == BROW { [0.052, 0.0265, 0.0150, 0.42] } else if kind == CROP { [0.235, 0.112, 0.060, 0.46] } else { [0.014, 0.0075, 0.0050, 0.42] } } else { [0.070, 0.059, 0.051, 0.50] } })
+        set1("uCurl", if kind == BEARD { 1.0 } else { 0.0 })
         set("uFurB", [grey, if kind == DOWN { 0.22 } else { 1.0 }, wet, 0.0])
         // Lashes and down are fine enough already.
         let kids: u32 = if m.fov < 19.5 && (kind == BROW || kind == BEARD || kind == CROP) { 3 } else { 1 }
@@ -442,7 +428,7 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     tex("uFur", 3, T_HAIR)
     set("uFurA", [32.0, NODES.to_f32(), 0.0068, 1.0])
     let k = 1.0 - 0.20 * wet
-    set("uHair", [0.074 * k, 0.0230 * k, 0.0085 * k, mix(0.39, 0.24, wet)])
+    set("uHair", [0.060 * k, 0.0235 * k, 0.0105 * k, mix(0.40, 0.24, wet)])
     set("uFurB", [0.0, 1.0, wet, 0.6 - 0.2 * wet])
     let kids: u32 = if m.fov < 19.5 { 4 } else { 1 }
     set1("uKids", kids.to_f32())
@@ -511,8 +497,8 @@ fn head_eyes(bin: [f32], b: Book, m: Take, sky: Sky, eye: math.Vec3, now: f32, j
     Gl.use_program(P_EYE)
     shine(m, sky, eye, now, jit)
     set_mat("uProj", vp)
-    set("uIris", if her { [0.150, 0.072, 0.024, 0.61] } else { [0.085, 0.140, 0.165, 0.56] })
-    set("uIris2", if her { [0.30, 0.150, 0.045, 0.0] } else { [0.24, 0.22, 0.13, 0.0] })
+    set("uIris", if her { [0.150, 0.072, 0.024, 0.61] } else { [0.056, 0.084, 0.094, 0.56] })
+    set("uIris2", if her { [0.30, 0.150, 0.045, 0.0] } else { [0.160, 0.140, 0.082, 0.0] })
     set1("uPupil", a.pupil)
     set1("uRed", a.red + (if her { 0.15 } else { 0.45 }))
     set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
@@ -622,7 +608,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         Gl.clear(0.0, 0.0, 0.0, 0.0)
         Gl.state(0, OPAQUE)
         Gl.use_program(P_COPY)
-        tex("uTex", 2, if shot % 300 < 7 || (shot >= 310 && shot < 320) { PLATE } else { R_BACK })
+        tex("uTex", 2, if shot < 7 { PLATE } else { R_BACK })
         set1("uGain", 1.0)
         Gl.fill()
         Gl.state(1, OPAQUE)

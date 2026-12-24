@@ -1,7 +1,7 @@
 # HEARTWOOD
 
 A short rainforest film, a little under two minutes, written in [Blood](https://github.com/vincentkoc/blood-anything) and drawn with WebGL 2.
-Watch [`heartwood.mp4`](heartwood.mp4).
+Watch [`heartwood.mp4`](heartwood.mp4). It is an earlier render; the code has moved on since.
 
 A young tracker hears something. A storm comes over the ridge, and the old hunter runs to find her. When it has passed they walk on together,
 until something ahead has them both reaching for an arrow.
@@ -50,7 +50,8 @@ JavaScript only passes WebGL calls through (`web/shell.js`) and saves frames (`f
 
 ## Build
 
-You need Blood, clang and lld, Node with Playwright, and ffmpeg.
+You need Blood 0.0.19, clang and lld 20, Node with Playwright, and ffmpeg. `runcast.sh`, `movecast.sh` and `build.sh` look for
+Blood in `/opt/bloodtc` first and then on your `PATH`.
 
 ```
 git clone https://github.com/USC-ICT/ict-facekit data/ict-facekit   # only needed for cast
@@ -60,19 +61,22 @@ bash movecast.sh    # web/moves.bin, web/leaps.bin
 ./make.sh film      # web/wood.wasm
 ./make.sh sound     # out/soundtrack.wav
 ./make.sh frames 2  # frames/, two workers; can be stopped and resumed
-GPU=1 EXPOSURES=16 ./make.sh frames 4   # the same on a graphics card, through Vulkan
+GPU=1 ./make.sh frames 4   # the same on a graphics card, through Vulkan
 ./make.sh video     # out/heartwood.mp4
 ```
 
-A frame is six to sixteen exposures averaged together, more where things move fast, which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
+A frame is six exposures averaged together, or twenty-four with `GPU=1` (`EXPOSURES=16` sets another number), which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
 
 The ninja has a clip of his own, under twelve seconds long, with the storm from the film's soundtrack behind it:
 
 ```
-CUT=ninja GPU=1 EXPOSURES=16 ./make.sh frames 4   # frames-ninja/
-CUT=ninja ./make.sh video                         # out/ninja.mp4
+./make.sh sound                      # once, if you have not made the film's sound yet
+CUT=ninja GPU=1 ./make.sh frames 4   # frames-ninja/
+CUT=ninja ./make.sh video            # out/ninja.mp4
 ```
+
+If the graphics card drops out, the worker stops and starts again rather than saving black frames, and `video` refuses to run while frames are missing.
 
 Frames that already exist are skipped, so empty `frames/` after pulling a change. The first line each run prints names the device it draws with; if it says SwiftShader, the graphics
 card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=31,33` draws only those shots (numbers in `web/edit.js`).

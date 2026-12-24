@@ -16,12 +16,19 @@ sound)
   ./out/sound ;;
 frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card, and takes 24 exposures a frame.
   n=${2:-2}; pids=(); subs=6; if [ -n "${GPU:-}" ]; then subs=24; fi
-  for ((i = 0; i < n; i++)); do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$i" "$n" & pids+=($!); done
-  for p in "${pids[@]}"; do wait "$p"; done ;;
+  # Marks left by a run that was cut off would make frames look taken.
+  rm -f "${OUT:-frames${CUT:+-$CUT}}"/*.claim "${OUT:-frames${CUT:+-$CUT}}"/*.part
+  one() { for try in 1 2 3 4; do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$1" "$n" && return 0; echo "worker $1 stopped, starting it again"; sleep 3; done; return 1; }
+  for ((i = 0; i < n; i++)); do one "$i" & pids+=($!); done
+  bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done
+  if [ -z "${SHOTS:-}${EVERY:-}" ]; then node farm.js check || { echo "run the same command again to draw them"; exit 1; }; fi
+  exit "$bad" ;;
 video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundtrack.
   frames=frames from=0 long=106.25 to=out/heartwood.mp4
   if [ "${CUT:-}" = ninja ]; then frames=frames-ninja from=57 long=11.8 to=out/ninja.mp4; fi
-  ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i out/soundtrack.wav -t "$long" -c:v libx264 -preset medium -crf 18 -maxrate 6500k -bufsize 13M \
+  node farm.js check || { echo "draw them first: ./make.sh frames"; exit 1; }
+  [ -f out/soundtrack.wav ] || { echo "make the sound first: ./make.sh sound"; exit 1; }
+  ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i out/soundtrack.wav -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
 *) sed -n 2p "$0"; exit 2 ;;

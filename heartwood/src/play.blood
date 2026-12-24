@@ -101,16 +101,6 @@ fn hold(mut m: Take, t: f32, seed: f32, much: f32) {
 
 /// What happens at time `t` of a shot. Shots from 100 on are portraits for checking the look.
 pub fn play(shot: u32, t: f32) -> Take {
-    // From 300 on: the same shots with the carved face; 310 to 317, one feeling each.
-    if shot >= 300 {
-        let m = if shot >= 310 && shot < 320 { mood(shot - 310, t) } else { play(shot - 300, t) }
-        m.act.carve = 1.0
-        // A carved face says more with less, so what it does say is larger, and its lids are heavy.
-        for i in 0..64u64 { m.act.face[i] = m.act.face[i] * 1.22 }
-        blink(mut m.act, std.f32.max(0.24 * (1.0 - clamp01(m.act.face[WIDE_L] * 1.6)), blinked(t, 0.10)))
-        m.act.sweat = m.act.sweat * 0.35
-        return m
-    }
     if shot >= 100 { return portrait(shot, t) }
     if shot >= 30 { return runner_take(shot, t) }
     if shot >= 20 { return sky_take(shot, t) }
@@ -158,7 +148,6 @@ fn listening(t: f32) -> Take {
     m.wind = vec(14.0 + 10.0 * std.f32.sin(t * 1.3), 0.0, 4.0 * std.f32.sin(t * 2.1))
     m.leaf = [1.0, 0.0, t, 0.0]
     m.exposure = 0.98
-    m.fade = ramp(0.0, 0.7, t)
     m
 }
 
@@ -249,15 +238,15 @@ fn downpour(t: f32) -> Take {
     tremble(mut m.act, t, ramp(2.1, 2.7, t) * (1.0 - ramp(3.4, 3.8, t)))
     feel(mut m.act, WILL, 1.20 * pop(3.75, 4.2, t))
     glance(mut m.act, t, [(0.0, 0.05, -0.30), (0.75, 0.10, -0.12), (1.35, -0.05, 0.0), (2.2, 0.16, -0.04), (2.75, 0.02, -0.13), (3.62, -0.03, 0.0), (4.6, 0.0, 0.0)])
-    blink(mut m.act, std.f32.max(std.f32.max(blinked(t, 0.72), blinked(t, 1.62)), std.f32.max(blinked(t, 2.70), std.f32.max(blinked(t, 3.02), blinked(t, 3.58)))))
+    blink(mut m.act, std.f32.max(blinked(t, 0.72), std.f32.max(blinked(t, 2.70), blinked(t, 3.58))))
     breathe(mut m.act, t, 0.72, mix(1.0, 0.5, ramp(3.6, 4.6, t)))
     m.act.sweat = 0.8
     m.act.rain = 0.55 + 0.45 * ramp(0.0, 1.8, t)
-    m.act.wet = 0.10 + 0.90 * ramp(0.1, 3.3, t)
+    m.act.wet = 0.42 + 0.58 * clamp01(t / 5.4)
     m.act.red = 0.75
     m.act.pupil = mix(0.44, 0.33, ramp(3.4, 4.6, t))
     m.rain = 1.0
-    m.mud = 0.62 * (1.0 - ramp(0.2, 3.4, t))
+    m.mud = 0.62 * (1.0 - clamp01((t - 0.2) / 5.4))
     let k = smooth(0.0, 5.8, t)
     m.eye = vec(mix(0.95, 0.42, k), mix(-0.30, -0.16, k), mix(8.9, 7.1, k))
     m.aim = vec(0.03, mix(-0.20, -0.08, k), -0.2)
@@ -357,7 +346,7 @@ fn seen(t: f32) -> Take {
     m
 }
 
-/// It passes. She lets the breath go.
+/// It has passed, and the run is over. Still damp, she lets the breath go.
 fn after(t: f32) -> Take {
     let m = Take {}
     m.act.yaw = mix(-0.42, -0.30, ramp(1.6, 2.8, t))
@@ -373,11 +362,11 @@ fn after(t: f32) -> Take {
     m.act.face[OPEN] = m.act.face[OPEN] + 0.10 * ramp(0.9, 1.2, t) * (1.0 - ramp(1.7, 2.3, t))
     m.act.face[PART] = m.act.face[PART] + 0.25 * ramp(0.8, 1.2, t) * (1.0 - ramp(1.8, 2.4, t))
     m.act.sweat = 0.5
-    m.act.rain = 0.95 - 0.35 * ramp(0.0, 3.8, t)
-    m.act.wet = 1.0
+    m.act.rain = 0.24
+    m.act.wet = 0.42
     m.act.red = 0.55
     m.act.pupil = 0.29
-    m.rain = 0.45 * (1.0 - ramp(0.0, 3.0, t))
+    m.rain = 0.0
     let k = t / 3.8
     m.eye = vec(mix(2.30, 2.05, k), -0.14, mix(8.6, 8.9, k))
     m.aim = vec(mix(-0.10, 0.02, k), -0.22, -0.35)
@@ -386,50 +375,14 @@ fn after(t: f32) -> Take {
     m.lens = 0.080
     hold(mut m, t, 5.0, 0.8)
     m.key = vec(-0.42, 0.52, 0.30).normalize_or_zero()
-    m.key_col = vec(8.0, 6.6, 4.4).scale(0.35 + 0.65 * ramp(0.4, 2.6, t))
+    m.key_col = vec(6.4, 5.3, 3.6).scale(0.35 + 0.65 * ramp(0.4, 2.6, t))
     m.rim = vec(-0.62, 0.48, -0.62).normalize_or_zero()
     m.rim_col = vec(14.0, 11.6, 7.6).scale(0.40 + 0.60 * ramp(0.2, 2.4, t))
     m.env = [0.63, 0.75 + 0.35 * ramp(0.4, 2.6, t), 0.0, 0.0]
     m.leaf = [0.7, 2.0, t, 0.0]
-    m.fade = 1.0 - ramp(3.2, 3.8, t)
+    m.fade = 1.0 - ramp(2.9, 4.1, t)
     // The title comes up out of the dark.
-    m.card = ramp(4.1, 4.7, t) * (1.0 - ramp(5.8, 6.35, t))
-    m
-}
-
-/// Her first close-up, held still, while one feeling comes over her in the first second.
-fn mood(which: u32, t: f32) -> Take {
-    let m = listening(1.9)
-    m.act = Act { sweat: 0.4, breath: 0.2 * std.f32.sin(t * 2.4) }
-    let k = pop(0.12, 0.55, t)
-    // Head: turn, nod, tilt. Eyes: across, up. Then a larger brow on one side.
-    let q: (f32, f32, f32, f32, f32, f32) = match which {
-        1 => (0.26, -0.02, -0.07, 0.34, 0.03, 0.55),
-        2 => (-0.04, -0.09, 0.03, 0.02, 0.05, 0.10),
-        3 => (0.10, 0.20, 0.11, -0.06, -0.26, 0.0),
-        4 => (-0.02, 0.13, 0.0, 0.05, 0.12, 0.0),
-        5 => (0.18, -0.07, 0.12, 0.10, 0.06, 0.10),
-        7 => (0.02, 0.02, 0.0, 0.10, 0.02, 0.0),
-        _ => (0.04, 0.0, 0.02, 0.06, 0.0, 0.0),
-    }
-    // The eyes go first; the head follows them.
-    let first = ramp(0.06, 0.16, t)
-    m.act.yaw = mix(0.04, q.0, k)
-    m.act.pitch = q.1 * k + 0.02
-    m.act.roll = q.2 * k
-    m.act.look_x = mix(0.06, q.3, first)
-    m.act.look_y = q.4 * first
-    feel(mut m.act, which, k)
-    m.act.face[BROW_L] = m.act.face[BROW_L] + q.5 * k
-    // Pushed further than flesh would go: sadness pulls the whole face down, resolve shuts the mouth hard.
-    let more: Vec<(u64, f32)> = match which {
-        3 => [(GRIEF_L, 0.45), (GRIEF_R, 0.40), (SAD, 0.55), (PART, -0.16)],
-        4 => [(FROWN_L, 0.45), (FROWN_R, 0.50), (PRESS, 0.60), (SAD, 0.18)],
-        _ => [],
-    }
-    for (i, x) in more { m.act.face[i] = m.act.face[i] + x * k }
-    m.act.pupil = mix(0.28, if which == 2 || which == 7 { 0.42 } else { 0.28 }, k)
-    m.fade = 1.0
+    m.card = ramp(4.2, 4.8, t) * (1.0 - ramp(5.8, 6.35, t))
     m
 }
 

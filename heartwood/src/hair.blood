@@ -353,7 +353,8 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
             let w = (1.0 - 0.55 * wet) * 0.120 * smooth(0.10, 0.7, s)
             let th = s * (9.5 + 2.0 * r) + lq * 2.4 + q * 0.9 + r_side
             p = p.add(vec(std.f32.cos(th), 0.25 * std.f32.sin(th * 0.7), std.f32.sin(th)).scale(w))
-            p = clear_of(mem, a, p, mix(0.036, 0.030, wet) + 0.016 * r)
+            // Wet locks lie over one another, some higher than others, with dark valleys between.
+            p = clear_of(mem, a, p, mix(0.036, 0.024, wet) + 0.016 * r + 0.040 * wet * std.f32.fract(lq * 7.3) * smooth(0.12, 0.5, s))
             set3at(mut lock, k, p)
         }
     }
@@ -369,7 +370,7 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
         let ph = r1 * 40.0
         let cut = 0.66 + 0.16 * r2 + 0.18 * mem[ROOTS + (GUIDES + c) * 8 + 6]
         // Thickness of the lock this hair belongs to, once water has gathered it.
-        let tube = vec(std.f32.cos(th), 0.0, std.f32.sin(th)).scale(0.004 + mix(0.024, 0.017, wet) * std.f32.sqrt(r1))
+        let tube = vec(std.f32.cos(th), 0.0, std.f32.sin(th)).scale(0.004 + mix(0.024, 0.014, wet) * std.f32.sqrt(r1))
         // Which way this hair faces on the outside of its lock.
         let out = get3(lock, (c * NODES + 6) * 3).sub(vec(0.0, 0.1, -0.6))
         let face = vec(std.f32.cos(th), 0.0, std.f32.sin(th)).scale(0.9).add(vec(out.x, 0.0, out.z).normalize_or_zero()).normalize_or_zero()
@@ -379,7 +380,7 @@ pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
             let j = if x.to_u64() + 1 < NODES { x.to_u64() } else { NODES - 2 }
             let p = get3(lock, (c * NODES + j) * 3).lerp(get3(lock, (c * NODES + j + 1) * 3), x - j.to_f32())
             let open = mix(mix(1.0, 0.34, smooth(0.0, 0.9, s)), 1.0 - smooth(0.0, 0.26, s), wet)
-            p = p.add(off.scale(open)).add(tube.scale(smooth(0.0, 0.3, s) * mix(1.45 - 1.05 * s * s, 1.0 - 0.7 * s, wet)))
+            p = p.add(off.scale(open)).add(tube.scale(smooth(0.0, 0.3, s) * mix(1.45 - 1.05 * s * s, 1.15 - 0.95 * s, wet)))
             let f = stray * smooth(0.05, 1.0, s)
             p = p.add(vec(std.f32.sin(s * 7.0 + ph) + 0.4 * std.f32.sin(s * 19.0 + ph * 1.7), 0.5 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(f * 0.17))
             let t = STRANDS + (h * NODES + i) * 4

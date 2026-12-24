@@ -126,10 +126,21 @@ struct Deed {
     /// Carries the bow.
     bow: bool = true
     /// Turns the bow hand must add so that the bow clears the body.
+    /// The turn that keeps the carried arrow off the body. Only used when `eased`.
+    swerve: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    eased: bool = false
     clear: [math.Vec3; 3] = [math.Vec3.new(1.0, 0.0, 0.0), math.Vec3.new(0.0, 1.0, 0.0), math.Vec3.new(0.0, 0.0, 1.0)]
 }
 
-struct Posed { bones: Vec<math.Mat4>, yaw: f32, pitch: f32, roll: f32 }
+struct Posed { bones: Vec<math.Mat4>, yaw: f32, pitch: f32, roll: f32, swerve: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+
+/// A turn as an axis whose length is the angle.
+fn turn_axis(r: math.Mat3) -> math.Vec3 {
+    let spin = vec(r.y_axis.z - r.z_axis.y, r.z_axis.x - r.x_axis.z, r.x_axis.y - r.y_axis.x)
+    let s = spin.length()
+    if s < 0.00001 { return vec(0.0, 0.0, 0.0) }
+    spin.scale(std.f32.atan2(s, r.x_axis.x + r.y_axis.y + r.z_axis.z - 1.0) / s)
+}
 
 fn leg_long(d: [f32]) -> f32 { run_joint(d, 12).distance(run_joint(d, 13)) + run_joint(d, 13).distance(run_joint(d, 14)) }
 
@@ -230,7 +241,7 @@ fn reach_at(d: [f32], him: bool, t: f32) -> Reach {
 }
 
 /// The turn that takes the bow clear of the body at one instant, as an axis times an angle.
-fn bow_clear(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> math.Vec3 {
+fn bow_clear(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> [math.Vec3; 2] {
     let first = pair_pose_(d, mv, w, v, deed, t)
     let side: u64 = if w.him { 1 } else { 0 }
     let m = first.bones[BONE_BOW]
@@ -243,10 +254,7 @@ fn bow_clear(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> math
         for z in [0.0 - 0.135 * std.f32.pow(e.abs(), 2.1), -0.14] { pts.push(m.transform_vector3(vec(0.0, y, z))) }
     }
     let r = held_clear(body_caps(d, first.bones, side), hold, pts, 0.030)
-    let spin = vec(r.y_axis.z - r.z_axis.y, r.z_axis.x - r.x_axis.z, r.x_axis.y - r.y_axis.x)
-    let s = spin.length()
-    if s < 0.00001 { return vec(0.0, 0.0, 0.0) }
-    spin.scale(std.f32.atan2(s, r.x_axis.x + r.y_axis.y + r.z_axis.z - 1.0) / s)
+    [turn_axis(r), first.swerve]
 }
 
 /// Every bone at one instant, with the bow kept out of the body: posed first to see where it would
@@ -259,19 +267,21 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
     let at = std.f32.floor(t / beat)
     let f = t / beat - at
     let sum = vec(0.0, 0.0, 0.0)
+    let sum2 = vec(0.0, 0.0, 0.0)
     let all: f32 = 0.0
     for i in 0..9u32 {
         let o = i.to_f32() - 4.0 + (1.0 - f)
         let g = std.f32.max(1.0 - o.abs() / 4.0, 0.0)
         if g <= 0.0 { continue }
-        sum = sum.add(bow_clear(d, mv, w, v, deed, (at + 1.0 + i.to_f32() - 4.0) * beat).scale(g))
+        let both = bow_clear(d, mv, w, v, deed, (at + 1.0 + i.to_f32() - 4.0) * beat)
+        sum = sum.add(both[0].scale(g))
+        sum2 = sum2.add(both[1].scale(g))
         all += g
     }
     let a = sum.scale(1.0 / all)
     let l = a.length()
-    if l < 0.0001 { return pair_pose_(d, mv, w, v, deed, t) }
-    let r = math.Mat3.from_axis_angle(a.scale(1.0 / l), l)
-    let again = Deed { clear: [r.x_axis, r.y_axis, r.z_axis], ..deed }
+    let r = if l < 0.0001 { math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0)) } else { math.Mat3.from_axis_angle(a.scale(1.0 / l), l) }
+    let again = Deed { clear: [r.x_axis, r.y_axis, r.z_axis], swerve: sum2.scale(1.0 / all), eased: true, ..deed }
     pair_pose_(d, mv, w, v, again, t)
 }
 
@@ -441,6 +451,7 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
     }
     m[RUN_QUIVER] = m[5]
     m[BONE_ARROW] = m[5]
+    let swerve = vec(0.0, 0.0, 0.0)
     if deed.held {
         // From the moment it is grasped the arrow goes where the hand goes.
         let q = reach_at(d, w.him, REACH_GRASP)
@@ -462,9 +473,16 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
             let pts: Vec<math.Vec3> = []
             for i in 0..12u64 { let s = long * (i.to_f32() / 11.0 - 0.45); if s.abs() > 0.06 { pts.push(flat.scale(s)) } }
             // It swings clear of leg, belt and beard.
-            whole = held_clear(body_caps(d, m, draws), nip, pts, 0.020).mul(whole)
+            if deed.eased {
+                let l = deed.swerve.length()
+                if l > 0.0001 { whole = math.Mat3.from_axis_angle(deed.swerve.scale(1.0 / l), l).mul(whole) }
+            } else {
+                let off = held_clear(body_caps(d, m, draws), nip, pts, 0.020)
+                swerve = turn_axis(off)
+                whole = off.mul(whole)
+            }
             m[BONE_ARROW] = math.Mat4.from_mat3_translation(whole, nip.sub(whole.mul_vec3(get3(d, marks).add(down.scale(long * 0.45)))))
         }
     }
-    Posed { bones: m, yaw, pitch, roll }
+    Posed { bones: m, yaw, pitch, roll, swerve }
 }
