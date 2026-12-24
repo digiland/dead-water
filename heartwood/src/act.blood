@@ -219,7 +219,9 @@ pub fn feel(mut a: Act, mood: u32, k: f32) {
 }
 
 /// Closes the lids: 0 open, 1 shut.
-pub fn blink(mut a: Act, k: f32) {
+pub fn blink(mut a: Act, wanted: f32) {
+    // Eyes at rest are never held fully open; the lid sits a little over the iris.
+    let k = std.f32.max(wanted, 0.17)
     a.face[SHUT_L] = std.f32.max(a.face[SHUT_L], k)
     a.face[SHUT_R] = std.f32.max(a.face[SHUT_R], k * 0.985)
     // Lids cannot be both wide and shut.

@@ -445,9 +445,9 @@ void main(){
     if(abs(q.x)>uShirtC.a&&u<2.){ hem=smoothstep(.80,.83,u); h+=hem*.0016-.0012*wt(u-.86,.012)-.0012*wt(u-1.11,.012); h+=(noise(vec3(u*1.7-a*.16,a*.3,.8)).g-.5)*.004*(1.-hem); }
     else { float fore=step(.05,q.z),pk=wt(q.x,.017)*fore*step(1.0,q.y); h+=pk*.0010-.0008*wt(abs(q.x)-.0145,.0012)*fore; for(int i=0;i<5;i++){ vec2 b=vec2(q.x,q.y-1.08-.075*float(i)); float r=length(b); if(q.z>.05&&r<.0075){ h+=.0022*smoothstep(.0075,.0055,r); c=mix(c,vec3(.05,.03,.018),.9); } } if(u>5.9) h+=.001*smoothstep(5.95,6.05,u);
       float yoke=wt(q.y-1.415+.05*abs(q.x),.0016)*step(q.z,0.); h-=.0014*yoke; }
-    vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.40,soak); ro=mix(.95,.60,soak); f0=.03; thru=c*.10;
+    vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.56,soak); ro=mix(.95,.52,soak); f0=.03; thru=c*.10;
   } else if(mat<2.5){ // trousers
-    c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.50,soak); ro=mix(.94,.62,soak); f0=.03; thru=c*.05;
+    c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.66,soak); ro=mix(.94,.54,soak); f0=.03; thru=c*.05;
     c=mix(c,vec3(.105,.075,.047)*(.7+.6*n2.r),clamp(mudline*.55+spat*.9,0.,1.)); 
   } else if(mat<3.5){ // boot leather
     c=vec3(.058,.029,.015)*(.6+.8*n1.r)*(.8+.4*n2.g); float aa=abs(a); float grain=noise(q*31.).b-.5; h+=grain*.0009*near+(noise(q*13.).b-.5)*.0012;
@@ -469,7 +469,9 @@ void main(){
   if(mat>2.5&&mat<5.5){ float low=smoothstep(.30,.0,q.y); float m=clamp(low*uWet.y*(.35+1.1*smoothstep(.35,.62,n1.g*.5+n2.g*.5))+spat*.5*uWet.y,0.,1.); c=mix(c,vec3(.098,.070,.043)*(.65+.7*n2.r),m); ro=mix(ro,.40,m*.8); h+=m*(noise(q*15.+.7).g-.4)*.003; }
   N=bump(N,wp,h); if(wet>.3&&mat<7.5){ float bead=smoothstep(.66,.80,noise(q*21.+.5).b)*near*step(.5,mat)*step(mat,2.5); ro=mix(ro,.10,bead*wet*.7); }
   float sh=shade(wp,N)*holes(wp); float under=clamp(.5+.5*N.y,0.,1.); ao*=mix(.45,1.,under);
-  o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh),wp),1.);
+  // Pale sky from behind and above picks his outline out of the trees, more so on wet cloth.
+  vec3 edge=vec3(.135,.170,.175)*pow(1.-clamp(abs(dot(N,V)),0.,1.),2.6)*(.35+.65*smoothstep(-.3,.6,N.y))*ao*(.35+.9*wet);
+  o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh)+edge,wp),1.);
 }
 "#
 
@@ -1540,7 +1542,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         let steps = run_steady(0.1, -24.0, -4, 26)
         let z = -24.0 + (t - 0.1) * RUN_STRIDE / RUN_BEAT
         let eye = vec(3.75 + 0.05 * std.f32.sin(t * 1.3), 1.02 + 0.05 * std.f32.sin(t * 1.9 + 1.0), z + 0.95 - 0.10 * t)
-        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_STRIDE / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.026, 0.16, 4.6, 1.0], air_col: [0.070, 0.105, 0.090, 0.55], wood: [0.50, 3.4, 0.24, 0.0], beam: [0.0050, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.45 }
+        return RunTake { steps, time: t, eye, aim: vec(0.0, 0.93 + 0.02 * std.f32.sin(t * 2.3), z + 0.12), fov: 30.0, lens: 0.035, focus: 3.85, split: 9.0, lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, key: vec(-0.80, 0.50, 0.10).normalize_or_zero(), pan: RUN_STRIDE / RUN_BEAT * 0.5 / 24.0, whip: true, clear: 2.5, mud: true, puffs: true, rain: [2600.0, 0.10, 0.0208, 0.9], air: [0.026, 0.16, 4.6, 1.0], air_col: [0.070, 0.105, 0.090, 0.55], wood: [0.50, 3.4, 0.24, 0.0], beam: [0.0050, 24.0], key_col: vec(6.4, 6.7, 6.3), fill: 1.05 }
     }
     if shot == 30 {
         // The first drops are slowed down; by the time he comes, the world runs at its own pace.
@@ -1572,7 +1574,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         return RunTake {
             steps, time: w, eye: vec(mix(0.86, 0.70, u), mix(0.125, 0.155, u), mix(1.02, 1.10, u)), aim: vec(0.03, mix(0.165, 0.185, u), 0.06), fov: 38.0, tilt: 0.02, lens: 0.0030, soft: 0.020, focus: 1.22, split: 5.0,
             key: vec(-0.50, 0.42, -0.76).normalize_or_zero(), lit_at: vec(0.0, 0.35, 0.05), lit_wide: 1.7, pool: true, burst, plops, tremor: [], pond: RunPond { x: 0.06, z: 0.12, wide: 1.8 }, spray: true,
-            rain: [900.0, 0.03, 0.0208 * 0.10, 0.8], rain_box: [4.0, 3.0], air: [0.024, 0.16, 2.0, 1.0], air_col: [0.075, 0.110, 0.095, 0.55], wood: [0.46, 3.4, 0.24, 0.0], beam: [0.0055, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.35,
+            rain: [900.0, 0.03, 0.0208 * 0.10, 0.8], rain_box: [4.0, 3.0], air: [0.024, 0.16, 2.0, 1.0], air_col: [0.075, 0.110, 0.095, 0.55], wood: [0.46, 3.4, 0.24, 0.0], beam: [0.0055, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.80,
         }
     }
     if shot == 33 {
@@ -1583,7 +1585,7 @@ fn run_take(shot: u32, t: f32) -> RunTake {
         let aim = vec(mix(0.10, 0.16, u), mix(1.12, 1.31, u) + 0.012 * std.f32.sin(t * 1.7), std.f32.max(z, 23.6) + 0.1)
         return RunTake {
             steps, time: t, mind: RunMind { breath: mix(0.9, 2.5, smooth(1.4, 2.6, t)), rate: 1.05, look_x: 0.18 * smooth(1.8, 2.6, t) - 0.98 * smooth(3.0, 3.9, t), look_y: 0.10 * smooth(2.6, 3.4, t), arms_up: 0.0 }, eye, aim, fov: mix(33.0, 20.5, u), lens: 0.022, focus: z - eye.z, split: 13.0,
-            lit_at: vec(0.0, 0.9, std.f32.min(z, 25.2)), lit_wide: 2.9, key: vec(0.60, 0.52, 0.62).normalize_or_zero(), rain: [2400.0, 0.15, 0.0208, 1.3], air: [0.018, 0.10, 6.0, 1.0], air_col: [0.070, 0.105, 0.090, 0.35], wood: [0.48, 3.4, 0.24, 0.0], beam: [0.0038, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.30, clear: 1.0, mud: true, puffs: true, blades: true,
+            lit_at: vec(0.0, 0.9, std.f32.min(z, 25.2)), lit_wide: 2.9, key: vec(0.60, 0.52, 0.62).normalize_or_zero(), rain: [2400.0, 0.15, 0.0208, 1.3], air: [0.018, 0.10, 6.0, 1.0], air_col: [0.070, 0.105, 0.090, 0.35], wood: [0.48, 3.4, 0.24, 0.0], beam: [0.0038, 24.0], key_col: vec(6.0, 6.1, 5.5), fill: 0.85, clear: 1.0, mud: true, puffs: true, blades: true,
         }
     }
     // For looking at him while building: 38 stands still and turns, 39 runs on the spot past the camera.
@@ -2043,6 +2045,82 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32], bin: [f32], topo: [u3
     }
     run_wetwork(m, c, light, jit, bones, data, x, mut own)
 }
+
+/// Where on the path a close-up is taken: the spot under the head, and which way the face looks.
+fn plate_spot(shot: u32) -> (f32, f32, f32) {
+    match shot {
+        0 => (0.35, -7.0, 0.55),
+        1 => (0.35, -7.0, 0.62),
+        2 => (0.10, 5.5, -0.50),
+        3 => (-0.20, 14.0, 0.42),
+        4 => (0.10, 27.6, -0.35),
+        5 => (-0.30, 21.0, 0.30),
+        _ => (0.20, -13.0, 0.60),
+    }
+}
+
+/// The real forest behind a close-up, drawn once a frame into `RUN_R_SOFT`. Heads are built ten
+/// units to the metre round their own origin, so the camera is carried over to where they stand.
+fn plate_take(m: Take, shot: u32, t: f32) -> RunTake {
+    let q = plate_spot(shot)
+    let turned = math.Mat4.from_rotation_y(q.2)
+    let head = vec(q.0, 1.60, q.1)
+    let eye = head.add(turned.transform_vector3(m.eye.scale(0.1)))
+    let aim = head.add(turned.transform_vector3(m.aim.scale(0.1)))
+    let ahead = aim.sub(eye).normalize_or_zero()
+    let key = turned.transform_vector3(m.rim).normalize_or_zero()
+    let sunny = shot < 2 || shot > 5
+    let mid = head.add(ahead.scale(4.5))
+    RunTake {
+        steps: [], man: false, time: t, eye, aim, fov: m.fov * 1.45, tilt: 0.0 - m.tilt, lens: 0.0, soft: 0.017, focus: eye.distance(head), split: 0.0,
+        key, key_col: m.rim_col.scale(if sunny { 1.15 } else { 0.62 }), lit_at: vec(mid.x, 0.8, mid.z), lit_wide: 5.0,
+        air: [if sunny { 0.026 } else { 0.034 }, 0.10, 2.0, 1.0], air_col: if sunny { [0.115, 0.135, 0.075, 0.55] } else { [0.062, 0.088, 0.082, 0.55] },
+        wood: if sunny { [0.62, 4.0, 0.30, 0.0] } else { [0.40, 3.0, 0.24, 0.0] }, wet: if sunny { 0.35 } else { 0.9 }, fill: 0.30,
+    }
+}
+
+pub fn runner_plate(shot: u32, x: Expose, own: [f32]) needs { Gl, Skin } {
+    let m = plate_take(play(shot, x.t), shot, x.t)
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let up = if m.key.y > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+    let r = m.lit_wide
+    let light = math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 24.0).mul(math.Mat4.look_to_rh(m.lit_at.add(m.key.scale(12.0)), m.key.neg(), up))
+    Gl.bind(RUN_R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(RUN_P_SETDEPTH)
+    set_mat("uProj", light)
+    set("uClip", open)
+    set("uSway", [0.030, m.time, 1.0, 0.0])
+    let near = RunCam { eye: vec(m.lit_at.x, 0.0, m.lit_at.z), dir: vec(0.0, 0.0, 0.0), right: vec(0.0, 0.0, 0.0), up, vp: light, wide: 0.0, px: 0.0 }
+    for k in [RUN_K_FERN, RUN_K_BROAD, RUN_K_LONG, RUN_K_TUFT, RUN_K_SPRAY] { run_kind(k, near, 0.0, r + 1.2, own) }
+    set("uSway", [0.0, 0.0, 0.0, 0.0])
+    for k in [RUN_K_TREE, RUN_K_POLE, RUN_K_ROOT] { run_kind(k, near, 0.0, r + 2.0, own) }
+    Gl.state(0, OPAQUE)
+    Gl.bind(RUN_R_ENV)
+    Gl.use_program(RUN_P_ENV)
+    tex("uNoise", 2, T_NOISE)
+    set3("uKey", m.key)
+    set("uWood", m.wood)
+    Gl.fill()
+    Gl.mips(RUN_R_ENV)
+    let still = run_camera(m, Expose { sub: 0, subs: 1, ..x }, 0.0)
+    Gl.bind(RUN_R_FAR)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(RUN_P_SKY)
+    run_shine(m, still, light, 0.5, open)
+    set_mat("uInv", still.vp.try_inverse() ?? still.vp)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+    // Nothing nearer than just behind the head.
+    run_set(m, still, light, 0.5, open, m.focus + 0.9, 95.0, own)
+    run_floor(m, still, light, 0.5, open)
+    Gl.state(0, OPAQUE)
+    run_blur(RUN_R_FAR, RUN_R_SOFT, x, still, m, m.soft, 0.0)
+}
+
+/// The blurred forest, for the close-ups to stand in front of.
+pub const PLATE: u32 = RUN_R_SOFT
 
 /// Blurs a half-size picture as the lens would: a wide sweep, then a small one that melts its dots together.
 fn run_blur(from: u32, to: u32, x: Expose, still: RunCam, m: RunTake, soft: f32, pan: f32) needs { Gl } {

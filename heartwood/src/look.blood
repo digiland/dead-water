@@ -134,9 +134,9 @@ void main(){
   if(tg2.w>.5) discard; vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N; N=bump(N,wp,creases(rp));
   float kl=lit(0,wp,.010,.028),rl=lit(1,wp,.010,.028); float nk=dot(N,uKey),nr=dot(N,uRim); vec3 E=uKeyCol*max(nk,0.)*kl+uRimCol*max(nr,0.)*rl;
   // Light that comes through thin parts, such as ears and nostrils.
-  float thin=smoothstep(.45,.9,tg.z)*step(.55,abs(rp.x))+.35*smoothstep(.5,.9,tg.w); if(thin>0.){ float tk=max(behind(0,wp-N*.03,vec2(0.)),0.),tr=max(behind(1,wp-N*.03,vec2(0.)),0.); vec3 ab=vec3(4.,14.,24.); E+=thin*(uKeyCol*exp(-ab*(tk+.03))*max(.2-nk,0.)+.35*uRimCol*exp(-ab*(tr+.03))*max(.2-nr,0.))*vec3(.8,.35,.25); }
+  float thin=smoothstep(.45,.9,tg.z)*step(.55,abs(rp.x)); if(thin>0.){ float tk=max(behind(0,wp-N*.03,vec2(0.)),0.),tr=max(behind(1,wp-N*.03,vec2(0.)),0.); vec3 ab=vec3(4.,14.,24.); E+=thin*(uKeyCol*exp(-ab*(tk+.03))*max(.2-nk,0.)+.35*uRimCol*exp(-ab*(tr+.03))*max(.2-nr,0.))*vec3(.8,.35,.25); }
   vec3 a=vec3(0.); for(int i=0;i<8;i++){ float nl=max(dot(N,uSkyD[i].xyz),0.); if(nl>0.) a+=envM(uSkyD[i].xyz,5.)*nl*mix(.28,1.,lit(i+2,wp,.018,.05)); } E+=a*uSkyD[0].w;
-  E+=envM(vec3(0.,-1.,0.),7.)*PI*(.5-.5*N.y)*.8;
+  E+=envM(vec3(0.,-1.,0.),7.)*PI*(.5-.5*N.y)*.8*(1.-.92*smoothstep(.5,.9,tg.w)*smoothstep(.15,-.45,N.y));
   o=vec4(E,length(uEye-wp));
 }
 "#
@@ -145,7 +145,7 @@ void main(){
 /// oily skin, sweat and rain.
 pub const FS_SKIN: str = r#"
 uniform vec3 uHeadUp; uniform sampler2D uSoak; uniform vec2 uSize; uniform float uScale,uBall;
-vec3 spread(float r){ vec3 d=vec3(.0125,.0056,.0034); return (exp(-r/d)+exp(-r/(3.*d)))/(8.*PI*d*max(r,.0008)); }
+vec3 spread(float r){ vec3 d=vec3(.0088,.0052,.0036); return (exp(-r/d)+exp(-r/(3.*d)))/(8.*PI*d*max(r,.0008)); }
 void main(){
   if(tg2.w>.5){ o=vec4(.010,.012,.008,1.); return; } vec3 N=normalize(wn),Vv=uEye-wp; float dist=length(Vv); vec3 V=Vv/dist; if(!gl_FrontFacing) N=-N;
   vec2 at=gl_FragCoord.xy/uSize; float px=uScale/dist; vec3 E=vec3(0.),W=vec3(0.); float r0=fract(hash(gl_FragCoord.xy)+uJit),r1=fract(hash(gl_FragCoord.yx+9.)+uJit*1.3247);
@@ -186,7 +186,7 @@ void main(){
   float k0=calm(0,wp,.020,.05,12),k1=calm(1,wp,.020,.05,8); vec3 a=vec3(0.); float open=0.,all=0.; for(int i=0;i<8;i++){ float nl=max(dot(N,uSkyD[i].xyz)*.8+.2,0.); float v=calm(i+2,wp,.04,.08,3); a+=envM(uSkyD[i].xyz,5.)*nl*mix(.35,1.,v); open+=v*nl; all+=nl; } open/=max(all,.01); a*=uSkyD[0].w;
   vec3 E=uKeyCol*k0*max(dot(N,uKey)*.7+.3,0.)+uRimCol*k1*max(dot(N,uRim)*.7+.3,0.)+a;
   // The upper lid's soft shadow, which seats the eye in the face.
-  float lidy=dot(normalize(lp),up); float under=1.-.62*smoothstep(.12,.52,lidy); vec3 q=normalize(lp);
+  float lidy=dot(normalize(lp),up); float under=1.-.74*smoothstep(.02,.50,lidy); vec3 q=normalize(lp);
   vec3 sc=vec3(.50,.47,.45); sc=mix(sc,vec3(.44,.27,.23),smoothstep(.62,.97,abs(q.x))*(.45+.4*uRed)); sc=mix(sc,vec3(.52,.30,.27),uRed*.35*smoothstep(-.05,-.45,lidy)); vec3 c=sc*E*under/PI; c*=1.-.22*smoothstep(.62,.98,abs(q.x));
   float edge=smoothstep(limb+.030,limb-.030,r); if(edge>0.){
     vec3 nl=normalize(vec3(lp.xy*1.35,.85)); vec3 rd=refract(-vl,nl,1./1.336); float t=(.76-lp.z)/min(rd.z,-.05); vec2 ip=(lp+rd*max(t,0.)).xy; float ri=length(ip)/limb,th=atan(ip.y,ip.x); vec2 cs=vec2(cos(th),sin(th)); float pu=uPupil; float u=clamp((ri-pu)/(1.-pu),0.,1.);
@@ -206,13 +206,13 @@ void main(){
 /// How a hair scatters light: off its surface, straight through, and off its far side.
 pub const HAIRLIGHT: str = r#"
 float bell(float b,float x){ return exp(-.5*x*x/(b*b))/(2.5066*b); }
-uniform vec4 uFurB;
+uniform vec4 uFurB; float lean=0.;
 vec3 strand(vec3 T,vec3 V,vec3 L,vec3 C,float rough,float sh){
   float sl=clamp(dot(T,L),-1.,1.),sv=clamp(dot(T,V),-1.,1.); float cd=cos((asin(sv)-asin(sl))*.5); vec3 lp=L-sl*T,vp=V-sv*T; float cp=dot(lp,vp)*inversesqrt(dot(lp,lp)*dot(vp,vp)+1e-4),ch=sqrt(clamp(.5+.5*cp,0.,1.)); float b=rough*rough,x=sl+sv; vec3 s;
-  float vl=dot(V,L); s=vec3(bell(b*1.414*max(ch,.2),x+.09)*.115*ch*fres(.047,sqrt(clamp(.5+.5*vl,0.,1.))));
-  float n=1.19/cd+.36*cd,q=1./n,h=ch*(1.+q*(.6-.8*cp)); float f=fres(.047,cd*sqrt(clamp(1.-h*h,0.,1.))); s+=bell(b*.5,x-.035)*exp(-3.65*cp-3.98)*(1.-f)*(1.-f)*pow(C,vec3(.5*sqrt(clamp(1.-h*h*q*q,0.,1.))/cd));
+  float vl=dot(V,L); s=vec3(bell(b*1.414*max(ch,.2),x+.09+lean)*.082*ch*fres(.047,sqrt(clamp(.5+.5*vl,0.,1.))));
+  float n=1.19/cd+.36*cd,q=1./n,h=ch*(1.+q*(.6-.8*cp)); float f=fres(.047,cd*sqrt(clamp(1.-h*h,0.,1.))); s+=bell(b*.62,x-.035+lean)*exp(-3.65*cp-3.98)*(1.-f)*(1.-f)*pow(C,vec3(.5*sqrt(clamp(1.-h*h*q*q,0.,1.))/cd));
   f=fres(.047,cd*.5); s+=bell(b*2.,x-.14)*exp(17.*cp-16.78)*(1.-f)*(1.-f)*f*pow(C,vec3(.8/cd));
-  vec3 fn=normalize(V-T*sv); float w=clamp((dot(fn,L)+1.)/4.,0.,1.); float lu=max(dot(C,vec3(.3,.59,.11)),1e-3); s+=sqrt(C)*w/PI*pow(C/lu,vec3(1.-sh))*mix(.34,.13,uFurB.z); return s;
+  vec3 fn=normalize(V-T*sv); float w=clamp((dot(fn,L)+1.)/4.,0.,1.); float lu=max(dot(C,vec3(.3,.59,.11)),1e-3); s+=sqrt(C)*w/PI*pow(C/lu,vec3(1.-sh))*mix(.34,.21,uFurB.z); return s;
 }
 vec3 hairShade(vec3 p,vec3 T,vec3 V,vec3 C,float rough,float wet,vec3 N){
   vec3 c=vec3(0.); float k=mix(5.5,7.,wet); float s0=sheer(0,p,.012,k),s1=sheer(1,p,.012,k); c+=strand(T,V,uKey,C,rough,s0)*uKeyCol*s0+strand(T,V,uRim,C,rough,s1)*uRimCol*s1;
@@ -222,7 +222,7 @@ vec3 hairShade(vec3 p,vec3 T,vec3 V,vec3 C,float rough,float wet,vec3 N){
   if(wet>.02&&dot(N,N)>.1){ N=normalize(N-T*dot(N,T)*.9); float nv=dot(N,V); if(nv<0.){ N=normalize(N-V*nv*1.02); nv=.05; } vec3 w=vec3(0.); for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,H=normalize(L+V); float nl=max(dot(N,L),0.); w+=(i==0?uKeyCol*s0:uRimCol*s1)*nl*min(ggx(max(dot(N,H),0.),.055)*smithv(max(nl,.05),max(nv,.05),.055),14.)*fres(.03,max(dot(V,H),0.)); }
     vec3 R=reflect(-V,N); float op=0.; for(int i=0;i<4;i++) op+=sheer(i*2+2,p,.03,3.)*.25; w+=envM(R,2.6)*fres(.035,nv)*op*1.3; c+=w*wet; }
   // One hair catching the sun must not outshine the picture.
-  return c*min(1.,2.6/max(max(c.r,max(c.g,c.b)),1e-3));
+  float hi=max(max(c.r,max(c.g,c.b)),1e-4); return c*(hi>.32?(.32+(hi-.32)/(1.+(hi-.32)*1.15))/hi:1.);
 }
 "#
 
@@ -247,7 +247,7 @@ void main(){ nn=vec3(0.);
 
 pub const FS_FUR: str = r#"
 in vec3 wp,tn; in float thin,along,rnd,sd; out vec4 o; in vec3 nn; uniform vec4 uHair;
-void main(){ vec3 V=normalize(uEye-wp); vec3 C=uHair.rgb; const vec3 G=vec3(.245,.222,.196); vec3 mean=mix(C,G,uFurB.x); C=mix(C,G,smoothstep(uFurB.x+.22,uFurB.x-.22,rnd)); C=mix(mean,C*(.84+.32*fract(rnd*13.7)),sqrt(thin)); C*=mix(vec3(1.),vec3(1.9,1.65,1.35),uFurB.w*smoothstep(.35,.95,along)); vec3 c=hairShade(wp,normalize(tn),V,C,uHair.a,uFurB.z,nn); o=vec4(c*mix(.42,1.,smoothstep(0.,.38,along))*(1.-.38*sd*sd),1.); }
+void main(){ vec3 V=normalize(uEye-wp); vec3 C=uHair.rgb; const vec3 G=vec3(.245,.222,.196); vec3 mean=mix(C,G,uFurB.x); C=mix(C,G,smoothstep(uFurB.x+.22,uFurB.x-.22,rnd)); C=mix(mean,C*(.84+.32*fract(rnd*13.7)),sqrt(thin)); C*=mix(vec3(1.),vec3(1.9,1.65,1.35),uFurB.w*smoothstep(.35,.95,along)); lean=(fract(rnd*31.7)-.5)*.17; vec3 c=hairShade(wp,normalize(tn),V,C,uHair.a,uFurB.z,nn); o=vec4(c*mix(.42,1.,smoothstep(0.,.38,along))*(1.-.38*sd*sd),1.); }
 "#
 
 pub const FS_FURDEPTH: str = r#"
@@ -266,7 +266,7 @@ void main(){
   int n=int(uFurA.y),per=textureSize(uFur,0).x/n,i=gl_InstanceID*int(uFurA.w); ivec2 at=ivec2(i%per*n,i/per); int j=gl_VertexID/2; float s=float(j)/uFurA.x,side=float(gl_VertexID&1)*2.-1.;
   float x=s*float(n-1); int k=min(int(x),n-2); float t=x-float(k); vec4 a=texelFetch(uFur,at+ivec2(max(k-1,0),0),0),b=texelFetch(uFur,at+ivec2(k,0),0),c=texelFetch(uFur,at+ivec2(k+1,0),0),d=texelFetch(uFur,at+ivec2(min(k+2,n-1),0),0);
   vec3 p=.5*(2.*b.xyz+(c.xyz-a.xyz)*t+(2.*a.xyz-5.*b.xyz+4.*c.xyz-d.xyz)*t*t+(3.*b.xyz-a.xyz-3.*c.xyz+d.xyz)*t*t*t); vec3 tg=.5*((c.xyz-a.xyz)+2.*(2.*a.xyz-5.*b.xyz+4.*c.xyz-d.xyz)*t+3.*(3.*b.xyz-a.xyz-3.*c.xyz+d.xyz)*t*t);
-  vec3 T=normalize(tg+vec3(1e-6)); vec3 V=normalize(uEye-p); vec3 w=normalize(cross(T,V)+vec3(1e-6)); float many=fewer(distance(uEye,texelFetch(uFur,at,0).xyz)*uPx,uFurA.z,i,thin),ww=uFurA.z*(1.-.7*smoothstep(.6,1.,s))*(.25+.75*smoothstep(0.,.05,s))*many; along=s; rnd=texelFetch(uFur,at,0).a; nn=vec3(texelFetch(uFur,at+ivec2(1,0),0).a,texelFetch(uFur,at+ivec2(2,0),0).a,texelFetch(uFur,at+ivec2(3,0),0).a); wp=p; tn=T;
+  vec3 T=normalize(tg+vec3(1e-6)); vec3 V=normalize(uEye-p); vec3 w=normalize(cross(T,V)+vec3(1e-6)); float many=fewer(distance(uEye,texelFetch(uFur,at,0).xyz)*uPx,uFurA.z,i,thin),ww=uFurA.z*(1.-.7*smoothstep(.6,1.,s))*(.08+.92*smoothstep(0.,.03+.13*fract(texelFetch(uFur,at,0).a*17.3),s))*many; along=s; rnd=texelFetch(uFur,at,0).a; nn=vec3(texelFetch(uFur,at+ivec2(1,0),0).a,texelFetch(uFur,at+ivec2(2,0),0).a,texelFetch(uFur,at+ivec2(3,0),0).a); wp=p; tn=T;
   sd=side; gl_Position=many<=0.?vec4(2.,2.,2.,1.):uProj*vec4(p+w*side*ww*.5,1.);
 }
 "#
@@ -292,7 +292,7 @@ void main(){
   vec4 r=H(float(gl_InstanceID)+3.); q=vec2(float(gl_VertexID&1)*2.-1.,float(gl_VertexID/2)); float sp=62.+26.*r.w; vec3 v=vec3(uFall.y,-1.,.04)*sp;
   // Drops fill the view from just past the lens to well behind the face.
   vec3 f=normalize(uAim-uEye),x=normalize(cross(f,vec3(0.,1.,0.))); float z=mix(2.2,17.,sqrt(r.z)); float wide=z*.42,high=z*.24+1.5; float cyc=uTime*sp/(2.*high)+r.y*7.; vec4 k=H(float(gl_InstanceID)*13.+floor(cyc)*101.); vec3 p=uEye+f*z+x*(k.x*2.-1.)*wide; p.y+=high-fract(cyc)*2.*high; p.x+=uFall.y*(high-fract(cyc)*2.*high)*-1.;
-  vec3 a=p,b=p+v*uFall.z; vec3 V=normalize(uEye-p); vec3 s=normalize(cross(v,V)); float w=.0045+.0045*r.x; float px=z*uPx; float ww=max(w,px); float focus=abs(z-uFall.w)*.012; so=clamp(focus*2./(sp*uFall.z+focus*2.),.02,.49); ww+=focus; br=w/ww*(.6+.8*r.x); vec3 pos=mix(a,b,q.y)+s*q.x*ww; pos+=normalize(v)*(q.y*2.-1.)*focus; gl_Position=uProj*vec4(pos,1.); if(float(gl_InstanceID)>uFall.x) gl_Position=vec4(2.,2.,2.,1.);
+  vec3 a=p,b=p+v*uFall.z; vec3 V=normalize(uEye-p); vec3 s=normalize(cross(v,V)); float w=.0045+.0045*r.x; float px=z*uPx; float ww=max(w,px); float focus=abs(z-uFall.w)*.012; so=clamp(focus*2./(sp*uFall.z+focus*2.),.02,.49); ww+=focus; br=w/ww*(.15+1.45*r.x*r.x)*mix(.30,1.,smoothstep(uFall.w-.3,uFall.w+1.2,z)); vec3 pos=mix(a,b,q.y)+s*q.x*ww; pos+=normalize(v)*(q.y*2.-1.)*focus; gl_Position=uProj*vec4(pos,1.); if(float(gl_InstanceID)>uFall.x) gl_Position=vec4(2.,2.,2.,1.);
 }
 "#
 

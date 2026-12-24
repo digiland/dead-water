@@ -238,7 +238,10 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
     m[0] = pelvis_of(d, w, v, s, t)
     let pel = s.turn[0]
     let low = turn_mix(pel, s.turn[1], 0.8)
-    let chest = turn_mix(up, s.turn[2], 0.85)
+    // Running, they lean into it.
+    let into = clamp01(k)
+    low = run_euler(0.055 * into, 0.0, 0.0).mul(low)
+    let chest = run_euler(0.135 * into, 0.0, 0.0).mul(turn_mix(up, s.turn[2], 0.85))
     if deed.reach > 0.0 { let sg: f32 = if w.him { 1.0 } else { -1.0 }; chest = chest.mul(run_euler(-0.05 * deed.reach, sg * 0.16 * deed.reach, sg * -0.05 * deed.reach)) }
     let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
     let at = m[0].transform_point3(run_joint(d, 0))

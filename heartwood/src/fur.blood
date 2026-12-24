@@ -54,7 +54,7 @@ fn growth(kind: u64, who: u64, p: math.Vec3, lips: f32, lids: f32, ears: f32) ->
     }
     if kind == BEARD {
         if who == 0 { return 0.0 }
-        return 3900.0 * bearded(p) * (1.0 - smooth(0.15, 0.4, lips)) * (1.0 - smooth(0.1, 0.3, ears))
+        return 3900.0 * std.f32.pow(bearded(p), 1.7) * (1.0 - smooth(0.15, 0.4, lips)) * (1.0 - smooth(0.1, 0.3, ears))
     }
     if kind == CROP {
         if who == 0 { return 0.0 }
@@ -139,9 +139,9 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                     let own = std.f32.fract(l.w * 13.7) - 0.5
                     if kind == BEARD {
                         let edge = smooth(0.15, 0.9, bearded(root))
-                        len = (0.075 + 0.075 * r[3]) * mix(0.45, 1.0, edge) * (1.0 + 1.25 * smooth(-0.70, -0.98, root.y) * smooth(0.55, 0.12, root.x.abs())) * (0.85 + 0.45 * l.w)
+                        len = (0.075 + 0.075 * r[3]) * mix(0.26, 1.0, edge) * (1.0 + 1.25 * smooth(-0.70, -0.98, root.y) * smooth(0.55, 0.12, root.x.abs())) * (0.85 + 0.45 * l.w)
                         lift = 0.36 + 0.32 * r[4] + 0.08 * own
-                        width = 0.0056
+                        width = mix(0.0026, 0.0056, edge)
                         bend = -0.55
                         way = way.add(vec(own * 0.30, 0.0, 0.0))
                     } else {
@@ -149,7 +149,7 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                         let front = smooth(-0.35, 0.25, root.z) * top
                         len = mix(mix(0.15, 0.27, smooth(-0.1, 0.4, root.y)), 0.56 + 0.14 * front, top) * mix(0.40, 1.0, edge) * (0.78 + 0.30 * r[3]) * (0.82 + 0.40 * l.w)
                         lift = mix(0.46, 1.15 + 0.85 * front, top) * (0.80 + 0.35 * r[4]) * mix(0.95 + 0.14 * l.w, 0.80 + 0.55 * l.w, top)
-                        width = 0.0052
+                        width = mix(0.0022, 0.0052, smooth(0.0, 0.8, edge + 0.3 * (r[4] - 0.5)))
                         bend = mix(-0.55, -0.62, top)
                         way = way.add(vec(own * 0.70 * top, own * 0.30 * (1.0 - top), 0.0))
                     }
