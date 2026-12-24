@@ -608,11 +608,31 @@ fn city_waiting(mut s: CityScene, shot: u32, t: f32) {
     city_driver(mut s, t / 6.0, 99, vec(-6.0, 1.2, 130.0))
 }
 
+fn city_beyond(d: math.Vec3, dir: math.Vec3, near: f32, least: f32) -> bool { d.length() > near && d.normalize_or_zero().dot(dir) > least }
+/// Takes away the street lamps and signals that would stand behind a head: whatever lies beyond it, seen from `eye`, within `wide` of its middle.
+fn city_hush(mut s: CityScene, eye: math.Vec3, head: math.Vec3, wide: f32) {
+    let dir = head.sub(eye).normalize_or_zero()
+    let near = head.distance(eye) + 4.0
+    let least = std.f32.cos(wide)
+    let kept: Vec<CityLamp> = []
+    for l in s.lamps { if !city_beyond(l.at.sub(eye), dir, near, least) { kept.push(l.clone()) } }
+    s.lamps = kept
+    for m in [CITY_M_LAMP, CITY_M_SIGNAL, CITY_M_BALL, CITY_M_TREE] {
+        let i = (m - CITY_M_HOUSE).to_u64()
+        let old = s.things[i].clone()
+        let left: Vec<f32> = []
+        // A lamp shines from the top of its post.
+        let up: f32 = if m == CITY_M_BALL { 0.0 } else if m == CITY_M_LAMP { 7.0 } else { 3.5 }
+        for k in 0..old.len() / 16 { let o = k * 16; if !city_beyond(vec(old[o + 12], old[o + 13] + up, old[o + 14]).sub(eye), dir, near, least) { for q in 0..16u64 { left.push(old[o + q]) } } }
+        s.things[i] = left
+    }
+}
+
 /// The people's shots outside: 311 the chief by his car on the quay, 318 the forecourt of the hospital.
 fn city_speaking(mut s: CityScene, shot: u32, t: f32) {
     if shot == 311 {
         // He stands at his open door with the radio's hand-piece. The bridge is going up behind him; the light turns blue on him from the side.
-        city_look(mut s, vec(-1.35 - 0.10 * t, 1.60, 281.9 - 0.03 * t), vec(-3.56, 1.60, 284.6), 13.5)
+        city_look(mut s, vec(-1.35 - 0.10 * t, 1.26, 281.9 - 0.03 * t), vec(-3.56, 1.60, 284.6), 13.5)
         s.focus = s.eye.distance(vec(-3.7, 1.6, 284.55))
         s.lens = 0.060
         city_shake(mut s, 0.5, 8.0)
@@ -632,12 +652,13 @@ fn city_speaking(mut s: CityScene, shot: u32, t: f32) {
         // The hand-piece of the radio.
         city_add(mut s, CITY_M_BOX, at.mul(math.Mat4.from_translation(vec(-0.105, 1.475, 0.215))).mul(math.Mat4.from_rotation_x(-0.30)).mul(math.Mat4.from_scale(vec(0.055, 0.085, 0.032))), 6.0, 0.0, 0.0)
         // A soft lamp from the car's own door, warm, on the near side of his face.
-        city_beam(mut s, vec(-1.6, 2.9, 283.6), vec(-0.75, -0.48, 0.35).normalize_or_zero(), vec(1.0, 0.66, 0.38).scale(6.5), 9.0, 0.35, 0.2)
+        city_beam(mut s, vec(-1.6, 2.9, 283.6), vec(-0.75, -0.48, 0.35).normalize_or_zero(), vec(1.0, 0.66, 0.38).scale(9.5), 9.0, 0.35, 0.2)
         s.key = vec(-0.55, 0.62, 0.56).normalize_or_zero()
         s.key_col = vec(0.30, 0.42, 0.72)
         s.key_at = vec(-3.72, 1.0, 284.6)
         s.key_wide = 4.0
         s.rain = 7000.0
+        city_hush(mut s, vec(-1.60, 1.26, 281.82), vec(-3.72, 1.74, 284.6), 0.13)
         return
     }
     // The car stops at the edge of the frame, he is out with the case before it has settled, they come to meet him.
@@ -649,6 +670,7 @@ fn city_speaking(mut s: CityScene, shot: u32, t: f32) {
     s.lens = 0.030
     city_shake(mut s, 0.6, 9.0)
     s.rain = 900.0
+    s.shine = 0.16
     s.drops = 0.10
     s.wet = 0.9
     s.cars.push(city_hero(shot, t))

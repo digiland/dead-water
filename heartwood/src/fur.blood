@@ -199,7 +199,7 @@ fn write_fibre(mut mem: [f32], o: u64, root: math.Vec3, len: f32, dir: math.Vec3
 }
 
 /// How many lashes a person has: women and children more, men fewer.
-fn lashes(who: u64) -> f32 { match who { 0 => 1.0, 5 => 0.85, 7 => 0.36, 8 => 0.80, 13 => 0.75, 10 => 0.90, 1 => 0.62, _ => 0.50 } }
+fn lashes(who: u64) -> f32 { match who { 0 => 1.0, 5 => 0.85, 7 => 0.36, 8 => 0.80, 13 => 0.75, 10 => 0.30, 1 => 0.62, _ => 0.50 } }
 
 /// Stands every short fibre on the moving face, then sets the lashes along the lids. Returns how
 /// many fibres there are.

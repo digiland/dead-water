@@ -22,7 +22,7 @@ namespace wood
 // `amount` a measure (height of the seat, depth of the crouch). Walking and running take their phase from the way gone, divided by
 // `folk_cycle`, so that feet hold the ground; the way along `at` is up to the world. `next`, `next_phase`, `next_amount` and `blend` pass from
 // one to another: raise `blend` from 0 to 1 over a third of a second or so.
-// Arms, whatever the legs do: `FREE` `PUSH` `CARRY` `GIVE` `POINT` `TALK` `TABLE` `HIPS` `FISTS` `WAVE` `SPREAD`, with `reach` their measure and `arms_in` how far
+// Arms, whatever the legs do: `FREE` `PUSH` `CARRY` `GIVE` `POINT` `TALK` `TABLE` `HIPS` `FISTS` `WAVE` `SPREAD` `GRAB`, with `reach` their measure and `arms_in` how far
 // they have got (0 to 1). `held` and `hold` bring either hand (left, right) to any place in the person's own space instead.
 //
 // Faces: `act` is the same `Act` as for the hunters. Here its yaw, pitch and roll are where the face turns against the person's own +z;
@@ -66,7 +66,7 @@ pub struct Folk {
 }
 
 /// Where a person has got to: bones in the world, the face against the chest, the head's own space and the two grips.
-pub struct FolkPosed { folds: Vec<f32>, seat: Vec<f32>, bones: Vec<math.Mat4>, act: Act, neck: math.Mat4, palm: [math.Mat4; 2], bend: [f32; 4], marks: [f32; 4], edge: [f32; 4] }
+pub struct FolkPosed { folds: Vec<f32>, seat: Vec<f32>, drape: Vec<f32>, bones: Vec<math.Mat4>, act: Act, neck: math.Mat4, palm: [math.Mat4; 2], bend: [f32; 4], marks: [f32; 4], edge: [f32; 4] }
 
 pub struct Crowd { folk: Vec<Folk>, posed: Vec<FolkPosed>, near: Vec<bool>, fine: Vec<bool>, cast: FolkCast, t: f32 }
 
@@ -140,8 +140,118 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         for x in [joint.x, joint.y, joint.z, on, n.x, n.y, n.z, 0.0, inn.x, inn.y, inn.z, thick, rest.x, rest.y, rest.z, [0.32f32, 0.17, 0.26][part], a0.x, a0.y, a0.z, 0.0] { folds.push(x) }
         if part == 2 { let up = to_a.sub(to_b.scale(to_a.dot(to_b))).normalize_or_zero(); for x in [up.x, up.y, up.z, run_joint(d, 13).y] { seat.push(x) } }
     } }
-    FolkPosed { folds, seat, bones, act: a, neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
+    let drape = folk_drape(d, bones)
+    let net = folk_net(d)
+    for i in [1u64, 2, 3, 4, 6, 7, 5, 0] { seat.push(d[net + i]) }
+    for x in [d[RUN_JOINTS + 82], if d[RUN_JOINTS + 81] > 0.3 { 1.0 } else { 0.0 }, if body == DOCTOR { 1.0 } else { 0.0 }, if d[RUN_JOINTS + 80] < d[7] - 0.03 { d[RUN_JOINTS + 80] } else { 0.0 }] { seat.push(x) }
+    FolkPosed { folds, seat, drape, bones, act: a, neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
 }
+/// Where a body keeps the net over the back of its trousers.
+fn folk_net(d: [f32]) -> u64 { run_quads_at(d) + d[1].to_u64() * 4 + 120 }
+
+/// Hangs the back of the trousers anew. Points that follow their bones make one bag round each thigh and sink in between; cloth goes straight across
+/// from the fullest place on one side to that on the other, and from there down, coming forward by no more than a finger's breadth in a hand's
+/// length, whatever the legs do inside. A leg going back pushes it out. For each of 192 points of the net: how far to move it, and its own depth;
+/// then where it comes to lie.
+pub fn folk_drape(d: [f32], bones: Vec<math.Mat4>) -> Vec<f32> {
+    let net = folk_net(d)
+    let out: Vec<f32> = Vec.filled(1536, 0.0)
+    if d[net] < 1.0 { return out }
+    let low = d[net + 3]
+    let fork = d[net + 5]
+    let brief = d[RUN_JOINTS + 81] > 0.3
+    let mid = if brief { std.f32.min(d[net + 8], d[RUN_JOINTS + 81]) } else { d[net + 8] }
+    let hips = bones[0]
+    let undo = hips.try_inverse() ?? hips
+    // How upright each thigh is, seen from the hips. One raised far is sat on, not hung from.
+    let hung = [1.0f32, 1.0]
+    for side in 0..2u64 {
+        let j = 7 + side * 9
+        let w = undo.transform_vector3(bones[20 + side * 4].transform_vector3(run_joint(d, j + 6).sub(run_joint(d, j + 5)))).normalize_or_zero()
+        if w.z > 0.0 { hung[side] = smooth(0.66, 0.90, 0.0 - w.y) }
+    }
+    let rest: Vec<math.Vec3> = []
+    let old: Vec<math.Vec3> = []
+    let away: Vec<math.Vec3> = []
+    for n in 0..192u64 {
+        let o = RUN_POINTS + d[net + 9 + n].to_u64() * RUN_WIDE
+        let r = get3(d, o)
+        let b = d[o + 3].to_u32()
+        let w = d[o + 4].to_u32()
+        let a: [f32; 4] = [(w % 256).to_f32() / 255.0, (w / 256 % 256).to_f32() / 255.0, (w / 65536).to_f32() / 255.0, 0.0]
+        a[3] = std.f32.max(1.0 - a[0] - a[1] - a[2], 0.0)
+        let all = a[0] + a[1] + a[2] + a[3]
+        let k: [u32; 4] = [b % 64, b / 64 % 64, b / 4096 % 64, b / 262144]
+        let p = vec(0.0, 0.0, 0.0)
+        let v = vec(0.0, 0.0, 0.0)
+        for i in 0..4u64 { if a[i] > 0.0 { let m = bones[k[i].to_u64()]; p = p.add(m.transform_point3(r).scale(a[i] / all)); v = v.add(m.transform_vector3(vec(0.0, 0.0, -1.0)).scale(a[i] / all)) } }
+        rest.push(r)
+        old.push(undo.transform_point3(p))
+        away.push(undo.transform_vector3(v))
+    }
+    let now = old.clone()
+    for round in 0..3u64 {
+        if round == 2 {
+            // A bend, not an edge, where it leaves the body.
+            let up = now.clone()
+            for n in 16..176u64 { now[n] = up[n].scale(0.5).add(up[n - 16].sub(old[n - 16]).add(up[n + 16].sub(old[n + 16])).scale(0.25)).add(old[n].scale(0.5)) }
+        }
+        // Across.
+        for i in 0..12u64 {
+            let much = smooth(fork - 0.13, fork - 0.03, rest[i * 16 + 8].y)
+            if much <= 0.0 { continue }
+            let o = vec(0.0, 0.0, 0.0)
+            for j in 0..16u64 { o = o.add(away[i * 16 + j]) }
+            o.x = 0.0
+            o = o.normalize_or_zero()
+            let deep: Vec<f32> = []
+            for j in 0..16u64 { deep.push(now[i * 16 + j].dot(o)) }
+            for j in 0..16u64 {
+                let x = now[i * 16 + j].x
+                let most = deep[j]
+                for a in 0..j { for b in j + 1..16 {
+                    let x0 = now[i * 16 + a].x
+                    let x1 = now[i * 16 + b].x
+                    if x1 - x0 < 0.004 || x < x0 || x > x1 { continue }
+                    most = std.f32.max(most, mix(deep[a], deep[b], (x - x0) / (x1 - x0)))
+                } }
+                now[i * 16 + j] = now[i * 16 + j].add(o.scale((most - deep[j]) * much))
+            }
+        }
+        // Down.
+        if round != 1 { for i in 1..12u64 { for j in 0..16u64 {
+            let p = now[i * 16 + j]
+            let q = now[i * 16 - 16 + j]
+            let y = rest[i * 16 + j].y
+            let side: u64 = if rest[i * 16 + j].x > 0.0 { 0 } else { 1 }
+            let k = mix(0.5 * (hung[0] + hung[1]), hung[side], smooth(0.0, 0.05, rest[i * 16 + j].x.abs()))
+            let slope = (if brief { 0.12 } else { mix(0.80, 0.14, smooth(low + 0.03, mid - 0.01, y)) })
+            let want = q.z + slope * std.f32.max(q.y - p.y, 0.0)
+            if p.z > want { p.z = mix(p.z, want, k); now[i * 16 + j] = p }
+        } } }
+    }
+    for n in 0..192u64 {
+        let i = n / 16
+        let j = n % 16
+        let l = if j > 0 { n - 1 } else { n }
+        let r = if j < 15 { n + 1 } else { n }
+        let move_ = now[n].sub(old[n]).scale(0.8).add(now[l].sub(old[l]).scale(0.1)).add(now[r].sub(old[r]).scale(0.1)).scale(if brief { 1.0 } else { smooth(low, low + 0.08, rest[n].y) })
+        let m = hips.transform_vector3(move_)
+        out[n * 4] = m.x
+        out[n * 4 + 1] = m.y
+        out[n * 4 + 2] = m.z
+        out[n * 4 + 3] = rest[n].z
+        // And the place itself, moved to where the net has its knot.
+        let x = ((j.to_f32() + 0.5) / 8.0 - 1.0) * d[net + 1] * 0.94
+        let y = mix(d[net + 2], low, i.to_f32() / 11.0)
+        let at = hips.transform_point3(old[n].add(move_).add(vec(x - rest[n].x, y - rest[n].y, 0.0)))
+        out[768 + n * 4] = at.x
+        out[768 + n * 4 + 1] = at.y
+        out[768 + n * 4 + 2] = at.z
+    }
+    out
+}
+
 /// Rounds of the stride in a second.
 fn folk_round(does: u32) -> f32 { if does == WALK { 0.93 } else { if does == RUN { 1.40 } else { 0.0 } } }
 
@@ -167,7 +277,7 @@ fn folk_ready(bin: [f32], topo: [u32], mut mem: [f32], who: u64) needs { Gl, Ski
 pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], people: Vec<Folk>, l: FolkLight, c: RunCam) -> Crowd needs { Gl, Skin } {
     if mem[note(2, 6) + 1] == 0.0 { mem[note(2, 6) + 1] = 1.0; folk_begin() }
     let w = Crowd { folk: [], posed: [], near: [], fine: [], cast: FolkCast { on: true, m: c.vp, deep: 1.0 }, t: x.t }
-    let table: Vec<f32> = Vec.filled(192 * 64 * 4, 0.0)
+    let table: Vec<f32> = Vec.filled(192 * 128 * 4, 0.0)
     let size: Vec<f32> = []
     let lag: f32 = 0.06
     for f in people {
@@ -181,6 +291,7 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
         let late = folk_stance_(q, f, x.t, lag)
         folk_row(mut table, i, p.bones)
         folk_row(mut table, i + 32, late.bones)
+        for k in 0..768u64 { table[(i + 64) * 768 + k] = p.drape[k]; table[(i + 96) * 768 + k] = p.drape[768 + k] }
         // How many dots high the head is.
         let mid = p.neck.transform_point3(vec(0.0, 0.0, -0.6))
         let off = mid.sub(c.eye)
@@ -190,7 +301,7 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
         w.near.push(false)
         w.fine.push(false)
     }
-    Skin.table(FOLK_T_BONES, 192, 64, table)
+    Skin.table(FOLK_T_BONES, 192, 128, table)
     // The largest few heads get everything.
     let left: u32 = 4
     for _ in 0..w.folk.len() {

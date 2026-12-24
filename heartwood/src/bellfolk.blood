@@ -127,7 +127,8 @@ fn bell_person(q: Files, who: u64, now: Posed, act: Act) -> FolkPosed {
         for x in [joint.x, joint.y, joint.z, on, n.x, n.y, n.z, 0.0, inn.x, inn.y, inn.z, 0.098 * run_joint(d, 12).y / 0.93, rest.x, rest.y, rest.z, [0.32f32, 0.17, 0.26][part], a0.x, a0.y, a0.z, 0.0] { folds.push(x) }
         if part == 2 { let up = to_a.sub(to_b.scale(to_a.dot(to_b))).normalize_or_zero(); for x in [up.x, up.y, up.z, run_joint(d, 13).y] { seat.push(x) } }
     } }
-    FolkPosed { folds, seat, bones, act: act.clone(), neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
+    let drape = folk_drape(d, bones)
+    FolkPosed { folds, seat, drape, bones, act: act.clone(), neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
 }
 
 /// Where she or he looks: the other one's face, or for the master the ninja wherever he is.

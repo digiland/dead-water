@@ -1076,13 +1076,14 @@ void main(){
   vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.);
   float s=float(gl_VertexID/2)/uFurA.y,side=float(gl_VertexID&1)*2.-1.; float moss=step(1.9,d.w)*step(d.w,3.9),free=d.w<1.?d.w:d.w>5.5?.9:0.;
   vec3 root=carried(vec4(lungs(a.xyz),1.),bo,we); vec3 N=carried(vec4(c.xyz,0.),bo,we); float big=length(N); N/=max(big,1e-6); vec3 D=carried(vec4(b.xyz,0.),bo,we);
-  float L=a.w; vec3 up=N*max(dot(D,N),0.); vec3 flat_=D-up;
+  float lies=mix(1.,mix(.40,1.,smoothstep(.02,.40,abs(dot(N,normalize(uEye-root))))),uBeast.w*(1.-step(3.9,d.w)));
+  float L=a.w*lies; if(uBeast.w>.5&&a.x>0.&&d.w<3.9) L=min(L,.007); vec3 up=N*max(dot(D,N),0.)*lies; up*=mix(1.,min(1.,mix(.007,.0016,step(0.,a.x))*big/max(L*length(up),1e-6)),uBeast.w*(1.-step(3.9,d.w))); vec3 flat_=D-up;
   // Long wet hair hangs; all of it stirs a little.
   vec3 pull=vec3(0.,-1.,0.)*big*.50*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*1.9+a.z*6.+a.y*3.),0.,cos(uTime*1.5+a.x*7.))*big*.045*free*(.3+c.w);
   float k=d.w<1.?.72:0.; vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir);
   float dist=distance(uEye,p),px=dist*uPx; vec3 V=(uEye-p)/max(dist,1e-4); t=normalize(t+1e-6); vec3 x=cross(t,V); float xl=length(x); x/=max(xl,1e-4);
   float w=max(b.w*big*uFurA.z*(1.-.80*s*s),px*.62); wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; col=vec4(cc*cc,moss); cut=dot(vec4(p,1.),uClip);
-  gl_Position=uProj*vec4(p+x*side*w*.5,1.); if(dot(N,V)<-.38-.6*free||id>=int(uFurA.w)+int(uBeast.y)) gl_Position=vec4(2.,2.,2.,1.);
+  gl_Position=uProj*vec4(p+x*side*w*.5,1.); if(dot(N,V)<mix(-.38-.6*free,mix(-.20,.10,step(3.9,d.w)),uBeast.w)||uBeast.w*step(3.9,d.w)*step(0.,a.x)>.5||id>=int(uFurA.w)+int(uBeast.y)) gl_Position=vec4(2.,2.,2.,1.);
 }
 "#
 const DEER_FS_FUR: str = r#"
@@ -1293,8 +1294,9 @@ fn deer_shade(light: math.Mat4, d: DeerMood, b: Vec<math.Mat4>) needs { Gl, Skin
     Gl.draw(DEER_M_LEAF, skull)
 }
 
-/// How it is drawn: what share of its coat, how wide each hair, how sharply the eye mirrors `seen`.
-struct DeerLook { share: f32 = 1.0, wide: f32 = 1.0, mirror: f32 = 0.0, seen: u32 = 0, from: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)), pupil: f32 = 1.0 }
+/// How it is drawn: what share of its coat, how wide each hair, how sharply the eye mirrors `seen`; `trim` lays the coat
+/// close along the outline and leaves out lashes and whiskers that would stand past it from the far side.
+struct DeerLook { share: f32 = 1.0, wide: f32 = 1.0, mirror: f32 = 0.0, seen: u32 = 0, from: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)), pupil: f32 = 1.0, trim: f32 = 0.0 }
 
 fn deer_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, d: DeerMood, b: Vec<math.Mat4>, k: DeerLook, own: [f32]) needs { Gl, Skin } {
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
@@ -1317,7 +1319,7 @@ fn deer_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, d: DeerMood, b: 
         let skip = std.f32.max(std.f32.floor(1.0 / k.share + 0.01), 1.0)
         let count = ends[lot + 1] - ends[lot]
         let steps: f32 = if lot == 0 { 5.0 } else { 4.0 }
-        set("uBeast", [d.breath, count, 1.0, 0.0])
+        set("uBeast", [d.breath, count, 1.0, k.trim])
         set("uFurA", [skip, steps, k.wide * std.f32.sqrt(skip), ends[lot]])
         Skin.strands((count / skip).to_u32(), (steps.to_u32() + 1) * 2)
     }

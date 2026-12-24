@@ -353,6 +353,7 @@ fn cabin_ready() needs { Gl } {
     program(CABIN_P_PART, CABIN_VS, "$RUN_LIGHT$CABIN_FS")
     program(CABIN_P_DEPTH, CABIN_VS, RUN_FS_DEPTH)
     program(YARD_P_ROOM, VS_FULL, ROOM_FS_ENV)
+    program(YARD_P_STREAK, YARD_VS_STREAK, "$RUN_LIGHT$YARD_FS_STREAK")
     cabin_meshes()
 }
 

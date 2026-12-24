@@ -445,8 +445,8 @@ fn boom(mut b: Layer, t: f32, v: f32, long: f32) {
     }
 }
 
-/// A bowstring let go, the arrow's flight, and the hit after `flight` seconds. `hit` 0 misses into leaves.
-fn shot(mut b: Layer, t: f32, v: f32, pan: f32, flight: f32, hit: f32) {
+/// A bowstring let go, the arrow's flight, and the hit after `flight` seconds on the side `there`. `hit` 0 misses into leaves.
+fn shot(mut b: Layer, t: f32, v: f32, pan: f32, flight: f32, hit: f32, there: f32) {
     let h = Hiss.seed((t * 91.0).to_u32() + 17)
     let f = band(900.0, 0.9)
     for i in 0..at(0.5) {
@@ -454,15 +454,15 @@ fn shot(mut b: Layer, t: f32, v: f32, pan: f32, flight: f32, hit: f32) {
         let string = (std.f32.sin(TAU * 98.0 * u) + 0.6 * std.f32.sin(TAU * 197.0 * u) + 0.35 * std.f32.sin(TAU * 402.0 * u)) * std.f32.exp(-u * 13.0) * 0.5
         b.put(at(t) + i, (string + f.mid(h.next()) * std.f32.exp(-u * 90.0) * 1.6) * std.f32.min(u * 2500.0, 1.0), spot(v, pan, 0.3, 0.05))
     }
-    whoosh(mut b, t + 0.01, flight + 0.05, 0.25, 700.0, 3200.0, v * 0.55, pan, pan * 0.2)
+    whoosh(mut b, t + 0.01, flight + 0.05, 0.25, 700.0, 3200.0, v * 0.55, pan, there)
     if hit > 0.0 {
-        knock(mut b, t + flight, 210.0, v * 0.9 * hit, 0.0, 5)
-        knock(mut b, t + flight, 430.0, v * 0.6 * hit, 0.0, 6)
+        knock(mut b, t + flight, 210.0, v * 0.9 * hit, there, 5)
+        knock(mut b, t + flight, 430.0, v * 0.6 * hit, there, 6)
         // The shaft shivers.
-        for i in 0..at(0.45) { let u = i.to_f32() / RATE; b.put(at(t + flight) + i, std.f32.sin(TAU * 47.0 * u + 2.2 * std.f32.sin(TAU * 47.0 * u)) * std.f32.exp(-u * 9.0) * std.f32.min(u * 300.0, 1.0), spot(v * 0.22 * hit, 0.0, 0.5, 0.05)) }
+        for i in 0..at(0.45) { let u = i.to_f32() / RATE; b.put(at(t + flight) + i, std.f32.sin(TAU * 47.0 * u + 2.2 * std.f32.sin(TAU * 47.0 * u)) * std.f32.exp(-u * 9.0) * std.f32.min(u * 300.0, 1.0), spot(v * 0.22 * hit, there, 0.5, 0.05)) }
     } else {
-        rustle(mut b, t + flight, 0.4, v * 0.8, 0.4)
-        leaf_flick(mut b, t + flight + 0.02, v * 0.7, 0.4, 21.0)
+        rustle(mut b, t + flight, 0.4, v * 0.8, there)
+        leaf_flick(mut b, t + flight, v * 0.7, there, 21.0)
     }
 }
 

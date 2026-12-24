@@ -47,6 +47,8 @@ pub const FISTS: u32 = 8
 pub const WAVE: u32 = 9
 /// The arms spread wide.
 pub const SPREAD: u32 = 10
+/// The right hand reaching down, fingers to the ground, to pick something up; `held` and `hold` say where it is. `reach` 1 uses both hands.
+pub const GRAB: u32 = 11
 
 struct Stance {
     hip: math.Vec3
@@ -438,6 +440,13 @@ fn stance_arms(mut z: Stance, m: Frame, arms: u32, reach: f32, k: f32, t: f32, s
                     grip = grip_flat()
                 } else { on = 0.0 }
             },
+            GRAB => {
+                wrist = vec(sg * 0.06, -0.90, 0.36)
+                hand = hand_way(side, vec(0.0 - sg * 0.10, -0.95, 0.28), vec(0.0 - sg * 0.80, 0.05, 0.55))
+                elbow = vec(sg * 0.75, -0.05, -0.65)
+                grip = grip_mix(grip_open(), grip_hold(), 0.7)
+                if side == 0 && reach < 0.5 { on = 0.0 }
+            },
             _ => {
                 wrist = vec(sg * 0.965, 0.10 + 0.03 * idle(t, seed + sg), 0.12)
                 hand = hand_way(side, vec(sg * 1.0, 0.12, 0.10), vec(0.0, 0.25, 0.95))
@@ -452,7 +461,7 @@ fn stance_arms(mut z: Stance, m: Frame, arms: u32, reach: f32, k: f32, t: f32, s
         z.grip[side] = grip_mix(z.grip[side], grip, on)
     }
     // The body goes along with it.
-    let lean: f32 = match arms { PUSH => 0.20, CARRY => -0.07, GIVE => 0.09, TABLE => 0.10, FISTS => 0.03, _ => 0.0 }
+    let lean: f32 = match arms { PUSH => 0.20, CARRY => -0.07, GIVE => 0.09, TABLE => 0.10, FISTS => 0.03, GRAB => 0.50, _ => 0.0 }
     let turn_: f32 = match arms { GIVE => 0.16, POINT => 0.12, _ => 0.0 }
     let go = run_euler(lean * k, turn_ * k, 0.0)
     z.chest = go.mul(z.chest)

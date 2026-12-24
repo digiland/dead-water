@@ -247,37 +247,83 @@ fn folk_body_programs() needs { Gl } {
 /// Bends a body. `uRow`: this person's row in the table, the clock, a number of their own. Loose cloth trails a moment behind and gives to the wind.
 const VS_FOLK_BODY: str = r#"
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aTag; layout(location=3) in vec4 aBone; layout(location=4) in vec4 aHold;
-invariant gl_Position; uniform mat4 uProj; uniform sampler2D uBones; uniform vec4 uRow,uWind,uFoldV[30],uSeatV[2]; out vec3 wp,wn,rp,rn; out vec3 tg;
+invariant gl_Position; uniform mat4 uProj; uniform sampler2D uBones; uniform vec4 uRow,uWind,uFoldV[30],uSeatV[5]; out vec3 wp,wn,rp,rn; out vec3 tg; out vec3 rd;
 void hold(int row,out vec4 a,out vec4 b,out vec4 c){ a=b=c=vec4(0.); for(int i=0;i<4;i++){ int k=int(aBone[i]+.5)*3; float w=aHold[i]; a+=w*texelFetch(uBones,ivec2(k,row),0); b+=w*texelFetch(uBones,ivec2(k+1,row),0); c+=w*texelFetch(uBones,ivec2(k+2,row),0); } }
+// The seat, hung anew for this pose (folk_drape): moves whatever lies on the back between belt and knee, and turns it to suit.
+float arms(){ float a=0.; for(int i=0;i<4;i++) if((aBone[i]>7.5&&aBone[i]<19.5)||(aBone[i]>28.5&&aBone[i]<30.5)||aBone[i]>32.5) a+=aHold[i]; return a; }
+vec4 net(int i,int j,int t){ return texelFetch(uBones,ivec2(clamp(i,0,11)*16+clamp(j,0,15),int(uRow.x+.5)+t),0); }
+void panel(inout vec3 q){
+  float v=(uSeatV[2].y-aPos.y)/(uSeatV[2].y-uSeatV[2].z)*11.,u=(aPos.x/(uSeatV[2].x*.94)+1.)*8.-.5; bool brief=uSeatV[4].y>0.; if(v>=11.&&!brief) return; v=min(v,10.999); float over=1.-smoothstep(0.,1.6,-v); if(over<=0.) return; v=max(v,0.); u=clamp(u,0.,15.);
+  over*=1.-smoothstep(.05,.3,arms()); if(over<=0.) return;
+  int i=int(v),j=int(u); float a=v-float(i),b=u-float(j); vec4 p=net(i,j,64),r=net(i,j+1,64),s=net(i+1,j,64),t=net(i+1,j+1,64),m=mix(mix(p,r,b),mix(s,t,b),a);
+  over*=smoothstep(.10,.75,(uSeatV[2].w-aPos.z)/max(uSeatV[2].w-m.w,.04)); if(over<=0.) return;
+  float far=length(m.xyz); over*=clamp((far-max(m.w-aPos.z,0.))/max(far,1e-4),0.,1.);
+  vec3 dy=(mix(p,r,b)-mix(s,t,b)).xyz*11./(uSeatV[2].y-uSeatV[2].z),dx=(mix(r,t,a)-mix(p,s,a)).xyz*8./(uSeatV[2].x*.94);
+  // Two directions along the cloth, before and after.
+  vec3 n=normalize(wn+1e-6),e=normalize(cross(vec3(0.,1.,0.),aN)+vec3(1e-4,0.,0.)),f=cross(aN,e); mat3 M=mat3(0.); for(int k=0;k<4;k++){ int c=int(aBone[k]+.5)*3,w=int(uRow.x+.5); vec3 A=texelFetch(uBones,ivec2(c,w),0).xyz,B=texelFetch(uBones,ivec2(c+1,w),0).xyz,C=texelFetch(uBones,ivec2(c+2,w),0).xyz; M+=aHold[k]*mat3(vec3(A.x,B.x,C.x),vec3(A.y,B.y,C.y),vec3(A.z,B.z,C.z)); }
+  vec3 E=M*e+over*(dx*e.x+dy*e.y),F=M*f+over*(dx*f.x+dy*f.y),N=cross(E,F); float l=length(N); if(l>1e-4) wn=N/l*(dot(N,n)<0.?-1.:1.);
+  q+=m.xyz*over;
+  // Above the fork both sides are one piece: there it lies on the net itself, whichever leg it was sewn to.
+  float one=over*smoothstep(uSeatV[3].z-(brief?.090:.035),uSeatV[3].z+(brief?-.010:.015),aPos.y); if(one>0.){ float gx=8./(uSeatV[2].x*.94),gy=11./(uSeatV[2].y-uSeatV[2].z),zx=mix(r.w-p.w,t.w-s.w,a)*gx,zy=mix(p.w-s.w,r.w-t.w,b)*gy;
+    vec3 P=net(i,j,96).xyz,R=net(i,j+1,96).xyz,S=net(i+1,j,96).xyz,T=net(i+1,j+1,96).xyz,Px=mix(R-P,T-S,a)*gx,Py=mix(P-S,R-T,b)*gy; vec3 z=vec3(texelFetch(uBones,ivec2(0,int(uRow.x+.5)),0).z,texelFetch(uBones,ivec2(1,int(uRow.x+.5)),0).z,texelFetch(uBones,ivec2(2,int(uRow.x+.5)),0).z);
+    q=mix(q,mix(mix(P,R,b),mix(S,T,b),a)+z*(aPos.z-m.w),one); E=Px*e.x+Py*e.y+z*(e.z-zx*e.x-zy*e.y); F=Px*f.x+Py*f.y+z*(f.z-zx*f.x-zy*f.y); N=cross(E,F); l=length(N); if(l>1e-4) wn=normalize(mix(wn,N/l*(dot(N,n)<0.?-1.:1.),one)+1e-6); } }
 // Where a limb folds on itself flesh meets flesh and goes flat. Knees, elbows and hips, each: the joint and how far it is bent; the plane between
 // the two parts; the inside of the bend and, for a hip, how deep a thigh is; then the joint and the way to the upper part as the body was made.
 vec3 folds(vec3 q){
+  // Hands hang beside the hips where the body was made: what a hip or a knee does is nothing to them.
+  float hand_=arms();
   for(int s=0;s<3;s++){ int k=(s*2+(aPos.x>0.?0:1))*5; vec4 J=uFoldV[k],n=uFoldV[k+1],b=uFoldV[k+2],r=uFoldV[k+3],a=uFoldV[k+4]; if(J.w<=0.) continue;
-    vec3 e=aPos-r.xyz; float near=1.-smoothstep(r.w*.7,r.w,length(e)); if(near<=0.) continue; float up=dot(e,a.xyz);
+    vec3 e=aPos-r.xyz; float near=1.-smoothstep(r.w*.7,r.w,length(e)); if(near<=0.) continue; if(s!=1&&hand_>.4) continue; float up=dot(e,a.xyz);
     vec3 d=q-J.xyz; float in_=smoothstep(0.,.035,dot(d,b.xyz))*near*J.w,h=dot(d,n.xyz); float want=up>0.?max(h,.002):min(h,-.002); q+=n.xyz*(want-h)*in_; }
   // What sits, or squats, is no deeper than the thigh it rests on.
-  int w=aPos.x>0.?0:1,k=(4+w)*5; vec4 J=uFoldV[k],up=uSeatV[w]; float lim=uFoldV[k+2].w,h=-dot(q-J.xyz,up.xyz); if(J.w>0.&&h>lim) q+=up.xyz*(h-lim)*.80*J.w*smoothstep(up.w+.10,up.w+.20,aPos.y)*(1.-smoothstep(uFoldV[k+3].y+.10,uFoldV[k+3].y+.26,aPos.y));
-  // A skirt or a coat is carried by the legs under it, and spans from one to the other.
-  if(floor(aTag.x+.001)==7.){ vec3 n=wn*(dot(aN.xz,aPos.xz)<0.?-1.:1.); n.y*=.25; n=normalize(n+1e-6); float push=0.; for(int s=0;s<2;s++){ vec3 A=uFoldV[20+s*5].xyz,B=uFoldV[s*5].xyz,ab=B-A; float t=clamp(dot(q-A,ab)/max(dot(ab,ab),1e-4),0.,1.); vec3 e=A+ab*t-q; float need=uFoldV[22+s*5].w*1.09+dot(e,n); vec3 l=e-n*dot(e,n); push=max(push,need*exp(-dot(l,l)/.055)*smoothstep(0.,.25,t)); } q+=n*push; }
+  int w=aPos.x>0.?0:1,k=(4+w)*5; vec4 J=uFoldV[k],up=uSeatV[w]; float lim=uFoldV[k+2].w,h=-dot(q-J.xyz,up.xyz); if(J.w>0.&&h>lim&&hand_<.4) q+=up.xyz*(h-lim)*.80*J.w*smoothstep(up.w+.10,up.w+.20,aPos.y)*(1.-smoothstep(uFoldV[k+3].y+.10,uFoldV[k+3].y+.26,aPos.y));
+  // A skirt or a coat hangs from the hips round both legs as one piece, and is pushed out by whichever leg is there.
+  float own_=floor(aTag.x+.001),tail_=own_==7.?1.:own_==1.?uSeatV[2].x>0.&&uSeatV[3].z>0.?(1.-smoothstep(uSeatV[2].y-.06,uSeatV[2].y+.02,aPos.y))*(1.-smoothstep(.05,.3,arms())):0.:0.;
+  if(tail_>0.){ vec3 was=q,wasn=wn; vec3 H0=uFoldV[20].xyz,H1=uFoldV[25].xyz,R0=uFoldV[23].xyz,R1=uFoldV[28].xyz,X=normalize((H0-H1)*(R0.x>R1.x?1.:-1.)+1e-6),Z=normalize(cross(X,vec3(0.,1.,0.))+1e-6);
+    vec2 c=aPos.xz-(R0.xz+R1.xz)*.5; c/=max(length(c),1e-4); vec3 n=normalize(X*c.x+Z*c.y+1e-6); float side=dot(aN.xz,c)<-.2?-.004:0.; if(uSeatV[4].z>0.&&own_==7.){ // Open in front below the button, and behind from the vent down: each half hangs on its own side, and the legs step out between them.
+      float half_=aTag.z<3.14159?1.:-1.,ang=min(aTag.z,6.28319-aTag.z),dn=clamp((min(uSeatV[3].y-.02,uSeatV[4].w-.012)-aPos.y)/max(uSeatV[3].y-uSeatV[4].x,.1),0.,1.),st=0.; for(int s=0;s<2;s++) st=max(st,abs(dot(normalize(uFoldV[s*5].xyz-uFoldV[20+s*5].xyz+1e-6),Z)));
+      ang+=dn*(.10+1.9*st)*pow(1.-ang/3.14159,2.)-dn*(.02+.26*st)*pow(ang/3.14159,5.); c=vec2(half_*sin(ang),cos(ang)); n=normalize(X*c.x+Z*c.y+1e-6); }
+    float hang=0.,sum=0.,best=-9.,low=0.; vec3 P=vec3(0.);
+    for(int s=0;s<2;s++){ vec3 A=uFoldV[20+s*5].xyz,B=uFoldV[s*5].xyz,ab=B-A,kn=uFoldV[s*5+1].xyz; float len=max(length(ab),1e-3); vec3 dir=ab/len; hang=max(hang,smoothstep(.45,.75,-dir.y));
+      float along=dot(q-A,dir),own=smoothstep(.45,.75,-dir.y),r=uFoldV[22+s*5].w*1.08+.006; vec3 e=A+dir*clamp(along,0.,len);
+      // Hanging, it meets the leg at its own height: the thigh, or the calf once that swings back.
+      float y=(H0.y+H1.y)*.5+aPos.y-(R0.y+R1.y)*.5,down_=clamp((A.y-y)/max(-dir.y,.4),0.,len); vec3 f=A+dir*down_,lo=2.*dot(dir,kn)*kn-dir; float rf=r/max(-dir.y,.75);
+      if(B.y>y){ float g=clamp((B.y-y)/max(-lo.y,.25),0.,.22); f=B+lo*g; rf=mix(rf,r*.92/clamp(-lo.y,.70,1.),smoothstep(0.,.12,g)); }
+      e=mix(e,f,own); r=mix(r,rf,own);
+      // Below a knee that stands out it falls straight on.
+      float d=dot(e,n)+r; if(B.y>y) d=max(d,dot(B,n)+uFoldV[22+s*5].w*1.02-.05*(B.y-y)-(1.-own));
+      // Where the hem is pushed out the cloth above it runs straight up to the seat.
+      float yh=(H0.y+H1.y)*.5+uSeatV[4].x-(R0.y+R1.y)*.5; if(own_==7.&&B.y>yh&&y>yh) d=max(d,dot(B+lo*clamp((B.y-yh)/max(-lo.y,.25),0.,.22),n)+uFoldV[22+s*5].w-.34*(y-yh)-(1.-own)); float w=exp(clamp((d-dot(H0,n))*26.,-20.,20.)); P+=(e+n*r)*w; sum+=w; best=max(best,d); low=max(low,clamp(along/len,0.,1.)); }
+    { // The seat, which it hangs from.
+      vec3 C=(H0+H1)*.5; float z=dot(n,Z),x_=dot(n,X); if(z<0.){ float S=uSeatV[3].x+.012,W=max(uSeatV[2].x,.19)*.86,d=dot(C,n)+sqrt(S*S*z*z+W*W*x_*x_)-.04*max(uSeatV[3].y-aPos.y,0.)*-z; best=max(best,d); } }
+    // And never inside what is worn under it.
+    if(uSeatV[3].w>0.){ float v=(uSeatV[2].y-aPos.y)/(uSeatV[2].y-uSeatV[2].z)*11.,u=clamp((aPos.x/(uSeatV[2].x*.94)+1.)*8.-.5,0.,15.); int i=int(max(v,0.)),j=int(u); float a=max(v,0.)-float(i),b=u-float(j); vec3 w=mix(mix(net(i,j,96),net(i,j+1,96),b),mix(net(i+1,j,96),net(i+1,j+1,96),b),a).xyz; best=max(best,dot(w,n)+.010+(uSeatV[4].w>0.?.024*(1.-smoothstep(0.,.08,aPos.y-uSeatV[4].w)):0.)-smoothstep(-.45,-.15,dot(n,Z))-(own_==7.?0.:smoothstep(.05,.08,aPos.y-uSeatV[3].z))); }
+    P/=max(sum,1e-6); float k=max(smoothstep(.10,.55,low),(1.-smoothstep(-.12,.04,aPos.y-uSeatV[3].y))*(1.-smoothstep(-.25,.15,dot(n,Z))))*hang; float push=best+side-dot(q,n); vec3 t=P-q; t-=n*dot(t,n); t.y=0.;
+    q+=n*(push>0.?push*max(smoothstep(0.,.30,low),own_<6.?(uSeatV[4].w>0.?1.-smoothstep(.01,.10,aPos.y-uSeatV[4].w):0.):1.-smoothstep(uSeatV[2].y-.10,uSeatV[2].y-.02,aPos.y)):push*k*.8)+t*k*.75; q.y=mix(q.y,(H0.y+H1.y)*.5+aPos.y-(R0.y+R1.y)*.5,k*.8);
+    wn=normalize(mix(normalize(wn+1e-6),normalize(vec3(n.x,wn.y*.3,n.z)+1e-6)*(side<0.?-1.:1.),k*.65)+1e-6); q=mix(was,q,tail_); wn=normalize(mix(wasn,wn,tail_)+1e-6); }
   return q;
 }
 void main(){
-  float loose=fract(aTag.x),mat=floor(aTag.x+.001); vec4 a,b,c; int row=int(uRow.x+.5); hold(row,a,b,c); vec4 p=vec4(aPos,1.); vec3 q=vec3(dot(a,p),dot(b,p),dot(c,p)); wn=vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN));
+  vec2 tuck=vec2(0.); float loose=fract(aTag.x),mat=floor(aTag.x+.001); vec4 a,b,c; int row=int(uRow.x+.5); hold(row,a,b,c); vec4 p=vec4(aPos,1.); vec3 q=vec3(dot(a,p),dot(b,p),dot(c,p)); wn=vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN));
   if(loose>.12){ vec4 d,e,f; hold(row+32,d,e,f); vec3 z=vec3(dot(d,p),dot(e,p),dot(f,p)); q=mix(q,z,min(loose*.85,.8)); float k=loose*loose; float ph=uRow.y*5.3+uRow.z; float w=.62+.38*sin(ph+aPos.y*7.+aTag.z*2.3)+.18*sin(ph*2.3+aPos.y*13.-aTag.z*4.); q+=uWind.xyz*k*w; q+=normalize(wn+1e-6)*length(uWind.xyz)*k*.35*sin(ph*1.7+aPos.y*15.+aTag.z*5.); }
-  q=folds(q); wp=q; rp=aPos; rn=aN; tg=vec3(mat+min(loose,.9),aTag.yz); gl_Position=uProj*vec4(q,1.);
+  // What a shirt or a jacket covers makes room for it.
+  if(mat==2.&&uSeatV[4].w>0.){ vec2 g=vec2(aPos.x/max(uSeatV[2].x,.1),(aPos.z-uSeatV[2].w)/max(uSeatV[3].x,.08)); g=clamp(g,-1.,1.); g.y=mix(g.y,-1.,(1.-smoothstep(.30,.65,abs(g.x)))*(1.-smoothstep(.0,.05,aPos.z-uSeatV[2].w))); float up=smoothstep(-.045,.012,aPos.y-uSeatV[4].w-.075*abs(g.x*g.x*g.x)); tuck=g*vec2(.014,.070)*up; }
+  if(uSeatV[3].w>0.&&mat==2.) panel(q); q=folds(q); if(dot(tuck,tuck)>0.) q-=vec3(texelFetch(uBones,ivec2(0,row),0).x,texelFetch(uBones,ivec2(1,row),0).x,texelFetch(uBones,ivec2(2,row),0).x)*tuck.x+vec3(texelFetch(uBones,ivec2(0,row),0).z,texelFetch(uBones,ivec2(1,row),0).z,texelFetch(uBones,ivec2(2,row),0).z)*tuck.y; wp=q; rp=aPos; rn=aN; tg=vec3(mat+min(loose,.9),aTag.yz); rd=vec3(cos(aTag.z),sin(aTag.z),arms()); gl_Position=uProj*vec4(q,1.);
+  // Where the two still touch, what is worn over it is seen: the trousers count as a hand's breadth further off there.
+  if(mat==2.&&uSeatV[4].w>0.){ vec3 F=vec3(uProj[0].w,uProj[1].w,uProj[2].w); float l=length(F); if(l>1e-4){ vec4 g=uProj*vec4(q+F/l*.09*smoothstep(-.10,-.03,aPos.y-uSeatV[4].w),1.); if(g.w>1e-3) gl_Position.z=g.z/g.w*gl_Position.w; } }
 }
 "#
 
 /// Cloth, leather, skin and the rest. `uDyeAV` colour and pattern, `uDyeBV` second colour and roughness, by material. `uCutF`: front closing, pockets, dust, a stripe across the chest.
 /// `uBend`: how far elbows and knees are bent, left and right. `uMarks`: where the shoulder, elbow, belt and knee are on this body. `uTone`: skin.
 const FS_FOLK_BODY: str = r#"
-in vec3 wp,wn,rp,rn,tg; out vec4 o; uniform vec4 uDyeAV[12],uDyeBV[12],uCutF,uBend,uMarks,uTone,uEdgeV[1]; uniform float uEnvGain,uRow4;
+in vec3 wp,wn,rp,rn,tg; in vec3 rd; out vec4 o; uniform vec4 uDyeAV[12],uDyeBV[12],uCutF,uBend,uMarks,uTone,uEdgeV[1]; uniform float uEnvGain,uRow4;
 float wt(float x,float w){ return exp(-x*x/(w*w)); }
 float crest(float x){ float s=.5+.5*sin(x); return s*s*1.4-.4; }
 float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
 float stitch(float d,float s,float px){ float w=max(.0011,px*.6); return exp(-d*d/(w*w))*min(1.,.0022/w)*mix(.5,smoothstep(-.3,.3,sin(s*560.)),1.-smoothstep(.0024,.0042,px)); }
 void main(){
-  vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N; int m=int(floor(tg.x+.001)); float u=tg.y,a=tg.z; vec3 q=rp; bool left=rp.x>0.;
+  vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing&&dot(N,V)<0.) N=-N; int m=int(floor(tg.x+.001)); float u=tg.y,a=tg.z; vec3 q=rp; if(m==1||m==2) a=atan(rd.y,rd.x+1e-6); if(m==1&&u>7.&&u<16.6){ u=1.; a=atan(q.x,q.z+.01); } bool left=rp.x>0.;
   float px=length(dFdx(rp))+length(dFdy(rp)),near=clamp(1.6-px*700.,0.,1.),mid=clamp(1.5-px*160.,0.,1.); vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3),n3=noise(q*23.+.7);
   vec4 A=uDyeAV[m],B=uDyeBV[m]; vec3 c=A.rgb; float ro=B.a,f0=.032,h=0.,ao=1.,thin=0.,fuzz=.30,k=A.a,sew=0.; bool arm=u>10.&&m==1; float U=arm?u-20.:u;
   // The way the cloth lies on this part of the body, for threads and prints.
@@ -293,7 +339,7 @@ void main(){
   else {
     // The weave.
     float w=1.; if(k==2.) w=.5+.5*sin((t.x+t.y)*2600.); else if(k==5.) w=.5+.5*sin(t.x*2600.)*sin(t.y*1700.+3.*abs(fract(t.x*414.)-.5)); else w=.5+.5*sin(t.x*2400.)*sin(t.y*2400.); c*=mix(1.,.80+.34*w,near*.8); h+=w*.00018*near;
-    if(k==6.){ float s1=noise(vec3(t.x*1.2,t.y*22.,.3)).r,s2=noise(vec3(t.x*22.,t.y*1.2,.7)).r; c*=.80+.22*s1+.20*s2; h+=(s1+s2-1.)*.0010*mid; }
+    if(k==6.){ float s1=noise(vec3(t.x*2.4,t.y*64.,.3)).r,s2=noise(vec3(t.x*64.,t.y*2.4,.7)).r; c*=.89+.11*mix(.5,s1,near)+.11*mix(.5,s2,near); h+=(s1+s2-1.)*.00030*near; }
     if(k==2.) c=mix(c,B.rgb,.10*n2.g); if(k==8.){ f0=.045; fuzz=.15; c*=.85+.3*n2.r; }
     if(k==1.){ float s=abs(fract(t.x*(arm?36.:34.))-.5)*2.; float e=clamp(px*34.,.03,.9); c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.50,.15,clamp(e*1.4,0.,1.))); s=abs(fract(t.y*32.)-.5)*2.; c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.50,.15,clamp(e*1.4,0.,1.))); }
     if(k==9.){ float rb=.5+.5*sin(t.x*(m==1?1.:1.)*1180.); float rn_=clamp(1.7-px*560.,0.,1.); c*=mix(1.,.74+.36*rb,rn_); h+=rb*.0006*rn_; }
@@ -316,17 +362,17 @@ void main(){
         float yb=q.y-uMarks.z-.09,vw=max(yb,0.)*.30,ax=abs(x),e=ax-vw; float in_=(1.-smoothstep(-.001-px,.001,e))*front*step(0.,yb); c=mix(c,uDyeBV[11].rgb*(.9+.2*n1.r)*(1.-.55*wt(e,.014)),in_); float lw=.012+.075*smoothstep(0.,.26,yb)*(1.-.35*smoothstep(.27,.29,yb)); float le=e-lw; float lap=step(0.,e)*front*step(0.,yb); h+=.0022*lap*(1.-smoothstep(-.001,.001,le))*mid; c*=1.-.40*wt(le,.0018+px*.5)*lap*mid; sew=max(sew,stitch(le+.006,q.y,px)*lap); c*=1.-.35*wt(x-.012,.0016+px*.4)*front*step(yb,0.)*mid;
         for(int i=0;i<2;i++){ float rb=length(vec2(x+.006,yb+.030+.105*float(i))); c=mix(c,vec3(.10,.085,.065),(1.-smoothstep(.0075,.0075+px,rb))*front*.9); } }
       else if(uCutF.x>2.5){ // Crossed fronts, left over right.
-        float e=x-(q.y-uMarks.z)*.40+.02; float on=front*smoothstep(-.05,.02,q.y-uMarks.z); h+=.0035*smoothstep(-.002,.002,e)*on*mid; c*=1.-.35*wt(e+.003,.006)*on; float bandw=smoothstep(.0,.004,e)*(1.-smoothstep(.030,.034,e))*on; c=mix(c,B.rgb,bandw*.8); }
+        float e=x-(q.y-uMarks.z)*.40+.02; float on=front*smoothstep(-.05,.02,q.y-uMarks.z); h+=.0050*smoothstep(-.002,.002,e)*on*mid; c*=1.-.50*wt(e+.004,.007)*on; float bandw=smoothstep(.0,.004,e)*(1.-smoothstep(.046,.050,e))*on; c=mix(c,B.rgb,bandw*.55); h+=.0022*bandw*mid; c*=1.-.40*wt(e-.050,.0022+px*.4)*on*mid; sew=max(sew,stitch(e-.044,q.y,px)*on); }
       if(uCutF.y>.5&&uCutF.y<1.5){ vec2 b=vec2(abs(x)-uMarks.x*.52,q.y-uMarks.y+.075); vec2 e=abs(b)-vec2(.052,.060); float r=max(e.x,e.y); float on=front*(uCutF.y>1.5?1.:step(0.,uTone.a+x*0.)); h+=.0011*(1.-smoothstep(-.001,.001,r))*on*mid; c*=1.-.28*wt(r,.0016+px*.4)*on*mid; sew=max(sew,stitch(r+.004,(b.x+b.y),px)*on*step(r,.0)); float fl=b.y-.030-.012*abs(b.x)/.05; c*=1.-.30*wt(fl,.0016+px*.4)*step(r,0.)*on*mid; }
       if(uCutF.w>.5){ float y=(q.y-uMarks.y+.095); float bn=1.-smoothstep(.028,.028+px,abs(y)); c=mix(c,B.rgb*(.8+.4*n1.r),bn); c=mix(c,vec3(.66,.60,.48),(1.-smoothstep(.005,.005+px,abs(abs(y)-.040)))); }
-      float side_=(abs(az)-1.62)*.14; c*=1.-.25*exp(-side_*side_/(4e-6+px*px*.25))*mid; float set=abs(q.x)-uMarks.x*.95; c*=1.-.14*exp(-set*set/(4e-6+px*px*.25))*step(1.6,u)*mid; }
+      float side_=(abs(az)-1.62)*.14; c*=1.-.25*exp(-side_*side_/(4e-6+px*px*.25))*mid; float set=abs(q.x)-uMarks.x*.95; c*=1.-.34*exp(-set*set/(4e-6+px*px*.25))*step(1.6,u)*mid; h-=.0012*wt(set,.004)*step(1.6,u)*mid; vec2 pit=vec2(abs(q.x)-uMarks.x*.86,q.y-uMarks.y+.115); h+=.0045*sin(pit.x*70.-pit.y*46.+1.3*sin(pit.y*21.))*exp(-dot(pit,pit)/.0040)*mid; }
     // Hems: turned up and sewn, a little paler where they rub.
     float he=9.; if(m==1) he=arm?(uEdgeV[0].x-U)*.1:(uEdgeV[0].y<uMarks.z-.03?q.y-uEdgeV[0].y:9.); if(m==2&&uEdgeV[0].z>.03) he=q.y-uEdgeV[0].z; if(m==7) he=q.y-uEdgeV[0].w; if(he<.2){ float hw=m==1&&arm&&uCutF.w<.5?.018:.022; h+=(1.-smoothstep(hw-.001,hw+.001,he))*.0010*mid; sew=max(sew,stitch(he-hw+.003,(arm?a*.05:a*.15)+q.y*.0,px)); c*=1.-.22*wt(he-hw-.001,.0012+px*.5)*mid; c=mix(c,c*1.18+.012,wt(he,.004)*.6*mid); }
-    float worn=smoothstep(.45,.8,n2.b)*(m==2?smoothstep(.10,.0,abs(U)*.1)*smoothstep(0.,.8,cos(a)):m==1&&arm?exp(-U*U*2.)*.8:smoothstep(uMarks.y-.05,uMarks.y+.03,q.y)*.5); c=mix(c,c*1.22+.012,clamp(worn,0.,1.)*.6);
+    float worn=smoothstep(.45,.8,n2.b)*(m==2?(1.-smoothstep(.0,.10,abs(U)*.1))*smoothstep(0.,.8,cos(a)):m==1&&arm?exp(-U*U*2.)*.8:smoothstep(uMarks.y-.05,uMarks.y+.03,q.y)*.5); c=mix(c,c*1.22+.012,clamp(worn,0.,1.)*.6);
     if(m==2&&k!=6.){ // Trousers: slanted front pockets and a fly; behind, a yoke, the seam down the middle of the seat, two patch pockets; a waistband.
       float w=max(uMarks.z*.105,.06),lw=.0014+px*.4,y=q.y-uMarks.z,bk=step(q.z,0.),fr=1.-bk; float pk=abs(q.x)-w*.95+(y+.10)*.45,on=fr*step(-.155,y)*step(y,-.02); c*=1.-.35*wt(pk,lw)*on*mid; h+=.0010*smoothstep(-.001,.001,-pk)*on*mid; sew=max(sew,stitch(pk+.005,q.y,px)*on);
       float fly=fr*step(-.17,y); c*=1.-.35*wt(q.x-.003,lw)*fly*mid; sew=max(sew,stitch(q.x-.030,q.y,px)*fly*step(-.13,y));
-      c*=1.-.28*wt(q.x,lw)*bk*step(-.27,y)*mid; h-=.0010*wt(q.x,.003)*bk*step(-.27,y)*mid; sew=max(sew,stitch(abs(q.x)-.005,q.y,px)*bk*step(-.27,y)); float yk=y+.062-.28*(w*1.6-abs(q.x)*1.)*.0+.030*(1.-abs(q.x)/(w*1.7)); c*=1.-.28*wt(yk,lw)*bk*mid; sew=max(sew,stitch(yk+.005,q.x,px)*bk);
+      c*=1.-.28*wt(q.x,lw)*bk*step(-.27,y)*mid; c*=1.-.45*wt(q.x,.009)*bk*(1.-smoothstep(-.135,-.105,y))*step(-.27,y); h-=.0010*wt(q.x,.003)*bk*step(-.27,y)*mid; sew=max(sew,stitch(abs(q.x)-.005,q.y,px)*bk*step(-.27,y)); float yk=y+.062-.28*(w*1.6-abs(q.x)*1.)*.0+.030*(1.-abs(q.x)/(w*1.7)); c*=1.-.28*wt(yk,lw)*bk*mid; sew=max(sew,stitch(yk+.005,q.x,px)*bk);
       vec2 bp=vec2(abs(q.x)-w*.80,y+.150); vec2 be=abs(bp)-vec2(w*.55,.062-.10*max(-bp.y-.03,0.)*0.); float br=max(max(be.x,be.y),(abs(bp.x)*.35-bp.y-.070)); h+=.0012*(1.-smoothstep(-.001,.001,br))*bk*mid; c*=1.-.32*wt(br,lw)*bk*mid; sew=max(sew,stitch(br+.004,bp.x+bp.y,px)*step(br,0.)*bk); c*=1.-.30*wt(y+.020,lw)*mid; }
     if(m==2){ float s=sin(a)-1.; c*=1.-.28*wt(s,.004)*mid; sew=max(sew,.7*stitch((a-1.571)*.075+.006,q.y,px)); }
     if(m==7&&uCutF.x>3.5){ vec2 bp=vec2(abs(a)-.86,(u-1.35)*.1); vec2 be=abs(bp*vec2(.17,1.))-vec2(.075,.080); float br=max(be.x,be.y),lw=.0015+px*.4; h+=.0014*(1.-smoothstep(-.001,.001,br))*mid; c*=1.-.32*wt(br,lw)*mid; sew=max(sew,stitch(br+.005,bp.x*.17+bp.y,px)*step(br,0.)); float vent=abs(a)-3.1416; c*=1.-.45*wt(vent*.17,.0018+px*.5)*step(1.6,u); }
@@ -335,7 +381,7 @@ void main(){
   }
   // Dust, thickest low down and on what faces up.
   float dust=uCutF.z*(.55+.45*smoothstep(.2,.8,n1.g))*clamp(.35+1.1*(1.-smoothstep(.0,.75,q.y))+.25*rn.y,0.,1.); if(m!=0) c=mix(c,vec3(.36,.265,.165),clamp(dust,0.,.72));
-  c=mix(c,c*.55+vec3(.10,.09,.07),clamp(sew,0.,1.)*.5*float(m!=0)); N=bump(N,wp,h);
+  c=mix(c,c*.55+vec3(.10,.09,.07),clamp(sew,0.,1.)*.5*float(m!=0)); if(m==1) h*=smoothstep(.20,.48,abs(rd.z-.5)); N=bump(N,wp,h);
   float nv=clamp(dot(N,V),.04,1.),al=max(ro*ro,.03),sh=dapple(wp+N*.012); vec3 r=vec3(0.);
   // A person shades their own inner sides from the sky.
   ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.)); if(m==2||(m==0&&u<-5.&&q.y<uMarks.z)) ao*=mix(1.,mix(.50,1.,smoothstep(.0,.07,abs(q.x)+abs(q.z)*.35)),1.-smoothstep(-.30,-.23,q.y-uMarks.z)); if(m==3||m==4) ao*=.8;

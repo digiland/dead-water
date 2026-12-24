@@ -437,7 +437,7 @@ fn stag_look(x: Expose) -> DeerLook {
     let m = stag_view(x.shot, x.t)
     let dir = m.aim.sub(m.eye).normalize_or_zero()
     let wide = math.Mat4.perspective_rh_no(96.0 * DEG, x.w.to_f32() / x.h.to_f32(), 0.06, 100.0).mul(math.Mat4.look_to_rh(vec(0.0, 0.0, 0.0), dir, vec(0.0, 1.0, 0.0)))
-    DeerLook { mirror: 1.0, seen: STAG_R_SEEN, from: wide, wide: 0.85 }
+    DeerLook { mirror: 1.0, seen: STAG_R_SEEN, from: wide, wide: 0.85, trim: 1.0 }
 }
 
 /// The clearing where they meet it.
@@ -473,8 +473,10 @@ fn stag_meet(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut o
 
 /// Takes away plants that would stand between the lens and what a shot is about: big leaves, twigs and vines round where the
 /// two of them stand. This is the trailer's own forest; the first film's is left as it is.
+/// The trunks at the clearing's rim go too: nearer than the mist is deep, they cut it off in a hard dark line at the
+/// frame's edge.
 fn stag_weed(mut own: [f32]) {
-    for k in [RUN_K_BROAD, RUN_K_LONG, RUN_K_SPRAY, RUN_K_VINE, RUN_K_FERN, RUN_K_ROOT, RUN_K_POLE] {
+    for k in [RUN_K_BROAD, RUN_K_LONG, RUN_K_SPRAY, RUN_K_VINE, RUN_K_FERN, RUN_K_ROOT, RUN_K_POLE, RUN_K_TREE] {
         let n = own[RUN_SPOTS - RUN_KINDS + k].to_u64()
         let kept: u64 = 0
         for i in 0..n {
@@ -483,6 +485,7 @@ fn stag_weed(mut own: [f32]) {
             let z = own[from + 14]
             let wide: f32 = if k == RUN_K_FERN { 1.35 } else if k == RUN_K_ROOT { 1.2 } else if k == RUN_K_VINE || k == RUN_K_SPRAY { 3.6 } else { 2.5 }
             if x.abs() < wide && z > 18.6 && z < 27.5 { continue }
+            if (k == RUN_K_TREE || k == RUN_K_POLE) && x.abs() < 10.3 && z > 26.0 && z < 38.0 { continue }
             let to = RUN_SPOTS + (k * RUN_MOST + kept) * 16
             for j in 0..16u64 { own[to + j] = own[from + j] }
             kept += 1

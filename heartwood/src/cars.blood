@@ -183,6 +183,11 @@ pub fn city_car_things(c: CityCar, mut s: CityScene, inner: bool) {
     if inner {
         let m = city_sunk(c)
         city_put(mut s.things[(CITY_M_SEATS - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
+        // The two pins under each headrest are too thin to be carved with the seat.
+        for i in 0..4u32 {
+            let x = (if i < 2 { 0.36 } else { -0.36 }) + (if i % 2 == 0 { 0.055 } else { -0.055 })
+            city_put(mut s.things[(CITY_M_TUBE - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_translation(vec(x, 0.50, -0.24))).mul(math.Mat4.from_rotation_x(-0.30)).mul(math.Mat4.from_translation(vec(0.0, 0.58, 0.02))).mul(math.Mat4.from_scale(vec(0.0065, 0.16, 0.0065))), 0.0, city_ink(0.05, 0.05, 0.055), 0.0)
+        }
         city_put(mut s.things[(CITY_M_DASH - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_scale(vec(wide, 1.0, 1.0))), 0.0, 0.0, 0.0)
         city_put(mut s.things[(CITY_M_TRIM - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
         city_put(mut s.things[(CITY_M_STEER - CITY_M_HOUSE).to_u64()], m.mul(city_wheel_at(c.pose.steer)), 0.0, 0.0, 0.0)

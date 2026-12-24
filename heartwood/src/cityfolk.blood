@@ -164,6 +164,10 @@ fn city_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
     let g = vec(s.glow[0], s.glow[1], s.glow[2])
     let key = if front.length() > 0.0001 { front.normalize_or_zero() } else { vec(0.2, 0.8, 0.5) }
     let rim = if behind.length() > 0.0001 { behind.normalize_or_zero() } else { vec(-0.4, 0.5, -0.7) }
+    // Nothing shades the light from behind on people, so it finds its way into every fold. Kept below the other it stays an edge.
+    let most = 0.30 * (front_col.x + front_col.y + front_col.z) * one + 0.10
+    let is = (behind_col.x + behind_col.y + behind_col.z) * two
+    two *= most / (most + is)
     FolkLight {
         key, key_col: front_col.scale(one), rim, rim_col: behind_col.scale(two * 0.9),
         sky: s.dusk.scale(1.5).add(all.scale(0.030)), haze: s.dusk.scale(0.8).add(g.scale(0.8)).add(all.scale(0.050)), ground: g.scale(0.4).add(all.scale(0.045)),

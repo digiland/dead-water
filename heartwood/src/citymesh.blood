@@ -177,13 +177,12 @@ fn city_seats_d(p: math.Vec3) -> f32 {
     let z = (q.y - 0.50) * s + (q.z + 0.24) * c
     let back = city_brick(vec(q.x * (1.0 + 0.25 * smooth(0.25, 0.6, y)), y, z - 0.055 * smooth(0.12, 0.24, ax) * smooth(0.62, 0.35, y)), vec(0.0, 0.31, 0.0), vec(0.240, 0.32, 0.060), 0.055)
     let rest = city_brick(vec(q.x, y, z), vec(0.0, 0.755, 0.030), vec(0.128, 0.085, 0.050), 0.045)
-    let posts = city_rod(vec(ax, y, z), vec(0.055, 0.60, 0.01), vec(0.055, 0.72, 0.02), 0.007, 0.007)
     let bench = city_brick(p, vec(0.0, 0.46, -0.98), vec(0.62, 0.10, 0.24), 0.07)
     let by = (p.y - 0.52) * c - (p.z + 1.20) * s
     let bz = (p.y - 0.52) * s + (p.z + 1.20) * c
     let bback = city_brick(vec(p.x, by, bz), vec(0.0, 0.25, 0.0), vec(0.60, 0.27, 0.06), 0.05)
     let brest = city_brick(vec(p.x.abs() - 0.34, by, bz), vec(0.0, 0.57, 0.01), vec(0.12, 0.06, 0.04), 0.035)
-    city_min(city_min(city_join(cushion, back, 0.03), city_min(rest, posts)), city_min(city_min(bench, bback), brest))
+    city_min(city_min(city_join(cushion, back, 0.03), rest), city_min(city_min(bench, bback), brest))
 }
 
 /// The dashboard, the tunnel between the seats, the floor and the doors' armrests.
@@ -306,7 +305,7 @@ fn city_made(kind: u64, p: math.Vec3) -> (f32, f32) {
             if p.x < 0.036 { if r < 0.153 && (p.x - 0.005).abs() < 0.013 && !(p.y > -0.03 && p.z < -0.08) { return (5.0, 0.0) }; if r < 0.17 { return (6.0, 0.0) }; return (4.0, 0.3) }
             (4.0, if p.x > 0.055 { 0.9 } else { 0.35 })
         },
-        11 => if p.y > 1.13 && p.y < 1.185 && (p.x.abs() - 0.36).abs() < 0.08 { (2.0, 0.0) } else { (23.0, 0.0) },
+        11 => (23.0, 0.0),
         12 => {
             if p.z < 0.665 && p.z > 0.60 && (p.x - 0.36).abs() < 0.14 && (p.y - 0.925).abs() < 0.05 { return (25.0, 0.0) }
             if p.y > 0.645 && p.x.abs() < 0.04 && p.z < 0.36 { return (6.0, 0.0) }

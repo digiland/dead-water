@@ -3,7 +3,7 @@ namespace wood
 // What happens at the house: first light on it, their practice in the yard, and the evening at the table.
 
 const YARD_P_ROOM: u32 = 2526
-const YARD_P_LEAF: u32 = 2527
+const YARD_P_STREAK: u32 = 2527
 const YARD_X: f32 = 0.20
 const YARD_Z: f32 = 64.8
 
@@ -11,6 +11,16 @@ const ROOM_FS_ENV: str = r#"
 in vec2 uv; out vec4 o; uniform vec3 uKey; uniform float uTime;
 void main(){ float az=(uv.x-.5)*6.2831853,el=(uv.y-.5)*3.14159265; vec3 d=vec3(cos(el)*sin(az),sin(el),-cos(el)*cos(az)); float k=max(dot(d,normalize(uKey)),0.);
   vec3 c=vec3(.030,.017,.009)*(1.2-.5*d.y)+vec3(.115,.050,.016)*pow(k,2.)+vec3(3.2,1.25,.30)*pow(k,26.); vec3 w=normalize(vec3(.62,.36,-.70)); c+=vec3(.05,.085,.15)*smoothstep(.90,.96,dot(d,w)); o=vec4(c,1.); }
+"#
+
+/// What an arrow leaves in the eye for a moment: a soft pale line along the way it came, fading toward its older end.
+const YARD_VS_STREAK: str = r#"
+uniform mat4 uProj; uniform vec4 uWayV[12]; uniform vec3 uEye; out vec2 q; out vec3 wp;
+void main(){ int i=gl_VertexID/2; float side=float(gl_VertexID&1)*2.-1.; vec3 p=uWayV[i].xyz,t=uWayV[min(i+1,11)].xyz-uWayV[max(i-1,0)].xyz,x=cross(t,uEye-p); x/=max(length(x),1e-5); q=vec2(side,uWayV[i].w); wp=p+x*side*mix(.030,.014,q.y); gl_Position=uProj*vec4(wp,1.); }
+"#
+const YARD_FS_STREAK: str = r#"
+in vec2 q; in vec3 wp; out vec4 o;
+void main(){ float e=max(1.-q.x*q.x,0.),a=.62*e*e*(1.-q.y)*(1.-q.y); o=vec4((around(vec3(0.,1.,0.),1.)*1.5+uKeyCol*.045)*vec3(1.,.95,.84)*a,1.-a); }
 "#
 
 // ---- What they do ----
@@ -87,7 +97,35 @@ fn yard_arrow(q: PairData, shot: u32, t: f32) -> Vec<math.Mat4> {
         dir = flat.add(vec(w * 0.4, w - 0.02, 0.0)).normalize_or_zero()
         p = to.sub(dir.scale(long)).add(flat.scale(if shot == 702 { 0.16 } else { 0.085 }))
     }
-    [arrow_lay(q.her, p, dir, vec(0.3, 1.0, 0.0))]
+    let lay = arrow_lay(q.her, p, dir, vec(0.3, 1.0, 0.0))
+    if shot != 702 { return [lay] }
+    // Seen from far behind it is a hair's breadth, so it is drawn stouter, all but its length.
+    let a = k[1].sub(k[0]).normalize_or_zero()
+    let s: f32 = 1.9
+    let stout = math.Mat3.from_cols(stouter(vec(1.0, 0.0, 0.0), a, s), stouter(vec(0.0, 1.0, 0.0), a, s), stouter(vec(0.0, 0.0, 1.0), a, s))
+    [lay.mul(math.Mat4.from_mat3_translation(stout, k[0].sub(stout.mul_vec3(k[0]))))]
+}
+
+fn stouter(e: math.Vec3, a: math.Vec3, s: f32) -> math.Vec3 { e.scale(s).add(a.scale(a.dot(e) * (1.0 - s))) }
+
+/// The line it leaves behind it while it flies.
+fn yard_streak(q: PairData, m: RunTake, c: RunCam, light: math.Mat4, jit: f32, t: f32) needs { Gl, Skin } {
+    let go = yard_loose(702)
+    if t <= go[0] + 0.004 || t > go[0] + go[1] + 0.13 { return }
+    let nock = arrow_marks(q.her)[0]
+    let way: Vec<f32> = []
+    for i in 0..12u32 {
+        let old = i.to_f32() / 11.0
+        let at = std.f32.clamp(t - 0.13 * old, go[0] + 0.002 + 0.0001 * (11.0 - i.to_f32()), go[0] + go[1] - 0.0001 * i.to_f32())
+        let p = yard_arrow(q, 702, at)[0].transform_point3(nock)
+        for v in [p.x, p.y, p.z, old] { way.push(v) }
+    }
+    Gl.state(2, OVER)
+    Gl.use_program(YARD_P_STREAK)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set("uWayV", way)
+    Skin.strands(1, 24)
+    Gl.state(1, OPAQUE)
 }
 
 /// How a hand hangs or lies when nothing else is asked of it, so that a move can start there.
@@ -406,6 +444,7 @@ fn yard_meet(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut o
         Gl.draw(RUN_M_KIND + RUN_K_LITTER.to_u32(), bits)
     }
     if seen[0] { crew_bodies(m, c, light, jit, seen); if both { crew_heads(x, bin, topo, mut mem, m, c, jit, all, seen) } }
+    if flying { yard_streak(pair, m, c, light, jit, x.t) }
     stag_fog(m, c, light, jit, yard_haze(x.shot))
     if view != 1 { yard_smoke(m, c, light, jit, x.t + 20.0) }
 }
