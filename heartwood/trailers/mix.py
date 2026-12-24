@@ -22,7 +22,7 @@ def mix(name):
         g.append(f'[{i+2}]aresample=48000,{RADIO_SOUND if l[1] in RADIO.get(name, ()) else ""}adelay={int(l[0]*1000)}:all=1[v{i}]')
     g.append(''.join(f'[v{i}]' for i in range(len(lines))) + f'amix=inputs={len(lines)}:duration=longest:normalize=0,volume=1.6,apad,atrim=0:120,pan=stereo|c0=c0|c1=c0,asplit=3[v][k][j]')
     g.append('[m][k]sidechaincompress=threshold=0.02:ratio=5:attack=60:release=600[d];[x][j]sidechaincompress=threshold=0.03:ratio=3.5:attack=40:release=450[e]')
-    g.append('[d][e][v]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.89[o]')
+    g.append('[d][e][v]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.76:level=false[o]')
     os.makedirs(f'{here}/mix', exist_ok=True)
     subprocess.run(cmd + ['-filter_complex', ';'.join(g), '-map', '[o]', '-t', '120', '-c:a', 'aac', '-b:a', '224k', f'{here}/mix/{name}.m4a'], check=True)
     return name + ' mixed'
