@@ -231,7 +231,7 @@ fn pair_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, neck: math.Mat4, m
     let her = a.who == 0
     let back = neck.try_inverse() ?? neck
     let light = Take {
-        act: a.clone(), key: back.transform_vector3(m.key.add(m.eye.sub(neck.transform_point3(vec(0.0, 0.0, 0.0))).normalize_or_zero().scale(if a.hood { 0.0 } else { 0.42 }))).normalize_or_zero(), key_col: m.key_col.scale(0.80), rim: back.transform_vector3(if m.rim_col.length() > 0.0 { m.rim } else { vec(0.62, 0.50, -0.62) }).normalize_or_zero(), rim_col: if m.rim_col.length() > 0.0 { m.rim_col } else { vec(3.6, 3.7, 3.3) }, env: [0.42, 0.9, 0.0, 0.0], fill: if a.hood { 1.3 } else { 1.75 },
+        act: a.clone(), key: back.transform_vector3(m.key.add(m.eye.sub(neck.transform_point3(vec(0.0, 0.0, 0.0))).normalize_or_zero().scale(if a.hood { 0.75 } else { 0.42 }))).normalize_or_zero(), key_col: m.key_col.scale(0.80), rim: back.transform_vector3(if m.rim_col.length() > 0.0 { m.rim } else { vec(0.62, 0.50, -0.62) }).normalize_or_zero(), rim_col: if m.rim_col.length() > 0.0 { m.rim_col } else { vec(3.6, 3.7, 3.3) }, env: [0.42, 0.9, 0.0, 0.0], fill: if a.hood { 2.9 } else { 1.75 },
     }
     let eye = back.transform_point3(c.eye)
     let vp = c.vp.mul(neck)

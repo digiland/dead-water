@@ -362,7 +362,7 @@ fn shine(m: Take, s: Sky, eye: math.Vec3, t: f32, jit: f32) needs { Gl } {
 fn person(m: Take, t: f32) needs { Gl } {
     let a = m.act
     let her = a.who == 0
-    set("uTone", if her { [0.51, 0.278, 0.196, 0.80] } else { [0.300, 0.165, 0.105, 0.70] })
+    set("uTone", if a.hood { [0.215, 0.142, 0.118, 0.70] } else if her { [0.51, 0.278, 0.196, 0.80] } else { [0.300, 0.165, 0.105, 0.70] })
     set("uAge", if her { [0.06, 0.0, 9.0, 0.0] } else { [1.0, 1.0, 9.0, 1.0] })
     set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet - 0.3) * 0.9)])
     let f = a.face
@@ -497,7 +497,7 @@ fn head_eyes(bin: [f32], b: Book, m: Take, sky: Sky, eye: math.Vec3, now: f32, j
     Gl.use_program(P_EYE)
     shine(m, sky, eye, now, jit)
     set_mat("uProj", vp)
-    set("uIris", if her { [0.150, 0.072, 0.024, 0.61] } else { [0.056, 0.084, 0.094, 0.56] })
+    set("uIris", if a.hood { [0.095, 0.150, 0.170, 0.56] } else if her { [0.150, 0.072, 0.024, 0.61] } else { [0.056, 0.084, 0.094, 0.56] })
     set("uIris2", if her { [0.30, 0.150, 0.045, 0.0] } else { [0.160, 0.140, 0.082, 0.0] })
     set1("uPupil", a.pupil)
     set1("uRed", a.red + (if her { 0.15 } else { 0.45 }))
