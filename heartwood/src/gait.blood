@@ -297,15 +297,18 @@ fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pose
         let ps = m[b].transform_point3(js)
         if reach > 0.0 {
             let q = reach_at(d, w.him, deed.clock)
-            // On its way it swings out past the elbow and up, not through the body.
+            // On its way it comes up in front, clear of the body, while the elbow goes from behind to the
+            // side and then up. The two never point the same way, or the elbow would flip over.
             let free = r_up.mul_vec3(d0).add(r_fo.mul_vec3(f0))
             let arc = std.f32.sin(reach * 3.14159265)
-            let to = free.lerp(m[5].transform_point3(q.wrist).sub(ps), reach).add(chest.mul_vec3(vec(sg * 0.20, 0.0, 0.16)).scale(arc))
+            let to = free.lerp(m[5].transform_point3(q.wrist).sub(ps), reach).add(chest.mul_vec3(vec(sg * -0.07, 0.0, 0.25)).scale(arc))
             let l1 = js.distance(je)
             let l2 = je.distance(jw)
             let len = std.f32.min(to.length(), (l1 + l2) * 0.995)
             let axis = to.normalize_or_zero()
-            let pole = r_up.mul_vec3(d0).normalize_or_zero().sub(free.normalize_or_zero()).scale(1.5 * (1.0 - reach)).add(chest.mul_vec3(vec(sg * 0.75, 0.15, 0.65)).scale(reach + 0.35 * arc))
+            let hang = r_up.mul_vec3(d0).normalize_or_zero().sub(free.normalize_or_zero()).normalize_or_zero()
+            let lift = smooth(0.15, 1.0, reach)
+            let pole = hang.lerp(chest.mul_vec3(vec(sg * mix(1.0, 0.75, lift), mix(-0.35, 0.15, lift), mix(-0.25, 0.50, lift))).normalize_or_zero(), smooth(0.0, 0.5, reach))
             let side_ = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
             let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
             let upper = axis.scale(ca).add(side_.scale(std.f32.sqrt(1.0 - ca * ca)))
