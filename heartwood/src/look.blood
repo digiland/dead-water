@@ -121,8 +121,8 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
   float bw=brow(p); c=mix(c,uRoot.rgb*1.5,bw*.62); rough=mix(rough,.7,bw);
   float sc=smoothstep(-.035,mix(.13,.24,uAge.y),scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
   // Hunter's paint: two clean strokes under each eye, which the rain breaks up and carries off.
-  if(uMud.x>0.){ vec2 q=vec2(ax,p.y); float s1=.0,yy=q.y+.265-.10*(ax-.35)+.006*sin(ax*31.+p.x*7.); float x1=smoothstep(.185,.215,ax)*smoothstep(.635,.55,ax); s1=smoothstep(.036,.028,abs(yy)*(1.+.9*smoothstep(.45,.63,ax)))*x1; float y2=yy+.095; float x2=smoothstep(.255,.285,ax)*smoothstep(.58,.50,ax); s1=max(s1,smoothstep(.022,.015,abs(y2)*(1.+.9*smoothstep(.41,.57,ax)))*x2);
-    float wash=smoothstep(1.02-uMud.x*1.1,1.20-uMud.x*1.1,.25+.9*noise(vec3(p.x*2.2,p.y*.55,p.z)).r+.25*n3.r); s1*=wash*(.90+.10*n2.r); c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }
+  if(uMud.x>0.){ vec2 q=vec2(ax,p.y); float s1=.0,yy=q.y+.265-.10*(ax-.35)+.006*sin(ax*31.+p.x*7.); float x1=smoothstep(.185,.215,ax)*smoothstep(.635,.55,ax); s1=smoothstep(.036+.030*(1.-uMud.x),.028-.020*(1.-uMud.x),abs(yy)*(1.+.9*smoothstep(.45,.63,ax)))*x1; float y2=yy+.095; float x2=smoothstep(.255,.285,ax)*smoothstep(.58,.50,ax); s1=max(s1,smoothstep(.022+.026*(1.-uMud.x),.015-.012*(1.-uMud.x),abs(y2)*(1.+.9*smoothstep(.41,.57,ax)))*x2);
+    float wash=smoothstep(.05,.95,uMud.x+(1.-uMud.x)*(.9*noise(vec3(p.x*1.3,p.y*.5,p.z*1.3)+.2).r-.45)); s1*=wash*(.90+.10*n2.r); c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }
   if(part>.5&&part<1.5){ c=vec3(.62,.56,.46)*(.9+.2*n2.r); rough=.16; spec=.045; } else if(part>=1.5){ c=vec3(.21,.080,.072); rough=.30; }
   return c;
 }

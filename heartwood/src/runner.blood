@@ -487,8 +487,8 @@ void main(){
       float yoke=wt(q.y-1.415+.05*abs(q.x),.0016)*step(q.z,0.); h-=.0014*yoke; }
     vec3 we=sin(q*2100.); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.55+.9*smoothstep(.35,.65,n1.g))+.6*smoothstep(1.30,1.52,q.y)*wet,0.,1.); c*=mix(1.,.56,soak); ro=mix(.95,.52,soak); f0=.03; thru=c*.10;
   } else if(mat<2.5){ // trousers
-    c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.010+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.66,soak); ro=mix(.94,.54,soak); f0=.03; thru=c*.05;
-    c=mix(c,vec3(.105,.075,.047)*(.7+.6*n2.r),clamp(mudline*.55+spat*.9,0.,1.)); 
+    c=uTrouC.rgb*(.75+.6*n1.r); h+=(relief(vec3(q.x*1.6,q.y*.8,q.z*1.6)+.6)-.5)*.017+(relief(vec3(q.x*3.,q.y*2.,q.z*3.))-.5)*.005; float seam=wt(sin(a)-1.,.0035); h-=.0015*seam; vec3 we=sin(q*vec3(1500.,1500.,1500.)); h+=(we.x*we.y+we.z*we.y)*.00012*near; float soak=clamp(wet*(.5+.9*smoothstep(.3,.6,n1.g))+smoothstep(.9,.45,q.y)*.5,0.,1.); c*=mix(1.,.62,soak); ro=mix(.97,.80,soak); f0=.020; thru=c*.05;
+    c=mix(c,vec3(.105,.075,.047)*(.7+.6*n2.r),clamp(mudline*.55+spat*.35,0.,1.)); 
   } else if(mat<3.5){ // boot leather
     c=vec3(.058,.029,.015)*(.6+.8*n1.r)*(.8+.4*n2.g); float aa=abs(a); float grain=noise(q*31.).b-.5; h+=grain*.0009*near+(noise(q*13.).b-.5)*.0012;
     // Toe cap, side seams, eyelet facing with the tongue below it, creases where it bends.
@@ -502,10 +502,10 @@ void main(){
   else if(mat<7.5){ c=vec3(.070,.034,.016)*(.55+.9*n1.r)*(.75+.5*n2.g); h+=(noise(q*13.).b-.5)*.0007-.0016*wt(sin(a*.5),.03); ro=mix(.74,.40,wet); f0=.030; }
   else if(mat<8.5){ c=vec3(.16,.095,.045)*(.7+.5*n2.r); ro=.45; }
   else if(mat<9.5){ float bar=noise(vec3(u*.35,a*.04,rp.x*2.)).r; c=mix(vec3(.44,.41,.36),vec3(.125,.095,.068),smoothstep(.45,.55,bar)); c*=.8+.3*sin(u*150.-a*30.)*near; ro=.6; thru=c*.5; }
-  else if(mat<10.5){ c=vec3(.20,.17,.12); ro=.34; f0=.45; }
+  else if(mat<10.5){ c=vec3(.12,.10,.07); ro=.52; f0=.22; }
   else if(mat<11.5){ float g=noise(vec3(q.x*9.,q.y*.7,q.z*9.)).r; c=mix(vec3(.115,.052,.020),vec3(.225,.120,.050),smoothstep(.3,.7,g)); c*=mix(1.,.55,smoothstep(.0,.02,q.z+.135*pow(abs(q.y)/.76,2.1))); h+=(g-.5)*.0006; ro=.30; f0=.045; }
   else if(mat<12.5){ c=vec3(.20,.18,.14); ro=.7; }
-  else { c=vec3(.30,.31,.32)*(.7+.6*n2.r); ro=.26; f0=.55; }
+  else { c=vec3(.085,.088,.092)*(.7+.6*n2.r); ro=.46; f0=.20; }
   if(mat>2.5&&mat<5.5){ float low=smoothstep(.30,.0,q.y); float m=clamp(low*uWet.y*(.35+1.1*smoothstep(.35,.62,n1.g*.5+n2.g*.5))+spat*.5*uWet.y,0.,1.); c=mix(c,vec3(.098,.070,.043)*(.65+.7*n2.r),m); ro=mix(ro,.40,m*.8); h+=m*(noise(q*15.+.7).g-.4)*.003; }
   N=bump(N,wp,h); if(wet>.3&&mat<7.5){ float bead=smoothstep(.66,.80,noise(q*21.+.5).b)*near*step(.5,mat)*step(mat,2.5); ro=mix(ro,.10,bead*wet*.7); }
   float sh=shade(wp,N)*holes(wp); float under=clamp(.5+.5*N.y,0.,1.); ao*=mix(.45,1.,under);
