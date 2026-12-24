@@ -101,6 +101,16 @@ fn hold(mut m: Take, t: f32, seed: f32, much: f32) {
 
 /// What happens at time `t` of a shot. Shots from 100 on are portraits for checking the look.
 pub fn play(shot: u32, t: f32) -> Take {
+    // From 300 on: the same shots with the carved face; 310 to 317, one feeling each.
+    if shot >= 300 {
+        let m = if shot >= 310 && shot < 320 { mood(shot - 310, t) } else { play(shot - 300, t) }
+        m.act.carve = 1.0
+        // A carved face says more with less, so what it does say is larger, and its lids are heavy.
+        for i in 0..64u64 { m.act.face[i] = m.act.face[i] * 1.22 }
+        blink(mut m.act, std.f32.max(0.24 * (1.0 - clamp01(m.act.face[WIDE_L] * 1.6)), blinked(t, 0.10)))
+        m.act.sweat = m.act.sweat * 0.35
+        return m
+    }
     if shot >= 100 { return portrait(shot, t) }
     if shot >= 30 { return runner_take(shot, t) }
     if shot >= 20 { return sky_take(shot, t) }
@@ -384,6 +394,42 @@ fn after(t: f32) -> Take {
     m.fade = 1.0 - ramp(3.2, 3.8, t)
     // The title comes up out of the dark.
     m.card = ramp(4.1, 4.7, t) * (1.0 - ramp(5.8, 6.35, t))
+    m
+}
+
+/// Her first close-up, held still, while one feeling comes over her in the first second.
+fn mood(which: u32, t: f32) -> Take {
+    let m = listening(1.9)
+    m.act = Act { sweat: 0.4, breath: 0.2 * std.f32.sin(t * 2.4) }
+    let k = pop(0.12, 0.55, t)
+    // Head: turn, nod, tilt. Eyes: across, up. Then a larger brow on one side.
+    let q: (f32, f32, f32, f32, f32, f32) = match which {
+        1 => (0.26, -0.02, -0.07, 0.34, 0.03, 0.55),
+        2 => (-0.04, -0.09, 0.03, 0.02, 0.05, 0.10),
+        3 => (0.10, 0.20, 0.11, -0.06, -0.26, 0.0),
+        4 => (-0.02, 0.13, 0.0, 0.05, 0.12, 0.0),
+        5 => (0.18, -0.07, 0.12, 0.10, 0.06, 0.10),
+        7 => (0.02, 0.02, 0.0, 0.10, 0.02, 0.0),
+        _ => (0.04, 0.0, 0.02, 0.06, 0.0, 0.0),
+    }
+    // The eyes go first; the head follows them.
+    let first = ramp(0.06, 0.16, t)
+    m.act.yaw = mix(0.04, q.0, k)
+    m.act.pitch = q.1 * k + 0.02
+    m.act.roll = q.2 * k
+    m.act.look_x = mix(0.06, q.3, first)
+    m.act.look_y = q.4 * first
+    feel(mut m.act, which, k)
+    m.act.face[BROW_L] = m.act.face[BROW_L] + q.5 * k
+    // Pushed further than flesh would go: sadness pulls the whole face down, resolve shuts the mouth hard.
+    let more: Vec<(u64, f32)> = match which {
+        3 => [(GRIEF_L, 0.45), (GRIEF_R, 0.40), (SAD, 0.55), (PART, -0.16)],
+        4 => [(FROWN_L, 0.45), (FROWN_R, 0.50), (PRESS, 0.60), (SAD, 0.18)],
+        _ => [],
+    }
+    for (i, x) in more { m.act.face[i] = m.act.face[i] + x * k }
+    m.act.pupil = mix(0.28, if which == 2 || which == 7 { 0.42 } else { 0.28 }, k)
+    m.fade = 1.0
     m
 }
 

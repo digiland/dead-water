@@ -83,6 +83,8 @@ pub struct Act {
     red: f32 = 0.0
     /// How thick the clothes are that long hair lies on.
     coat: f32 = 0.0
+    /// 0 is skin; 1 is a face cut from wood and painted.
+    carve: f32 = 0.0
 }
 
 /// How much of the head's turn a point follows: none at the collar, all of it above a line from the
@@ -159,6 +161,27 @@ fn muscles(a: Act) -> [f32; 64] {
     f
 }
 
+/// The plainer, bolder shape a carver would give a face: a long nose, a narrow jaw, hollow cheeks
+/// under high bones, and a heavy fold over each eye. `rest` is the same point on the average face.
+fn whittle(p: math.Vec3, rest: math.Vec3, k: f32) -> math.Vec3 {
+    if rest.y < -1.5 || rest.z < -0.7 { return p }
+    let ax = rest.x.abs()
+    let side: f32 = if rest.x < 0.0 { -1.0 } else { 1.0 }
+    let front = smooth(-0.3, 0.1, rest.z)
+    let nose = smooth(0.20, 0.05, ax) * smooth(0.10, -0.34, rest.y) * smooth(-0.53, -0.42, rest.y) * smooth(0.15, 0.35, rest.z)
+    let jaw = smooth(-0.40, -0.85, rest.y) * smooth(-1.45, -1.05, rest.y)
+    let near = bump_at(ax, rest.y, 0.47, -0.52, 0.16, 0.17) * front
+    let bone = bump_at(ax, rest.y, 0.50, -0.19, 0.17, 0.09) * front
+    let fold = bump_at(ax, rest.y, 0.33, 0.092, 0.17, 0.036) * front
+    let x = p.x * (1.0 - 0.075 * jaw * k) + side * (0.030 * bone - 0.014 * near) * k
+    vec(x, p.y - (0.040 * nose + 0.045 * jaw * front + 0.012 * fold) * k, p.z + (0.070 * nose + 0.022 * bone - 0.010 * near + 0.028 * fold) * k)
+}
+fn bump_at(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32) -> f32 {
+    let dx = (x - cx) / rx
+    let dy = (y - cy) / ry
+    std.f32.exp(0.0 - dx * dx - dy * dy)
+}
+
 /// Poses one person's coarse mesh: facial movement, breath, then the head's turn. The point between
 /// the eyes sits at the origin when the head is straight.
 pub fn pose(bin: [f32], b: Book, a: Act, mut out: [f32]) {
@@ -181,6 +204,7 @@ pub fn pose(bin: [f32], b: Book, a: Act, mut out: [f32]) {
     for v in 0..b.verts {
         let p = get3(out, v * 3)
         let rest = get3(bin, b.rest + v * 3)
+        if a.carve > 0.0 { p = whittle(p, rest, a.carve) }
         // Breath lifts the chest and shoulders.
         let chest = smooth(-1.6, -2.6, rest.y)
         p = vec(p.x * (1.0 + a.breath * chest * 0.010), p.y + a.breath * chest * 0.055, p.z + a.breath * chest * 0.050)

@@ -52,7 +52,7 @@ void main(){ if(uCut.w>.5&&slit(rp)>.55) discard; if(uCut.z<0.&&rp.y<uCut.z+uCut
 /// Skin's own shape and colour. `rp` is the point on the resting face, with the eyes at height 0.
 pub const SKIN: str = r#"
 in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o;
-uniform vec4 uTone,uAge,uWet,uFaceA,uFaceB; uniform vec3 uEyeL,uEyeR; uniform vec4 uMud,uTone2,uRoot,uPaint;
+uniform vec4 uTone,uAge,uWet,uFaceA,uFaceB; uniform vec3 uEyeL,uEyeR; uniform vec4 uMud,uTone2,uRoot,uPaint; uniform float uCarve;
 // uAge: old, male, cloth line, person. uWet: sweat, rain, time of rain, film. uFaceA: brow up, frown, squint, smile. uFaceB: grief, ...
 float line(float x,float w){ return exp(-x*x/(w*w)); }
 float creases(vec3 p){
@@ -66,14 +66,22 @@ float creases(vec3 p){
   vec2 c=vec2(ax-.505,p.y+.02); float r=length(c),t=atan(c.y,c.x); float cm=smoothstep(.03,.08,r)*smoothstep(.30,.12,r)*smoothstep(1.15,.6,abs(t+.05)); h-=pow(.5+.5*cos(t*10.+w*7.+r*3.),5.)*cm*(uFaceA.z*.8+uFaceA.w*.6+uAge.x*.38)*.0085;
   float um=smoothstep(-.10,-.15,p.y)*smoothstep(-.33,-.2,p.y)*smoothstep(.11,.18,ax)*smoothstep(.50,.40,ax); h-=pow(.5+.5*cos((p.y+.22*ax+.03*w)*85.),3.)*um*(.12+uAge.x*.45+uFaceA.z*.4)*.0028;
   // Lips: fine upright folds.
-  h-=pow(.5+.5*cos((p.x+.02*w2)*150.+w*9.),2.)*tg.x*.0045*smoothstep(.2,.7,tg.x);
+  h-=pow(.5+.5*cos((p.x+.02*w2)*150.+w*9.),2.)*tg.x*.0045*smoothstep(.2,.7,tg.x)*(1.-.75*uCarve);
   // Neck rings.
   float nm=smoothstep(-1.15,-1.3,p.y)*smoothstep(-1.95,-1.7,p.y); h-=(line(p.y+1.42+.08*w+.09*p.x*p.x,.012)+line(p.y+1.66+.10*w+.08*p.x*p.x,.013))*nm*(.4+uAge.x*.8)*.010;
-  return h*mix(.42,.55,uAge.x);
+  return h*mix(mix(.42,.55,uAge.x),.62,uCarve);
 }
+// A face cut from wood. Shallow scoops left by the gouge, with a soft ridge where two meet.
+float gouge(vec3 p){ vec3 g=vec3(p.x,p.y*.60,p.z)/.125+(relief(p*.7)-.5)*1.2,id=floor(g),f=g-id; float d=9.; for(int k=0;k<8;k++){ vec3 o=vec3(k&1,(k>>1)&1,k>>2)-step(f,vec3(.5)); vec3 c=id+o; vec3 r=vec3(hash(c.xy+c.z*17.3),hash(c.yz+c.x*5.9+1.),hash(c.zx+c.y*11.1+3.)); vec3 v=f-o-.5-(r-.5)*.6; d=min(d,dot(v,v)); } return min(d,.6); }
+// Grain runs down the face in long lines that part round the features: x is how deep in a dark line, y fine fibre.
+vec2 grain(vec3 p){ float w=relief(vec3(p.x*.30,p.y*.13,p.z*.30)+.35)-.5,s=(p.x*.9+p.z*.75)*21.+w*30.+relief(vec3(p.x*1.3,p.y*.22,p.z*1.3))*2.2,f=fract(s); float l=smoothstep(.10,.80,f)*smoothstep(1.,.90,f); l*=.45+.75*hash(vec2(floor(s),3.)); return vec2(l,noise(vec3(p.x*4.1,p.y*.10,p.z*4.1)).g-.5); }
+float carved(vec3 p){ float soft=(1.-smoothstep(.1,.5,tg.x))*(1.-.75*smoothstep(.2,.6,tg.y)); vec2 g=grain(p); return gouge(p)*.0200*soft-g.x*.0012*soft+g.y*.0016; }
+// The block of a brow, matching the one raised in `stage.blood`; y is how far along.
+vec2 block(vec3 p){ float u=(abs(p.x)-.095)/.49; if(p.z<-.15||u<-.05||u>1.05) return vec2(0.); float v=clamp(u,0.,1.),mid=.186+.060*sin(clamp(v*1.05,0.,1.)*2.7)-.070*v*v,h=.037*(1.-.50*smoothstep(.40,1.,v)); return vec2(smoothstep(h+.008,h+.003,abs(p.y-mid))*smoothstep(-.03,-.015,u)*smoothstep(1.03,1.015,u),u); }
 // Pores: scattered pits, each its own size, joined by the faintest lines.
 float pit(vec3 p,float s){ vec3 g=p/s,id=floor(g),f=g-id; float h=0.; for(int k=0;k<8;k++){ vec3 o=vec3(k&1,(k>>1)&1,k>>2)-step(f,vec3(.5)); vec3 c=id+o; float r1=hash(c.xy+c.z*17.3),r2=hash(c.yz+c.x*5.9+1.),r3=hash(c.zx+c.y*11.1+3.); vec3 d=f-o-.5-(vec3(r1,r2,r3)-.5)*.7; float q=dot(d,d)/(.05+.13*r2*r2); h=max(h,exp(-q*2.2)*(.35+.65*r3)); } return h; }
 float pores(vec3 p){
+  if(uCarve>.5){ vec2 b=block(p); return mix(carved(p),.0028*sin(abs(p.x)*150.+p.y*95.),b.x); }
   float zone=.45+.8*smoothstep(.1,.7,tg.w+tg2.x*.7)+.3*smoothstep(.3,.6,p.y); float m=1.-smoothstep(.15,.5,tg.x); float s=1.+.6*uAge.x;
   float far=clamp(1.6-length(dFdx(p))*170.,0.,1.); float h=0.; if(far>0.) h=-(pit(p,.021)*.0030+pit(p.yzx+.3,.0125)*.0016)*zone*m*far;
   return h*mix(.46,.55,uAge.x)+(relief(p*1.3)-.5)*.0034*s;
@@ -122,9 +130,16 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
   float bd=uAge.y*bearded(p)*(1.-bl); c=mix(c,uRoot.rgb,bd*.60);
   float bw=brow(p); c=mix(c,uRoot.rgb*1.5,bw*.62); rough=mix(rough,.7,bw);
   float sc=smoothstep(mix(-.02,-.035,uAge.y),mix(.12,.24,uAge.y),scalp(p)+.035*(n2.r-.5)+.02*sin(p.x*23.)+(1.-uAge.y)*.07*(noise(vec3(atan(p.x,p.z+.65)*7.,p.y*.6,.3)).g-.5))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*.96); rough=mix(rough,.75,sc);
+  float mark=0.;
   // Hunter's paint: two clean strokes under each eye, which the rain breaks up and carries off.
   if(uMud.x>0.){ vec2 q=vec2(ax,p.y); float s1=.0,yy=q.y+.265-.10*(ax-.35)+.006*sin(ax*31.+p.x*7.); float x1=smoothstep(.185,.215,ax)*smoothstep(.635,.55,ax); s1=smoothstep(.036+.030*(1.-uMud.x),.028-.020*(1.-uMud.x),abs(yy)*(1.+.9*smoothstep(.45,.63,ax)))*x1; float y2=yy+.095; float x2=smoothstep(.255,.285,ax)*smoothstep(.58,.50,ax); s1=max(s1,smoothstep(.022+.026*(1.-uMud.x),.015-.012*(1.-uMud.x),abs(y2)*(1.+.9*smoothstep(.41,.57,ax)))*x2);
-    float wash=smoothstep(.05,.95,uMud.x+(1.-uMud.x)*(.9*noise(vec3(p.x*1.3,p.y*.5,p.z*1.3)+.2).r-.45)); s1*=wash*(.90+.10*n2.r); c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }
+    float wash=smoothstep(.05,.95,uMud.x+(1.-uMud.x)*(.9*noise(vec3(p.x*1.3,p.y*.5,p.z*1.3)+.2).r-.45)); s1*=wash*(.90+.10*n2.r); mark=s1; c=mix(c,uPaint.rgb,s1*.94); rough=mix(rough,.62,s1); }
+  if(uCarve>.5&&part<.5){
+    // Painted wood: flat colour brushed on, the grain showing through, more red than any skin has.
+    vec2 g=grain(p),b=block(p); float dry=noise(vec3(p.x*2.2,p.y*.7,p.z*2.2)+.4).g; vec3 w=t*vec3(1.06,1.02,.92)*(.92+.16*n1.r); float flush=clamp(cheek*1.0+tip*1.25+wing*.6+smoothstep(.6,.95,tg.z)*step(.55,ax),0.,1.); w=mix(w,vec3(.58,.150,.100),flush*(.46+.36*dry)); w*=mix(vec3(1.),vec3(.84,.66,.60),smoothstep(.24,.12,er)*.45);
+    w*=mix(vec3(1.05),vec3(.74,.66,.60),g.x*.62); w*=1.+.16*g.y; w*=mix(.93,1.03,smoothstep(.0,.35,gouge(p))); vec3 lp_=vec3(.36,.105,.090)*(1.-.22*g.x); w=mix(w,lp_,bl); w=mix(w,uRoot.rgb*1.1,sc*.96);
+    w=mix(w,uPaint.rgb*1.3*(1.-.30*g.x),mark*.93); w=mix(w,vec3(.066,.034,.022)*(.92+.20*sin(ax*150.+p.y*95.)),b.x); c=w; rough=mix(.60,.72,dry)+.1*sc; spec=.034;
+  }
   if(part>.5&&part<1.5){ c=vec3(.62,.56,.46)*(.9+.2*n2.r); rough=.16; spec=.045; } else if(part>=1.5){ c=vec3(.21,.080,.072); rough=.30; }
   return c;
 }
@@ -154,7 +169,7 @@ void main(){
   vec3 dm=vec3(.0125,.0056,.0034);
   for(int i=0;i<15;i++){ float u=(float(i)+r0)/15.; float d=dm[i%3]; float x=fract(u*7.13+r1); float r=x<.25?-d*log(1.-x*4.*.995):-3.*d*log(1.-(x-.25)/.75*.995); float a=(float(i)+r1)*2.39996+r0*6.28; vec2 off=vec2(cos(a),sin(a))*r*px; vec4 s=textureLod(uSoak,at+off/uSize,0.); if(s.a<=0.) continue;
     float dz=abs(s.a-dist); float rr=sqrt(r*r+dz*dz*.6); vec3 p=spread(r); float pdf=(p.r+p.g+p.b)/3.; vec3 w=spread(rr)/pdf*exp(-dz*dz*60.); E+=s.rgb*w; W+=w; }
-  vec4 me=textureLod(uSoak,at,0.); E=(E+me.rgb*.02)/(W+.02);
+  vec4 me=textureLod(uSoak,at,0.); E=(E+me.rgb*.02)/(W+.02); E=mix(E,me.rgb,uCarve*.82);
   float cr=creases(rp)*.58,po=pores(rp); vec2 wa=tg2.y>.5?vec2(0.):water(rp); vec3 Nc=bump(N,wp,cr); vec3 Ns=bump(N,wp,cr+po*(1.-.75*uWet.w)); vec3 Nw=bump(N,wp,cr*.8+wa.x+po*.12);
   float rough,f0; vec3 alb=skinColor(rp,rough,f0); float grease=.55+.2*noise(rp*2.1).r+tg.w*.25+smoothstep(.2,.6,rp.y)*.25;
   // The wet edge where the lids meet the eye.

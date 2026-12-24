@@ -228,6 +228,20 @@ fn smooth_body(bin: [f32], b: Book, topo: [u32], a: Act, mut mem: [f32]) {
         }
     }
     finish(topo, n1, one, mut mem[FLOW..FLOW + n1.nv * 6])
+    if a.carve <= 0.0 { return }
+    // Carved brows are solid blocks standing off the face.
+    let rest: Vec<f32> = Vec.filled(n1.nv * 3, 0.0)
+    divide(topo, n0, 3, bin[b.rest..b.rest + n0.nv * 3], mut rest, mut fans)
+    for v in 0..n1.nv {
+        let p = get3(rest, v * 3)
+        if p.z < -0.15 || p.y < 0.05 || p.y > 0.40 { continue }
+        let u = along_brow(p.x.abs())
+        if u < -0.02 || u > 1.02 { continue }
+        let half = 0.037 * (1.0 - 0.50 * smooth(0.40, 1.0, u))
+        let k = smooth(half + 0.007, half - 0.009, (p.y - arch(clamp01(u)) + 0.014).abs()) * smooth(-0.02, 0.02, u) * smooth(1.02, 0.97, u)
+        if k > 0.0 { let to = get3(one, v * 3).add(get3(mem, FLOW + v * 6 + 3).scale(0.030 * k * a.carve)); set3at(mut one, v * 3, to) }
+    }
+    finish(topo, n1, one, mut mem[FLOW..FLOW + n1.nv * 6])
 }
 
 /// Where one eye points, in the head's own space. The eyes turn in slightly to meet at arm's length.
@@ -374,6 +388,7 @@ fn person(m: Take, t: f32) needs { Gl } {
     set("uTone2", if her { [0.315, 0.18, 0.0, 0.0] } else { [0.315, 0.30, 0.0, 0.0] })
     set("uRoot", if her { [0.046, 0.0205, 0.0115, 0.0] } else { [0.070, 0.062, 0.056, 0.0] })
     set("uPaint", [0.012, 0.055, 0.050, 0.0])
+    set1("uCarve", a.carve)
     set("uMud", [m.mud, if her { 1.0 } else { -1.0 }, 0.0, 0.0])
 }
 
@@ -408,7 +423,7 @@ fn fibres(short: u32, long: u32, m: Take, mem: [f32], px: f32, sky: Sky, eye: ma
     tex("uFur", 3, T_FUR)
     for kind in 0..5u64 {
         let count = mem[note(a.who, kind) + 1].to_u32()
-        if count == 0 || (a.hood && kind != BROW && kind != LASH) { continue }
+        if count == 0 || (a.hood && kind != BROW && kind != LASH) || (a.carve > 0.5 && (kind == BROW || kind == DOWN)) { continue }
         let steps: f32 = if kind == CROP { 8.0 } else { 6.0 }
         let grey: f32 = if her { 0.0 } else { if kind == BROW { 0.55 } else { if kind == LASH { 0.0 } else { 0.62 } } }
         set("uFurA", [steps, 0.0, 0.0, mem[note(a.who, kind)]])
@@ -607,7 +622,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
         Gl.clear(0.0, 0.0, 0.0, 0.0)
         Gl.state(0, OPAQUE)
         Gl.use_program(P_COPY)
-        tex("uTex", 2, if shot < 7 { PLATE } else { R_BACK })
+        tex("uTex", 2, if shot % 300 < 7 || (shot >= 310 && shot < 320) { PLATE } else { R_BACK })
         set1("uGain", 1.0)
         Gl.fill()
         Gl.state(1, OPAQUE)
