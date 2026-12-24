@@ -1,0 +1,102 @@
+# LAST LIGHT: what is heard. One line each: shot, seconds into the shot, side (-1 left to 1 right), what
+# Anything that lasts says until when. The red car's engine is small and rough; the police cars' are deeper.
+300 0.0 0 wind high over the city, traffic far below, to the end
+300 0.5 0 street lamps come on in a run away from us, a soft electric tick and hum each, until 5.5
+300 5.0 -0.3 a boat's horn, far off on the river
+301 0.0 0 rain on a car roof and glass, close, to the end
+301 0.0 0 wipers: one beat every 0.95 s, a rubber squeak at each turn, to the end
+301 0.0 0.3 engine ticking over, felt more than heard, to the end
+302 0.0 0 rain in the open; it falls away behind us as we go in under the bridge, by 3.0
+302 0.0 0 water running off both edges of the bridge, to the end
+302 0.0 -0.2 engine ticking over under the bridge, with an echo, to the end
+302 0.5 -0.2 a radio voice from inside the car
+303 0.0 0 rain outside, dulled by the glass, to the end
+303 0.6 -0.4 the case: a faint cooling fan and one soft beep, again at 2.6
+303 4.2 -0.2 radio crackle before the voice
+304 0.0 0 rain on the roof, engine ticking over, to the end
+304 1.05 0 blue light in the mirror; a siren starts, far behind, nearer until the end
+305 0.10 0 engine: a rev, let fall
+305 0.45 -0.2 engine up hard, front wheels spin on wet road, a rising howl until 1.75
+305 0.50 -0.2 water thrown against the wheel arch, until 2.3
+305 1.75 -0.2 the tyres bite; the car goes past us from left to right
+305 2.3 0.4 it is gone, engine through its first gears, away
+305 3.4 -0.6 first police car comes in under the bridge, siren loud with echo
+306 0.0 0 long street, rain; far engines and three sirens coming, louder until 4.8
+306 1.0 0.1 red car swings round a slower one, short horn
+306 2.6 0.1 it swings back, tyres on wet road
+306 4.85 0.3 red car goes by, very close, a hard rush and a wall of spray
+306 5.35 0.3 first police car goes by, siren drops in pitch
+306 5.75 0.6 second police car goes by
+306 6.0 0.1 third police car almost on us as the shot ends
+307 0.0 0 low behind the car: tyres on water, engine high, to the end
+307 0.6 0.4 out into the oncoming lane
+307 1.3 0.6 an estate car overtaken, close
+307 1.7 -0.2 back in, tyres slide a little
+307 2.35 -0.8 an oncoming van tears by with its horn on
+307 2.6 0.8 long wall of a bus alongside, until 3.3
+307 3.4 0.3 squeezed over to the kerb side
+307 3.75 -0.5 police car alongside, siren very loud
+307 3.9 -0.4 it brakes hard for the car in front, tyres scream, falls back until 4.6
+307 4.7 0.2 red car cuts back in and pulls away
+308 0.0 0 inside the car: engine, rain, wipers off, siren behind the glass, to the end
+308 0.9 0 a lamp goes over, a breath of sound; again about every 0.9 s
+308 2.4 0 the car leans to the right, tyres complain
+309 0.4 -0.3 red car brakes for the corner, down two gears
+309 1.0 0 its tail lets go, a long wet skid until 1.9
+309 1.9 0.6 it pulls out of the corner to the right, engine full
+309 2.4 0 first police car round, heavier skid until 3.2
+309 3.3 0 second police car round, much too fast, wide, skid until 4.2
+309 4.02 0.6 it hits a stack of boxes at the corner
+310 0.0 0 the tunnel takes us in: engine, tyres and sirens ring off the tiles, to the end
+310 0.0 0 roof lights go over, five a second, a soft beat
+310 2.0 0.4 second siren comes up on the other side
+310 5.4 0.2 tyres hum on a dry patch; the engine is right beside us
+311 0.0 0 open quay, rain, two engines standing, siren off, lights ticking, to the end
+311 0.0 -0.6 the bridge at work: a slow bell, once a second, and heavy gears
+311 1.2 0.1 the radio's button, click
+311 4.6 0.1 the radio's button, click
+312 0.0 0 market street: narrow, echo, engine coming, crowd shouts
+312 1.23 0 first pile of boxes and crates hit; then at 1.56 1.90 2.24 2.57 2.91 3.24 3.58, each nearer
+312 1.35 0 fruit and broken wood fall and roll, until 4.8
+312 3.65 0.3 red car passes, very close
+312 4.2 -0.4 boxes land round us
+312 4.95 0.3 police car passes, siren, runs over boxes
+312 5.7 0.3 a second one
+313 0.0 0 high over the street: sirens and engines small below, wind, a helicopter's blades if wanted
+313 2.2 0 red car jinks right, skid until 3.0
+313 2.6 -0.6 third police car comes out of the side street, skid until 3.6
+313 3.7 0 red car jinks left, clear of it
+313 5.5 0 radio click before the voice
+314 0.0 0 inside the car: engine high, rain, sirens behind, to the end
+314 0.0 0 wipers: one beat every 0.55 s, to the end
+314 1.0 0 the bridge's bell, ahead
+314 1.9 0 he sees it: all sound thins for a moment, until 2.6
+314 3.4 0 down a gear, engine full
+315 0.2 0.9 engine flat out, up the steel deck, a hum that rises
+315 1.05 0.5 take-off: the tyres' noise stops, the engine races free; time slows from here
+315 1.2 0.3 slowed: wind, water leaving the wheels, one heartbeat at 1.8 and one at 3.6, until 6.2
+315 2.2 0.6 slowed: sirens far off, bent low
+315 6.2 -0.6 the far deck comes up; sound rushes back
+316 0.0 0 engine in the air, a half-second of nothing else
+316 0.42 0 landing: a hard blow, springs to the end of their way, steel on road
+316 0.43 0 sparks, a tearing scrape until 0.75
+316 0.86 0 it rocks back, the exhaust strikes the road
+316 1.0 0.3 it goes by us from left to right, slides one way, then the other, until 2.6
+316 2.8 0.5 it straightens and is away
+317 0.3 0 first police car up the deck, all brakes, skid until 2.1
+317 0.6 0.4 second skids to a stop on the quay until 2.4
+317 1.2 -0.5 third skids to a stop until 3.0
+317 2.2 0 small stones and water fall into the river
+317 2.6 0 sirens cut off one after another by 3.4
+317 3.1 0.4 a car door
+317 3.5 0 rain, the bridge's bell, one engine getting smaller beyond the river, to the end
+318 0.0 0.3 red car brakes to a stop, tyres on wet stone, until 1.3
+318 1.45 0.3 its door, quick steps
+318 0.6 -0.5 two people running from the doors, until 2.7
+318 4.1 0 the case changes hands, a latch rattles
+318 5.2 -0.3 they run back in, steps going away, sliding doors at 6.4
+319 0.0 0 inside the car: engine off and ticking as it cools, his breath, a few last drops on the roof, to the end
+319 0.6 0 sirens behind, nearer until the end
+319 5.45 0 the window: no sound of its own; let the sirens fall back under the music
+320 0.0 0.2 police cars arrive, tyres, at 0.5, 1.2 and 1.9; sirens cut off by 3.0
+320 0.6 0 wind, first birds, the city waking, to the end

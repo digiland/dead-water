@@ -1,0 +1,332 @@
+namespace wood
+
+// The cars: where each one is at every moment, how it leans on its springs, what its wheels throw up, and how it is drawn.
+
+/// Where a car is meant to be, before its weight has a say: a place, how far its nose points away from the way it goes, how high
+/// it is off the ground and how it is tipped there.
+pub struct CityWay { x: f32 = 0.0, z: f32 = 0.0, slip: f32 = 0.0, y: f32 = 0.0, tip: f32 = 0.0, air: f32 = 0.0, jolt: f32 = 0.0 }
+
+/// Where it is, once its springs have moved.
+pub struct CityPose {
+    x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0
+    yaw: f32 = 0.0, tip: f32 = 0.0
+    /// The body on its springs: nose down, lean to the left, sink.
+    pitch: f32 = 0.0, roll: f32 = 0.0, heave: f32 = 0.0
+    steer: f32 = 0.0, spin: f32 = 0.0, speed: f32 = 0.0, push: f32 = 0.0, slip: f32 = 0.0, air: f32 = 0.0
+}
+
+pub struct CityCar {
+    kind: u64 = 0, who: u32 = 0
+    paint: math.Vec3 = math.Vec3.new(0.3, 0.02, 0.015)
+    trim: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    plate: f32 = 24.0
+    pose: CityPose = CityPose {}
+    head: f32 = 1.0, tail: f32 = 1.0, blink: f32 = 0.0, side: f32 = 1.0
+    /// Blue lights: brightness of the left and of the right.
+    blue: [f32; 2] = [0.0, 0.0]
+    police: bool = false
+    extra: f32 = 0.0
+    /// The wheels hang when it is off the ground.
+    droop: f32 = 0.0
+    slim: bool = false
+}
+
+/// Moves from a to b between two moments, softly.
+fn city_go(a: f32, b: f32, t0: f32, t1: f32, t: f32) -> f32 { mix(a, b, smooth(t0, t1, t)) }
+
+/// Works out how a car stands from the way it was meant to go: its nose follows its path plus its slide, the
+/// front wheels point where it is going, and the body is pushed over and back by what it does, on springs.
+pub fn city_pose(shot: u32, who: u32, t: f32) -> CityPose {
+    let h: f32 = 0.03
+    let w = city_way(shot, who, t)
+    let a = city_way(shot, who, t - h)
+    let b = city_way(shot, who, t + h)
+    let vx = (b.x - a.x) / (2.0 * h)
+    let vz = (b.z - a.z) / (2.0 * h)
+    let speed = city_hyp(vx, vz)
+    // Standing still it keeps the way it was facing.
+    let along = city_facing(shot, who, t)
+    let yaw = along + w.slip
+    let pitch: f32 = 0.0
+    let roll: f32 = 0.0
+    let heave: f32 = 0.0
+    let dp: f32 = 0.0
+    let dr: f32 = 0.0
+    let dh: f32 = 0.0
+    let far: f32 = 0.0
+    let dt: f32 = 1.0 / 90.0
+    let push: f32 = 0.0
+    let n: u64 = 130
+    for i in 0..n {
+        let u = t - (n - i).to_f32() * dt
+        let p0 = city_way(shot, who, u - 0.05)
+        let p1 = city_way(shot, who, u)
+        let p2 = city_way(shot, who, u + 0.05)
+        let ax = (p2.x - 2.0 * p1.x + p0.x) / 0.0025
+        let az = (p2.z - 2.0 * p1.z + p0.z) / 0.0025
+        let f = city_facing(shot, who, u) + p1.slip
+        let s = std.f32.sin(f)
+        let c = std.f32.cos(f)
+        let on = 1.0 - p1.air
+        let ahead = std.f32.clamp(ax * s + az * c, -11.0, 8.0) * on
+        let left = std.f32.clamp(ax * c - az * s, -11.0, 11.0) * on
+        push = ahead
+        // Springs of a small car: a little over one swing a second, half damped.
+        dp += ((0.0 - ahead) * 0.0052 * 90.0 - 90.0 * pitch - 8.5 * dp) * dt
+        dr += (left * 0.0088 * 80.0 - 80.0 * roll - 7.5 * dr) * dt
+        dh += (0.0 - 130.0 * heave - 9.0 * dh + p1.jolt) * dt
+        pitch += dp * dt
+        roll += dr * dt
+        heave = std.f32.clamp(heave + dh * dt, -0.135, 0.10)
+    }
+    // The road is never quite flat.
+    let rough = clamp01(speed / 16.0) * (1.0 - w.air)
+    let k = who.to_f32() * 3.7
+    pitch += rough * 0.0045 * (std.f32.sin(t * 23.0 + k) * 0.6 + std.f32.sin(t * 37.0 + k * 2.0) * 0.4)
+    roll += rough * 0.0050 * (std.f32.sin(t * 19.0 + k * 1.3) * 0.6 + std.f32.sin(t * 31.0 + k) * 0.4)
+    heave += rough * 0.006 * (std.f32.sin(t * 27.0 + k) * 0.5 + std.f32.sin(t * 41.0 + k * 1.7) * 0.5)
+    // How far it has rolled.
+    for i in 0..48u64 {
+        let u0 = t * i.to_f32() / 48.0
+        let u1 = t * (i + 1).to_f32() / 48.0
+        let p = city_way(shot, who, u0)
+        let q = city_way(shot, who, u1)
+        far += city_hyp(q.x - p.x, q.z - p.z)
+    }
+    let turn = city_wrap(city_facing(shot, who, t + 0.10) - city_facing(shot, who, t - 0.10)) / 0.2
+    let steer = std.f32.clamp(0.0 - w.slip * 0.95 + std.f32.atan(2.5 * turn / city_max(speed, 3.0)), -0.62, 0.62)
+    CityPose { x: w.x, y: w.y, z: w.z, yaw, tip: w.tip, pitch, roll, heave, steer, spin: far / 0.33, speed, push, slip: w.slip, air: w.air }
+}
+
+fn city_wrap(a: f32) -> f32 { a - std.f32.floor(a / TAU + 0.5) * TAU }
+
+/// Which way the path runs. A stopped car keeps the way it came to rest in.
+fn city_facing(shot: u32, who: u32, t: f32) -> f32 {
+    let u = t
+    for _ in 0..24u64 {
+        let a = city_way(shot, who, u - 0.04)
+        let b = city_way(shot, who, u + 0.04)
+        let dx = b.x - a.x
+        let dz = b.z - a.z
+        if dx * dx + dz * dz > 0.0004 { return std.f32.atan2(dx, dz) }
+        u -= 0.12
+    }
+    city_rest(shot, who)
+}
+
+pub fn city_forward(yaw: f32) -> math.Vec3 { vec(std.f32.sin(yaw), 0.0, std.f32.cos(yaw)) }
+
+/// The ground frame of a car, and the frame of its body on its springs.
+pub fn city_frames(c: CityCar) -> (math.Mat4, math.Mat4) {
+    let p = c.pose
+    let b = city_body(c.kind)
+    let ground = math.Mat4.from_translation(vec(p.x, p.y, p.z)).mul(math.Mat4.from_rotation_y(p.yaw)).mul(math.Mat4.from_rotation_x(p.tip))
+    let pivot = vec(0.0, 0.42 + b.sill * 0.5, 0.0)
+    let body = ground.mul(math.Mat4.from_translation(pivot.add(vec(0.0, p.heave, 0.0)))).mul(math.Mat4.from_rotation_x(p.pitch)).mul(math.Mat4.from_rotation_z(p.roll)).mul(math.Mat4.from_translation(pivot.neg()))
+    (ground, body)
+}
+
+/// Puts one thing in a list, with its three own numbers.
+pub fn city_put(mut list: Vec<f32>, m: math.Mat4, a: f32, b: f32, c: f32) {
+    let f = floats(m)
+    f[3] = a
+    f[7] = b
+    f[11] = c
+    f[15] = 1.0
+    for x in f { list.push(x) }
+}
+pub fn city_ink(r: f32, g: f32, b: f32) -> f32 {
+    let q = std.f32.floor(std.f32.sqrt(clamp01(r)) * 255.0 + 0.5)
+    let u = std.f32.floor(std.f32.sqrt(clamp01(g)) * 255.0 + 0.5)
+    let v = std.f32.floor(std.f32.sqrt(clamp01(b)) * 255.0 + 0.5)
+    q + u * 256.0 + v * 65536.0
+}
+pub fn city_set(p: math.Vec3, yaw: f32, s: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(yaw)).mul(math.Mat4.from_scale(s)) }
+
+/// The wheels, the light bar, and whatever else of a car is made like any other thing.
+pub fn city_car_things(c: CityCar, mut s: CityScene, inner: bool) {
+    let b = city_body(c.kind)
+    let (ground, body) = city_frames(c)
+    let r = b.wheel / 0.33
+    let red = city_ink(c.paint.x, c.paint.y, c.paint.z)
+    let hang = 0.0 - c.droop
+    for i in 0..4u64 {
+        let left = i % 2 == 0
+        let front = i < 2
+        let x = b.wide - (if c.kind == CITY_BUS { 0.115 } else { 0.142 }) * r
+        // Springs let the body move; the wheels stay down, as far as the arch allows.
+        let at = vec(if left { x } else { 0.0 - x }, b.wheel + hang + (if c.kind == CITY_BUS { 0.0 } else { 0.0 }), if front { b.front } else { b.rear })
+        let spin = c.pose.spin * 0.33 / b.wheel + i.to_f32() * 1.3 + (if front { c.extra } else { 0.0 })
+        let m = ground.mul(math.Mat4.from_translation(at)).mul(math.Mat4.from_rotation_y(if front { c.pose.steer } else { 0.0 })).mul(math.Mat4.from_rotation_x(spin)).mul(math.Mat4.from_rotation_y(if left { 0.0 } else { 3.14159265 })).mul(math.Mat4.from_scale(vec(if c.kind == CITY_BUS { 1.35 } else { 1.0 }, r, r)))
+        city_put(mut s.things[(CITY_M_WHEEL - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
+    }
+    if c.police {
+        let top = body.mul(math.Mat4.from_translation(vec(0.0, b.roof + 0.005, -0.30)))
+        city_put(mut s.things[(CITY_M_BAR - CITY_M_HOUSE).to_u64()], top, 0.0, 0.0, 0.0)
+        for i in 0..2u64 {
+            let on = c.blue[i]
+            city_put(mut s.things[(CITY_M_BOX - CITY_M_HOUSE).to_u64()], top.mul(math.Mat4.from_translation(vec(if i == 0 { 0.355 } else { -0.355 }, 0.070, 0.0))).mul(math.Mat4.from_scale(vec(0.44, 0.078, 0.235))), 14.0, city_ink(0.02, 0.10, 1.0), 0.10 + 26.0 * on)
+        }
+    }
+    if c.kind == CITY_BUS {
+        for i in 0..5u32 { for x in [-0.55f32, 0.55f32] { city_put(mut s.things[(CITY_M_BOX - CITY_M_HOUSE).to_u64()], body.mul(math.Mat4.from_translation(vec(x, b.roof - 0.11, -4.2 + 2.0 * i.to_f32()))).mul(math.Mat4.from_scale(vec(0.16, 0.03, 1.5))), 14.0, city_ink(0.95, 0.90, 0.72), 5.0) } }
+        for i in 0..9u32 { for x in [-0.72f32, 0.72f32] { city_put(mut s.things[(CITY_M_BOX - CITY_M_HOUSE).to_u64()], body.mul(math.Mat4.from_translation(vec(x, 1.10, -4.4 + 1.0 * i.to_f32()))).mul(math.Mat4.from_scale(vec(0.85, 0.75, 0.12))), 0.0, city_ink(0.05, 0.09, 0.16), 0.0) } }
+    }
+    if c.slim || c.kind == CITY_BUS { return }
+    // Mirrors, and the inside, stretched to the car.
+    if c.kind == CITY_HATCH { city_put(mut s.things[(CITY_M_TUBE - CITY_M_HOUSE).to_u64()], body.mul(math.Mat4.from_translation(vec(0.0, b.roof - 0.04, -1.02))).mul(math.Mat4.from_rotation_x(-0.62 - 0.05 * std.f32.sin(c.pose.spin * 0.7) * clamp01(c.pose.speed * 0.05))).mul(math.Mat4.from_scale(vec(0.0032, 0.36, 0.0032))), 6.0, 0.0, 0.0) }
+    let dz = b.cowl_z - 1.0
+    let wide = b.wide / 0.86
+    if c.kind == CITY_HATCH || c.kind == CITY_SALOON || c.kind == CITY_ESTATE {
+        city_put(mut s.things[(CITY_M_MIRRORS - CITY_M_HOUSE).to_u64()], body.mul(math.Mat4.from_translation(vec(0.0, b.cowl - 0.95, dz))).mul(math.Mat4.from_scale(vec(wide, 1.0, 1.0))), 0.0, red, 0.0)
+    }
+    if inner {
+        let m = city_sunk(c)
+        city_put(mut s.things[(CITY_M_SEATS - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
+        city_put(mut s.things[(CITY_M_DASH - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_scale(vec(wide, 1.0, 1.0))), 0.0, 0.0, 0.0)
+        city_put(mut s.things[(CITY_M_TRIM - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
+        city_put(mut s.things[(CITY_M_STEER - CITY_M_HOUSE).to_u64()], m.mul(city_wheel_at(c.pose.steer)), 0.0, 0.0, 0.0)
+    }
+}
+
+/// The inside of a car: seats and dashboard sit as low as its windows do.
+pub fn city_sunk(c: CityCar) -> math.Mat4 { let b = city_body(c.kind); let (_, m) = city_frames(c); m.mul(math.Mat4.from_translation(vec(0.0, b.cowl - 0.95, b.cowl_z - 1.0))) }
+
+/// Where the steering wheel is in the car, and how far it is turned. The rim is 17.8 cm from its middle; the driver's hands go there.
+pub fn city_wheel_at(steer: f32) -> math.Mat4 { math.Mat4.from_translation(vec(0.36, 0.865, 0.315)).mul(math.Mat4.from_rotation_x(0.42)).mul(math.Mat4.from_rotation_z(0.0 - steer * 3.4)) }
+
+/// The lamps a car carries.
+pub fn city_car_lamps(c: CityCar, mut s: CityScene) {
+    let b = city_body(c.kind)
+    let (_, m) = city_frames(c)
+    if c.head > 0.0 {
+        // Two beams near, dipped a little, each just ahead of its glass.
+        for x in [-1.0f32, 1.0f32] {
+            let from = m.transform_point3(vec(x * (b.wide - 0.23), b.bonnet + 0.01, b.nose + 0.06))
+            let way = m.transform_vector3(vec(x * -0.02, -0.075, 1.0)).normalize_or_zero()
+            s.lamps.push(CityLamp { at: from, reach: 75.0, col: vec(1.0, 0.92, 0.78).scale(105.0 * c.head * (if c.who == 0 && x > 0.0 { 0.42 } else { 1.0 })), size: 0.07, dir: way, cone: 0.86 })
+        }
+    }
+    if c.tail > 0.0 {
+        let red = 0.9 * city_min(c.tail, 1.0) + 7.0 * city_max(c.tail - 1.0, 0.0)
+        for x in [-1.0f32, 1.0f32] {
+            s.lamps.push(CityLamp { at: m.transform_point3(vec(x * (b.wide - 0.14), 0.80, b.tail - 0.10)), reach: 16.0, col: vec(1.0, 0.045, 0.022).scale(red), size: 0.09, dir: m.transform_vector3(vec(0.0, -0.12, -1.0)).normalize_or_zero(), cone: -0.15 })
+        }
+    }
+    if c.police { for i in 0..2u64 {
+        if c.blue[i] < 0.02 { continue }
+        s.lamps.push(CityLamp { at: m.transform_point3(vec(if i == 0 { 0.36 } else { -0.36 }, b.roof + 0.19, -0.30)), reach: 60.0, col: vec(0.045, 0.22, 1.0).scale(270.0 * c.blue[i]), size: 0.10, dir: vec(0.0, 1.0, 0.0), cone: -2.0 })
+    } }
+}
+
+fn city_blip(v: f32) -> f32 { smooth(0.0, 0.014, v) * (1.0 - smooth(0.060, 0.155, v)) }
+
+/// How bright a police car's left and right lights are: two quick flashes on one side, then two on the other.
+pub fn city_flash(t: f32, seed: f32) -> [f32; 2] {
+    let u = std.f32.fract(t * 1.65 + seed)
+    let a = city_blip(u) + city_blip(u - 0.19)
+    let b = city_blip(u - 0.5) + city_blip(u - 0.69)
+    [clamp01(a), clamp01(b)]
+}
+
+pub fn city_police(shot: u32, who: u32, t: f32) -> CityCar {
+    let pose = city_pose(shot, who, t)
+    CityCar { kind: CITY_SALOON, who, paint: vec(0.50, 0.53, 0.56), trim: [0.012, 0.030, 0.135, 1.0], plate: 25.0 + (who % 3).to_f32(), blue: city_flash(t, who.to_f32() * 0.37), police: true, pose, tail: if pose.push < -2.2 { 2.0 } else { 1.0 } }
+}
+pub fn city_hero(shot: u32, t: f32) -> CityCar {
+    let pose = city_pose(shot, 0, t)
+    CityCar { kind: CITY_HATCH, who: 0, paint: vec(0.46, 0.012, 0.010), pose, plate: 24.0, tail: if pose.push < -2.2 { 2.0 } else { 1.0 }, droop: 0.085 * pose.air }
+}
+/// Somebody else's car. Which make and colour follows from its number.
+pub fn city_other(shot: u32, who: u32, t: f32, kind: u64) -> CityCar {
+    let inks: [[f32; 3]; 8] = [[0.16, 0.17, 0.18], [0.03, 0.035, 0.04], [0.42, 0.42, 0.40], [0.03, 0.07, 0.13], [0.20, 0.17, 0.12], [0.05, 0.10, 0.07], [0.32, 0.31, 0.28], [0.10, 0.03, 0.03]]
+    let c = inks[(who * 5 + 3).to_u64() % 8]
+    let pose = city_pose(shot, who, t)
+    CityCar { kind, who, paint: if kind == CITY_BUS { vec(0.10, 0.20, 0.17) } else { vec(c[0], c[1], c[2]) }, trim: if kind == CITY_BUS { [0.45, 0.42, 0.34, 2.0] } else { [0.0, 0.0, 0.0, 0.0] }, pose, plate: if kind == CITY_BUS { 28.0 } else { 25.0 + (who % 3).to_f32() }, tail: if pose.push < -2.2 { 2.0 } else { 1.0 } }
+}
+
+// ---- What the wheels throw up ----
+
+pub fn city_puff(mut s: CityScene, at: math.Vec3, size: f32, seed: f32, col: math.Vec3, thick: f32, back: f32) {
+    if thick < 0.004 { return }
+    for q in [at.x, at.y, at.z, size, 0.0, 0.0, 0.0, seed, col.x, col.y, col.z, thick, 0.0, 0.0, back, 1.0] { s.puffs.push(q) }
+}
+/// A bead of water (kind 1) or a spark (kind 2), drawn along the way it moves while the shutter is open.
+pub fn city_bead(mut s: CityScene, at: math.Vec3, move_: math.Vec3, size: f32, col: math.Vec3, thick: f32, kind: f32) {
+    for q in [at.x, at.y, at.z, size, move_.x, move_.y, move_.z, 0.0, col.x, col.y, col.z, thick, kind, 0.0, 5.0, 1.0] { s.puffs.push(q) }
+}
+
+/// Spray: every tyre lifts the water it runs through. It leaves with some of the car's speed, is stopped by the air, hangs and
+/// falls. Each puff is born at a fixed moment, so it stays the same puff from frame to frame.
+pub fn city_spray(shot: u32, c: CityCar, t: f32, much: f32, mut s: CityScene) {
+    if c.kind == CITY_BUS && much < 0.1 { return }
+    let b = city_body(c.kind)
+    let every: f32 = 0.030
+    let n: u64 = 26
+    let last = std.f32.floor(t / every)
+    for i in 0..n {
+        let born = (last - i.to_f32()) * every
+        let e = t - born
+        if e <= 0.0 { continue }
+        let p = city_way(shot, c.who, born)
+        if p.air > 0.5 { continue }
+        let q = city_way(shot, c.who, born + 0.03)
+        let vx = (q.x - p.x) / 0.03
+        let vz = (q.z - p.z) / 0.03
+        let v = city_hyp(vx, vz)
+        let k = clamp01((v - 4.0) / 16.0)
+        if k <= 0.0 { continue }
+        let yaw = city_facing(shot, c.who, born) + p.slip
+        let f = city_forward(yaw)
+        let l = vec(f.z, 0.0, 0.0 - f.x)
+        let slide = clamp01(p.slip.abs() * 2.4)
+        for w in 0..2u64 {
+            let r = (last - i.to_f32() + 9000.0).to_u32() * 7 + w.to_u32() * 3 + c.who * 977
+            let side: f32 = if w == 0 { 1.0 } else { -1.0 }
+            let out = vec(vx, 0.0, vz).scale((0.34 + 0.16 * rand(r + 1)) * (1.0 - std.f32.exp(0.0 - e * 3.2)) / 3.2)
+            let up = (0.75 + 0.9 * rand(r + 2)) * (0.5 + 0.8 * k) * (1.0 - std.f32.exp(0.0 - e * 3.0)) / 3.0 * 2.0 - 0.22 * e * e
+            let at = vec(p.x, p.y, p.z).add(f.scale(b.rear - 0.25)).add(l.scale(side * (b.wide - 0.12))).add(out).add(l.scale(side * (0.25 + 0.7 * slide) * e * (0.4 + rand(r + 3)))).add(vec(0.0, 0.16 + up, 0.0))
+            let thick = much * k * (0.30 + 0.45 * slide) * smooth(0.0, 0.05, e) * std.f32.exp(0.0 - e * 3.1)
+            city_puff(mut s, at, 0.17 + (0.95 + 0.7 * slide) * std.f32.sqrt(e) * (0.6 + 0.4 * k), rand(r + 4) * 7.0, vec(0.62, 0.66, 0.72), thick, 3.2)
+        }
+    }
+    // Beads thrown clear of it.
+    let last = std.f32.floor(t / 0.0125)
+    for i in 0..46u64 {
+        let born = (last - i.to_f32()) * 0.0125
+        let e = t - born
+        let p = city_way(shot, c.who, born)
+        if p.air > 0.5 { continue }
+        let q = city_way(shot, c.who, born + 0.03)
+        let v = vec((q.x - p.x) / 0.03, 0.0, (q.z - p.z) / 0.03)
+        let k = clamp01((v.length() - 5.0) / 16.0) * much
+        if k <= 0.02 { continue }
+        let f = city_forward(city_facing(shot, c.who, born) + p.slip)
+        let l = vec(f.z, 0.0, 0.0 - f.x)
+        for j in 0..3u32 {
+            let r = (last - i.to_f32() + 9000.0).to_u32() * 13 + j * 5 + c.who * 733
+            let side: f32 = if rand(r) > 0.5 { 1.0 } else { -1.0 }
+            let from = vec(p.x, p.y + 0.10, p.z).add(f.scale((if rand(r + 1) > 0.4 { b.rear - 0.22 } else { b.front - 0.22 }) )).add(l.scale(side * (b.wide - 0.05)))
+            let u = v.scale(0.30 + 0.35 * rand(r + 2)).add(l.scale(side * (0.4 + 2.6 * rand(r + 3)) * (0.6 + 2.2 * p.slip.abs()))).add(vec(0.0, 0.8 + 3.0 * rand(r + 4) * rand(r + 5), 0.0))
+            let at = from.add(u.scale(e)).add(vec(0.0, 0.0 - 4.9 * e * e, 0.0))
+            if at.y < p.y + 0.01 { continue }
+            city_bead(mut s, at, u.add(vec(0.0, 0.0 - 9.8 * e, 0.0)).scale(s.open), 0.0025 + 0.0055 * rand(r + 6) * rand(r + 6), vec(0.8, 0.85, 0.9), k * 0.9, 1.0)
+        }
+    }
+}
+
+/// Smoke from tyres that slide or spin: thick, pale, slow to go.
+pub fn city_smoke(mut s: CityScene, at: math.Vec3, way: math.Vec3, t: f32, from: f32, until: f32, much: f32, seed: u32) {
+    let every: f32 = 0.034
+    let last = std.f32.floor(t / every)
+    for i in 0..44u64 {
+        let born = (last - i.to_f32()) * every
+        let e = t - born
+        if born < from || born > until || e <= 0.0 { continue }
+        let r = (last - i.to_f32() + 700.0).to_u32() * 11 + seed
+        let k = smooth(from, from + 0.25, born)
+        let go = (1.0 - std.f32.exp(0.0 - e * 2.4)) / 2.4
+        let p = at.add(way.scale(go * (0.6 + 0.8 * rand(r)))).add(vec((rand(r + 1) - 0.5) * (0.3 + 1.1 * e), 0.10 + 0.55 * e + 0.25 * rand(r + 2) * e, (rand(r + 3) - 0.5) * (0.3 + 1.1 * e)))
+        city_puff(mut s, p, 0.16 + 0.85 * std.f32.sqrt(e), rand(r + 4) * 7.0, vec(0.78, 0.79, 0.80), much * k * smooth(0.0, 0.06, e) * std.f32.exp(0.0 - e * 1.9), 1.6)
+    }
+}

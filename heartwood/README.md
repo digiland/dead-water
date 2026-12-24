@@ -83,6 +83,14 @@ CUT=talk GPU=1 ./make.sh frames 4    # frames-talk/
 CUT=talk ./make.sh video             # out/talk.mp4
 ```
 
+A draft of the city trailer, LAST LIGHT, can be drawn already. The cars, streets and sound are there; the driver and the people at the end are still stand-ins without faces:
+
+```sh
+bash build.sh
+CUT=city GPU=1 EXPOSURES=8 ./make.sh frames 4   # frames-city/, few exposures: quick, a little grainy
+CUT=city ./make.sh video                        # out/city.mp4
+```
+
 Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them, with the sound effects, together into `trailers/mix/`. The effects are made by our own code, in `soundtrack/src/machines.blood` (the sounds) and `soundtrack/src/trailers.blood` (when they happen); `./make.sh effects` makes them and mixes again. `trailers/check.py` measures the scripts, and `.claude/skills/screenplay-craft` holds the story rules they are written to. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
 
 If the graphics card drops out, the worker stops and starts again rather than saving black frames, and `video` refuses to run while frames are missing.

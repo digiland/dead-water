@@ -1,0 +1,746 @@
+namespace wood
+
+// Shapes for the city. Anything with curves is written as a distance (how far a point is from the thing's skin)
+// and turned into a mesh once, at the start: cars, wheels, seats, people. Straight things are put together from boxes and tubes.
+
+pub const CITY_M_HOUSE: u32 = 2100
+pub const CITY_M_PLANE: u32 = 2101
+pub const CITY_M_BOX: u32 = 2102
+pub const CITY_M_TUBE: u32 = 2103
+pub const CITY_M_BALL: u32 = 2104
+pub const CITY_M_QUAD: u32 = 2105
+pub const CITY_M_LAMP: u32 = 2106
+pub const CITY_M_TREE: u32 = 2107
+pub const CITY_M_WHEEL: u32 = 2108
+pub const CITY_M_SEATS: u32 = 2109
+pub const CITY_M_STEER: u32 = 2110
+pub const CITY_M_STALL: u32 = 2111
+pub const CITY_M_CRATE: u32 = 2112
+pub const CITY_M_SIGNAL: u32 = 2113
+pub const CITY_M_BALCONY: u32 = 2114
+pub const CITY_M_WALKER: u32 = 2115
+pub const CITY_M_MAN: u32 = 2116
+pub const CITY_M_SITTER: u32 = 2117
+pub const CITY_M_BAR: u32 = 2118
+pub const CITY_M_CASE: u32 = 2119
+pub const CITY_M_MIRRORS: u32 = 2120
+pub const CITY_M_DASH: u32 = 2121
+pub const CITY_M_BLADE: u32 = 2122
+pub const CITY_M_TRIM: u32 = 2123
+/// The five bodies follow one another from here.
+pub const CITY_M_BODY: u32 = 2130
+
+/// The measures of a car, in metres from the middle of its wheelbase line, forward along z.
+pub struct CityBody {
+    nose: f32, bonnet: f32, cowl_z: f32, cowl: f32
+    brow_z: f32, roof: f32, back_z: f32, glass_z: f32
+    deck: f32, tail: f32, wide: f32, narrow: f32
+    wheel: f32, front: f32, rear: f32, sill: f32
+    kind: f32, pillar: f32, door: f32, pillar2: f32
+}
+
+pub const CITY_HATCH: u64 = 0
+pub const CITY_SALOON: u64 = 1
+pub const CITY_ESTATE: u64 = 2
+pub const CITY_VAN: u64 = 3
+pub const CITY_BUS: u64 = 4
+
+pub fn city_body(kind: u64) -> CityBody {
+    match kind {
+        0 => CityBody { nose: 1.71, bonnet: 0.685, cowl_z: 0.94, cowl: 0.86, brow_z: 0.20, roof: 1.335, back_z: -1.22, glass_z: -1.60, deck: 0.93, tail: -1.74, wide: 0.815, narrow: 0.575, wheel: 0.305, front: 1.10, rear: -1.14, sill: 0.145, kind: 0.0, pillar: -0.42, door: 0.80, pillar2: -99.0 },
+        1 => CityBody { nose: 2.32, bonnet: 0.75, cowl_z: 1.12, cowl: 0.94, brow_z: 0.28, roof: 1.45, back_z: -1.02, glass_z: -1.72, deck: 1.00, tail: -2.34, wide: 0.915, narrow: 0.62, wheel: 0.335, front: 1.42, rear: -1.38, sill: 0.21, kind: 1.0, pillar: 0.02, door: 1.00, pillar2: -1.02 },
+        2 => CityBody { nose: 2.24, bonnet: 0.90, cowl_z: 1.12, cowl: 1.09, brow_z: 0.42, roof: 1.66, back_z: -1.82, glass_z: -2.12, deck: 1.14, tail: -2.24, wide: 0.93, narrow: 0.70, wheel: 0.355, front: 1.36, rear: -1.34, sill: 0.27, kind: 2.0, pillar: 0.02, door: 0.98, pillar2: -1.02 },
+        3 => CityBody { nose: 2.42, bonnet: 1.02, cowl_z: 1.72, cowl: 1.24, brow_z: 1.02, roof: 2.02, back_z: -2.42, glass_z: -2.50, deck: 1.22, tail: -2.56, wide: 0.97, narrow: 0.86, wheel: 0.345, front: 1.62, rear: -1.52, sill: 0.25, kind: 2.0, pillar: 0.42, door: 1.42, pillar2: -99.0 },
+        _ => CityBody { nose: 5.62, bonnet: 0.98, cowl_z: 5.50, cowl: 1.08, brow_z: 5.34, roof: 3.02, back_z: -5.42, glass_z: -5.52, deck: 1.70, tail: -5.60, wide: 1.26, narrow: 1.19, wheel: 0.48, front: 3.30, rear: -2.95, sill: 0.30, kind: 3.0, pillar: 0.0, door: 4.6, pillar2: -99.0 },
+    }
+}
+
+pub fn city_measures(b: CityBody) -> [f32; 20] { [b.nose, b.bonnet, b.cowl_z, b.cowl, b.brow_z, b.roof, b.back_z, b.glass_z, b.deck, b.tail, b.wide, b.narrow, b.wheel, b.front, b.rear, b.sill, b.kind, b.pillar, b.door, b.pillar2] }
+
+fn city_min(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+fn city_max(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+/// The nearer of two, joined with a fillet of size k; and the farther of two, with a rounded edge.
+fn city_join(a: f32, b: f32, k: f32) -> f32 { let h = city_max(k - (a - b).abs(), 0.0) / k; city_min(a, b) - h * h * k * 0.25 }
+fn city_cut(a: f32, b: f32, k: f32) -> f32 { 0.0 - city_join(0.0 - a, 0.0 - b, k) }
+fn city_hyp(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
+
+/// Distance to a rod from a to b, thick ra at one end and rb at the other.
+fn city_rod(p: math.Vec3, a: math.Vec3, b: math.Vec3, ra: f32, rb: f32) -> f32 {
+    let d = b.sub(a)
+    let q = p.sub(a)
+    let h = clamp01(q.dot(d) / city_max(d.dot(d), 0.000001))
+    q.sub(d.scale(h)).length() - mix(ra, rb, h)
+}
+
+fn city_brick(p: math.Vec3, c: math.Vec3, h: math.Vec3, r: f32) -> f32 {
+    let x = (p.x - c.x).abs() - h.x + r
+    let y = (p.y - c.y).abs() - h.y + r
+    let z = (p.z - c.z).abs() - h.z + r
+    vec(city_max(x, 0.0), city_max(y, 0.0), city_max(z, 0.0)).length() + city_min(city_max(x, city_max(y, z)), 0.0) - r
+}
+
+fn city_body_d(b: CityBody, p: math.Vec3) -> f32 {
+    let ax = p.x.abs()
+    let bus = b.kind > 2.5
+    let xw = ax / b.wide
+    // How wide the lower body is here: fullest at the hip, tucked in at the sill, drawn in toward both ends.
+    let toward = clamp01((p.z - b.front * 0.55) / (b.nose - b.front * 0.55))
+    let away = clamp01((b.rear * 0.55 - p.z) / (b.rear * 0.55 - b.tail))
+    let w = b.wide - (if bus { 0.04 } else { 0.105 }) * toward * toward - (if bus { 0.02 } else { 0.060 }) * away * away
+    let hip = b.cowl - 0.30
+    let up = city_max(p.y - hip, 0.0) / 0.32
+    let low = city_max(hip - 0.12 - p.y, 0.0) / 0.34
+    if !bus {
+        w -= 0.045 * up * up + 0.040 * low * low
+        // One crease along the flank, and a hollow below it that holds the light of the street.
+        w -= 0.014 * smooth(b.cowl - 0.125, b.cowl - 0.155, p.y) * smooth(b.nose - 0.35, b.nose - 0.9, p.z)
+        w -= 0.016 * std.f32.exp(0.0 - (p.y - 0.52) * (p.y - 0.52) * 70.0) * smooth(b.front - b.wheel - 0.05, b.front - b.wheel - 0.35, p.z) * smooth(b.rear + b.wheel + 0.05, b.rear + b.wheel + 0.35, p.z)
+    }
+    // Swollen over the wheels.
+    let rf = city_hyp(p.z - b.front, p.y - b.wheel)
+    let rr = city_hyp(p.z - b.rear, p.y - b.wheel)
+    let r = city_min(rf, rr)
+    if !bus { w += 0.028 * smooth(b.wheel + 0.30, b.wheel + 0.07, r) }
+    let side = ax - w
+    // The line of the bonnet, the shoulder and the tail.
+    let top: f32 = if p.z > b.cowl_z {
+        let k = clamp01((p.z - b.cowl_z) / (b.nose - b.cowl_z))
+        b.cowl - (b.cowl - b.bonnet) * (0.35 * k + 0.65 * k * k)
+    } else if p.z > b.glass_z { mix(b.cowl, b.deck, (b.cowl_z - p.z) / (b.cowl_z - b.glass_z)) } else {
+        let k = clamp01((b.glass_z - p.z) / city_max(b.glass_z - b.tail, 0.05))
+        b.deck - 0.05 * k * k
+    }
+    let over = (p.y - top + 0.055 * xw * xw + (if p.z > b.cowl_z && !bus { 0.012 * smooth(0.55, 0.70, xw) } else { 0.0 })) * 0.97
+    let bow: f32 = if bus { 0.06 } else { 0.17 }
+    let lean: f32 = if bus { 0.02 } else { 0.62 }
+    let above = city_max(p.y - 0.52, 0.0)
+    let below = city_max(0.40 - p.y, 0.0)
+    let ahead = (p.z - (b.nose - bow * xw * xw * xw - lean * above * above - 0.30 * below * below - (if bus { 0.0 } else { 0.020 * smooth(0.585, 0.605, p.y) }))) * 0.95
+    let behind = ((b.tail + (if bus { 0.05 } else { 0.11 }) * xw * xw * xw + (if b.kind > 0.5 && b.kind < 1.5 { 0.10 } else { 0.16 }) * above * above * 1.3 + 0.35 * below * below + (if bus { 0.0 } else { 0.022 * smooth(0.605, 0.625, p.y) })) - p.z) * 0.95
+    let d = city_cut(side, over, if bus { 0.10 } else { 0.095 })
+    d = city_cut(d, ahead, if bus { 0.16 } else { 0.10 })
+    d = city_cut(d, behind, if bus { 0.14 } else { 0.10 })
+    d = city_cut(d, b.sill - p.y, 0.06)
+    // The cabin.
+    let k = clamp01((p.y - b.cowl) / (b.roof - b.cowl))
+    let mid = (b.brow_z + b.back_z) * 0.5
+    let half_ = (b.brow_z - b.back_z) * 0.5
+    let cz = (p.z - mid) / half_
+    let cw = mix(b.wide - (if bus { 0.0 } else { 0.065 }), b.narrow, k + 0.10 * k * (1.0 - k)) - (if bus { 0.0 } else { 0.025 * cz * cz })
+    let walls = (ax - cw) * 0.95
+    let lid = p.y - (b.roof - (if bus { 0.02 } else { 0.035 }) * cz * cz - 0.07 * (ax / b.narrow) * (ax / b.narrow))
+    let ln = city_hyp(b.roof - b.cowl, b.cowl_z - b.brow_z)
+    let screen = ((p.z - b.cowl_z) * (b.roof - b.cowl) + (p.y - b.cowl) * (b.cowl_z - b.brow_z)) / ln + (if bus { 0.03 } else { 0.13 }) * ax * ax
+    let lr = city_hyp(b.roof - b.deck, b.back_z - b.glass_z)
+    let hatch = ((b.glass_z - p.z) * (b.roof - b.deck) + (p.y - b.deck) * (b.back_z - b.glass_z)) / lr + (if bus { 0.02 } else { 0.09 }) * ax * ax
+    let cab = city_cut(city_cut(walls, screen, 0.06), hatch, 0.06)
+    cab = city_cut(cab, lid, if bus { 0.16 } else { 0.10 })
+    cab = city_cut(cab, b.cowl - 0.30 - p.y, 0.05)
+    // It may not reach out over the tail or the nose.
+    cab = city_cut(cab, city_max(b.tail + 0.045 + (if bus { 0.0 } else { 0.11 * xw * xw * xw + 0.21 * above * above }) - p.z, p.z - b.nose + 0.06), 0.03)
+    d = city_join(d, cab, 0.045)
+    // Room for the wheels.
+    let well = city_max(r - b.wheel - 0.052, b.wide - 0.32 - ax)
+    city_cut(d, 0.0 - well, 0.030)
+}
+
+/// A wheel lying across x, its face toward +x: tyre, ten thin spokes in pairs, a disc and its caliper behind.
+fn city_wheel_d(p: math.Vec3) -> f32 {
+    let r = city_hyp(p.y, p.z)
+    let tyre = city_brick(vec(p.x, r, 0.0), vec(0.0, 0.268, 0.0), vec(0.098, 0.047, 1.0), 0.030)
+    tyre = city_max(tyre, 0.0 - (city_hyp((p.x.abs() - 0.045), r - 0.318) - 0.006))
+    let rim = city_brick(vec(p.x, r, 0.0), vec(0.0, 0.222, 0.0), vec(0.088, 0.010, 1.0), 0.004)
+    let lip = city_hyp(p.x - 0.086, r - 0.226) - 0.009
+    let a = std.f32.atan2(p.y, p.z)
+    let one: f32 = TAU / 5.0
+    let s = a - std.f32.floor(a / one + 0.5) * one
+    let y = std.f32.sin(s) * r
+    let x = std.f32.cos(s) * r
+    let arm = (y.abs() - 0.018 - 0.070 * x) .abs() - 0.013
+    let dish = (p.x - 0.066 + 0.12 * (0.22 - r) * smooth(0.0, 0.2, r) * 0.5).abs() - 0.012
+    let spokes = city_cut(city_cut(arm, dish, 0.012), r - 0.222, 0.004)
+    let hub = city_cut(r - 0.052, (p.x - 0.052).abs() - 0.024, 0.014)
+    let disc = city_max(r - 0.150, (p.x - 0.005).abs() - 0.010)
+    let cal = city_brick(vec(p.x, p.y, p.z), vec(0.012, 0.045, -0.118), vec(0.036, 0.075, 0.036), 0.014)
+    city_min(city_min(city_min(tyre, rim), city_min(lip, city_join(spokes, hub, 0.02))), city_min(disc, cal))
+}
+
+/// Seats of a small car: two in front, a bench behind. Each has a cushion, a back with raised sides, and a headrest.
+fn city_seats_d(p: math.Vec3) -> f32 {
+    let q = vec(p.x.abs() - 0.36, p.y, p.z)
+    let ax = q.x.abs()
+    let cushion = city_brick(vec(q.x, q.y - 0.05 * smooth(0.12, 0.24, ax), q.z), vec(0.0, 0.46, 0.02), vec(0.245, 0.085, 0.26), 0.07)
+    // The back leans.
+    let s = std.f32.sin(0.30)
+    let c = std.f32.cos(0.30)
+    let y = (q.y - 0.50) * c - (q.z + 0.24) * s
+    let z = (q.y - 0.50) * s + (q.z + 0.24) * c
+    let back = city_brick(vec(q.x * (1.0 + 0.25 * smooth(0.25, 0.6, y)), y, z - 0.055 * smooth(0.12, 0.24, ax) * smooth(0.62, 0.35, y)), vec(0.0, 0.31, 0.0), vec(0.240, 0.32, 0.060), 0.055)
+    let rest = city_brick(vec(q.x, y, z), vec(0.0, 0.755, 0.030), vec(0.128, 0.085, 0.050), 0.045)
+    let posts = city_rod(vec(ax, y, z), vec(0.055, 0.60, 0.01), vec(0.055, 0.72, 0.02), 0.007, 0.007)
+    let bench = city_brick(p, vec(0.0, 0.46, -0.98), vec(0.62, 0.10, 0.24), 0.07)
+    let by = (p.y - 0.52) * c - (p.z + 1.20) * s
+    let bz = (p.y - 0.52) * s + (p.z + 1.20) * c
+    let bback = city_brick(vec(p.x, by, bz), vec(0.0, 0.25, 0.0), vec(0.60, 0.27, 0.06), 0.05)
+    let brest = city_brick(vec(p.x.abs() - 0.34, by, bz), vec(0.0, 0.57, 0.01), vec(0.12, 0.06, 0.04), 0.035)
+    city_min(city_min(city_join(cushion, back, 0.03), city_min(rest, posts)), city_min(city_min(bench, bback), brest))
+}
+
+/// The dashboard, the tunnel between the seats, the floor and the doors' armrests.
+fn city_dash_d(p: math.Vec3) -> f32 {
+    let ax = p.x.abs()
+    let over = 0.945 + 0.045 * std.f32.exp(0.0 - (p.x - 0.36) * (p.x - 0.36) * 30.0) * smooth(0.80, 0.62, p.z) - 0.05 * smooth(0.66, 1.0, p.z)
+    let face = 0.555 + 0.10 * smooth(0.90, 0.60, p.y) + 0.03 * ax * ax
+    let d = city_cut(p.y - over, face - p.z, 0.05)
+    d = city_cut(d, 0.56 - p.y + 0.35 * city_max(p.z - 0.6, 0.0), 0.05)
+    d = city_max(d, city_max(p.z - 1.02, ax - 0.76))
+    // A hood over the dials, hollow underneath.
+    let well = city_brick(p, vec(0.36, 0.925, 0.60), vec(0.155, 0.058, 0.075), 0.030)
+    d = city_cut(d, 0.0 - well, 0.012)
+    let stack = city_brick(p, vec(0.0, 0.76, 0.62), vec(0.135, 0.125, 0.075), 0.02)
+    d = city_join(d, stack, 0.02)
+    let tunnel = city_brick(p, vec(0.0, 0.35, 0.10), vec(0.105, 0.16, 0.62), 0.05)
+    let lever = city_rod(p, vec(0.0, 0.50, 0.33), vec(0.0, 0.66, 0.30), 0.012, 0.009)
+    let knob = p.sub(vec(0.0, 0.675, 0.298)).length() - 0.027
+    let floor_ = city_brick(p, vec(0.0, 0.20, -0.15), vec(0.76, 0.03, 1.20), 0.01)
+    let arm = city_brick(vec(ax, p.y, p.z), vec(0.755, 0.70, 0.10), vec(0.045, 0.030, 0.30), 0.025)
+    let belt_ = city_brick(vec(ax, p.y, p.z), vec(0.775, 0.60, 0.10), vec(0.030, 0.32, 0.72), 0.02)
+    city_min(city_min(d, city_join(tunnel, city_join(lever, knob, 0.01), 0.03)), city_min(floor_, city_min(arm, belt_)))
+}
+
+/// A person, simply: a stand-in until the real ones are put in. Standing with one hand up at the collar, or sitting with both on a wheel.
+fn city_man_d(p: math.Vec3, sits: bool) -> f32 {
+    let ax = p.x.abs()
+    let q = vec(ax, p.y, p.z)
+    if sits {
+        // The hip is where the seat's cushion meets its back; the wheel is in front.
+        let trunk = city_rod(vec(p.x * 0.72, p.y, p.z), vec(0.0, 0.10, 0.02), vec(0.0, 0.47, -0.09), 0.125, 0.135)
+        let should = city_rod(q, vec(0.0, 0.50, -0.09), vec(0.165, 0.485, -0.09), 0.075, 0.066)
+        let neck = city_rod(p, vec(0.0, 0.52, -0.09), vec(0.0, 0.64, -0.06), 0.055, 0.052)
+        let head = city_rod(p, vec(0.0, 0.70, -0.030), vec(0.0, 0.775, -0.052), 0.078, 0.092)
+        let up = city_rod(q, vec(0.185, 0.475, -0.09), vec(0.265, 0.26, 0.09), 0.052, 0.044)
+        let fore = city_rod(q, vec(0.265, 0.26, 0.09), vec(0.165, 0.365, 0.315), 0.043, 0.030)
+        let hand = city_rod(q, vec(0.165, 0.365, 0.315), vec(0.160, 0.395, 0.365), 0.034, 0.034)
+        let thigh = city_rod(q, vec(0.09, 0.05, 0.02), vec(0.15, 0.13, 0.42), 0.085, 0.062)
+        let shin = city_rod(q, vec(0.15, 0.13, 0.42), vec(0.13, -0.22, 0.66), 0.058, 0.042)
+        let d = city_join(city_join(trunk, should, 0.10), city_join(neck, head, 0.03), 0.05)
+        d = city_join(d, city_join(up, city_join(fore, hand, 0.02), 0.03), 0.04)
+        return city_join(d, city_join(thigh, shin, 0.03), 0.05)
+    }
+    let coat = city_rod(vec(p.x * 0.74, p.y, p.z), vec(0.0, 0.78, 0.0), vec(0.0, 1.32, 0.0), 0.165, 0.128)
+    let should = city_rod(q, vec(0.0, 1.42, -0.01), vec(0.165, 1.405, -0.01), 0.078, 0.066)
+    let neck = city_rod(p, vec(0.0, 1.44, 0.0), vec(0.0, 1.56, 0.02), 0.056, 0.052)
+    let head = city_rod(p, vec(0.0, 1.62, 0.045), vec(0.0, 1.695, 0.022), 0.078, 0.092)
+    let leg = city_rod(q, vec(0.09, 0.80, 0.0), vec(0.10, 0.09, -0.01), 0.088, 0.050)
+    let foot = city_rod(q, vec(0.10, 0.05, 0.0), vec(0.115, 0.045, 0.15), 0.048, 0.040)
+    let left_ = city_join(city_rod(p, vec(0.185, 1.40, -0.01), vec(0.245, 1.12, -0.03), 0.055, 0.046), city_rod(p, vec(0.245, 1.12, -0.03), vec(0.235, 0.86, 0.07), 0.044, 0.034), 0.03)
+    let right_ = city_join(city_rod(p, vec(-0.185, 1.40, -0.01), vec(-0.255, 1.16, 0.06), 0.055, 0.046), city_rod(p, vec(-0.255, 1.16, 0.06), vec(-0.135, 1.36, 0.20), 0.044, 0.034), 0.03)
+    let d = city_join(city_join(coat, should, 0.10), city_join(neck, head, 0.03), 0.05)
+    d = city_join(d, city_join(leg, foot, 0.04), 0.05)
+    city_join(d, city_min(left_, right_), 0.04)
+}
+
+/// Somebody hurrying home: a long coat, a stride, and an umbrella that hides the face.
+fn city_walker_d(p: math.Vec3) -> f32 {
+    let coat = city_rod(vec(p.x * 0.76, p.y, p.z), vec(0.0, 0.62, 0.0), vec(0.0, 1.32, 0.03), 0.185, 0.125)
+    let head = city_rod(p, vec(0.0, 1.50, 0.05), vec(0.0, 1.62, 0.07), 0.055, 0.095)
+    let fore = city_rod(p, vec(0.08, 0.72, 0.04), vec(0.09, 0.09, 0.27), 0.075, 0.045)
+    let hind = city_rod(p, vec(-0.08, 0.72, -0.02), vec(-0.09, 0.13, -0.28), 0.075, 0.045)
+    let f2 = city_rod(p, vec(0.09, 0.05, 0.27), vec(0.09, 0.05, 0.42), 0.045, 0.036)
+    let arm = city_rod(p, vec(-0.17, 1.33, 0.02), vec(-0.17, 1.12, 0.20), 0.055, 0.045)
+    let hold = city_rod(p, vec(-0.17, 1.12, 0.20), vec(-0.12, 1.30, 0.26), 0.042, 0.036)
+    let stick = city_rod(p, vec(-0.12, 1.22, 0.26), vec(-0.06, 2.12, 0.16), 0.008, 0.008)
+    // The umbrella: a shallow dome, thin, scalloped at the rim.
+    let c = vec(-0.06, 1.52, 0.14)
+    let q = p.sub(c)
+    let a = std.f32.atan2(q.x, q.z)
+    let r = city_hyp(q.x, q.z)
+    let dome = (q.length() - 0.60 + 0.014 * std.f32.cos(a * 8.0) * r).abs() - 0.006
+    dome = city_max(dome, 0.36 - 0.05 * std.f32.cos(a * 8.0) * r - q.y)
+    let d = city_join(coat, head, 0.05)
+    d = city_join(d, city_min(city_join(fore, f2, 0.02), hind), 0.05)
+    city_min(city_join(d, city_join(arm, hold, 0.02), 0.03), city_min(stick, dome * 0.8))
+}
+
+/// The case: a squat box with rounded corners, a ribbed lid, two latches, a handle, and a small lit window that tells how cold it is inside.
+fn city_case_d(p: math.Vec3) -> f32 {
+    let body = city_brick(p, vec(0.0, 0.125, 0.0), vec(0.205, 0.125, 0.140), 0.030)
+    let gap = city_max((p.y - 0.176).abs() - 0.0035, 0.0 - (body + 0.010))
+    let rib = city_brick(vec((p.x.abs() - 0.125), p.y, p.z), vec(0.0, 0.128, 0.0), vec(0.015, 0.130, 0.146), 0.008)
+    let latch = city_brick(vec(p.x.abs(), p.y, p.z), vec(0.066, 0.172, 0.141), vec(0.021, 0.030, 0.010), 0.005)
+    let grip = city_hyp(city_max(p.x.abs() - 0.070, 0.0), p.y - 0.262)
+    let bow = city_max(city_hyp(grip, p.z) - 0.012, 0.0 - 1.0)
+    let post = city_rod(vec(p.x.abs(), p.y, p.z), vec(0.078, 0.236, 0.0), vec(0.070, 0.262, 0.0), 0.012, 0.012)
+    let eye_ = city_brick(p, vec(0.0, 0.088, 0.141), vec(0.052, 0.027, 0.005), 0.004)
+    let d = city_max(body, 0.0 - gap)
+    city_min(city_min(city_join(d, rib, 0.004), latch), city_min(city_min(bow, post), eye_))
+}
+
+/// Mirrors on the doors of the red car.
+fn city_mirrors_d(p: math.Vec3) -> f32 {
+    let q = vec(p.x.abs(), p.y, p.z)
+    let shell = city_brick(vec(q.x, q.y, q.z), vec(0.955, 1.045, 0.735), vec(0.105, 0.070, 0.055), 0.045)
+    shell = city_max(shell, 0.0 - city_brick(q, vec(0.955, 1.045, 0.672), vec(0.090, 0.056, 0.014), 0.012))
+    city_join(shell, city_rod(q, vec(0.80, 0.985, 0.76), vec(0.90, 1.010, 0.750), 0.022, 0.028), 0.02)
+}
+
+const CITY_K_WHEEL: u64 = 10
+const CITY_K_SEATS: u64 = 11
+const CITY_K_DASH: u64 = 12
+const CITY_K_MAN: u64 = 13
+const CITY_K_SITTER: u64 = 14
+const CITY_K_WALKER: u64 = 15
+const CITY_K_CASE: u64 = 16
+const CITY_K_MIRRORS: u64 = 17
+
+fn city_d(kind: u64, b: CityBody, p: math.Vec3) -> f32 {
+    match kind {
+        10 => city_wheel_d(p),
+        11 => city_seats_d(p),
+        12 => city_dash_d(p),
+        13 => city_man_d(p, false),
+        14 => city_man_d(p, true),
+        15 => city_walker_d(p),
+        16 => city_case_d(p),
+        17 => city_mirrors_d(p),
+        _ => city_body_d(b, p),
+    }
+}
+
+/// What a carved thing is made of at a point: the number of its material and one number more.
+fn city_made(kind: u64, p: math.Vec3) -> (f32, f32) {
+    match kind {
+        10 => {
+            let r = city_hyp(p.y, p.z)
+            if r > 0.236 { return (3.0, 0.0) }
+            if p.x < 0.036 { if r < 0.153 && (p.x - 0.005).abs() < 0.013 && !(p.y > -0.03 && p.z < -0.08) { return (5.0, 0.0) }; if r < 0.17 { return (6.0, 0.0) }; return (4.0, 0.3) }
+            (4.0, if p.x > 0.055 { 0.9 } else { 0.35 })
+        },
+        11 => if p.y > 1.13 && p.y < 1.185 && (p.x.abs() - 0.36).abs() < 0.08 { (2.0, 0.0) } else { (23.0, 0.0) },
+        12 => {
+            if p.z < 0.665 && p.z > 0.60 && (p.x - 0.36).abs() < 0.14 && (p.y - 0.925).abs() < 0.05 { return (25.0, 0.0) }
+            if p.y > 0.645 && p.x.abs() < 0.04 && p.z < 0.36 { return (6.0, 0.0) }
+            (24.0, 0.0)
+        },
+        13 | 14 | 15 => {
+            let head: f32 = if kind == 14 { 0.62 } else if kind == 13 { 1.545 } else { 1.50 }
+            if kind == 15 && (p.y > 1.80 || (p.y > 1.66 && city_hyp(p.x + 0.06, p.z - 0.14) > 0.3)) { return (-1.0, 0.0) }
+            if p.y > head { return (if p.z < (if kind == 14 { -0.045 } else { 0.03 }) || p.y > head + 0.20 { 1.0 } else { 19.0 }, 0.0) }
+            if kind == 14 && p.z > 0.31 && p.y > 0.3 { return (19.0, 0.0) }
+            (20.0, 0.0)
+        },
+        16 => {
+            if p.z > 0.138 && p.x.abs() < 0.052 && (p.y - 0.088).abs() < 0.026 { return (21.0, 0.0) }
+            if p.y > 0.250 || (p.z > 0.138 && p.y > 0.140 && p.y < 0.205 && p.x.abs() > 0.043 && p.x.abs() < 0.09) { return (2.0, 0.0) }
+            if (p.x.abs() - 0.125).abs() < 0.0155 { return (6.0, 0.0) }
+            (30.0, 0.0)
+        },
+        17 => if p.z < 0.692 && p.x.abs() > 0.866 && p.x.abs() < 1.044 && (p.y - 1.045).abs() < 0.055 { (2.0, 0.0) } else { (30.0, 0.0) },
+        _ => (0.0, 0.0),
+    }
+}
+
+/// Makes a mesh of a carved thing on a grid of cells `s` wide: one point in every cell its skin passes through, moved
+/// onto the skin, and a face across every edge the skin cuts.
+pub fn city_carve(id: u32, kind: u64, b: CityBody, lo: math.Vec3, hi: math.Vec3, s: f32) needs { Gl } {
+    let nx = ((hi.x - lo.x) / s).to_u64() + 2
+    let ny = ((hi.y - lo.y) / s).to_u64() + 2
+    let nz = ((hi.z - lo.z) / s).to_u64() + 2
+    let f: Vec<f32> = []
+    for _ in 0..nx * ny * nz { f.push(1.0) }
+    // Whole blocks far from the skin are only marked inside or outside.
+    let c: u64 = 4
+    for bz in 0..(nz + c - 1) / c { for by in 0..(ny + c - 1) / c { for bx in 0..(nx + c - 1) / c {
+        let half_ = (c - 1).to_f32() * 0.5
+        let m = vec(lo.x + ((bx * c).to_f32() + half_) * s, lo.y + ((by * c).to_f32() + half_) * s, lo.z + ((bz * c).to_f32() + half_) * s)
+        let d = city_d(kind, b, m)
+        let far = d.abs() > s * c.to_f32() * 1.5
+        for z in bz * c..bz * c + c { for y in by * c..by * c + c { for x in bx * c..bx * c + c {
+            if x >= nx || y >= ny || z >= nz { continue }
+            f[(z * ny + y) * nx + x] = if far { d } else { city_d(kind, b, vec(lo.x + x.to_f32() * s, lo.y + y.to_f32() * s, lo.z + z.to_f32() * s)) }
+        } } }
+    } } }
+    let at: Vec<u32> = []
+    let what: Vec<f32> = []
+    for _ in 0..nx * ny * nz { at.push(0) }
+    let pts: Vec<f32> = []
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let e = s * 0.35
+    for z in 0..nz - 1 { for y in 0..ny - 1 { for x in 0..nx - 1 {
+        let i = (z * ny + y) * nx + x
+        let q: [f32; 8] = [f[i], f[i + 1], f[i + nx], f[i + nx + 1], f[i + nx * ny], f[i + nx * ny + 1], f[i + nx * ny + nx], f[i + nx * ny + nx + 1]]
+        let some = false
+        let all = true
+        for k in 0..8u64 { if q[k] < 0.0 { some = true } else { all = false } }
+        if !some || all { continue }
+        let sum = vec(0.0, 0.0, 0.0)
+        let n: f32 = 0.0
+        for k in 0..8u64 { for a in 0..3u64 {
+            let j = 1u64 << a
+            if k & j != 0 { continue }
+            let g0 = q[k]
+            let g1 = q[k + j]
+            if (g0 < 0.0) == (g1 < 0.0) { continue }
+            let u = g0 / (g0 - g1)
+            let w = vec((k & 1).to_f32(), ((k >> 1) & 1).to_f32(), (k >> 2).to_f32())
+            sum = sum.add(w).add(vec(if a == 0 { u } else { 0.0 }, if a == 1 { u } else { 0.0 }, if a == 2 { u } else { 0.0 }))
+            n += 1.0
+        } }
+        let p = vec(lo.x + (x.to_f32() + sum.x / n) * s, lo.y + (y.to_f32() + sum.y / n) * s, lo.z + (z.to_f32() + sum.z / n) * s)
+        let g = vec(0.0, 1.0, 0.0)
+        for _ in 0..2u64 {
+            g = vec(city_d(kind, b, p.add(vec(e, 0.0, 0.0))) - city_d(kind, b, p.sub(vec(e, 0.0, 0.0))), city_d(kind, b, p.add(vec(0.0, e, 0.0))) - city_d(kind, b, p.sub(vec(0.0, e, 0.0))), city_d(kind, b, p.add(vec(0.0, 0.0, e))) - city_d(kind, b, p.sub(vec(0.0, 0.0, e)))).normalize_or_zero()
+            let step = std.f32.clamp(city_d(kind, b, p), 0.0 - s * 0.5, s * 0.5)
+            p = p.sub(g.scale(step))
+        }
+        at[i] = (pts.len() / 6).to_u32() + 1
+        for r in [p.x, p.y, p.z, g.x, g.y, g.z] { pts.push(r) }
+        what.push(-9.0)
+    } } }
+    // Points are written out per material, so two materials never blend across a face.
+    let done: Vec<u32> = []
+    for _ in 0..what.len() { done.push(0) }
+    let step: [u64; 3] = [1, nx, nx * ny]
+    for z in 1..nz - 1 { for y in 1..ny - 1 { for x in 1..nx - 1 {
+        let i = (z * ny + y) * nx + x
+        for a in 0..3u64 {
+            if (f[i] < 0.0) == (f[i + step[a]] < 0.0) { continue }
+            let u = step[(a + 1) % 3]
+            let w = step[(a + 2) % 3]
+            let c4: [u32; 4] = [at[i], at[i - u], at[i - u - w], at[i - w]]
+            if c4[0] == 0 || c4[1] == 0 || c4[2] == 0 || c4[3] == 0 { continue }
+            let mid = vec(0.0, 0.0, 0.0)
+            for k in 0..4u64 { mid = mid.add(get3(pts, (c4[k] - 1).to_u64() * 6)) }
+            let (ma, mb) = city_made(kind, mid.scale(0.25))
+            let tag = ma * 100.0 + mb
+            let c5: [u32; 4] = [0, 0, 0, 0]
+            for k in 0..4u64 {
+                let j = (c4[k] - 1).to_u64()
+                if done[j] == 0 || what[j] != tag {
+                    done[j] = run_point(mut v, get3(pts, j * 6), get3(pts, j * 6 + 3), ma, mb) + 1
+                    what[j] = tag
+                }
+                c5[k] = done[j] - 1
+            }
+            run_quad(mut t, c5[0], c5[1], c5[2], c5[3])
+        }
+    } } }
+    Gl.mesh(id, v, t)
+}
+
+// ---- Boxes and tubes ----
+
+/// A box from its middle and half its size, turned by `r`.
+fn city_slab(mut v: Vec<f32>, mut t: Vec<u32>, r: math.Mat3, c: math.Vec3, h: math.Vec3, m: f32, k: f32) {
+    let ax: [math.Vec3; 3] = [r.mul_vec3(vec(1.0, 0.0, 0.0)), r.mul_vec3(vec(0.0, 1.0, 0.0)), r.mul_vec3(vec(0.0, 0.0, 1.0))]
+    let hs: [f32; 3] = [h.x, h.y, h.z]
+    for a in 0..3u64 {
+        let u = (a + 1) % 3
+        let w = (a + 2) % 3
+        for s in [-1.0f32, 1.0f32] {
+            let n = ax[a].scale(s)
+            let o = c.add(n.scale(hs[a]))
+            let e = ax[u].scale(hs[u])
+            let g = ax[w].scale(hs[w])
+            let p0 = run_point(mut v, o.sub(e).sub(g), n, m, k)
+            let p1 = run_point(mut v, o.add(e).sub(g), n, m, k)
+            let p2 = run_point(mut v, o.add(e).add(g), n, m, k)
+            let p3 = run_point(mut v, o.sub(e).add(g), n, m, k)
+            run_quad(mut t, p0, p1, p2, p3)
+        }
+    }
+}
+fn city_flat() -> math.Mat3 { math.Mat3.from_rotation_y(0.0) }
+fn city_block(mut v: Vec<f32>, mut t: Vec<u32>, c: math.Vec3, h: math.Vec3, m: f32, k: f32) { city_slab(mut v, mut t, city_flat(), c, h, m, k) }
+
+/// A round bar through a run of points.
+fn city_pipe(mut v: Vec<f32>, mut t: Vec<u32>, path: Vec<math.Vec3>, r0: f32, r1: f32, n: u32, m: f32, k: f32) {
+    let count = path.len()
+    let first = (v.len() / 8).to_u32()
+    for i in 0..count {
+        let a = path[if i == 0 { 0 } else { i - 1 }]
+        let b = path[if i + 1 == count { i } else { i + 1 }]
+        let d = b.sub(a).normalize_or_zero()
+        let u = d.cross(if d.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }).normalize_or_zero()
+        let w = u.cross(d)
+        let r = mix(r0, r1, i.to_f32() / (count - 1).to_f32())
+        for j in 0..n + 1 {
+            let g = j.to_f32() / n.to_f32() * TAU
+            let e = u.scale(std.f32.cos(g)).add(w.scale(std.f32.sin(g)))
+            let _ = run_point(mut v, path[i].add(e.scale(r)), e, m, k)
+        }
+    }
+    for i in 0..(count - 1).to_u32() { for j in 0..n { let q = first + i * (n + 1) + j; run_quad(mut t, q, q + n + 1, q + n + 2, q + 1) } }
+}
+
+/// A leaf or a scrap of cloth: a square with its own direction.
+fn city_card(mut v: Vec<f32>, mut t: Vec<u32>, c: math.Vec3, u: math.Vec3, w: math.Vec3, m: f32, k: f32) {
+    let n = u.cross(w).normalize_or_zero()
+    let a = run_point(mut v, c.sub(u), n, m, k)
+    let b = run_point(mut v, c.sub(w.scale(0.7)), n, m, k)
+    let d = run_point(mut v, c.add(u), n, m, k)
+    let e = run_point(mut v, c.add(w.scale(0.7)), n, m, k)
+    run_quad(mut t, a, b, d, e)
+}
+
+fn city_simple() needs { Gl } {
+    let one = vec(0.5, 0.5, 0.5)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_block(mut v, mut t, vec(0.0, 0.5, 0.0), one, -1.0, 0.0)
+    Gl.mesh(CITY_M_HOUSE, v, t)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_block(mut v, mut t, vec(0.0, 0.0, 0.0), one, -1.0, 0.0)
+    Gl.mesh(CITY_M_BOX, v, t)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let up = vec(0.0, 1.0, 0.0)
+    let a = run_point(mut v, vec(-0.5, 0.0, -0.5), up, -1.0, 0.0)
+    let b = run_point(mut v, vec(-0.5, 0.0, 0.5), up, -1.0, 0.0)
+    let c = run_point(mut v, vec(0.5, 0.0, 0.5), up, -1.0, 0.0)
+    let d = run_point(mut v, vec(0.5, 0.0, -0.5), up, -1.0, 0.0)
+    run_quad(mut t, a, b, c, d)
+    Gl.mesh(CITY_M_PLANE, v, t)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let out = vec(0.0, 0.0, 1.0)
+    let a = run_point(mut v, vec(-0.5, -0.5, 0.0), out, -1.0, 0.0)
+    let b = run_point(mut v, vec(0.5, -0.5, 0.0), out, -1.0, 0.0)
+    let c = run_point(mut v, vec(0.5, 0.5, 0.0), out, -1.0, 0.0)
+    let d = run_point(mut v, vec(-0.5, 0.5, 0.0), out, -1.0, 0.0)
+    run_quad(mut t, a, b, c, d)
+    Gl.mesh(CITY_M_QUAD, v, t)
+    // A round post, one metre high and one across the radius, with a lid.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.0), vec(0.0, 1.0, 0.0)], 1.0, 1.0, 20, -1.0, 0.0)
+    let m = run_point(mut v, vec(0.0, 1.0, 0.0), up, -1.0, 0.0)
+    for j in 0..20u32 { let g = j.to_f32() / 20.0 * TAU; let _ = run_point(mut v, vec(std.f32.cos(g), 1.0, std.f32.sin(g)), up, -1.0, 0.0) }
+    for j in 0..20u32 { for i in [m, m + 1 + j, m + 1 + (j + 1) % 20] { t.push(i) } }
+    Gl.mesh(CITY_M_TUBE, v, t)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for i in 0..13u32 { for j in 0..19u32 { let e = i.to_f32() / 12.0 * 3.14159265; let g = j.to_f32() / 18.0 * TAU; let n = vec(std.f32.sin(e) * std.f32.cos(g), std.f32.cos(e), std.f32.sin(e) * std.f32.sin(g)); let _ = run_point(mut v, n, n, -1.0, 0.0) } }
+    for i in 0..12u32 { for j in 0..18u32 { let q = i * 19 + j; run_quad(mut t, q, q + 19, q + 20, q + 1) } }
+    Gl.mesh(CITY_M_BALL, v, t)
+}
+
+fn city_furniture() needs { Gl } {
+    // A street lamp: a tapered post on a foot, an arm that leans out over the road, a flat head with its light below.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.0), vec(0.0, 0.9, 0.0)], 0.13, 0.115, 14, 1.0, 0.0)
+    city_pipe(mut v, mut t, [vec(0.0, 0.9, 0.0), vec(0.0, 7.4, 0.0)], 0.085, 0.052, 12, 1.0, 0.0)
+    city_pipe(mut v, mut t, [vec(0.0, 7.3, 0.0), vec(0.06, 7.75, 0.0), vec(0.36, 8.08, 0.0), vec(0.95, 8.24, 0.0), vec(1.75, 8.30, 0.0)], 0.050, 0.036, 10, 1.0, 0.0)
+    city_block(mut v, mut t, vec(2.02, 8.32, 0.0), vec(0.36, 0.045, 0.13), 1.0, 0.0)
+    city_block(mut v, mut t, vec(2.02, 8.268, 0.0), vec(0.29, 0.012, 0.095), 14.0, 34.0)
+    city_pipe(mut v, mut t, [vec(0.0, 3.6, 0.0), vec(-0.52, 3.68, 0.0)], 0.018, 0.018, 6, 1.0, 0.0)
+    Gl.mesh(CITY_M_LAMP, v, t)
+    // A plane tree, its crown grown round the light that falls through it.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.0), vec(0.04, 1.2, 0.02), vec(0.0, 2.6, 0.05)], 0.17, 0.12, 10, 13.0, 0.0)
+    for i in 0..9u32 {
+        let a = i.to_f32() * 2.4 + rand(i + 60) * 0.8
+        let rise = 1.4 + 2.0 * rand(i + 70)
+        let far = 1.0 + 0.9 * rand(i + 80)
+        let e = vec(std.f32.cos(a) * far, 2.6 + rise, std.f32.sin(a) * far)
+        city_pipe(mut v, mut t, [vec(0.0, 2.2 + 0.5 * rand(i + 90), 0.05), vec(e.x * 0.45, 2.7 + rise * 0.55, e.z * 0.45), e], 0.055, 0.018, 6, 13.0, 0.0)
+        for j in 0..150u32 {
+            let s = i * 1000 + j * 5 + 7000
+            let g = rand(s) * TAU
+            let h = rand(s + 1) * 2.0 - 1.0
+            let r = std.f32.sqrt(1.0 - h * h)
+            let far2 = (0.35 + 0.65 * std.f32.sqrt(rand(s + 2))) * (0.95 + 0.5 * rand(i + 20))
+            let c = e.add(vec(r * std.f32.cos(g) * far2, h * far2 * 0.85, r * std.f32.sin(g) * far2))
+            let u = vec(rand(s + 3) - 0.5, rand(s + 4) - 0.65, rand(s + 5) - 0.5).normalize_or_zero()
+            let w = u.cross(vec(rand(s + 6) - 0.5, 0.6, rand(s + 7) - 0.5)).normalize_or_zero()
+            city_card(mut v, mut t, c, u.scale(0.115), w.scale(0.095), 12.0, rand(s + 8))
+        }
+    }
+    Gl.mesh(CITY_M_TREE, v, t)
+    // A market stall: four posts, a counter, boxes tipped toward the buyer, and a striped cloth over it all. Its front is +x.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for x in [-0.75f32, 0.75f32] { for z in [-1.15f32, 1.15f32] { city_pipe(mut v, mut t, [vec(x, 0.0, z), vec(x, if x > 0.0 { 2.15 } else { 2.55 }, z)], 0.024, 0.024, 6, 1.0, 0.0) } }
+    city_block(mut v, mut t, vec(0.0, 0.74, 0.0), vec(0.72, 0.03, 1.15), 9.0, 0.0)
+    city_block(mut v, mut t, vec(0.66, 0.42, 0.0), vec(0.02, 0.30, 1.12), 11.0, 0.0)
+    for i in 0..4u32 { city_slab(mut v, mut t, math.Mat3.from_rotation_z(-0.22), vec(0.22, 0.88, -0.84 + 0.56 * i.to_f32()), vec(0.40, 0.09, 0.25), 9.0, 0.0); city_slab(mut v, mut t, math.Mat3.from_rotation_z(-0.22), vec(0.235, 0.965, -0.84 + 0.56 * i.to_f32()), vec(0.375, 0.035, 0.225), 26.0, 0.0) }
+    let cloth = math.Mat3.from_rotation_z(-0.24)
+    city_slab(mut v, mut t, cloth, vec(0.10, 2.44, 0.0), vec(1.02, 0.012, 1.32), 11.0, 1.0)
+    for i in 0..11u32 { city_slab(mut v, mut t, city_flat(), vec(1.09, 2.10, -1.20 + 0.24 * i.to_f32()), vec(0.008, 0.10, 0.108), 11.0, 1.0) }
+    city_pipe(mut v, mut t, [vec(0.35, 2.32, 0.0), vec(0.35, 1.98, 0.0)], 0.006, 0.006, 4, 1.0, 0.0)
+    city_block(mut v, mut t, vec(0.35, 1.93, 0.0), vec(0.055, 0.055, 0.055), 14.0, 9.0)
+    Gl.mesh(CITY_M_STALL, v, t)
+    // A slatted crate with fruit in it, open at the top; its middle is the middle of the box.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for s in [-1.0f32, 1.0f32] {
+        for k in 0..3u32 {
+            let y = -0.11 + 0.11 * k.to_f32()
+            city_block(mut v, mut t, vec(0.0, y, s * 0.19), vec(0.28, 0.042, 0.009), 9.0, 0.0)
+            city_block(mut v, mut t, vec(s * 0.28, y, 0.0), vec(0.009, 0.042, 0.19), 9.0, 0.0)
+        }
+        for z in [-0.17f32, 0.17f32] { city_block(mut v, mut t, vec(s * 0.262, 0.0, z), vec(0.014, 0.155, 0.014), 9.0, 0.0) }
+    }
+    city_block(mut v, mut t, vec(0.0, -0.145, 0.0), vec(0.27, 0.008, 0.18), 9.0, 0.0)
+    city_block(mut v, mut t, vec(0.0, 0.02, 0.0), vec(0.262, 0.075, 0.172), 26.0, 0.0)
+    Gl.mesh(CITY_M_CRATE, v, t)
+    // Traffic signals on a post.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.0), vec(0.0, 3.3, 0.0)], 0.055, 0.050, 10, 1.0, 0.0)
+    city_block(mut v, mut t, vec(0.0, 2.85, 0.13), vec(0.15, 0.44, 0.07), 6.0, 0.0)
+    for i in 0..3u32 { let y = 2.57 + 0.28 * i.to_f32(); city_block(mut v, mut t, vec(0.0, y + 0.115, 0.255), vec(0.11, 0.010, 0.075), 6.0, 0.0) }
+    Gl.mesh(CITY_M_SIGNAL, v, t)
+    // A balcony: a slab and a railing. Out is +z.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_block(mut v, mut t, vec(0.0, 0.0, 0.45), vec(1.05, 0.07, 0.45), 7.0, 0.0)
+    for y in [0.98f32, 0.14f32] { city_block(mut v, mut t, vec(0.0, y, 0.88), vec(1.03, 0.02, 0.018), 1.0, 0.0); for s in [-1.02f32, 1.02f32] { city_block(mut v, mut t, vec(s, y, 0.45), vec(0.018, 0.02, 0.44), 1.0, 0.0) } }
+    for i in 0..19u32 { city_block(mut v, mut t, vec(-1.02 + 0.1133 * i.to_f32(), 0.55, 0.88), vec(0.008, 0.42, 0.008), 1.0, 0.0) }
+    for i in 0..7u32 { for s in [-1.02f32, 1.02f32] { city_block(mut v, mut t, vec(s, 0.55, 0.06 + 0.125 * i.to_f32()), vec(0.008, 0.42, 0.008), 1.0, 0.0) } }
+    Gl.mesh(CITY_M_BALCONY, v, t)
+    // The wheel the driver holds, round z, the driver on the -z side.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let round: Vec<math.Vec3> = []
+    for i in 0..41u32 { let a = i.to_f32() / 40.0 * TAU; round.push(vec(std.f32.cos(a) * 0.178, std.f32.sin(a) * 0.178, 0.0)) }
+    city_pipe(mut v, mut t, round, 0.0165, 0.0165, 12, 6.0, 0.0)
+    for a in [0.0f32, 3.14159265f32, -1.5707963f32] { city_slab(mut v, mut t, math.Mat3.from_rotation_z(a), vec(std.f32.cos(a) * 0.11, std.f32.sin(a) * 0.11, 0.012), vec(0.065, 0.016, 0.008), 6.0, 0.0) }
+    city_slab(mut v, mut t, city_flat(), vec(0.0, 0.0, 0.010), vec(0.060, 0.050, 0.022), 24.0, 0.0)
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.02), vec(0.0, 0.0, 0.28)], 0.030, 0.038, 10, 6.0, 0.0)
+    Gl.mesh(CITY_M_STEER, v, t)
+    // The light bar on a police car's roof: a dark tray with a lens at each end.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_block(mut v, mut t, vec(0.0, 0.022, 0.0), vec(0.58, 0.012, 0.13), 6.0, 0.0)
+    city_block(mut v, mut t, vec(0.0, 0.065, 0.0), vec(0.13, 0.034, 0.11), 15.0, 0.0)
+    for s in [-1.0f32, 1.0f32] { city_pipe(mut v, mut t, [vec(s * 0.40, 0.01, 0.0), vec(s * 0.36, -0.07, 0.0)], 0.02, 0.02, 6, 6.0, 0.0) }
+    Gl.mesh(CITY_M_BAR, v, t)
+    // One wiper: it turns round the foot of its arm and lies along +x, a hand above the glass.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.012), vec(0.02, 0.0, 0.024), vec(0.34, 0.0, 0.020)], 0.010, 0.006, 6, 6.0, 0.0)
+    city_block(mut v, mut t, vec(0.345, 0.0, 0.011), vec(0.245, 0.0045, 0.0055), 6.0, 0.0)
+    city_block(mut v, mut t, vec(0.345, 0.0, 0.003), vec(0.245, 0.0018, 0.0035), 3.0, 0.0)
+    Gl.mesh(CITY_M_BLADE, v, t)
+    // Small things inside the car: the mirror under the roof, vents, a radio with a lit scale, pedals.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 1.385, 0.36), vec(0.0, 1.335, 0.33)], 0.010, 0.010, 6, 6.0, 0.0)
+    city_block(mut v, mut t, vec(0.0, 1.318, 0.318), vec(0.122, 0.034, 0.013), 6.0, 0.0)
+    for x in [-0.66f32, -0.055f32, 0.055f32, 0.70f32] { for k in 0..5u32 { city_slab(mut v, mut t, math.Mat3.from_rotation_x(0.5), vec(x, 0.832 + 0.014 * k.to_f32(), if x.abs() < 0.2 { 0.542 } else { 0.566 }), vec(0.045, 0.002, 0.010), 6.0, 0.0) } }
+    city_block(mut v, mut t, vec(0.0, 0.762, 0.543), vec(0.105, 0.028, 0.004), 15.0, 0.0)
+    for i in 0..3u32 { city_block(mut v, mut t, vec(-0.06 + 0.06 * i.to_f32(), 0.690, 0.541), vec(0.016, 0.016, 0.012), 6.0, 0.0) }
+    Gl.mesh(CITY_M_TRIM, v, t)
+}
+
+// ---- Letters ----
+
+/// The strokes of a letter on a field four wide and six high, each written as one number: x0 y0 x1 y1.
+fn city_strokes(c: u8) -> Vec<u32> {
+    match c {
+        65 => [0004, 0426, 2644, 4440, 0242],
+        66 => [0006, 0636, 3645, 4534, 0434, 3443, 4341, 4130, 0030],
+        67 => [4635, 4616, 1605, 0501, 0110, 1040],
+        68 => [0006, 0626, 2644, 4442, 4220, 2000],
+        69 => [0006, 0646, 0333, 0040],
+        70 => [0006, 0646, 0333],
+        71 => [4616, 1605, 0501, 0110, 1030, 3041, 4143, 4323],
+        72 => [0006, 4046, 0343],
+        73 => [2026, 1030, 1636],
+        75 => [0006, 0246, 1340],
+        76 => [0006, 0040],
+        77 => [0006, 0623, 2346, 4640],
+        78 => [0006, 0640, 4046],
+        79 => [1030, 3041, 4145, 4536, 3616, 1605, 0501, 0110],
+        80 => [0006, 0636, 3645, 4544, 4433, 3303],
+        82 => [0006, 0636, 3645, 4544, 4433, 3303, 2340],
+        83 => [4616, 1605, 0504, 0413, 1333, 3342, 4241, 4130, 3000],
+        84 => [2026, 0646],
+        85 => [0601, 0110, 1030, 3041, 4146],
+        86 => [0620, 2046],
+        87 => [0610, 1023, 2330, 3046],
+        88 => [0046, 0640],
+        89 => [0623, 4623, 2320],
+        48 => [1030, 3041, 4145, 4536, 3616, 1605, 0501, 0110],
+        49 => [1526, 2620, 1030],
+        50 => [0516, 1636, 3645, 4544, 4400, 0040],
+        51 => [0616, 1646, 4623, 2333, 3342, 4241, 4130, 3000],
+        52 => [3036, 3602, 0242],
+        55 => [0646, 4610],
+        56 => [1030, 3042, 4233, 3313, 1302, 0210, 1304, 0416, 1636, 3644, 4433],
+        45 => [1333],
+        43 => [2125, 0343],
+        _ => [],
+    }
+}
+
+pub const CITY_T_WORDS: u32 = 2190
+/// Words on the city's walls: plain trades, no names. The first few are used by number elsewhere.
+const CITY_WORDS: [str; 32] = ["POLICE", "HOSPITAL", "EMERGENCY", "TUNNEL 4", "NOODLES", "HOTEL", "PHARMACY", "BAKERY", "BOOKS", "TEA HOUSE", "LAUNDRY", "RADIO", "TAILOR", "FISH", "FLOWERS", "OPEN", "CAFE", "MUSIC", "REPAIRS", "SHOES", "BAR", "FRUIT", "BARBER", "KIOSK", "KR 4-17", "RT 82-0", "MN 7-42", "EH 1-58", "42 HARBOUR", "BRIDGE", "NIGHT BUS", "4C"]
+
+/// Draws the words once into a picture: four to a row, one in each colour, soft-edged so they can be cut sharp at any size.
+fn city_words() needs { Gl } {
+    let side: u64 = 256
+    let img: Vec<f32> = []
+    for _ in 0..side * side * 4 { img.push(0.0) }
+    for w in 0..32u64 {
+        let text = std.bytes.of_str(CITY_WORDS[w]).view_of()
+        let n = text.len()
+        let row = w / 4
+        let ch = w % 4
+        // Letters are as wide as the word allows, and no wider than they should be.
+        let cell = std.f32.min(236.0 / n.to_f32(), 30.0)
+        let left = 128.0 - cell * n.to_f32() * 0.5
+        for i in 0..n {
+            for s in city_strokes(text[i]) {
+                let k: f32 = cell * 0.66 / 4.0
+                let ox = left + cell * (i.to_f32() + 0.17)
+                let x0 = ox + (s / 1000).to_f32() * k
+                let y0 = 5.0 + ((s / 100) % 10).to_f32() * 3.65
+                let x1 = ox + ((s / 10) % 10).to_f32() * k
+                let y1 = 5.0 + (s % 10).to_f32() * 3.65
+                let a = std.f32.max(std.f32.floor(std.f32.min(x0, x1) - 5.0), 0.0).to_u64()
+                let b = std.f32.max(std.f32.max(x0, x1) + 6.0, 0.0).to_u64()
+                for y in 0..32u64 { for x in a..b {
+                    if x >= side { continue }
+                    let px = x.to_f32() + 0.5
+                    let py = y.to_f32() + 0.5
+                    let dx = x1 - x0
+                    let dy = y1 - y0
+                    let h = clamp01(((px - x0) * dx + (py - y0) * dy) / city_max(dx * dx + dy * dy, 0.0001))
+                    let d = city_hyp(px - x0 - dx * h, py - y0 - dy * h)
+                    let at = ((row * 32 + y) * side + x) * 4 + ch
+                    img[at] = city_max(img[at], clamp01(0.5 + (2.1 - d) / 5.0))
+                } }
+            }
+        }
+    }
+    Gl.image(CITY_T_WORDS, side.to_u32(), img)
+}
+
+/// Everything above, once.
+pub fn city_make() needs { Gl } {
+    city_words()
+    city_simple()
+    city_furniture()
+    let steps: [f32; 5] = [0.016, 0.030, 0.038, 0.040, 0.075]
+    for k in 0..5u64 {
+        let b = city_body(k)
+        let s = steps[k]
+        city_carve(CITY_M_BODY + k.to_u32(), k, b, vec(0.0 - b.wide - 3.0 * s, b.sill - 4.0 * s, b.tail - 3.0 * s), vec(b.wide + 3.0 * s, b.roof + 3.0 * s, b.nose + 3.0 * s), s)
+    }
+    let b = city_body(0)
+    city_carve(CITY_M_WHEEL, CITY_K_WHEEL, b, vec(-0.125, -0.335, -0.335), vec(0.125, 0.335, 0.335), 0.0085)
+    city_carve(CITY_M_SEATS, CITY_K_SEATS, b, vec(-0.70, 0.30, -1.45), vec(0.70, 1.42, 0.36), 0.018)
+    city_carve(CITY_M_DASH, CITY_K_DASH, b, vec(-0.86, 0.12, -1.40), vec(0.86, 1.06, 1.08), 0.0165)
+    city_carve(CITY_M_MAN, CITY_K_MAN, b, vec(-0.42, -0.04, -0.28), vec(0.42, 1.84, 0.34), 0.019)
+    city_carve(CITY_M_SITTER, CITY_K_SITTER, b, vec(-0.42, -0.34, -0.30), vec(0.42, 0.92, 0.78), 0.017)
+    city_carve(CITY_M_WALKER, CITY_K_WALKER, b, vec(-0.74, -0.04, -0.52), vec(0.62, 2.20, 0.82), 0.026)
+    city_carve(CITY_M_CASE, CITY_K_CASE, b, vec(-0.24, -0.03, -0.18), vec(0.24, 0.30, 0.18), 0.0065)
+    city_carve(CITY_M_MIRRORS, CITY_K_MIRRORS, b, vec(-1.10, 0.92, 0.62), vec(1.10, 1.16, 0.82), 0.011)
+}
