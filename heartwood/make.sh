@@ -19,7 +19,7 @@ frames) # Every frame at full quality. Frames already in frames/ are kept, so it
   for ((i = 0; i < n; i++)); do node farm.js 1280 536 6 "$i" "$n" & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p"; done ;;
 video)
-  ffmpeg -loglevel error -y -framerate 24 -i frames/%05d.jpg -i out/soundtrack.wav -t 106.25 -c:v libx264 -preset slow -crf 17 -maxrate 9M -bufsize 18M \
+  ffmpeg -loglevel error -y -framerate 24 -i frames/%05d.jpg -i out/soundtrack.wav -t 106.25 -c:v libx264 -preset medium -crf 18 -maxrate 6500k -bufsize 13M \
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart out/heartwood.mp4 ;;
 *) sed -n 2p "$0"; exit 2 ;;
