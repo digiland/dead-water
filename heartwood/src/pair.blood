@@ -114,8 +114,10 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
         // The camera is quick off the mark, then lets them gain on it.
         let c = -18.0 + mix(3.6 + 1.38 * t, z + 18.0 + mix(3.5, 2.7, smooth(1.0, 3.6, t)), smooth(0.2, 1.4, t))
         let shake = 0.4 + 0.8 * smooth(0.4, 1.6, t)
-        let eye = vec(mix(1.95, 2.35, k), mix(1.10, 0.95, k), c).add(vec(drift(t * 2.6, 1.0), drift(t * 3.1, 2.0), 0.0).scale(0.022 * shake))
-        let aim = vec(0.0, mix(1.06, 1.08, k), z + 0.20).add(vec(0.0, drift(t * 2.9, 7.0), 0.0).scale(0.016 * shake))
+        // Then it stops, and they go on without us.
+        let left = 3.55 * smooth_sum(1.75, 2.75, t)
+        let eye = vec(mix(1.95, 2.35, k) + 1.55 * smooth(1.7, 2.9, t), mix(1.10, 0.95, k) + 0.25 * smooth(2.2, 3.6, t), c - left).add(vec(drift(t * 2.6, 1.0), drift(t * 3.1, 2.0), 0.0).scale(0.022 * shake))
+        let aim = vec(0.0, mix(1.06, 1.08, k), z + 0.20 + 0.45 * smooth(2.3, 3.4, t)).add(vec(0.0, drift(t * 2.9, 7.0), 0.0).scale(0.016 * shake))
         return RunTake { eye, aim, fov: 33.0, lens: 0.012, focus: eye.distance(vec(0.35, 1.3, z)), lit_at: vec(0.0, 0.9, z), lit_wide: 2.4, clear: 0.9, key: vec(0.82, 0.50, -0.02).normalize_or_zero(), fill: 0.60, pan: 0.02 * smooth(0.5, 1.5, t), ..base }
     }
     if shot == 40 {

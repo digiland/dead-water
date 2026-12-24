@@ -7,6 +7,24 @@ pub fn vec(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
 pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 pub fn clamp01(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp01((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// The area under `smooth(a, b, x)`, from the beginning up to x.
+pub fn smooth_sum(a: f32, b: f32, x: f32) -> f32 { let u = clamp01((x - a) / (b - a)); (b - a) * u * u * u * (1.0 - 0.5 * u) + std.f32.max(x - b, 0.0) }
+
+/// Slow motion. How far into its story a shot is after `t` seconds on the screen. Time thickens when the two hunters find
+/// each other, and at the height of each of the ninja's kicks. The other slow shots (the frog's leap, the
+/// first drops, the boot in the puddle) keep clocks of their own.
+pub fn pace(shot: u32, t: f32) -> f32 {
+    // When it slows, when it is slow, when it lets go, when it is back, and the share of time lost.
+    let q: [f32; 5] = match shot {
+        4 => [1.15, 1.70, 3.10, 3.95, 0.55],
+        5 => [0.85, 1.35, 2.45, 3.25, 0.55],
+        51 => [0.72, 0.88, 1.60, 1.85, 0.70],
+        52 => [0.72, 0.86, 1.65, 1.90, 0.70],
+        53 => [0.98, 1.14, 2.00, 2.30, 0.70],
+        _ => return t,
+    }
+    t - q[4] * (smooth_sum(q[0], q[1], t) - smooth_sum(q[2], q[3], t))
+}
 pub fn larger(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
 
 /// A random number in 0..1 for each seed.

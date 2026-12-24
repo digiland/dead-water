@@ -25,9 +25,9 @@ film: [
 ninja: [
   [55, 2.2], // only his eyes; the cape in the wind
   [50, 3.0], // strikes, and a turn that throws the cape round
-  [51, 2.2], // a high kick
-  [52, 2.0], // a leaping kick, at the camera
-  [53, 2.4], // a spinning kick through the air, and down into guard
+  [51, 2.9], // a high kick, slowed at its height
+  [52, 2.7], // a leaping kick, at the camera, slowed in the air
+  [53, 3.3], // a spinning kick, slowed in the air, and down into guard
 ],
 };
 // Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.

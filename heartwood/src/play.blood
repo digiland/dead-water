@@ -133,13 +133,15 @@ fn listening(t: f32) -> Take {
     m.act.sweat = 0.82
     m.act.pupil = mix(0.27, 0.36, ramp(2.2, 3.4, t))
     m.mud = 0.85
-    let k = t / 4.4
-    m.eye = vec(mix(-1.05, -0.55, k), -0.10, mix(9.6, 8.6, k))
-    m.aim = vec(mix(0.20, 0.10, k), -0.17, -0.3)
+    // The camera is still walking beside her when the twig goes. It stops as she does, then dares a little closer.
+    let walk = 1.0 - (1.0 - clamp01(t / 1.25)) * (1.0 - clamp01(t / 1.25))
+    let near = smooth(1.9, 4.6, t)
+    m.eye = vec(mix(-2.30, -0.80, walk) + 0.30 * near, -0.10, mix(9.7, 9.2, walk) - 1.35 * near)
+    m.aim = vec(mix(0.46, 0.14, walk) - 0.04 * near, -0.17 + 0.03 * near, -0.3)
     m.fov = 17.0
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
     m.lens = 0.085
-    hold(mut m, t, 1.0, 1.0)
+    hold(mut m, t, 1.0, mix(1.2, 0.45, smooth(0.6, 1.5, t)))
     m.key = vec(-0.62, 0.66, 0.42).normalize_or_zero()
     m.key_col = vec(9.2, 7.9, 5.8)
     m.rim = vec(0.72, 0.42, -0.55).normalize_or_zero()
@@ -168,10 +170,12 @@ fn eyes(t: f32) -> Take {
     // Enough water for one or two beads of sweat to break loose and run.
     m.act.rain = 0.34
     m.mud = 0.75
-    let k = t / 3.6
-    m.eye = vec(-0.35, 0.03, mix(6.2, 5.6, k))
+    // As the fright goes through her the camera rushes in while the lens opens: she stays the same size, and the
+    // forest behind her falls away.
+    let away = mix(6.2, 3.7, smooth(0.96, 2.05, t)) - 0.10 * t
+    m.eye = vec(-0.35 * away / 6.2, 0.03, away)
     m.aim = vec(-0.02, 0.0, 0.0)
-    m.fov = 9.6
+    m.fov = 2.0 * std.f32.atan((0.520 - 0.010 * t) / (away - 0.16)) / DEG
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
     m.lens = 0.050
     hold(mut m, t, 2.0, 0.45)
@@ -210,8 +214,9 @@ fn first_drops(t: f32) -> Take {
     m.fill = 1.6
     m.act.pupil = 0.26
     let k = t / 4.4
-    m.eye = vec(mix(1.75, 1.45, k), -0.32, mix(8.7, 8.0, k))
-    m.aim = vec(-0.10, -0.10, -0.3)
+    // The camera sinks and looks up with him, and comes level again when he has read enough.
+    m.eye = vec(mix(1.75, 1.35, k), -0.24 - 1.75 * smooth(0.55, 1.75, t) * (1.0 - smooth(2.45, 3.6, t)), mix(8.7, 7.9, k))
+    m.aim = vec(-0.10, -0.10 + 0.10 * up, -0.3)
     m.fov = 18.6
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.2))
     m.lens = 0.080
@@ -248,8 +253,10 @@ fn downpour(t: f32) -> Take {
     m.rain = 1.0
     m.mud = 0.62 * (1.0 - clamp01((t - 0.2) / 5.4))
     let k = smooth(0.0, 5.8, t)
-    m.eye = vec(mix(0.95, 0.42, k), mix(-0.30, -0.16, k), mix(8.9, 7.1, k))
-    m.aim = vec(0.03, mix(-0.20, -0.08, k), -0.2)
+    // Down out of the sky with the rain, onto a small wet head; and on down, until it is she who looks over us.
+    let fall = smooth(0.0, 3.3, t)
+    m.eye = vec(mix(1.30, 0.40, k), mix(3.10, -0.10, fall) - 0.62 * smooth(3.3, 4.7, t), mix(9.3, 7.1, k))
+    m.aim = vec(0.03, mix(-0.12, -0.08, k), -0.2)
     m.fov = 18.0
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
     m.lens = 0.075
@@ -292,12 +299,14 @@ fn found(t: f32) -> Take {
     m.rain = 0.9
     m.fill = 1.55
     let k = smooth(0.0, 5.0, t)
-    m.eye = vec(mix(-1.30, -0.95, k), -0.20, mix(8.6, 7.4, k))
-    m.aim = vec(0.10, -0.10, -0.2)
+    // It swings round with his head, loose as his breath, and steadies once he sees her. Her shot mirrors this one.
+    let swing_ = smooth(0.55, 1.75, t)
+    m.eye = vec(mix(-2.70, -0.95, swing_) + 0.25 * k, -0.20, 8.7 - 0.5 * swing_ - 1.75 * smooth(1.4, 4.1, t))
+    m.aim = vec(mix(0.22, 0.10, swing_), -0.10, -0.2)
     m.fov = 19.0
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.2))
     m.lens = 0.075
-    hold(mut m, t, 6.0, 1.5)
+    hold(mut m, t, 6.0, mix(2.0, 0.6, see))
     m.key = vec(-0.56, 0.52, 0.60).normalize_or_zero()
     m.key_col = vec(3.2, 3.8, 4.1)
     m.rim = vec(0.72, 0.52, -0.46).normalize_or_zero()
@@ -330,12 +339,13 @@ fn seen(t: f32) -> Take {
     m.rain = 0.8
     m.fill = 1.4
     let k = smooth(0.0, 4.4, t)
-    m.eye = vec(mix(0.95, 0.70, k), -0.16, mix(8.0, 7.0, k))
-    m.aim = vec(-0.12, -0.08, -0.2)
+    let swing_ = smooth(0.30, 1.30, t)
+    m.eye = vec(mix(2.40, 0.85, swing_) - 0.22 * k, -0.16, 8.3 - 0.4 * swing_ - 1.65 * smooth(1.0, 3.6, t))
+    m.aim = vec(mix(-0.24, -0.12, swing_), -0.08, -0.2)
     m.fov = 18.5
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))
     m.lens = 0.075
-    hold(mut m, t, 7.0, 1.0)
+    hold(mut m, t, 7.0, mix(1.4, 0.5, turn_))
     m.key = vec(0.52, 0.55, 0.60).normalize_or_zero()
     m.key_col = vec(3.3, 3.9, 4.2)
     m.rim = vec(-0.70, 0.56, -0.46).normalize_or_zero()
@@ -368,7 +378,9 @@ fn after(t: f32) -> Take {
     m.act.pupil = 0.29
     m.rain = 0.0
     let k = t / 3.8
-    m.eye = vec(mix(2.30, 2.05, k), -0.14, mix(8.6, 8.9, k))
+    // Close for the held breath; as it goes, the camera lets go of her too.
+    let let_go = smooth(0.95, 4.3, t)
+    m.eye = vec(mix(2.10, 2.55, let_go), -0.14 + 0.75 * let_go, 7.7 + 3.4 * let_go)
     m.aim = vec(mix(-0.10, 0.02, k), -0.22, -0.35)
     m.fov = 17.5
     m.focus = m.eye.distance(vec(0.0, 0.0, 0.16))

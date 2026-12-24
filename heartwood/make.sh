@@ -27,7 +27,7 @@ frames) # Every frame at full quality. Frames already in frames/ are kept, so it
   exit "$bad" ;;
 video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundtrack.
   frames=frames from=0 long=106.25 to=out/heartwood.mp4
-  if [ "${CUT:-}" = ninja ]; then frames=frames-ninja from=57 long=11.8 to=out/ninja.mp4; fi
+  if [ "${CUT:-}" = ninja ]; then frames=frames-ninja from=57 long=14.1 to=out/ninja.mp4; fi
   node farm.js check || { echo "draw them first: ./make.sh frames"; exit 1; }
   [ -f out/soundtrack.wav ] || { echo "make the sound first: ./make.sh sound"; exit 1; }
   ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i out/soundtrack.wav -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \

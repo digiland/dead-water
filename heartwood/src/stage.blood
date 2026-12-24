@@ -517,7 +517,7 @@ fn head_eyes(bin: [f32], b: Book, m: Take, sky: Sky, eye: math.Vec3, now: f32, j
 pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, bin: [f32], topo: [u32], mut mem: [f32]) {
     provide { Gl, Skin } {
         let b = read_book(bin)
-        let now = t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0
+        let now = pace(shot, t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0)
         let m = play(shot, now)
         if m.fade <= 0.0 {
             Gl.bind(R_SUM)
@@ -664,7 +664,7 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
             set_mat("uProj", vp)
             set3("uEye", eye)
             set3("uAim", m.aim)
-            set("uFall", [count.to_f32(), 0.10 + m.wind.x * 0.003, 0.5 / 24.0 / subs.to_f32(), m.focus])
+            set("uFall", [count.to_f32(), 0.10 + m.wind.x * 0.003, pace(shot, t + 0.5 / 24.0) / subs.to_f32() - pace(shot, t) / subs.to_f32(), m.focus])
             set1("uTime", now)
             set1("uPx", px)
             set3("uRainCol", m.rim_col.scale(0.018).add(vec(0.035, 0.045, 0.042)))
@@ -717,7 +717,11 @@ pub struct Expose {
     subs: u32
     w: u32
     h: u32
+    /// Story time from one exposure to the next, where it is not the clock's own.
+    span: f32 = 0.0
 }
+
+pub fn gap(x: Expose) -> f32 { if x.span > 0.0 { x.span } else { 0.5 / 24.0 / x.subs.to_f32() } }
 
 /// Exposes one instant of a shot without faces. Each scene draws into `R_SCENE`, which has a depth
 /// buffer and arrives cleared. `own` belongs to the scene; its first two numbers are kept here.
@@ -750,7 +754,7 @@ pub fn wood_plate(shot: u32, t: f32, frame: u32, w: u32, h: u32, data: [f32], mu
         if own[0] == 0.0 { own[0] = 1.0; runner_ready(data, mut own) }
         let size = (w * 8192 + h).to_f32()
         if own[1] != size { own[1] = size; runner_size(w, h) }
-        runner_plate(shot, Expose { shot, t, frame, sub: 0, subs: 1, w, h }, own)
+        runner_plate(shot, Expose { shot, t: pace(shot, t), frame, sub: 0, subs: 1, w, h }, own)
     }
 }
 
@@ -758,7 +762,7 @@ pub fn wood_plate(shot: u32, t: f32, frame: u32, w: u32, h: u32, data: [f32], mu
 @export("wood_develop")
 pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
     provide { Gl, Page } {
-        let m = play(shot, t)
+        let m = play(shot, pace(shot, t))
         Gl.state(0, OPAQUE)
         let from = R_SUM
         for i in 0..BLOOMS {

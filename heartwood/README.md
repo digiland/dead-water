@@ -68,7 +68,7 @@ GPU=1 ./make.sh frames 4   # the same on a graphics card, through Vulkan
 A frame is six exposures averaged together, or twenty-four with `GPU=1` (`EXPOSURES=16` sets another number), which gives motion blur, depth of field and smooth hair. On a four-core machine without a graphics
 card a frame takes about ten seconds.
 
-The ninja has a clip of his own, under twelve seconds long, with the storm from the film's soundtrack behind it:
+The ninja has a clip of his own, fourteen seconds long, with the storm from the film's soundtrack behind it:
 
 ```
 ./make.sh sound                      # once, if you have not made the film's sound yet
