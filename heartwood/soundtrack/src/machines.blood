@@ -1,0 +1,499 @@
+namespace wood
+
+// Sounds the forest does not have: engines, tyres, sirens, metal, wood, cloth, bells, blows and crowds.
+// `v`, `pan` and pitch curves hold time, value, time, value ... in seconds of the whole trailer.
+
+/// One smooth bump, 0 to 1 and back, over the first `wide` of a turn.
+fn bump(p: f32, wide: f32) -> f32 { if p < wide { 0.5 - 0.5 * std.f32.cos(TAU * p / wide) } else { 0.0 } }
+
+/// A piston engine heard at its exhaust. `rpm` and `load` are curves; `size` above 1 is a bigger, darker engine.
+fn engine(mut b: Layer, from: f32, to: f32, rpm: [f32], load: [f32], v: [f32], pan: [f32], cyl: f32, size: f32, near: f32, seed: u32) {
+    let h = Hiss.seed(seed * 17 + 9)
+    // No two cylinders fire quite alike: that is the burble.
+    let hit: Vec<f32> = Vec.filled(8, 1.0)
+    for k in 0..8u64 { hit[k] = h.between(0.72, 1.0) }
+    let pipe = band(105.0 / size, 1.1)
+    let box_ = band(255.0 / size, 1.5)
+    let bark = band(620.0 / size, 1.2)
+    let air = band(1500.0, 0.7)
+    let floor = band(38.0, 0.7)
+    let turn: f32 = 0.0
+    let whine: f32 = 0.0
+    let wobble: f32 = 0.0
+    let hz: f32 = 0.0
+    let l: f32 = 0.0
+    let g: f32 = 0.0
+    let s = spot(1.0, 0.0, near, 0.05)
+    for i in at(from)..at(to) {
+        if i % STEP == 0 {
+            let t = i.to_f32() / RATE
+            wobble += h.next() * 0.05 - wobble * 0.03
+            hz = curve(rpm, t) / 60.0 * (1.0 + 0.012 * wobble)
+            l = curve(load, t)
+            g = curve(v, t) * ramp(from, from + 0.06, t) * (1.0 - ramp(to - 0.06, to, t))
+            s = spot(1.0, curve(pan, t), near, 0.05)
+            bark.tune((480.0 + 0.09 * curve(rpm, t)) / size, 1.2)
+            air.tune(1100.0 + 0.25 * curve(rpm, t), 0.7)
+        }
+        turn += hz * 0.5 / RATE
+        if turn >= 1.0 { turn -= 1.0 }
+        whine += TAU * hz * 11.3 / RATE
+        if whine > TAU { whine -= TAU }
+        let c = turn * cyl
+        let k = c.to_u64()
+        let p = c - k.to_f32()
+        let puff = bump(p, 0.62 - 0.30 * l) * hit[k % 8]
+        let x = h.next()
+        let blow = puff * (1.0 + 0.35 * l * x) - 0.24
+        let y = pipe.mid(blow) * 1.5 + box_.mid(blow) * 1.1 + bark.mid(blow) * (0.35 + 0.9 * l)
+        let z = std.f32.tanh(y * (1.3 + 2.4 * l)) * 0.7 + air.mid(x) * (0.05 + 0.16 * l) * (0.4 + puff) + std.f32.sin(whine) * 0.012 * l
+        b.put(i, floor.high(z) * g, s)
+    }
+}
+
+/// Tyres crying across the road.
+fn skid(mut b: Layer, t: f32, long: f32, v: f32, pan0: f32, pan1: f32, hz: f32, seed: u32) {
+    let h = Hiss.seed(seed * 91 + 4)
+    let grit = band(2300.0, 0.7)
+    let edge = band(hz * 1.6, 0.8)
+    let a: f32 = 0.0
+    let c: f32 = 0.0
+    let shake: f32 = 0.0
+    let slip: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 { shake += h.next() * 0.35 - shake * 0.05; slip += h.next() * 0.10 - slip * 0.012 }
+        let f = hz * (1.0 + 0.035 * shake + 0.06 * slip - 0.16 * u * u)
+        a += f / RATE
+        c += f * 1.017 / RATE
+        a -= std.f32.floor(a)
+        c -= std.f32.floor(c)
+        let cry = std.f32.sin(TAU * a) + 0.55 * std.f32.sin(2.0 * TAU * a + 0.7) + 0.30 * std.f32.sin(3.0 * TAU * a) + 0.7 * std.f32.sin(TAU * c)
+        let x = h.next()
+        let e = ramp(0.0, 0.10, u) * (1.0 - ramp(0.62, 1.0, u)) * std.f32.max(0.75 + 0.5 * slip, 0.1)
+        b.put(at(t) + i, (edge.mid(std.f32.tanh(cry * 1.4 + 0.8 * x)) * 0.55 + grit.mid(x) * 0.5) * e, spot(1.7 * v, blend(pan0, pan1, u), 0.30, 0.10))
+    }
+}
+
+/// Moving air with a colour: road under wheels, a gale in an open door, sand against a wall.
+fn air(mut b: Layer, from: f32, to: f32, v: [f32], lo: f32, hi: f32, gusts: f32, seed: u32) {
+    for c in 0..2u32 {
+        let h = Hiss.seed(seed * 7 + c)
+        let slow = Hiss.seed(seed * 7 + 50 + c)
+        let f = Band {}
+        let g = Band {}
+        let gust: f32 = 0.0
+        let quick: f32 = 0.0
+        let e: f32 = 0.0
+        let s = spot(1.0, if c == 0 { -0.8 } else { 0.8 }, 0.08, 0.04)
+        for i in at(from)..at(to) {
+            if i % STEP == 0 {
+                let t = i.to_f32() / RATE
+                gust += slow.next() * 0.030 - gust * 0.0020
+                quick += slow.next() * 0.16 - quick * 0.03
+                let w = clamp01(0.5 + gusts * (0.55 * gust + 0.22 * quick))
+                e = curve(v, t) * (0.35 + 1.3 * w) * ramp(from, from + 0.05, t) * (1.0 - ramp(to - 0.05, to, t))
+                f.tune(blend(lo, hi, 0.25 + 0.5 * w), 0.6)
+                g.tune(blend(lo, hi, 0.4 + 0.6 * w) * 1.8, 0.5)
+            }
+            let x = h.next()
+            b.put(i, (f.mid(x) + 0.4 * g.mid(x)) * e, s)
+        }
+    }
+}
+
+/// A police siren. `rate` is sweeps a second: 0.28 wails, 3.2 yelps. `pitch` below 1 is one going away.
+fn siren(mut b: Layer, from: f32, to: f32, rate: f32, pitch: [f32], v: [f32], pan: [f32], far: f32, start: f32) {
+    let p: f32 = 0.0
+    let sweep = start
+    let horn = band(1250.0, 0.9)
+    let dull = band(2600.0, 0.7)
+    let f: f32 = 600.0
+    let g: f32 = 0.0
+    let s = spot(1.0, 0.0, 0.3, far)
+    for i in at(from)..at(to) {
+        if i % STEP == 0 {
+            let t = i.to_f32() / RATE
+            sweep += rate * STEP.to_f32() / RATE
+            sweep -= std.f32.floor(sweep)
+            let w = if sweep < 0.6 { ramp(0.0, 0.6, sweep) } else { 1.0 - ramp(0.6, 1.0, sweep) }
+            f = blend(560.0, 1380.0, w) * curve(pitch, t)
+            g = curve(v, t) * ramp(from, from + 0.2, t) * (1.0 - ramp(to - 0.2, to, t))
+            s = spot(1.0, curve(pan, t), 0.3, far)
+        }
+        p += f / RATE
+        p -= std.f32.floor(p)
+        let y = std.f32.sin(TAU * p) + 0.42 * std.f32.sin(3.0 * TAU * p) + 0.22 * std.f32.sin(5.0 * TAU * p) + 0.2 * std.f32.sin(2.0 * TAU * p)
+        b.put(i, dull.low(horn.mid(std.f32.tanh(y * 1.5)) + 0.25 * y) * g * 0.66, s)
+    }
+}
+
+/// Struck metal: `size` 0.3 is a tin, 1 a car door, 3 a girder.
+fn clang(mut b: Layer, t: f32, v: f32, pan: f32, size: f32, long: f32, seed: u32) {
+    let h = Hiss.seed(seed * 29 + 6)
+    let thud = band(170.0 / size, 0.9)
+    let grit = band(3300.0, 0.6)
+    for k in 0..11u32 {
+        let hz = 210.0 / size * std.f32.pow(k.to_f32() + 1.0, 1.32) * h.between(0.93, 1.07)
+        if hz > 15000.0 { continue }
+        let die = long * h.between(0.35, 1.0) / (1.0 + 0.16 * k.to_f32())
+        let g = h.between(0.3, 1.0) / (1.0 + 0.22 * k.to_f32())
+        let turn = h.unit() * TAU
+        let i0 = at(t)
+        for i in 0..at(std.f32.min(die * 5.0, 6.0)) {
+            let u = i.to_f32() / RATE
+            b.put(i0 + i, std.f32.sin(TAU * hz * u + turn) * std.f32.exp(-u / die) * std.f32.min(u * 1400.0, 1.0) * g * 0.22, spot(v, pan, 0.35, 0.10))
+        }
+    }
+    for i in 0..at(0.35) {
+        let u = i.to_f32() / RATE
+        let x = h.next()
+        b.put(at(t) + i, (thud.low(x) * 2.6 * std.f32.exp(-u * 20.0) + grit.mid(x) * 0.8 * std.f32.exp(-u * 75.0)) * std.f32.min(u * 1800.0, 1.0), spot(v, pan, 0.30, 0.08))
+    }
+}
+
+/// Metal dragged over stone, throwing sparks.
+fn scrape(mut b: Layer, t: f32, long: f32, v: f32, pan0: f32, pan1: f32, seed: u32) {
+    let h = Hiss.seed(seed * 37 + 2)
+    let a = band(1450.0, 5.0)
+    let c = band(2850.0, 6.0)
+    let d = band(5200.0, 1.0)
+    let bite: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 { bite += h.next() * 0.5 - bite * 0.12; a.tune(1450.0 * (1.0 + 0.10 * bite), 5.0); c.tune(2850.0 * (1.0 - 0.07 * bite), 6.0) }
+        let x = h.next()
+        let e = ramp(0.0, 0.04, u) * std.f32.pow(1.0 - u, 1.2) * std.f32.max(0.7 + 0.6 * bite, 0.05)
+        b.put(at(t) + i, (a.mid(x) * 1.3 + c.mid(x) * 1.0 + d.mid(x) * 0.5) * e, spot(v, blend(pan0, pan1, u), 0.3, 0.1))
+    }
+}
+
+/// Wood on wood, a box set down, a pole knocked in. `hz` around 180 is a crate, 700 a stick.
+fn knock(mut b: Layer, t: f32, hz: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 41 + 8)
+    let f = band(hz, 7.0)
+    let g = band(hz * 2.42, 6.0)
+    let k = band(hz * 4.1, 3.0)
+    for i in 0..at(0.26) {
+        let u = i.to_f32() / RATE
+        let x = h.next() * std.f32.exp(-u * 160.0) * 3.0
+        b.put(at(t) + i, (f.mid(x) * 1.6 + g.mid(x) + k.mid(x) * 0.6 + std.f32.sin(TAU * hz * 0.5 * u) * std.f32.exp(-u * 48.0) * 0.5) * std.f32.min(u * 2200.0, 1.0), spot(v, pan, 0.35, 0.05))
+    }
+}
+
+/// A body blow. `weight` 0 is an open-hand block, 1 a kick that lands.
+fn blow(mut b: Layer, t: f32, v: f32, pan: f32, weight: f32, seed: u32) {
+    let h = Hiss.seed(seed * 61 + 5)
+    let flesh = band(blend(900.0, 420.0, weight) * h.between(0.9, 1.1), 1.0)
+    let crack = band(h.between(2100.0, 2900.0), 0.9)
+    let phase: f32 = 0.0
+    for i in 0..at(0.42) {
+        let u = i.to_f32() / RATE
+        phase += TAU * (blend(95.0, 52.0, weight) + 120.0 * std.f32.exp(-u * 48.0)) / RATE
+        let x = h.next()
+        let y = std.f32.sin(phase) * std.f32.exp(-u * blend(26.0, 11.0, weight)) * blend(0.6, 1.25, weight) + flesh.mid(x) * std.f32.exp(-u * 36.0) * 1.7 + crack.mid(x) * std.f32.exp(-u * 95.0) * 1.3
+        b.put(at(t) + i, std.f32.tanh(y * 1.4) * std.f32.min(u * 2500.0, 1.0), spot(v, pan, 0.40, 0.14))
+    }
+}
+
+/// Heavy cloth in moving air: a cape, an awning, a canopy.
+fn flap(mut b: Layer, t: f32, long: f32, v: f32, pan: f32, beat: f32, size: f32, seed: u32) {
+    let h = Hiss.seed(seed * 71 + 3)
+    let low = band(210.0 / size, 0.8)
+    let snap = band(1500.0 / size, 0.7)
+    let p: f32 = 0.0
+    let loose: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 { loose += h.next() * 0.35 - loose * 0.06 }
+        p += beat * (1.0 + 0.30 * loose) / RATE
+        p -= std.f32.floor(p)
+        let x = h.next()
+        let e = ramp(0.0, 0.12, u) * (1.0 - ramp(0.6, 1.0, u))
+        b.put(at(t) + i, (low.mid(x) * 1.6 * (0.25 + 0.75 * bump(p, 0.7)) + snap.mid(x) * std.f32.pow(bump(p, 0.35), 2.0) * 0.9) * e * std.f32.max(0.8 + 0.5 * loose, 0.1), spot(v, pan, 0.2, 0.05))
+    }
+}
+
+/// A great bronze bell. Its partials beat against each other for as long as it rings.
+fn bell(mut b: Layer, t: f32, hz: f32, v: f32, pan: f32, long: f32, far: f32) {
+    let parts: [f32; 24] = [0.5, 0.75, 1.0, 1.0, 0.95, 0.80, 1.19, 0.65, 0.50, 1.52, 0.30, 0.34, 2.0, 0.60, 0.42, 2.63, 0.28, 0.24, 3.01, 0.26, 0.18, 4.22, 0.20, 0.10]
+    for k in 0..8u64 {
+        let f = hz * parts[k * 3]
+        let g = parts[k * 3 + 1]
+        let die = long * parts[k * 3 + 2]
+        for i in 0..at(std.f32.min(die * 5.0, 14.0)) {
+            let u = i.to_f32() / RATE
+            b.put(at(t) + i, (std.f32.sin(TAU * f * u) + 0.6 * std.f32.sin(TAU * f * 1.0045 * u + 1.0)) * std.f32.exp(-u / die) * std.f32.min(u * 500.0, 1.0) * g * 0.24, spot(v, pan, 0.1, far))
+        }
+    }
+    let h = Hiss.seed(777)
+    let wood_ = band(240.0, 1.0)
+    for i in 0..at(0.2) { let u = i.to_f32() / RATE; b.put(at(t) + i, wood_.mid(h.next()) * std.f32.exp(-u * 30.0) * std.f32.min(u * 900.0, 1.0), spot(v * 1.4, pan, 0.2, far)) }
+}
+
+/// Four propellers, never quite in step. `inside` is how much of the hull is between us and them.
+fn props(mut b: Layer, from: f32, to: f32, pitch: [f32], v: [f32], pan: [f32], inside: f32, seed: u32) {
+    let h = Hiss.seed(seed * 83 + 1)
+    let ph: Vec<f32> = Vec.filled(4, 0.0)
+    let off: [f32; 4] = [1.0, 1.0071, 0.9942, 1.0123]
+    let wash = band(700.0, 0.6)
+    let shell = band(blend(3800.0, 420.0, inside), 0.7)
+    let whine: f32 = 0.0
+    let q: f32 = 1.0
+    let g: f32 = 0.0
+    let s = spot(1.0, 0.0, 0.1, 0.1)
+    for i in at(from)..at(to) {
+        if i % STEP == 0 {
+            let t = i.to_f32() / RATE
+            q = curve(pitch, t)
+            g = curve(v, t) * ramp(from, from + 0.08, t) * (1.0 - ramp(to - 0.08, to, t))
+            s = spot(1.0, curve(pan, t), 0.10, 0.10)
+        }
+        let y: f32 = 0.0
+        let push: f32 = 0.0
+        for k in 0..4u64 {
+            ph[k] += 68.0 * off[k] * q / RATE
+            if ph[k] >= 1.0 { ph[k] -= 1.0 }
+            let w = bump(ph[k], 0.45)
+            y += w * w - 0.17
+            push += w
+        }
+        whine += TAU * 2150.0 * q / RATE
+        if whine > TAU { whine -= TAU }
+        let x = h.next()
+        b.put(i, shell.low(std.f32.tanh(y * 0.8) * 0.9 + wash.mid(x) * (0.12 + 0.12 * push) + std.f32.sin(whine) * 0.02) * g, s)
+    }
+}
+
+/// An electric motor or winch under load.
+fn motor(mut b: Layer, t: f32, long: f32, hz: f32, v: f32, pan: f32) {
+    let h = Hiss.seed((t * 71.0).to_u32() + 3)
+    let f = band(hz * 9.0, 1.5)
+    let p: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / RATE
+        let e = ramp(0.0, 0.18, u) * (1.0 - ramp(long - 0.22, long, u))
+        p += hz * (0.55 + 0.45 * e) / RATE
+        p -= std.f32.floor(p)
+        let y = bump(p, 0.5) - 0.25 + 0.4 * std.f32.sin(TAU * p * 9.0)
+        b.put(at(t) + i, (y * 0.5 + f.mid(y + 0.4 * h.next()) * 0.6) * e, spot(v, pan, 0.4, 0.05))
+    }
+}
+
+/// Dry wood or a hinge complaining: it sticks and slips.
+fn creak(mut b: Layer, t: f32, long: f32, hz: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 101 + 7)
+    let a = band(hz, 6.0)
+    let c = band(hz * 2.3, 7.0)
+    let d = band(hz * 3.9, 5.0)
+    let p: f32 = 0.0
+    let slip: f32 = 0.0
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % STEP == 0 { slip += h.next() * 0.3 - slip * 0.05 }
+        p += (24.0 + 70.0 * std.f32.sin(3.14159 * u) + 18.0 * slip) / RATE
+        let tick: f32 = 0.0
+        if p >= 1.0 { p -= 1.0; tick = h.between(6.0, 14.0) }
+        b.put(at(t) + i, (a.mid(tick) * 1.4 + c.mid(tick) + d.mid(tick) * 0.7) * std.f32.sin(3.14159 * u), spot(v, pan, 0.4, 0.05))
+    }
+}
+
+/// People talking all around, too many to follow. `life` is how full the place is.
+fn crowd(mut b: Layer, from: f32, to: f32, life: [f32], many: u32, near: f32, seed: u32) {
+    for q in 0..many {
+        let h = Hiss.seed(seed * 113 + q * 19)
+        let own = if h.unit() < 0.5 { h.between(95.0, 145.0) } else { h.between(170.0, 260.0) }
+        let throat = own / 160.0
+        let pan = h.next() * 0.9
+        let loud = 0.35 + 0.65 * std.f32.pow(h.unit(), 2.0)
+        let close = near * h.between(0.6, 1.4)
+        let f1 = Band {}
+        let f2 = Band {}
+        let p: f32 = 0.0
+        let t = from + h.unit() * 0.8
+        while t < to {
+            // A phrase of a few syllables, then a breath or a listener's silence.
+            let count = 2 + (h.unit() * 8.0).to_u32()
+            let rise = h.between(-0.12, 0.10)
+            for k in 0..count {
+                let long = h.between(0.10, 0.24)
+                let a = h.between(330.0, 820.0) * (0.85 + 0.25 * throat)
+                let c = h.between(950.0, 2300.0) * (0.85 + 0.25 * throat)
+                let v = curve(life, t) * loud * h.between(0.6, 1.0)
+                let hz = own * (1.0 + rise * k.to_f32() / 4.0 + 0.08 * h.next())
+                let bright = soft(1600.0)
+                let mouth = Soft {}
+                f1.tune(a, 5.0)
+                f2.tune(c, 7.0)
+                let n = at(long)
+                if t + long < to && v > 0.001 {
+                    for i in 0..n {
+                        let u = i.to_f32() / n.to_f32()
+                        p += hz * (1.03 - 0.06 * u) / RATE
+                        p -= std.f32.floor(p)
+                        let x = mouth.pass(bump(p, 0.42) - 0.21 + 0.05 * h.next(), bright)
+                        let e = ramp(0.0, 0.22, u) * (1.0 - ramp(0.55, 1.0, u))
+                        b.put(at(t) + i, (f1.mid(x) * 1.6 + f2.mid(x) * 1.1) * e, spot(v, pan, close, 0.03))
+                    }
+                }
+                t += long * h.between(0.95, 1.25)
+            }
+            t += h.between(0.25, 1.9)
+        }
+    }
+}
+
+/// A goat with something to say.
+fn goat(mut b: Layer, t: f32, v: f32, pan: f32, hz: f32) {
+    let f1 = band(780.0, 4.0)
+    let f2 = band(1750.0, 5.0)
+    let p: f32 = 0.0
+    for i in 0..at(0.72) {
+        let u = i.to_f32() / RATE
+        p += hz * (1.0 + 0.05 * std.f32.sin(TAU * 9.5 * u) - 0.18 * u) / RATE
+        p -= std.f32.floor(p)
+        let x = bump(p, 0.30) - 0.15
+        b.put(at(t) + i, (f1.mid(x) + f2.mid(x) * 0.7) * ramp(0.0, 0.06, u) * (1.0 - ramp(0.45, 0.72, u)) * (0.7 + 0.3 * std.f32.sin(TAU * 9.5 * u)), spot(v, pan, 0.4, 0.08))
+    }
+}
+
+/// The rubber bulb horn: a squeeze, and the small wheeze as it fills again.
+fn honk(mut b: Layer, t: f32, long: f32, hz: f32, v: f32, pan: f32) {
+    let f1 = band(720.0, 2.6)
+    let f2 = band(1650.0, 3.2)
+    let h = Hiss.seed(313)
+    let wheeze = band(1900.0, 4.0)
+    let p: f32 = 0.0
+    for i in 0..at(long + 0.35) {
+        let u = i.to_f32() / RATE
+        let e = ramp(0.0, 0.03, u) * (1.0 - ramp(long - 0.06, long, u))
+        p += hz * (0.90 + 0.12 * ramp(0.0, 0.07, u) - 0.07 * ramp(long * 0.6, long, u)) / RATE
+        p -= std.f32.floor(p)
+        let x = bump(p, 0.24) - 0.12
+        let refill = ramp(long, long + 0.08, u) * (1.0 - ramp(long + 0.15, long + 0.35, u))
+        b.put(at(t) + i, std.f32.tanh((f1.mid(x) * 1.6 + f2.mid(x) * 1.3 + x * 0.5) * 2.2) * e + wheeze.mid(h.next()) * refill * 0.10, spot(v, pan, 0.35, 0.06))
+    }
+}
+
+/// A car horn: two notes that do not agree.
+fn hoot(mut b: Layer, t: f32, long: f32, v: f32, pan0: f32, pan1: f32, low: f32) {
+    let f = band(1500.0, 0.8)
+    let p: f32 = 0.0
+    let q: f32 = 0.0
+    for i in 0..at(long) {
+        let u = i.to_f32() / RATE
+        let fall = 1.03 - 0.09 * ramp(0.0, long, u)
+        p += low * fall / RATE
+        q += low * 1.26 * fall / RATE
+        p -= std.f32.floor(p)
+        q -= std.f32.floor(q)
+        let x = bump(p, 0.3) + bump(q, 0.3) - 0.30
+        b.put(at(t) + i, f.low(std.f32.tanh(x * 2.0)) * ramp(0.0, 0.02, u) * (1.0 - ramp(long - 0.05, long, u)), spot(v, blend(pan0, pan1, u / long), 0.3, 0.12))
+    }
+}
+
+/// Coins: thin discs ringing high and short.
+fn coin(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 131 + 1)
+    for k in 0..5u32 {
+        let hz = h.between(3400.0, 4400.0) * (1.0 + 0.62 * k.to_f32())
+        if hz > 16000.0 { continue }
+        for i in 0..at(0.28) {
+            let u = i.to_f32() / RATE
+            b.put(at(t) + i, std.f32.sin(TAU * hz * u) * std.f32.exp(-u * (15.0 + 8.0 * k.to_f32())) * std.f32.min(u * 3000.0, 1.0) * 0.30 / (1.0 + k.to_f32() * 0.5), spot(v, pan, 0.3, 0.0))
+        }
+    }
+    knock(mut b, t, 900.0, v * 0.35, pan, seed)
+}
+
+/// Steam or air let out of something.
+fn hiss(mut b: Layer, t: f32, long: f32, hz: f32, v: f32, pan: f32) {
+    let h = Hiss.seed((t * 173.0).to_u32() + 21)
+    let f = band(hz, 0.7)
+    for i in 0..at(long) {
+        let u = i.to_f32() / RATE
+        b.put(at(t) + i, f.mid(h.next()) * std.f32.min(u * 60.0, 1.0) * std.f32.exp(-u * 2.6 / long) * (1.0 - ramp(long * 0.7, long, u)), spot(v, pan, 0.25, 0.04))
+    }
+}
+
+/// A wood fire or a lamp's wick: ticks and small snaps over a soft roar.
+fn fire(mut b: Layer, from: f32, to: f32, v: f32, pan: f32) {
+    let h = Hiss.seed(909)
+    let t = from
+    while t < to { twig(mut b, t, v * std.f32.pow(h.unit(), 3.0), pan + 0.2 * h.next()); t += h.between(0.05, 0.55) }
+    air(mut b, from, to, [from, v * 0.10, to, v * 0.10], 90.0, 420.0, 0.8, 23)
+}
+
+/// A long breathless fall from high to low, or a climb the other way, to lead into a cut.
+fn sweep(mut b: Layer, t: f32, long: f32, lo: f32, hi: f32, v: f32) { whoosh(mut b, t, long, 0.94, lo, hi, v, 0.0, 0.0) }
+
+/// The deep hit under a cut.
+fn boom(mut b: Layer, t: f32, v: f32, long: f32) {
+    let phase: f32 = 0.0
+    let h = Hiss.seed(1313)
+    let dust = band(190.0, 0.7)
+    for i in 0..at(long) {
+        let u = i.to_f32() / RATE
+        phase += TAU * (33.0 + 62.0 * std.f32.exp(-u * 9.0)) / RATE
+        let y = std.f32.tanh((std.f32.sin(phase) + 0.35 * std.f32.sin(2.0 * phase) * std.f32.exp(-u * 4.0)) * 1.5) + dust.mid(h.next()) * std.f32.exp(-u * 9.0) * 1.2
+        b.put(at(t) + i, y * std.f32.exp(-u * 4.2 / long) * std.f32.min(u * 400.0, 1.0) * (1.0 - ramp(long * 0.8, long, u)), spot(v, 0.0, 0.1, 0.25))
+    }
+}
+
+/// A bowstring let go, the arrow's flight, and the hit after `flight` seconds. `hit` 0 misses into leaves.
+fn shot(mut b: Layer, t: f32, v: f32, pan: f32, flight: f32, hit: f32) {
+    let h = Hiss.seed((t * 91.0).to_u32() + 17)
+    let f = band(900.0, 0.9)
+    for i in 0..at(0.5) {
+        let u = i.to_f32() / RATE
+        let string = (std.f32.sin(TAU * 98.0 * u) + 0.6 * std.f32.sin(TAU * 197.0 * u) + 0.35 * std.f32.sin(TAU * 402.0 * u)) * std.f32.exp(-u * 13.0) * 0.5
+        b.put(at(t) + i, (string + f.mid(h.next()) * std.f32.exp(-u * 90.0) * 1.6) * std.f32.min(u * 2500.0, 1.0), spot(v, pan, 0.3, 0.05))
+    }
+    whoosh(mut b, t + 0.01, flight + 0.05, 0.25, 700.0, 3200.0, v * 0.55, pan, pan * 0.2)
+    if hit > 0.0 {
+        knock(mut b, t + flight, 210.0, v * 0.9 * hit, 0.0, 5)
+        knock(mut b, t + flight, 430.0, v * 0.6 * hit, 0.0, 6)
+        // The shaft shivers.
+        for i in 0..at(0.45) { let u = i.to_f32() / RATE; b.put(at(t + flight) + i, std.f32.sin(TAU * 47.0 * u + 2.2 * std.f32.sin(TAU * 47.0 * u)) * std.f32.exp(-u * 9.0) * std.f32.min(u * 300.0, 1.0), spot(v * 0.22 * hit, 0.0, 0.5, 0.05)) }
+    } else {
+        rustle(mut b, t + flight, 0.4, v * 0.8, 0.4)
+        leaf_flick(mut b, t + flight + 0.02, v * 0.7, 0.4, 21.0)
+    }
+}
+
+/// Footsteps on hard ground, sand or boards: `hz` sets which.
+fn step(mut b: Layer, t: f32, v: f32, pan: f32, hz: f32, seed: u32) {
+    let h = Hiss.seed(seed * 151 + 2)
+    let sole = band(hz * h.between(0.88, 1.12), 0.9)
+    let grit = band(hz * 4.2, 0.6)
+    for i in 0..at(0.22) {
+        let u = i.to_f32() / RATE
+        let x = h.next()
+        let roll = 0.35 * ramp(0.05, 0.09, u) * std.f32.exp(0.0 - std.f32.max(u - 0.09, 0.0) * 40.0)
+        b.put(at(t) + i, (sole.mid(x) * (std.f32.exp(-u * 60.0) * 1.8 + roll) + grit.mid(x) * (std.f32.exp(-u * 85.0) * 0.5 + roll * 0.9) + std.f32.sin(TAU * 72.0 * u) * std.f32.exp(-u * 38.0) * 0.6) * std.f32.min(u * 1300.0, 1.0), spot(v, pan, 0.28, 0.04))
+    }
+}
+/// A run or walk of steps from side to side.
+fn steps(mut b: Layer, from: f32, to: f32, gap: f32, v0: f32, v1: f32, pan0: f32, pan1: f32, hz: f32, seed: u32) {
+    let h = Hiss.seed(seed)
+    let t = from
+    let k: u32 = 0
+    while t < to {
+        let u = (t - from) / (to - from)
+        step(mut b, t, blend(v0, v1, u) * h.between(0.8, 1.0), blend(pan0, pan1, u) + (if k % 2 == 0 { -0.05 } else { 0.05 }), hz, seed + k)
+        t += gap * h.between(0.94, 1.06)
+        k += 1
+    }
+}
+
+/// The click and hiss of a radio opening or closing.
+fn squelch(mut b: Layer, t: f32, v: f32) {
+    let h = Hiss.seed((t * 37.0).to_u32() + 9)
+    let f = band(1900.0, 0.9)
+    for i in 0..at(0.10) { let u = i.to_f32() / RATE; b.put(at(t) + i, f.mid(h.next()) * std.f32.min(u * 900.0, 1.0) * (1.0 - ramp(0.06, 0.10, u)), spot(v, 0.0, 0.0, 0.0)) }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./make.sh cast | film | sound | frames [workers] | video
+# ./make.sh cast | film | sound | effects | frames [workers] | video
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 export BLOOD_CC=${BLOOD_CC:-clang-20} BLOOD_WASM_LD=${BLOOD_WASM_LD:-$(command -v wasm-ld-20 || true)}
@@ -14,6 +14,10 @@ film) # The Blood program, as WebAssembly.
 sound)
   (cd soundtrack && blood build --release wood.main -o ../out/sound)
   ./out/sound ;;
+effects) # the sound effects of the five trailers, then their finished sound
+  (cd soundtrack && blood build --release wood.main -o ../out/sound)
+  for n in heartwood ninja city desert savannah; do ./out/sound $n; done
+  python3 trailers/mix.py ;;
 frames) # Every frame at full quality. Frames already in frames/ are kept, so it can resume. GPU=1 uses the graphics card, and takes 24 exposures a frame.
   n=${2:-2}; pids=(); subs=6; if [ -n "${GPU:-}" ]; then subs=24; fi
   # REDO=1 with SHOTS draws those shots again even where they are finished.
