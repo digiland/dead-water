@@ -103,7 +103,7 @@ fn folk_growth(kind: u64, k: Look, p: math.Vec3, lips: f32, ears: f32) -> f32 {
         let tied = k.cut == CUT_TIED
         let ragged = (if tied { 0.45 } else { 1.0 }) * 0.020 * std.f32.sin(p.x * 31.0 + p.z * 23.0) + 0.014 * std.f32.sin(p.x * 67.0 + p.y * 41.0)
         let edge = smooth(if k.cut == CUT_COIL { -0.05 } else { -0.03 }, if k.cut == CUT_COIL { 0.15 } else if tied { 0.34 } else { 0.20 }, above_line(p, k) + ragged)
-        return edge * smooth(k.crown + 0.22, k.crown - 0.22, p.y + 2.5 * ragged + 0.10 * p.z) * (1.0 - smooth(0.25, 0.4, ears))
+        return edge * smooth(k.crown + 0.22, k.crown - 0.22, p.y + 0.7 * ragged + 0.10 * p.z) * (1.0 - smooth(0.25, 0.4, ears))
     }
     0.0
 }
