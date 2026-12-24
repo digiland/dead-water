@@ -68,33 +68,34 @@
 416 5.22 +0.50 feet reach the ramp, runner 8
 417 0.00 +0.10 engines run up, sand hissing on the skin
 417 0.40 -0.10 wheels break loose and start to roll
-417 3.35 +0.00 wheels pass nearest the lens, two metres away
-417 4.60 +0.30 tail and open ramp go by
-418 0.12 -0.30 captain's running step on sand
-418 0.42 -0.30 captain's running step on sand
-418 0.71 -0.30 captain's running step on sand
-418 0.98 -0.30 captain's running step on sand
-418 1.25 -0.30 captain's running step on sand
-418 1.51 -0.30 captain's running step on sand
-418 1.76 -0.30 captain's running step on sand
-418 2.00 -0.30 captain's running step on sand
-418 2.24 -0.30 captain's running step on sand
+417 4.07 +0.00 wheels pass nearest the lens, two metres away
+417 5.59 +0.30 tail and open ramp go by
+418 0.02 -0.30 captain's running step on sand
+418 0.23 -0.30 captain's running step on sand
+418 0.46 -0.30 captain's running step on sand
+418 0.55 +0.35 rookie's knee comes down on the ramp's plate
+418 0.69 -0.30 captain's running step on sand
+418 0.92 -0.30 captain's running step on sand
+418 1.12 -0.30 captain's running step on sand
+418 1.35 -0.30 captain's running step on sand
+418 1.58 -0.30 captain's running step on sand
+418 1.81 -0.30 captain's running step on sand
+418 2.02 -0.30 captain's running step on sand
+418 2.25 -0.30 captain's running step on sand
 418 2.48 -0.30 captain's running step on sand
 418 2.71 -0.30 captain's running step on sand
-418 2.94 -0.30 captain's running step on sand
-418 3.16 -0.30 captain's running step on sand
-418 3.39 -0.30 captain's running step on sand
-418 3.62 -0.30 captain's running step on sand
-418 3.84 -0.30 captain's running step on sand
-418 4.07 -0.30 captain's running step on sand
-418 4.29 -0.30 captain's running step on sand
-418 4.52 -0.30 captain's running step on sand
-418 4.75 -0.30 captain's running step on sand
-418 4.98 -0.30 captain's running step on sand
-418 5.20 +0.10 the two hands all but touch; cut before the grip
-418 5.21 -0.30 captain's running step on sand
-418 5.44 -0.30 captain's running step on sand
-418 5.66 -0.30 captain's running step on sand
-418 5.89 -0.30 captain's running step on sand
+418 2.92 -0.30 captain's running step on sand
+418 3.17 -0.30 captain's running step on sand
+418 3.42 -0.30 captain's running step on sand
+418 3.62 +0.00 two hands clap round each other's wrists, cloth and skin
+418 3.70 +0.10 sleeves pull tight, he grunts with the weight
+418 3.76 -0.30 captain's running step on sand
+418 4.12 -0.30 captain's running step on sand
+418 4.42 -0.30 captain's running step on sand
+418 4.50 +0.15 rookie leans back and hauls, boots scrape on plate
+418 4.67 -0.30 captain's running step on sand
+418 5.04 -0.05 captain's boot lands on the ramp's plate
+418 5.23 -0.05 captain's knee comes down on the plate
+418 5.35 +0.20 ramp begins to rise, motor and chain
 420 0.00 +0.00 calm: light wind, one far plane going home
 420 1.50 +0.00 its shadow crosses the crest under the title

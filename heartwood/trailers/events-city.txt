@@ -11,6 +11,7 @@
 302 0.0 -0.2 engine ticking over under the bridge, with an echo, to the end
 302 0.5 -0.2 a radio voice from inside the car
 303 0.0 0 rain outside, dulled by the glass, to the end
+303 2.4 -0.2 two light taps of a finger on the handle, the second at 2.8
 303 0.6 -0.4 the case: a faint cooling fan and one soft beep, again at 2.6
 303 4.2 -0.2 radio crackle before the voice
 304 0.0 0 rain on the roof, engine ticking over, to the end
@@ -89,10 +90,12 @@
 317 2.6 0 sirens cut off one after another by 3.4
 317 3.1 0.4 a car door
 317 3.5 0 rain, the bridge's bell, one engine getting smaller beyond the river, to the end
-318 0.0 0.3 red car stands, engine ticking over; his quick steps on wet stone until 2.0
-318 0.0 -0.5 two people running from the doors to meet him, until 2.7
-318 4.2 0 the case changes hands, a latch rattles
-318 5.5 -0.4 they go back with it, close past us on the left, steps going away, sliding doors at 6.8
+318 0.0 -0.1 red car stands, engine ticking over; his quick steps on wet stone, coming, until 2.1
+318 0.2 0.5 one person's quick steps from the doors, going from us, until 2.3
+318 3.3 -0.1 a hand closes on the case's handle, rubber; its weight goes over at 4.0, a latch rattles softly
+318 4.4 0.1 his fingers leave the handle, his sleeve
+318 5.5 -0.4 she turns and runs with it, past us on the left, steps going away, sliding doors at 6.8
+318 6.1 0.1 he breathes out
 319 0.0 0 inside the car: engine off and ticking as it cools, his breath, a few last drops on the roof, to the end
 319 2.3 0 he looks up; cloth, leather of the wheel
 319 0.6 0 sirens behind, nearer until the end

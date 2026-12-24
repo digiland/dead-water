@@ -35,6 +35,8 @@ struct SavPerson {
     arms: u32 = FREE
     reach: f32 = 0.0
     arms_in: f32 = 1.0
+    /// Hands told exactly how to be, in the person's own space; as in folkmove.blood.
+    pose: [HandPose; 2] = [HandPose {}, HandPose {}]
     /// The line this person speaks in the shot, counted as in trailers/scripts.py, and the second it starts; 99 for none.
     line: u32 = 99
     says_at: f32 = 0.0
@@ -103,6 +105,27 @@ fn sav_sit(mut p: SavPerson, high: f32) {
     for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; p.hands[s] = p.spot(g * 0.07 * p.tall, high + 0.13, 0.17 * p.tall) }
     p.rest = p.hands
 }
+/// Sitting where the feet hang free, the forearms along the thighs, the hands loose between the knees.
+fn sav_dangle(mut p: SavPerson, high: f32, t: f32) { sav_sit(mut p, high); p.gone = 1.0 + t }
+/// A hand lying there, as a key in the person's own space.
+fn sav_lap(p: SavPerson, high: f32, side: u64, t: f32) -> SavKey {
+    let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let big = p.tall > 1.5
+    let at = vec(g * (if big { 0.055 } else { 0.034 }), high + (if big { 0.142 } else { 0.160 }) * p.tall / 1.75, 0.335 * p.tall / 1.75 * (if side == 0 { 1.0 } else { 0.95 }))
+    SavKey { t, p: at, along: vec(0.0 - g * 0.34, -0.62, 0.70), thumb: vec(0.0 - g * 0.75, 0.30, -0.10), grip: grip_easy() }
+}
+/// As `sav_hand`, with places in the person's own space, for somebody who is carried along.
+fn sav_hand_own(mut p: SavPerson, side: u64, keys: Vec<SavKey>, elbow: math.Vec3, t: f32) {
+    let now = sav_key(keys, side, t)
+    now.p = p.at.transform_point3(now.p)
+    sav_hand_to(mut p, side, now, sav_key(keys, side, t - 0.05), sav_key(keys, side, t - 0.03), elbow)
+}
+/// Laughing, from 0 to 1: the breath first, then the head, then beats that die away. `t` counts from the first sound.
+struct SavLaugh { chest: f32, head: f32, face: f32, beat: f32 }
+fn sav_laughing(t: f32) -> SavLaugh {
+    let on = clamp01((t + 0.02) / 0.10)
+    SavLaugh { chest: smooth(-0.26, 0.10, t), head: smooth(-0.08, 0.30, t), face: smooth(-0.10, 0.12, t), beat: on * std.f32.exp(0.0 - 1.1 * std.f32.max(t, 0.0)) * std.f32.sin(std.f32.max(t, 0.0) * 29.0) }
+}
 
 /// The person as folk.blood wants them. Heights are ours, so a body is brought to `tall`.
 fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
@@ -116,6 +139,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     f.arms = p.arms
     f.arms_in = p.arms_in
     f.reach = p.reach / k
+    f.pose = p.pose.clone()
     let lean = p.lean
     if p.does == WALK {
         f.phase = p.gone / (folk_cycle(q.folk, body, 0.0) * k)
@@ -123,7 +147,8 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         f.blend = p.still
         if p.lift > 0.0 { f.next = LIFT; f.next_phase = p.lift; f.next_amount = 0.24 }
         else if p.hip < 0.49 { f.next = CROUCH; f.next_amount = clamp01((0.53 - p.hip) * p.tall / (0.55 * k)); lean -= 0.42 * f.next_amount }
-    } else if p.does == SIT { f.amount = p.seat / k }
+    } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone }
+    else if p.does == BOW { f.amount = p.seat }
     else if p.does == STAND && p.hip < 0.515 {
         // Hips lower than standing: down on bent legs, which leans by itself.
         f.does = CROUCH
@@ -177,10 +202,10 @@ fn sav_light(m: SavTake, at: math.Vec3) -> FolkLight {
     if m.lamp_col[3] > 0.5 {
         // Indoors the lamp is the strong light, and the morning only comes in from behind.
         l.key = to.normalize_or_zero()
-        l.key_col = lamp.scale(1.9)
+        l.key_col = lamp.scale(if to.length() < 0.7 { 1.0 } else { 1.9 })
         l.sky = l.sky.scale(0.35)
         l.haze = l.haze.scale(0.35).add(lamp.scale(0.012))
-        l.ground = lamp.scale(0.022)
+        l.ground = lamp.scale(if to.length() < 0.7 { 0.050 } else { 0.022 })
         l.rim = m.sun
         l.rim_col = m.mid.scale(0.6)
     } else {
@@ -194,4 +219,30 @@ fn sav_light(m: SavTake, at: math.Vec3) -> FolkLight {
     l.air = [m.fog[0], 0.0, 0.85]
     l.air_col = m.hor.lerp(m.glow, 0.25).scale(m.fog[3])
     l
+}
+
+/// One moment of a hand's way: when, where its touching part is (the world's metres), the way of fingers and thumb in the
+/// person's own space, how it is closed, which part touches, and how high the way there rises.
+struct SavKey { t: f32, p: math.Vec3, along: math.Vec3, thumb: math.Vec3, grip: Grip, tip: f32 = 0.0, up: f32 = 0.0, bow: math.Vec3 = math.Vec3.ZERO }
+/// Slow, fast, slow: from 0 to 1 as an arm goes.
+fn sav_ease(u: f32) -> f32 { let x = clamp01(u); x * x * x * (10.0 + x * (6.0 * x - 15.0)) }
+fn sav_key(keys: Vec<SavKey>, side: u64, t: f32) -> SavKey {
+    let n = keys.len()
+    if t <= keys[0].t { return keys[0].clone() }
+    if t >= keys[n - 1].t { return keys[n - 1].clone() }
+    let i: u64 = 0
+    while i + 2 < n && t > keys[i + 1].t { i += 1 }
+    let a = keys[i].clone()
+    let b = keys[i + 1].clone()
+    let k = sav_ease((t - a.t) / std.f32.max(b.t - a.t, 0.001))
+    let w = turn_mix(hand_way(side, a.along, a.thumb), hand_way(side, b.along, b.thumb), k)
+    SavKey { t, p: a.p.lerp(b.p, k).add(b.bow.add(vec(0.0, b.up, 0.0)).scale(4.0 * k * (1.0 - k))), along: w.x_axis, thumb: w.y_axis, grip: grip_mix(a.grip, b.grip, k), tip: mix(a.tip, b.tip, k) }
+}
+/// Takes a hand along its keys. The arm leads; the wrist turns a little later and the fingers last, but where the hand is to be, it is on time.
+fn sav_hand(mut p: SavPerson, side: u64, keys: Vec<SavKey>, elbow: math.Vec3, t: f32) {
+    sav_hand_to(mut p, side, sav_key(keys, side, t), sav_key(keys, side, t - 0.05), sav_key(keys, side, t - 0.03), elbow)
+}
+fn sav_hand_to(mut p: SavPerson, side: u64, now: SavKey, turn: SavKey, close: SavKey, elbow: math.Vec3) {
+    p.hands[side] = now.p
+    p.pose[side] = HandPose { on: 1.0, way: hand_way(side, turn.along, turn.thumb), grip: close.grip.clone(), tip: now.tip, elbow }
 }

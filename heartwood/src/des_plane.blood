@@ -404,6 +404,7 @@ fn des_build_bits() needs { Gl } {
 pub fn des_plane_ready() needs { Gl } {
     des_build_skin()
     des_build_ramp()
+    des_build_rail()
     des_build_wheels()
     des_build_hold()
     des_build_deck()

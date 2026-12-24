@@ -1,0 +1,27 @@
+namespace wood
+
+// The savannah's people and things as numbers, for measuring: nothing is drawn.
+
+/// Sends the shapes of all things to the page.
+@export("wood_shapes")
+pub fn sav_shapes() { provide { Gl } { sav_make_fruit(); sav_make_market(); sav_make_house(); sav_make_cart(); sav_make_bus(); sav_make_life() } }
+
+/// `out`: how many people; for each their body, then every bone and the two grips as matrices; the camera; then for every
+/// kind of thing how many numbers and the numbers, as they go to be drawn.
+@export("wood_probe")
+pub fn sav_probe(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk }
+    let s = sav_scene(shot, t)
+    let k: u64 = 1
+    out[0] = s.cast.len().to_f32()
+    for p in s.cast {
+        let f = sav_folk(q, s.m, p, t)
+        let z = folk_stance(q, f, t)
+        out[k] = body_of(f).to_f32()
+        k += 1
+        for b in z.bones { for x in floats(b) { out[k] = x; k += 1 } }
+        for b in z.palm { for x in floats(b) { out[k] = x; k += 1 } }
+    }
+    for x in [s.m.eye.x, s.m.eye.y, s.m.eye.z, s.m.aim.x, s.m.aim.y, s.m.aim.z, s.m.fov] { out[k] = x; k += 1 }
+    for i in 0..MG_KINDS { out[k] = s.m.things[i].len().to_f32(); k += 1; for x in s.m.things[i] { out[k] = x; k += 1 } }
+}

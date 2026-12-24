@@ -73,7 +73,7 @@ fn sav_land(m: SavTake, x: f32, z: f32) -> f32 {
     let away = vec(x - m.flat[0], 0.0, z - m.flat[1]).length()
     let far = smooth(w * 1.1 + 0.4, w + 16.0, rd) * smooth(m.flat[2], m.flat[2] + 18.0, away)
     let a = 0.50 * std.f32.sin(x * 0.031 + 0.7) * std.f32.sin(z * 0.027 + 1.9) + 0.20 * std.f32.sin(x * 0.071 + z * 0.043 + 0.4) + 1.5 * std.f32.sin(x * 0.0083 + 2.0) * std.f32.cos(z * 0.0071 + 0.6) + 0.10
-    let k = (rd - 0.72) / 0.17
+    let k = (rd - 0.72 + m.land[3]) / (0.17 - 0.34 * m.land[3])
     let e = (rd - w - 0.35) / 0.4
     let rut = m.land[2] * (std.f32.exp(0.0 - k * k) * 0.055 + 0.03 * smooth(0.0, 1.0, (w + 0.6 - rd) / 0.8) - 0.05 * std.f32.exp(0.0 - e * e))
     m.land[0] * a * far + m.land[1] * std.f32.sin(z * 0.021 + 0.5) - rut
@@ -150,7 +150,8 @@ fn sav_heap_at(i: u32) -> math.Vec3 {
     vec(((k % n).to_f32() - c) * 0.082 + 0.006 * (rand(i + 90) - 0.5), 0.056 + 0.0745 * l.to_f32(), (c - (k / n).to_f32()) * 0.080 + 0.006 * (rand(i + 95) - 0.5))
 }
 fn sav_heap_turn(i: u32) -> math.Mat4 { math.Mat4.from_rotation_y(rand(i + 300) * TAU).mul(math.Mat4.from_rotation_x((rand(i + 310) - 0.5) * 0.5)).mul(math.Mat4.from_rotation_z((rand(i + 320) - 0.5) * 0.5)) }
-fn sav_heap(mut m: SavTake, at: math.Mat4, count: u32, wet: f32) { for i in 0..count { sav_mango(mut m, at.mul(math.Mat4.from_translation(sav_heap_at(i))).mul(sav_heap_turn(i)), 0.0475 + 0.004 * rand(i + 330), 0.52 + 0.45 * rand(i + 340), wet, rand(i + 350)) } }
+fn sav_heap(mut m: SavTake, at: math.Mat4, count: u32, wet: f32) { for i in 0..count { sav_mango(mut m, at.mul(math.Mat4.from_translation(sav_heap_at(i))).mul(sav_heap_turn(i)), 0.0475 + 0.004 * rand(i + 330), sav_heap_ripe(i), wet, rand(i + 350)) } }
+fn sav_heap_ripe(i: u32) -> f32 { 0.52 + 0.45 * rand(i + 340) }
 
 /// A thorn tree; `size` one is five and a half metres high.
 fn sav_tree(mut m: SavTake, x: f32, z: f32, size: f32, turn: f32) {
@@ -428,7 +429,7 @@ fn sav_show(m: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], t
         if p.who < WHO_CROWD && 0.25 / (p.at.w_axis.truncate().distance(c.eye) * c.px) > 13.0 { f.detail = 1 }
         people.push(f)
     }
-    let light = sav_light(m, if cast.len() > 0 { cast[0].spot(0.0, 0.85 * cast[0].tall, 0.0) } else { m.near })
+    let light = sav_light(m, if cast.len() > 0 { if m.lamp_col[3] > 0.5 && cast[0].does == SIT { cast[0].spot(0.0, 1.02, 0.30) } else { cast[0].spot(0.0, 0.85 * cast[0].tall, 0.0) } } else { m.near })
     light.shade_m = s.near
     let rc = RunCam { eye: c.eye, dir: c.dir, right: c.right, up: c.up, vp: c.vp, wide: c.tall * c.aspect, px: c.px }
     let crowd = folk_gather(x, q, bin, topo, mut mem, people, light, rc)

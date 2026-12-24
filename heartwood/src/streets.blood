@@ -8,6 +8,10 @@ pub struct CityLamp { at: math.Vec3, reach: f32, col: math.Vec3, size: f32, dir:
 /// Someone in a shot, for whoever draws the people. `at` puts them in the world: on their feet at the ground, facing their +z; or,
 /// sitting, at the hip, facing the way the car does. `doing` runs 0 to 1 through what they are about in that shot, and `line` is the
 /// number of the line they say (its place in trailers/scripts.py), or 99.
+/// One hand told exactly what to hold: how far it is there, the place of its grip, the way of its fingers and its thumb (all in the world), how it is
+/// closed, and how far it has taken that shape. The elbow points as the person themselves sees it.
+pub struct CityHand { on: f32 = 0.0, at: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), along: math.Vec3 = math.Vec3.new(0.0, 0.0, 1.0), thumb: math.Vec3 = math.Vec3.new(0.0, 1.0, 0.0), grip: Grip = grip_easy(), shape: f32 = 0.0, elbow: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+
 pub struct CityWho {
     /// 0 the driver, 1 the chief, 2 an officer, 3 a doctor who takes the case, 4 a nurse beside her.
     who: u32
@@ -31,6 +35,8 @@ pub struct CityWho {
     lean: [f32; 3] = [0.0, 0.0, 0.0]
     /// What the arms are about, as `folk` counts it; hands still go to their places.
     arms: u32 = 0
+    /// Left and right, in place of `left` and `right` once `shape` is above nothing.
+    hands: [CityHand; 2] = [CityHand {}, CityHand {}]
 }
 
 pub struct CityScene {
@@ -479,9 +485,20 @@ pub fn city_hospital(mut s: CityScene, near: bool) {
     // The way in: a flat canopy on two posts, light under it, glass doors behind.
     city_box(mut s, vec(-24.0, 4.35, 410.0), vec(10.6, 0.5, 13.0), 29.0, 0.0, 0.0)
     for i in 0..5u32 { city_box(mut s, vec(-24.0, 4.085, 405.6 + 2.2 * i.to_f32()), vec(8.2, 0.03, 0.55), 14.0, city_ink(0.86, 0.95, 1.0), 3.4) }
-    for z in [405.0f32, 415.0f32] { city_add(mut s, CITY_M_TUBE, city_set(vec(-19.6, 0.14, z), 0.0, vec(0.16, 4.0, 0.16)), 2.0, 0.0, 0.0) }
-    city_box(mut s, vec(-28.9, 1.9, 410.0), vec(0.3, 3.7, 8.4), 1.0, 0.0, 0.0)
-    for i in 0..4u32 { city_box(mut s, vec(-28.72, 1.80, 407.0 + 2.0 * i.to_f32()), vec(0.05, 3.3, 1.86), 14.0, city_ink(0.62, 0.78, 0.86), 0.55) }
+    for z in [409.6f32, 415.6f32] { city_add(mut s, CITY_M_TUBE, city_set(vec(-19.6, 0.14, z), 0.0, vec(0.12, 4.0, 0.12)), 2.0, 0.0, 0.0) }
+    // Behind the glass a hall with its lights on: a pale back wall, a desk, a strip of light along the ceiling; two of the panes are the doors.
+    city_box(mut s, vec(-28.9, 1.9, 410.0), vec(0.3, 3.7, 12.6), 1.0, 0.0, 0.0)
+    for i in 0..6u32 {
+        let z = 405.0 + 2.0 * i.to_f32()
+        city_box(mut s, vec(-28.72, 1.98, z), vec(0.05, 2.9, 1.88), 14.0, city_ink(0.50, 0.70, 0.80), 0.42 + 0.10 * rand(i + 77))
+        city_box(mut s, vec(-28.70, 3.22, z), vec(0.05, 0.16, 1.88), 14.0, city_ink(0.80, 0.94, 1.0), 2.6)
+        city_box(mut s, vec(-28.70, 0.72, z), vec(0.05, 0.40, if i % 2 == 0 { 1.1 } else { 1.88 }), 14.0, city_ink(0.20, 0.34, 0.42), 0.35)
+        city_box(mut s, vec(-28.66, 1.10, z - 0.94), vec(0.06, 0.05, 1.7), 2.0, 0.0, 0.0)
+    }
+    for x in [-22.2f32, -19.3f32] { city_box(mut s, vec(x, 3.88, 403.75), vec(0.05, 0.5, 0.05), 1.0, 0.0, 0.0) }
+    // The sign over the way in, for those who come from the avenue's side: a lit box under the canopy's edge, the same word on both faces.
+    city_box(mut s, vec(-20.75, 3.34, 403.75), vec(3.5, 0.60, 0.16), 1.0, 0.0, 0.0)
+    for i in 0..2u32 { city_add(mut s, CITY_M_QUAD, city_set(vec(-20.75, 3.34, if i == 0 { 403.84 } else { 403.66 }), 3.14159265 * i.to_f32(), vec(3.4, 0.50, 1.0)), 22.0, city_ink(0.62, 0.035, 0.02), 2.10) }
     city_add(mut s, CITY_M_QUAD, city_set(vec(-18.66, 4.36, 410.0), 1.5707963, vec(7.4, 0.92, 1.0)), 21.0, city_ink(1.0, 0.10, 0.05), 2.62)
     city_add(mut s, CITY_M_QUAD, city_set(vec(-28.85, 27.0, 392.0), 1.5707963, vec(15.0, 1.9, 1.0)), 21.0, city_ink(0.55, 0.80, 1.0), if near { 1.30 } else { 1.05 })
     if !near { return }

@@ -1,0 +1,34 @@
+namespace wood
+
+// The desert's people and things as numbers, for measuring: nothing is drawn.
+
+@export("wood_des_shapes")
+pub fn des_shapes() { provide { Gl, Skin } { des_ready() } }
+
+/// `out`: how many people; for each their body, then every bone and the two grips as matrices; the camera; then for each of
+/// a hundred meshes how many numbers and the numbers, as they go to be drawn.
+@export("wood_des_probe")
+pub fn des_probe(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk }
+    let m = des_take(shot, t)
+    let cast = des_cast(shot, t)
+    let k: u64 = 1
+    out[0] = cast.len().to_f32()
+    for p in cast {
+        let f = des_folk(q, p, shot, t)
+        let z = folk_stance(q, f, t)
+        out[k] = body_of(f).to_f32()
+        k += 1
+        for b in z.bones { for x in floats(b) { out[k] = x; k += 1 } }
+        for b in z.palm { for x in floats(b) { out[k] = x; k += 1 } }
+    }
+    for x in [m.eye.x, m.eye.y, m.eye.z, m.aim.x, m.aim.y, m.aim.z, m.fov] { out[k] = x; k += 1 }
+    let all = des_things(m, shot, t)
+    for i in 0..100u32 {
+        let list: Vec<f32> = []
+        for a in all { if a.mesh == 4200 + i { for x in a.at { list.push(x) } } }
+        out[k] = list.len().to_f32()
+        k += 1
+        for x in list { out[k] = x; k += 1 }
+    }
+}

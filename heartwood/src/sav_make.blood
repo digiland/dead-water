@@ -502,7 +502,7 @@ fn sav_make_house() needs { Gl } {
     sav_tube(mut k, wire, thin, 5, SM_STEEL, 0.3, 0.3)
     sav_keep(MG_LANTERN, k)
     k = sav_kit()
-    sav_lathe(mut k, sav_id(), [(0.0, -0.0009), (0.0112, -0.0009), (0.0120, -0.0005), (0.0120, 0.0005), (0.0112, 0.0009), (0.0104, 0.0007), (0.0, 0.0007)], 26, SM_COIN, 0.0)
+    sav_lathe(mut k, sav_id(), [(0.0, -0.0010), (0.0170, -0.0010), (0.0176, -0.0016), (0.0202, -0.0016), (0.0210, -0.0009), (0.0210, 0.0009), (0.0202, 0.0016), (0.0176, 0.0016), (0.0170, 0.0010), (0.0, 0.0010)], 40, SM_COIN, 0.0)
     sav_keep(MG_COIN, k)
     k = sav_kit()
     sav_lathe(mut k, sav_id(), [(0.0, 0.0), (0.050, 0.0), (0.052, 0.003), (0.050, 0.006), (0.050, 0.108), (0.053, 0.112), (0.048, 0.112), (0.048, 0.004), (0.0, 0.004)], 28, SM_PAINT, SC_YELLOW + 0.72)
@@ -533,6 +533,8 @@ fn sav_make_shop() needs { Gl } {
 
 /// The handcart's wheels have this radius. The bed's middle stands over the axle; it is pushed toward +z by the bar behind.
 const SAV_WHEEL: f32 = 0.31
+/// The middle of the bar: well behind and above the sides, so that hands round it are in the open.
+const SAV_BAR: math.Vec3 = math.Vec3.new(0.0, 0.95, -1.55)
 fn sav_hoop(mut q: SavKit, r: f32, thick: f32, wide: f32, mat: f32, tag: f32) {
     let n: u32 = 40
     let first = (q.v.len() / 8).to_u32()
@@ -545,13 +547,13 @@ fn sav_make_cart() needs { Gl } {
     for s in [-1.0f32, 1.0] {
         // Long shafts that become the handles.
         sav_plank(mut k, vec(s * 0.36, 0.475, 0.80), vec(s * 0.36, 0.475, -0.72), vec(0.0, 1.0, 0.0), 0.055, 0.065, SM_WOOD, 2.6)
-        sav_plank(mut k, vec(s * 0.36, 0.475, -0.70), vec(s * 0.33, 0.86, -1.42), vec(0.0, 1.0, 0.0), 0.045, 0.045, SM_WOOD, 2.7)
+        sav_plank(mut k, vec(s * 0.36, 0.475, -0.70), vec(s * 0.33, SAV_BAR.y, SAV_BAR.z - 0.01), vec(0.0, 1.0, 0.0), 0.045, 0.045, SM_WOOD, 2.7)
         for i in 0..2u32 { sav_box(mut k, sav_at(s * 0.405, 0.60 + 0.11 * i.to_f32(), 0.05), vec(0.010, 0.040, 0.74), 0.003, SM_WOOD, 2.4 + 0.4 * rand(i + 30)) }
         for z in [-0.62f32, 0.05, 0.72] { sav_box(mut k, sav_at(s * 0.387, 0.61, z), vec(0.014, 0.16, 0.022), 0.003, SM_WOOD, 1.5) }
         sav_plank(mut k, vec(s * 0.31, 0.45, -0.52), vec(s * 0.31, 0.02, -0.60), vec(1.0, 0.0, 0.0), 0.04, 0.04, SM_WOOD, 1.7)
     }
     for i in 0..2u32 { sav_box(mut k, sav_at(0.0, 0.60 + 0.11 * i.to_f32(), 0.775), vec(0.40, 0.040, 0.010), 0.003, SM_WOOD, 0.5) }
-    sav_bar(mut k, vec(-0.40, 0.86, -1.41), vec(0.40, 0.86, -1.41), 0.019, 9, SM_WOOD, 0.3)
+    sav_bar(mut k, vec(-0.47, SAV_BAR.y, SAV_BAR.z), vec(0.47, SAV_BAR.y, SAV_BAR.z), 0.019, 9, SM_WOOD, 0.3)
     sav_bar(mut k, vec(-0.50, SAV_WHEEL, 0.0), vec(0.50, SAV_WHEEL, 0.0), 0.020, 8, SM_STEEL, 0.8)
     for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.36, 0.385, 0.0), vec(0.026, 0.075, 0.06), 0.004, SM_WOOD, 1.6) }
     // A yellow stripe with red ends along each side.
@@ -570,6 +572,8 @@ fn sav_make_cart() needs { Gl } {
 
 const BUS_LONG: f32 = 6.2
 const BUS_WHEEL: f32 = 0.38
+/// The top of the back step.
+const BUS_STEP: f32 = 0.745
 const BUS_AXLES: [f32; 2] = [2.05, -1.75]
 
 fn sav_sign(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
@@ -707,8 +711,12 @@ fn sav_make_bus() needs { Gl } {
     for x in [0.62f32, 0.94] { sav_tube(mut k, [vec(x, 0.62, 0.0 - half - 0.12), vec(x, 2.30, 0.0 - half - 0.12), vec(x, 2.80, 0.0 - half + 0.12), vec(x, 2.86, 0.0 - half + 0.35)], [0.015, 0.015, 0.015, 0.015], 7, SM_STEEL, 0.3, 0.3) }
     for i in 0..7u32 { sav_bar(mut k, vec(0.62, 0.75 + 0.26 * i.to_f32(), 0.0 - half - 0.12), vec(0.94, 0.75 + 0.26 * i.to_f32(), 0.0 - half - 0.12), 0.012, 6, SM_STEEL, 0.3) }
     // The back step they ride on.
-    sav_box(mut k, sav_at(-0.10, 0.60, 0.0 - half - 0.24), vec(0.60, 0.022, 0.24), 0.008, SM_WOOD, 0.7)
-    for x in [-0.6f32, 0.4] { sav_bar(mut k, vec(x, 0.58, 0.0 - half - 0.42), vec(x, 0.42, 0.0 - half + 0.1), 0.02, 6, SM_STEEL, 0.6) }
+    sav_box(mut k, sav_at(-0.16, BUS_STEP - 0.022, 0.0 - half - 0.24), vec(0.68, 0.022, 0.24), 0.008, SM_WOOD, 0.7)
+    for x in [-0.62f32, 0.30] {
+        sav_box(mut k, sav_at(x, BUS_STEP - 0.062, 0.0 - half - 0.21), vec(0.024, 0.018, 0.25), 0.003, SM_STEEL, 0.6)
+        sav_box(mut k, sav_at(x, BUS_STEP - 0.20, 0.0 - half + 0.02), vec(0.024, 0.16, 0.020), 0.003, SM_STEEL, 0.6)
+        sav_bar(mut k, vec(x, BUS_STEP - 0.075, 0.0 - half - 0.40), vec(x, BUS_STEP - 0.33, 0.0 - half + 0.02), 0.016, 7, SM_STEEL, 0.6)
+    }
     for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.515, 1.28, 0.0 - half - 0.03), vec(0.022, 0.73, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4) }
     sav_box(mut k, sav_at(0.0, 2.01, 0.0 - half - 0.03), vec(0.53, 0.022, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4)
     sav_keep(MG_BUS, k)
@@ -721,7 +729,7 @@ fn sav_make_bus() needs { Gl } {
     sav_keep(MG_TYRE, k)
     k = sav_kit()
     sav_box(mut k, sav_at(0.25, 1.28, 0.0), vec(0.245, 0.70, 0.022), 0.015, SM_BUS, 0.0)
-    sav_box(mut k, sav_at(0.25, 1.70, -0.004), vec(0.17, 0.20, 0.022), 0.01, SM_GLASS, 0.0)
+    sav_box(mut k, sav_at(0.25, 1.70, -0.004), vec(0.17, 0.20, 0.022), 0.01, SM_GLASS, 0.3)
     sav_keep(MG_BUSDOOR, k)
 }
 

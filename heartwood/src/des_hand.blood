@@ -1,0 +1,73 @@
+namespace wood
+
+// Two men's right hands closed round each other's wrists, worked out from where their shoulders are, so that both arms are
+// whole and both hands stay where they took hold however the two of them move.
+
+struct DesArm { from: math.Vec3, upper: f32, fore: f32, k: f32 }
+fn des_arm(q: Files, f: Folk, t: f32) -> DesArm {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let k = f.at.transform_vector3(vec(1.0, 0.0, 0.0)).length()
+    DesArm { from: folk_stance(q, f, t).bones[16].transform_point3(run_joint(d, 17)), upper: run_joint(d, 17).distance(run_joint(d, 18)) * k, fore: run_joint(d, 18).distance(run_joint(d, 19)) * k, k }
+}
+/// The fingers under the other's wrist, the thumb over it.
+fn des_grip(k: u64) -> Grip {
+    if k == 0 { return Grip { thumb: [-13.0, -3.0, 0.0], point: [31.0, 2.0, 2.0], second: [32.0, 10.0, 6.0], rest: [70.0, 50.0, 12.0], lean: 0.4, swing: 10.0 } }
+    Grip { thumb: [-20.0, 10.0, -4.0], point: [20.0, 2.0, 2.0], second: [36.0, 12.0, 6.0], rest: [69.0, 48.0, 12.0], lean: 0.4, swing: 10.0 }
+}
+/// `up` is where the thumbs point; `raised` how far each arm has left what it was doing; `shut` how far the hands have closed.
+fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: [f32; 2], shut: f32) {
+    for _ in 0..3u64 {
+        let p = des_arm(q, a, t)
+        let r = des_arm(q, b, t)
+        let far = r.from.distance(p.from)
+        let e = r.from.sub(p.from).normalize_or_zero()
+        let w = up.sub(e.scale(up.dot(e))).normalize_or_zero()
+        let k = (p.k + r.k) * 0.5
+        // Elbow, wrist, wrist, elbow: nearly a line, the two forearms side by side.
+        let long = 0.078 * k + p.fore + r.fore
+        let wide = 2.0 * (0.021 + 0.042 * (1.0 - shut)) * k
+        let all = std.f32.sqrt(long * long + wide * wide)
+        let rest = std.f32.max(far - all, 0.02)
+        let one = std.f32.clamp((rest + (p.upper * p.upper - r.upper * r.upper) / rest) * 0.5, 0.0, p.upper * 0.972)
+        let two = std.f32.clamp(rest - one, 0.0, r.upper * 0.972)
+        let n0 = w.cross(e)
+        let u = e.scale(long / all).sub(n0.scale(wide / all))
+        let n = n0.scale(long / all).add(e.scale(wide / all))
+        for i in 0..2u64 {
+            let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+            let arm = if i == 0 { p.clone() } else { r.clone() }
+            let x = if i == 0 { one } else { two }
+            let wrist = arm.from.add(e.scale(x * s)).sub(w.scale(std.f32.sqrt(arm.upper * arm.upper - x * x))).add(u.scale(arm.fore * s))
+            let axes = math.Mat3.from_cols(u.scale(s), w, n.scale(s))
+            let hold = wrist.add(axes.mul_vec3(vec(0.0804, -0.0180, 0.0118)).scale(arm.k))
+            let f = if i == 0 { a.clone() } else { b.clone() }
+            let home = f.at.try_inverse() ?? f.at
+            f.held[1] = raised[i]
+            f.hold[1] = home.transform_point3(hold)
+            f.pose[1] = HandPose { on: raised[i], way: hand_way(1, home.transform_vector3(axes.mul_vec3(vec(0.9255, -0.3322, -0.1818))), home.transform_vector3(axes.mul_vec3(vec(0.3227, 0.9431, -0.0804)))), grip: grip_mix(grip_open(), des_grip(i), shut), elbow: home.transform_vector3(w.neg()).normalize_or_zero() }
+            if i == 0 { a = f } else { b = f }
+        }
+    }
+}
+
+/// The posts at the ramp's sides that the crew hold on to, and the webbing between them; in the ramp's own space.
+const DES_M_RAIL: u32 = 4212
+const DES_POST: math.Vec3 = math.Vec3.new(-1.08, 0.0, -2.95)
+const DES_POST_R: f32 = 0.021
+fn des_build_rail() needs { Gl } {
+    let m = des_mesh()
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        for i in 0..3u32 {
+            let z = DES_POST.z + 1.25 * i.to_f32()
+            let x = (0.0 - DES_POST.x + 0.07 * i.to_f32()) * g
+            des_line(mut m, vec(x, 0.0, z), vec(x, 1.02, z), DES_POST_R, 14, DES_METAL, 0.55)
+            des_line(mut m, vec(x, 0.0, z), vec(x, 0.09, z), 0.036, 14, DES_METAL, 0.40)
+            des_box(mut m, vec(x, 0.008, z), vec(0.065, 0.008, 0.065), DES_METAL, 0.40)
+            des_ball(mut m, vec(x, 1.02, z), vec(0.028, 0.028, 0.028), 10, DES_METAL, 0.5)
+            if i < 2 { for h in [0.94f32, 0.50] { let path: Vec<math.Vec3> = []; for j in 0..9u32 { let v = j.to_f32() / 8.0; path.push(vec(x + 0.07 * g * v, h - 0.055 * 4.0 * v * (1.0 - v), z + 1.25 * v)) }; des_rod(mut m, path, 0.013, 0.013, 8, DES_WEB, 0.5) } }
+        }
+    }
+    Gl.mesh(DES_M_RAIL, m.v, m.t)
+}

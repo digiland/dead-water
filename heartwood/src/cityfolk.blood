@@ -18,17 +18,23 @@ fn city_faces(mut a: Act, to: math.Vec3, eyes: math.Vec3, head: f32) {
     a.look_y = std.f32.clamp(up * (1.0 - head), -0.35, 0.30)
 }
 
+/// A blink as short as one is, and a small push there and back.
+fn city_wink(t: f32, at: f32) -> f32 { blinked(t * 1.6, at * 1.6) }
+fn city_tap(t: f32, at: f32) -> f32 { smooth(at, at + 0.09, t) - smooth(at + 0.11, at + 0.22, t) }
+
 /// What the driver goes through, shot by shot. `t` is story time in the shot.
 fn city_driver_act(shot: u32, t: f32, mut a: Act) {
     match shot {
         302 => { feel(mut a, HEED, 0.8); blink(mut a, blinked(t, 1.6) + blinked(t, 4.4)) },
         303 => {
             // He has been looking at it for a while. He asks, and does not like how long the answer takes.
-            feel(mut a, HEED, 0.55 * (1.0 - smooth(3.6, 4.3, t)))
-            feel(mut a, GRIEF, 0.22)
-            feel(mut a, DREAD, 0.85 * smooth(4.35, 4.75, t))
+            feel(mut a, HEED, 0.45 * (1.0 - city_beat(2.6, 4.6, t)))
+            feel(mut a, GRIEF, 0.20)
+            feel(mut a, DREAD, 0.50 * city_beat(4.15, 5.0, t))
             speak(mut a, 3002, t - 1.0, 0.95)
-            blink(mut a, blinked(t, 0.75) + blinked(t, 2.95) + blinked(t, 3.9))
+            blink(mut a, city_wink(t, 0.93) + city_wink(t, 2.30) + city_wink(t, 3.24))
+            // He swallows.
+            a.pitch += 0.035 * city_tap(t * 0.5, 2.28)
             breathe(mut a, t, 0.32, 0.5)
         },
         304 => feel(mut a, DREAD, 0.6),
@@ -55,8 +61,13 @@ fn city_driver_act(shot: u32, t: f32, mut a: Act) {
             feel(mut a, GRIEF, 0.35)
             feel(mut a, RELIEF, 0.35 * smooth(5.4, 6.4, t))
             speak(mut a, 3009, t - 3.0, 1.0)
-            blink(mut a, blinked(t, 2.7) + blinked(t, 4.9) + blinked(t, 6.3))
-            breathe(mut a, t, 0.8, 0.9)
+            blink(mut a, city_wink(t, 2.72) + city_wink(t, 5.12) + blinked(t, 6.42))
+            breathe(mut a, t, 0.8, 0.9 * (1.0 - smooth(5.4, 5.8, t)))
+            // One long breath out, and his head goes down with it.
+            let out = city_beat(6.02, 6.30, t) * (1.0 - city_beat(6.55, 7.05, t))
+            a.face[OPEN] = a.face[OPEN] + 0.10 * out
+            a.face[PART] = a.face[PART] + 0.12 * out
+            a.pitch += 0.09 * city_beat(6.05, 6.70, t) - 0.03 * city_beat(5.55, 6.00, t) * (1.0 - city_beat(6.05, 6.60, t))
         },
         _ => {
             // It is done, and he waits for what comes for him. Then the window.
@@ -102,10 +113,17 @@ fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
         if w.sits { f.phase = w.turned }
         if w.left.length() > 0.0 { f.held[0] = w.holds; f.hold[0] = back.transform_point3(w.left) }
         if w.right.length() > 0.0 { f.held[1] = w.holds; f.hold[1] = back.transform_point3(w.right) }
+        for i in 0..2u64 {
+            let h = w.hands[i]
+            if h.shape <= 0.0 && h.on <= 0.0 { continue }
+            f.held[i] = h.on
+            f.hold[i] = back.transform_point3(h.at)
+            f.pose[i] = HandPose { on: h.shape, way: hand_way(i, back.transform_vector3(h.along), back.transform_vector3(h.thumb)), grip: h.grip, elbow: h.elbow }
+        }
         f.lean = w.lean
         f.arms = w.arms
         // Whoever we have come to see is never drawn plainly, however small the picture.
-        if w.who < 2 && (s.inside || shot == 311 || shot == 318) { f.detail = 1 }
+        if (w.who < 2 || w.who == 3) && (s.inside || shot == 311 || shot == 318) { f.detail = 1 }
         f.act = a
         all.push(f)
     }

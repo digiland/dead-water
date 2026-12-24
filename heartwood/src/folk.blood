@@ -18,11 +18,11 @@ namespace wood
 // Where: `at` takes the person's own space to the world: feet on y = 0, facing +z, their left at +x. `folk_at(place, turn)` makes
 // one, and shorter or taller people may be had by scaling it a little.
 //
-// Doing (folkmove.blood): `STAND` `WALK` `RUN` `SIT` `DRIVE` `LIFT` `JUMP` `FALL` `CROUCH` `GUARD` `KNEEL`. `phase` is how far through,
+// Doing (folkmove.blood): `STAND` `WALK` `RUN` `SIT` `DRIVE` `LIFT` `JUMP` `FALL` `CROUCH` `GUARD` `KNEEL` `BOW`. `phase` is how far through,
 // `amount` a measure (height of the seat, depth of the crouch). Walking and running take their phase from the way gone, divided by
 // `folk_cycle`, so that feet hold the ground; the way along `at` is up to the world. `next`, `next_phase`, `next_amount` and `blend` pass from
 // one to another: raise `blend` from 0 to 1 over a third of a second or so.
-// Arms, whatever the legs do: `FREE` `PUSH` `CARRY` `GIVE` `POINT` `TALK` `TABLE` `HIPS` `FISTS` `WAVE` `SPREAD` `GRAB`, with `reach` their measure and `arms_in` how far
+// Arms, whatever the legs do: `FREE` `PUSH` `CARRY` `GIVE` `POINT` `TALK` `TABLE` `HIPS` `FISTS` `WAVE` `SPREAD` `GRAB` `SHOVE`, with `reach` their measure and `arms_in` how far
 // they have got (0 to 1). `held` and `hold` bring either hand (left, right) to any place in the person's own space instead.
 //
 // Faces: `act` is the same `Act` as for the hunters. Here its yaw, pitch and roll are where the face turns against the person's own +z;
@@ -32,7 +32,7 @@ namespace wood
 // right grip (x along the fingers, y to the thumb, z out of the palm) to the world. A carried crate goes midway between the two.
 //
 // Detail follows size in the picture: heads more than about 45 dots high are the close-up ones, smaller ones are a plain painted shape, and small bodies lose
-// their finer points. `detail` 1 or 2 forces near or far. About 30 people at once, of whom no more than four near.
+// their finer points. `detail` 1 or 2 forces near or far, 3 a near body with a far head. About 30 people at once, of whom no more than four near.
 // People shade each other and themselves; `crowd.cast` is that shadow map (`FOLK_R_CAST + DEPTH`, by `crowd.cast.m`) should a ground want to look it up.
 
 /// One person at one instant.
@@ -55,6 +55,8 @@ pub struct Folk {
     arms_in: f32 = 1.0
     held: [f32; 2] = [0.0, 0.0]
     hold: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
+    /// Either hand told exactly how to be; see `HandPose`.
+    pose: [HandPose; 2] = [HandPose {}, HandPose {}]
     /// Leans the whole upper body: forward, turned left, over to the right.
     lean: [f32; 3] = [0.0, 0.0, 0.0]
     act: Act = Act {}
@@ -98,6 +100,14 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         z.low = run_euler(f.lean[0] * 0.6, f.lean[1] * 0.5, f.lean[2] * 0.6).mul(z.low)
     }
     for i in 0..2u64 { if f.held[i] > 0.0 { z.hold[i] = if z.held[i] > 0.0 { z.hold[i].lerp(f.hold[i], f.held[i]) } else { f.hold[i] }; z.held[i] = std.f32.max(z.held[i], f.held[i]) } }
+    for i in 0..2u64 {
+        let h = f.pose[i]
+        if h.on <= 0.0 { continue }
+        z.hand[i] = turn_mix(z.hand[i], h.way, h.on)
+        z.grip[i] = grip_mix(z.grip[i], h.grip, h.on)
+        z.tip[i] = h.tip
+        if h.elbow.length() > 0.0 { z.elbow[i] = z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) }
+    }
     let p = stance_set(d, z, run_euler(f.act.pitch, f.act.yaw, f.act.roll))
     let bones: Vec<math.Mat4> = []
     for b in p.bones { bones.push(f.at.mul(b)) }
@@ -143,7 +153,7 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     let drape = folk_drape(d, bones)
     let net = folk_net(d)
     for i in [1u64, 2, 3, 4, 6, 7, 5, 0] { seat.push(d[net + i]) }
-    for x in [d[RUN_JOINTS + 82], if d[RUN_JOINTS + 81] > 0.3 { 1.0 } else { 0.0 }, if body == DOCTOR { 1.0 } else { 0.0 }, if d[RUN_JOINTS + 80] < d[7] - 0.03 { d[RUN_JOINTS + 80] } else { 0.0 }] { seat.push(x) }
+    for x in [d[RUN_JOINTS + 82], if d[RUN_JOINTS + 81] > 0.3 { 1.0 } else { 0.0 }, if body == DOCTOR { 1.0 } else { if body == FATHER || body == SON || body == SELLER { -1.0 } else { 0.0 } }, if d[RUN_JOINTS + 80] < d[7] - 0.03 { d[RUN_JOINTS + 80] } else { 0.0 }] { seat.push(x) }
     FolkPosed { folds, seat, drape, bones, act: a, neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
 }
 /// Where a body keeps the net over the back of its trousers.
@@ -306,13 +316,13 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     let left: u32 = 4
     for _ in 0..w.folk.len() {
         let best = w.folk.len()
-        for i in 0..w.folk.len() { if !w.near[i] && w.folk[i].detail != 2 && (size[i] > 45.0 || w.folk[i].detail == 1) && (best == w.folk.len() || size[i] > size[best]) { best = i } }
+        for i in 0..w.folk.len() { if !w.near[i] && w.folk[i].detail < 2 && (size[i] > 45.0 || w.folk[i].detail == 1) && (best == w.folk.len() || size[i] > size[best]) { best = i } }
         if best == w.folk.len() || left == 0 { break }
         w.near[best] = true
         left -= 1
         folk_ready(bin, topo, mut mem, w.folk[best].who)
     }
-    for i in 0..w.folk.len() { w.fine[i] = w.folk[i].detail == 1 || (size[i] > 20.0 && w.folk[i].detail != 2) }
+    for i in 0..w.folk.len() { w.fine[i] = w.folk[i].detail % 2 == 1 || (size[i] > 20.0 && w.folk[i].detail != 2) }
     // Their shadows, over as many of the nearest as fit seven metres.
     if w.folk.len() > 0 {
         let first: u64 = 0

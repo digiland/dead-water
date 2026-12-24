@@ -27,7 +27,7 @@ float strip(vec2 g,float rd){ return uLand.z*smoothstep(.42,.16,rd)*smoothstep(.
 float land(vec2 p){
   float rd=abs(p.x-roadx(p.y)),far=smoothstep(uRoad.w*1.1+.4,uRoad.w+16.,rd)*smoothstep(uFlat.z,uFlat.z+18.,distance(p,uFlat.xy));
   float a=.50*sin(p.x*.031+.7)*sin(p.y*.027+1.9)+.20*sin(p.x*.071+p.y*.043+.4)+1.5*sin(p.x*.0083+2.)*cos(p.y*.0071+.6)+.10;
-  float k=(rd-.72)/.17,rut=uLand.z*(exp(-k*k)*.055+.03*smoothstep(uRoad.w+.6,uRoad.w-.2,rd)-.05*exp(-pow(abs(rd-uRoad.w-.35)/.4,2.)));
+  float k=(rd-.72+uLand.w)/(.17-.34*uLand.w),rut=uLand.z*(exp(-k*k)*.055+.03*smoothstep(uRoad.w+.6,uRoad.w-.2,rd)-.05*exp(-pow(abs(rd-uRoad.w-.35)/.4,2.)));
   return uLand.x*a*far+uLand.y*sin(p.y*.021+.5)-rut;
 }
 "#

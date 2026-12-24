@@ -194,7 +194,7 @@ fn rested(a: Act) -> Act {
     let lift: f32 = match a.who { 2 => 0.20, 6 => 0.24, 9 => 0.19, 3 => 0.15, 12 => 0.17, 11 => 0.10, 10 => 0.20, 13 => 0.03, _ => 0.10 }
     for m in [SHUT_L, SHUT_R] { r.face[m] = r.face[m] - lift * (1.0 - smooth(0.25, 0.70, r.face[m])) }
     let own: Vec<(u64, f32)> = match a.who {
-        2 => [(FROWN_L, 0.14), (FROWN_R, 0.10), (BROW_R, 0.12), (SMILE_L, 0.06)],
+        2 => [(FROWN_L, 0.11), (FROWN_R, 0.10), (BROW_L, 0.06), (BROW_R, 0.08), (SMILE_L, 0.05)],
         3 => [(FROWN_L, 0.30), (FROWN_R, 0.30), (PRESS, 0.22), (SLIT_L, 0.12), (SLIT_R, 0.16)],
         4 => [(BROW_L, 0.26), (BROW_R, 0.22), (PART, 0.10), (GRIEF_L, 0.10), (GRIEF_R, 0.10)],
         5 => [(GRIEF_L, 0.24), (GRIEF_R, 0.20), (SAD, 0.10), (PRESS, 0.08)],
@@ -293,7 +293,7 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
         set_mat("uProj", vp)
         for p in worn { folk_hat_paint(a.who, p); Gl.draw(base + p, tilt) }
     }
-    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { 0.62 }, 0.0, 0.0]
+    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else { 0.0 }, 0.0]
     Gl.use_program(FOLK_P_NEAR)
     set1("uJit", jit)
     set("uBust", bust)
@@ -625,12 +625,15 @@ fn folk_far_head(bin: [f32], b: Book, topo: [u32], who: u64, hat: u32) needs { G
     let from: Vec<u64> = []
     for f in 0..b.counts[0] {
         let low = true
-        for c in 0..4u64 { let p = get3(bin, at + g[f * 4 + c].to_u64() * 3); if p.y > -2.0 + 1.1 * smooth(-0.1, -1.1, p.z) { low = false } }
+        for c in 0..4u64 { let p = get3(bin, at + g[f * 4 + c].to_u64() * 3); if p.y > -1.90 { low = false } }
         if low { continue }
         let q: [u32; 4] = [0, 0, 0, 0]
         for c in 0..4u64 { let i = g[f * 4 + c].to_u64(); if new[i] == 0 { from.push(i); new[i] = from.len().to_u32() }; q[c] = new[i] - 1 }
         run_quad(mut t, q[0], q[1], q[2], q[3])
     }
+    // How wide and how deep the neck is under the chin; further down it stays so, and what widens into shoulders there is left to the clothes.
+    let slim: [f32; 3] = [0.1, 9.0, -9.0]
+    for i in from { let p = get3(bin, at + i * 3); if (p.y + 1.16).abs() < 0.06 { slim[0] = std.f32.max(slim[0], p.x.abs()); slim[1] = std.f32.min(slim[1], p.z); slim[2] = std.f32.max(slim[2], p.z) } }
     let n: Vec<math.Vec3> = Vec.filled(from.len(), vec(0.0, 0.0, 0.0))
     for f in 0..t.len() / 3 {
         let i: [u64; 3] = [t[f * 3].to_u64(), t[f * 3 + 1].to_u64(), t[f * 3 + 2].to_u64()]
@@ -658,6 +661,17 @@ fn folk_far_head(bin: [f32], b: Book, topo: [u32], who: u64, hat: u32) needs { G
         let thick: f32 = match k.cut { 0 => mix(0.06, 0.17, top), 1 => 0.04, 2 => mix(0.06, 0.10, top), _ => 0.07 }
         if hat != BARE { thick = 0.02 }
         let o = p.add(m.scale(thick * grown))
+        // The neck goes down inside whatever collar there is, a little narrower so that it stays there when the head turns.
+        if p.y < -1.05 {
+            let down = -1.05 - p.y
+            let half = (slim[2] - slim[1]) * 0.5
+            // A collar that stands close all round needs it further back, for when the head is carried forward.
+            let lean_: f32 = if who == 2 || who == 12 { 1.05 } else { 0.50 }
+            let zc = (slim[2] + slim[1]) * 0.5 - lean_ * down - 0.25 * smooth(0.45, 0.8, down)
+            let l = std.f32.sqrt(o.x * o.x / (slim[0] * slim[0]) + (o.z - zc) * (o.z - zc) / (half * half))
+            let k = mix(1.0, std.f32.min(1.0, (1.0 - 0.14 * smooth(0.0, 0.7, down)) / std.f32.max(l, 0.01)), smooth(0.0, 0.2, down))
+            o = vec(o.x * k, o.y, zc + (o.z - zc) * k)
+        }
         if k.beard[1] > 0.1 { let long = smooth(-0.62, -1.0, p.y) * smooth(0.45, 0.2, ax) * smooth(-0.5, 0.0, p.z); o = o.add(vec(0.0, -0.22 * long, 0.10 * long)) }
         for x in [o.x, o.y, o.z, m.x, m.y, m.z, folk_pack(c), grown] { v.push(x) }
     }

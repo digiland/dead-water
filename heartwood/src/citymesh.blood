@@ -27,6 +27,8 @@ pub const CITY_M_MIRRORS: u32 = 2620
 pub const CITY_M_DASH: u32 = 2621
 pub const CITY_M_BLADE: u32 = 2622
 pub const CITY_M_TRIM: u32 = 2623
+/// The handle of the case: a rubber bar on two steel feet, a hand's breadth above the lid.
+pub const CITY_M_HOLD: u32 = 2624
 /// The five bodies follow one another from here.
 pub const CITY_M_BODY: u32 = 2630
 
@@ -257,12 +259,17 @@ fn city_case_d(p: math.Vec3) -> f32 {
     let gap = city_max((p.y - 0.176).abs() - 0.0035, 0.0 - (body + 0.010))
     let rib = city_brick(vec((p.x.abs() - 0.125), p.y, p.z), vec(0.0, 0.128, 0.0), vec(0.015, 0.130, 0.146), 0.008)
     let latch = city_brick(vec(p.x.abs(), p.y, p.z), vec(0.066, 0.172, 0.141), vec(0.021, 0.030, 0.010), 0.005)
-    let grip = city_hyp(city_max(p.x.abs() - 0.070, 0.0), p.y - 0.262)
-    let bow = city_max(city_hyp(grip, p.z) - 0.012, 0.0 - 1.0)
-    let post = city_rod(vec(p.x.abs(), p.y, p.z), vec(0.078, 0.236, 0.0), vec(0.070, 0.262, 0.0), 0.012, 0.012)
-    let eye_ = city_brick(p, vec(0.0, 0.088, 0.141), vec(0.052, 0.027, 0.005), 0.004)
+    let eye_ = city_brick(p, vec(0.0, 0.088, 0.141), vec(0.086, 0.028, 0.005), 0.004)
     let d = city_max(body, 0.0 - gap)
-    city_min(city_min(city_join(d, rib, 0.004), latch), city_min(city_min(bow, post), eye_))
+    city_min(city_min(city_join(d, rib, 0.004), latch), eye_)
+}
+/// Its handle runs along x, this high above the case's floor, this thick, and straight for this far to either side.
+pub const CITY_HOLD_Y: f32 = 0.298
+pub const CITY_HOLD_R: f32 = 0.0145
+pub const CITY_HOLD_X: f32 = 0.092
+fn city_hold_d(p: math.Vec3) -> f32 {
+    let q = vec(p.x.abs(), p.y, p.z)
+    city_min(city_rod(p, vec(-0.092, CITY_HOLD_Y, 0.0), vec(0.092, CITY_HOLD_Y, 0.0), CITY_HOLD_R, CITY_HOLD_R), city_rod(q, vec(0.104, 0.288, 0.0), vec(0.107, 0.25, 0.0), 0.008, 0.008))
 }
 
 /// Mirrors on the doors of the red car.
@@ -319,8 +326,8 @@ fn city_made(kind: u64, p: math.Vec3) -> (f32, f32) {
             (20.0, 0.0)
         },
         16 => {
-            if p.z > 0.138 && p.x.abs() < 0.052 && (p.y - 0.088).abs() < 0.026 { return (21.0, 0.0) }
-            if p.y > 0.250 || (p.z > 0.138 && p.y > 0.140 && p.y < 0.205 && p.x.abs() > 0.043 && p.x.abs() < 0.09) { return (2.0, 0.0) }
+            if p.z > 0.138 && p.x.abs() < 0.082 && (p.y - 0.088).abs() < 0.024 { return (21.0, 0.0) }
+            if (p.z > 0.138 && p.y > 0.140 && p.y < 0.205 && p.x.abs() > 0.043 && p.x.abs() < 0.09) { return (2.0, 0.0) }
             if (p.x.abs() - 0.125).abs() < 0.0155 { return (6.0, 0.0) }
             (30.0, 0.0)
         },
@@ -602,6 +609,25 @@ fn city_furniture() needs { Gl } {
     city_slab(mut v, mut t, city_flat(), vec(0.0, 0.0, 0.010), vec(0.060, 0.050, 0.022), 24.0, 0.0)
     city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.02), vec(0.0, 0.0, 0.28)], 0.030, 0.038, 10, 6.0, 0.0)
     Gl.mesh(CITY_M_STEER, v, t)
+    // The case's handle.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let bow: Vec<math.Vec3> = []
+    for i in 0..7u32 { let a = i.to_f32() / 6.0 * 1.5707963; bow.push(vec(-0.107 + 0.022 * (1.0 - std.f32.sin(a)), 0.276 + 0.022 * std.f32.cos(a), 0.0)) }
+    let bend: Vec<math.Vec3> = [vec(-0.107, 0.246, 0.0)]
+    for i in 0..7u64 { bend.push(bow[6 - i]) }
+    for i in 0..7u64 { bend.push(vec(0.0 - bow[i].x, bow[i].y, 0.0)) }
+    bend.push(vec(0.107, 0.246, 0.0))
+    city_pipe(mut v, mut t, bend, 0.0075, 0.0075, 14, 2.0, 0.0)
+    // The rubber, a little thicker toward the middle, with a lip at each end.
+    city_pipe(mut v, mut t, [vec(0.0 - CITY_HOLD_X, CITY_HOLD_Y, 0.0), vec(CITY_HOLD_X, CITY_HOLD_Y, 0.0)], CITY_HOLD_R, CITY_HOLD_R, 22, 24.0, 0.0)
+    for q in [-1.0f32, 1.0f32] {
+        city_pipe(mut v, mut t, [vec(q * 0.088, CITY_HOLD_Y, 0.0), vec(q * 0.0885, CITY_HOLD_Y, 0.0), vec(q * 0.0925, CITY_HOLD_Y, 0.0), vec(q * 0.093, CITY_HOLD_Y, 0.0)], 0.0165, 0.0165, 22, 24.0, 0.0)
+        city_slab(mut v, mut t, math.Mat3.from_rotation_y(1.5707963), vec(q * 0.093, CITY_HOLD_Y, 0.0), vec(0.010, 0.010, 0.0015), 24.0, 0.0)
+        city_pipe(mut v, mut t, [vec(q * 0.107, 0.2475, 0.0), vec(q * 0.107, 0.2555, 0.0)], 0.0145, 0.0125, 18, 2.0, 0.0)
+        city_slab(mut v, mut t, city_flat(), vec(q * 0.107, 0.2515, 0.0), vec(0.010, 0.0035, 0.010), 2.0, 0.0)
+    }
+    Gl.mesh(CITY_M_HOLD, v, t)
     // The light bar on a police car's roof: a dark tray with a lens at each end.
     let v: Vec<f32> = []
     let t: Vec<u32> = []
@@ -730,6 +756,6 @@ pub fn city_make() needs { Gl } {
     city_carve(CITY_M_MAN, CITY_K_MAN, b, vec(-0.42, -0.04, -0.28), vec(0.42, 1.84, 0.34), 0.019)
     city_carve(CITY_M_SITTER, CITY_K_SITTER, b, vec(-0.42, -0.34, -0.30), vec(0.42, 0.92, 0.78), 0.017)
     city_carve(CITY_M_WALKER, CITY_K_WALKER, b, vec(-0.74, -0.04, -0.52), vec(0.62, 2.20, 0.82), 0.026)
-    city_carve(CITY_M_CASE, CITY_K_CASE, b, vec(-0.24, -0.03, -0.18), vec(0.24, 0.30, 0.18), 0.0065)
+    city_carve(CITY_M_CASE, CITY_K_CASE, b, vec(-0.24, -0.03, -0.18), vec(0.24, 0.30, 0.18), 0.0048)
     city_carve(CITY_M_MIRRORS, CITY_K_MIRRORS, b, vec(-1.10, 0.92, 0.62), vec(1.10, 1.16, 0.82), 0.011)
 }

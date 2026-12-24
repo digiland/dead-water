@@ -115,7 +115,7 @@ fn sav_horn(mut m: SavTake, at: math.Mat4, k: f32) {
     sav_put(mut m, MG_BULB, at.mul(sav_at(0.0, 0.03, -0.082)).mul(math.Mat4.from_scale(vec(1.0 - 0.46 * k, 1.0 + 0.13 * k, 1.0 + 0.06 * k))), 0.0, 0.0, 0.0)
 }
 /// Where the horn is tied on the cart's bar, in the cart's own metres; its mouth looks out over the bed.
-fn sav_horn_tied(cart: math.Mat4) -> math.Mat4 { cart.mul(sav_at(-0.17, 0.905, -1.40)).mul(math.Mat4.from_rotation_y(-0.12)) }
+fn sav_horn_tied(cart: math.Mat4) -> math.Mat4 { cart.mul(sav_at(-0.17, SAV_BAR.y + 0.045, SAV_BAR.z + 0.01)).mul(math.Mat4.from_rotation_y(-0.12)) }
 
 /// The cart, standing at `at`, its wheels turned by `roll`; carrying `load` crates of mangoes.
 fn sav_cart(mut m: SavTake, at: math.Mat4, roll: f32, load: u32, horn: bool) {
@@ -159,10 +159,29 @@ fn sav_bus_at(m: SavTake, z: f32, x_off: f32) -> math.Mat4 {
     let d = pf.sub(pb).normalize_or_zero()
     sav_turn(vec(mid.x + x_off, mid.y, z), std.f32.atan2(d.x, d.z)).mul(math.Mat4.from_rotation_x(0.0 - std.f32.asin(d.y)))
 }
-fn sav_bounce(t: f32, k: f32) -> math.Mat4 {
-    let a = std.f32.sin(t * 9.1) * 0.5 + std.f32.sin(t * 14.7 + 1.0) * 0.3 + std.f32.sin(t * 23.0 + 2.0) * 0.12
-    let b = std.f32.sin(t * 6.3 + 0.7) * 0.6 + std.f32.sin(t * 11.9) * 0.4
-    sav_at(0.0, 0.016 * a * k, 0.0).mul(math.Mat4.from_rotation_z(0.012 * b * k)).mul(math.Mat4.from_rotation_x(0.006 * std.f32.sin(t * 8.0) * k))
+/// A road full of holes: every second or so the springs are hit, never quite as hard as before, and swing out again. `big` is
+/// the second of one hard bump. The bus, its load and everybody on it ask here, the slower parts for a moment a little earlier.
+fn sav_jolt(t: f32, big: f32) -> f32 {
+    let one = 1.12
+    let n = std.f32.floor(t / one)
+    let v = 0.0
+    for i in 0..3u32 {
+        let c = n - i.to_f32()
+        let r = (c + 400.0).to_u32()
+        let a = t - (c + 0.15 + 0.60 * rand(r * 3 + 1)) * one
+        if a > 0.0 { v += (0.30 + 0.70 * rand(r * 3 + 2)) * std.f32.exp(-5.0 * a) * std.f32.sin(17.0 * a) }
+    }
+    let a = t - big
+    if a > 0.0 { v += 1.7 * std.f32.exp(-4.5 * a) * std.f32.sin(16.0 * a) }
+    v
+}
+/// The body of the bus on its springs.
+fn sav_bounce(t: f32, k: f32) -> math.Mat4 { sav_bounce_on(t, k, -99.0) }
+fn sav_bounce_on(t: f32, k: f32, big: f32) -> math.Mat4 {
+    let sway = 0.011 * std.f32.sin(t * 2.3 + 0.7) + 0.006 * std.f32.sin(t * 3.9)
+    let hum = 0.0012 * std.f32.sin(t * 41.0) + 0.0009 * std.f32.sin(t * 57.0 + 1.0)
+    let up = sav_jolt(t, big)
+    sav_at(0.0, (0.034 * up + hum) * k, 0.0).mul(math.Mat4.from_rotation_z((sway + 0.010 * sav_jolt(t - 0.05, big)) * k)).mul(math.Mat4.from_rotation_x(0.009 * sav_jolt(t - 0.10, big) * k))
 }
 /// Dust thrown up behind something that drives: `at` says where it was `age` seconds ago.
 fn sav_trail(mut m: SavTake, t: f32, wide: f32, much: f32, last: f32, n: u32, at: Vec<math.Vec3>) {
@@ -302,8 +321,8 @@ fn sav_roadside(mut m: SavTake, b: SavBuilt) {
     sav_heap(mut m, sav_heap_place(), b.heap, b.wet)
     // Two crates on the table, two by it, the tin for the money.
     if b.crates > 0 { sav_crate(mut m, s.mul(sav_at(-0.70, 0.779, 0.36)).mul(math.Mat4.from_rotation_y(1.50)), SF_MANGO, 611) }
-    if b.crates > 1 { sav_crate(mut m, s.mul(sav_at(-0.55, 0.0, 0.98)).mul(math.Mat4.from_rotation_y(-0.10)), SF_MANGO, 677) }
-    if b.crates > 2 { sav_crate(mut m, s.mul(sav_at(0.12, 0.0, 1.0)).mul(math.Mat4.from_rotation_y(0.05)), SF_GREEN, 709) }
+    if b.crates > 1 { sav_crate(mut m, s.mul(sav_at(-0.64, 0.0, 0.98)).mul(math.Mat4.from_rotation_y(-0.10)), SF_MANGO, 677) }
+    if b.crates > 2 { sav_crate(mut m, s.mul(sav_at(-0.63, 0.262, 0.97)).mul(math.Mat4.from_rotation_y(0.06)), SF_GREEN, 709) }
     if b.crates > 3 { sav_put(mut m, MG_CRATE, s.mul(sav_at(0.85, 0.0, 0.95)).mul(math.Mat4.from_rotation_y(0.25)), 0.0, 0.0, 0.6) }
     sav_put(mut m, MG_TIN, s.mul(sav_at(0.62, 0.779, 0.12)), 0.0, 0.0, 0.0)
     sav_cart(mut m, sav_stall_cart(m), 0.7, if b.crates == 0 { 4 } else { 0 }, true)

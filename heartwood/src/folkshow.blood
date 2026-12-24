@@ -130,6 +130,68 @@ fn folk_show_bodies(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]
         eye = vec(0.0, 1.15, 7.5)
         fov = 14.6
     }
+    if n == 28 {
+        // Six people walk past the camera, one behind the other, near enough to judge the cloth.
+        for i in 0..6u64 {
+            let who = [FATHER, SON, CAPTAIN, RIVAL, DOCTOR, EXPLORER][i]
+            let beat = 0.92 + 0.03 * (i % 3).to_f32() + (if who == SON { 0.16 } else { 0.0 })
+            let far = (x.t + 0.35) * beat * folk_cycle(q.folk, who, 0.0) - 1.75 * i.to_f32() - 0.6
+            if far < -4.4 || far > 4.0 { continue }
+            people.push(Folk { who, hat: folk_hat_of(who), at: folk_at(vec(far, 0.0, 0.25 * (i % 2).to_f32()), 1.5708), does: WALK, phase: std.f32.fract((x.t + 0.35) * beat + 0.37 * i.to_f32()), act: Act { who, sweat: 0.05 }, detail: 1 })
+        }
+        aim = vec(-0.2, 0.92, 0.0)
+        eye = vec(1.6, 1.30, 6.2)
+        fov = 18.0
+    }
+    if n == 26 || n == 27 {
+        // For counting tears: one person at one moment of one movement, from four sides. The clock is 1000 times the person, 10 times the movement, and the moment.
+        // The second of the two is the same far out in the world, and must look no different.
+        let k = x.t.to_u64()
+        let who = k / 1000
+        let part = (k % 10).to_f32() / 8.0
+        for i in 0..4u64 {
+            let f = Folk { who, hat: folk_hat_of(who), at: folk_at(vec((i.to_f32() - 1.5) * 1.15, 0.0, 0.0), [0.4f32, 1.5708, 3.0, -1.9][i]), phase: part, act: Act { who, sweat: 0.0 }, detail: 3 }
+            match k / 10 % 100 {
+                0 => { f.does = WALK },
+                1 => { f.does = WALK; f.arms = PUSH },
+                2 => { f.does = RUN },
+                3 => { f.does = WALK; f.next = RUN; f.next_phase = part; f.blend = 0.5 },
+                4 => { f.does = CROUCH; f.amount = 0.125 + part },
+                5 => { f.does = SIT; f.amount = 0.30 + 0.03 * (k % 10).to_f32() },
+                6 => { f.does = DRIVE; f.phase = part * 2.0 - 1.0 },
+                7 => { f.does = KNEEL },
+                8 => { f.does = LIFT },
+                _ => {},
+            }
+            people.push(f)
+        }
+        aim = vec(0.0, 0.86, 0.0)
+        eye = vec(0.0, 1.15, 7.4)
+        fov = 14.6
+    }
+    if n == 24 {
+        // Sitting, from the front and from the side, two people to a picture; last the doctor, and the boy crouching.
+        let k = x.t.to_u64()
+        for i in 0..4u64 {
+            let who = [FATHER, SON, CAPTAIN, DRIVER, DOCTOR, SON, MASTER, CUSTOMER][k % 4 * 2 + i / 2]
+            let f = Folk { who, hat: folk_hat_of(who), at: folk_at(vec((i.to_f32() - 1.5) * 0.86, 0.0, 0.0), if i % 2 == 0 { 0.35 } else { 1.45 }), does: if who == DRIVER { DRIVE } else { SIT }, act: Act { who, sweat: 0.05 }, detail: 1 }
+            if k % 4 == 2 && who == SON { f.does = CROUCH }
+            people.push(f)
+        }
+        aim = vec(0.0, 0.72, 0.0)
+        eye = vec(0.0, 1.30, 6.5)
+        fov = 13.5
+    }
+    if n == 25 {
+        // Pushing something along: from the front, the side and behind.
+        for i in 0..5u64 {
+            let who = if i < 3 { FATHER } else { SON }
+            people.push(Folk { who, at: folk_at(vec((i.to_f32() - 2.0) * 0.92, 0.0, 0.0), [0.5f32, 1.5708, 2.7, 0.5, 1.5708][i]), does: WALK, phase: 0.05 + x.t * 0.25 + i.to_f32() * 0.05, arms: PUSH, reach: if who == SON { 0.80 } else { 0.0 }, act: Act { who, sweat: 0.05 }, detail: 1 })
+        }
+        aim = vec(0.0, 0.92, 0.0)
+        eye = vec(0.0, 1.25, 7.0)
+        fov = 15.5
+    }
     if n == 57 {
         // Thirty at once, some walking, some standing, some in other colours.
         for i in 0..30u64 {
@@ -184,6 +246,12 @@ fn folk_show_bodies(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]
             let who = [FATHER, SON, CAPTAIN, RIVAL, DOCTOR, EXPLORER][i]
             people.push(Folk { who, at: folk_at(vec((i.to_f32() - 2.5) * 1.5, 0.0, 0.0), 0.0), does: if k == 0 { STAND } else { if k < 9 { WALK } else { if k < 17 { RUN } else { CROUCH } } }, phase: part, amount: if k > 16 { (part * 8.0 + 1.0) / 8.0 } else { 0.0 }, act: Act { who }, detail: 1 })
         }
+    }
+    if n == 27 {
+        let far = vec(60.0, 3.0, -140.0)
+        for i in 0..people.len() { people[i].at = math.Mat4.from_translation(far).mul(people[i].at) }
+        eye = eye.add(far)
+        aim = aim.add(far)
     }
     let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye, aim, fov, lens: 0.0, focus: eye.distance(aim) }
     let c = run_camera(m, x, 0.0)
