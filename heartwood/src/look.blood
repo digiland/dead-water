@@ -253,7 +253,7 @@ void main(){ nn=vec3(0.);
 
 pub const FS_FUR: str = r#"
 in vec3 wp,tn; in float thin,along,rnd,sd; out vec4 o; in vec3 nn; uniform vec4 uHair; uniform float uCurl;
-void main(){ vec3 V=normalize(uEye-wp); vec3 C=uHair.rgb; const vec3 G=vec3(.245,.222,.196); float soak=1.-.46*uFurB.z; vec3 mean=mix(C,G,uFurB.x)*soak; float salt=step(.01,uFurB.x);
+void main(){ vec3 V=normalize(uEye-wp); vec3 C=uHair.rgb; const vec3 G=vec3(.245,.222,.196); float soak=1.-mix(.46,.20,step(.01,uFurB.x))*uFurB.z; vec3 mean=mix(C,G,uFurB.x)*soak; float salt=step(.01,uFurB.x);
   // Salt and pepper in soft steps: next to each other hairs differ a little, and tufts differ more.
   C=soak*mix(C,G,mix(uFurB.x,smoothstep(uFurB.x+.40,uFurB.x-.40,rnd),mix(1.,.55,salt))); C=mix(mean,C*mix(.84+.32*fract(rnd*13.7),.94+.12*fract(rnd*13.7),salt),sqrt(thin)); C*=mix(vec3(1.),vec3(1.9,1.65,1.35),uFurB.w*smoothstep(.35,.95,along)); lean=(fract(rnd*31.7)-.5)*mix(.17,.09,salt); vec3 c=hairShade(wp,normalize(tn),V,C,mix(uHair.a,.27,uFurB.z*.8),uFurB.z,nn); o=vec4(c*mix(mix(.42,uCurl>0.?.30:.62,salt),1.,smoothstep(0.,mix(.38,.55,salt),along))*(1.-mix(.38,.22,salt)*sd*sd),1.); }
 "#
@@ -334,10 +334,10 @@ in vec3 wp,wn,lp; in vec2 mt; out vec4 o; uniform float uDamp;
 void main(){
   vec3 N=normalize(wn),V=normalize(uEye-wp); if(dot(N,V)<0.) N=-N; float nv=max(dot(N,V),.05);
   if(mt.x>2.5){ vec3 R=reflect(-V,N),T=refract(-V,N,.75); vec3 c=envM(T,2.)*.8+envM(R,1.)*fres(.03,nv); for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; c+=Lc*min(ggx(max(dot(N,normalize(L+V)),0.),.08),20.)*.06; } o=vec4(c,1.); return; }
-  vec3 c; float ro=.6; vec3 q=lp;
+  vec3 c; float ro=.6; vec3 q=lp,worked=bump(N,q,noise(q*3.).a*.010-.02*exp(-pow(abs((fract(q.y*1.1)-.5)/.03),2.)));
   if(mt.x<.5){ c=vec3(.16,.095,.045)*(.7+.6*noise(q*vec3(3.,.4,3.)).r); ro=.45; }
   else if(mt.x<1.5){ float bar=noise(vec3(q.y*1.3+abs(mt.y)*.35,.2,.7)).r; c=mix(vec3(.23,.20,.16),vec3(.050,.036,.026),smoothstep(.46,.54,bar)*.62); c*=.75+.45*step(.0,sin(mt.y*160.+q.y*240.)); if(mt.y<.05) c=vec3(.30,.26,.2); ro=.7; }
-  else { c=vec3(.075,.036,.017)*(.6+.9*noise(q*1.6).r); N=bump(N,q,noise(q*3.).a*.010-.02*exp(-pow(abs((fract(q.y*1.1)-.5)/.03),2.))); ro=.42; }
+  else { c=vec3(.075,.036,.017)*(.6+.9*noise(q*1.6).r); N=worked; ro=.42; }
   float vane=step(.5,mt.x)*step(mt.x,1.5); c*=mix(1.,mix(.55,.85,vane),uDamp); ro=mix(ro,.30,uDamp); float a=ro*ro; vec3 r=vec3(0.); for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.02,.06),nl=dot(N,L); float th=mt.x>.5&&mt.x<1.5?max(-nl,0.)*.9:0.; nl=max(nl,0.); r+=Lc*s*(c/PI*(nl+th)+nl*ggx(max(dot(N,normalize(L+V)),0.),a)*smithv(max(nl,.05),nv,a)*fres(.04,max(dot(V,normalize(L+V)),0.))); }
   for(int i=0;i<8;i++) r+=c/PI*envM(uSkyD[i].xyz,5.)*max(dot(N,uSkyD[i].xyz),0.)*lit(i+2,wp,.03,.06)*uSkyD[0].w*(1.+1.2*vane); o=vec4(r,1.);
 }

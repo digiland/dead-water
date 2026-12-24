@@ -799,7 +799,9 @@ fn frog_flesh(p: FrogPose, rig: FrogRig, g: FrogLand, mut own: [f32]) {
 /// each with its own shadows, and light soaking through thin things. Depths here are in centimetres.
 const FROG_LIGHT: str = r#"
 const float DEEP=4.;
-uniform float uCloud;
+uniform float uCloud; uniform vec4 uPool;
+// Seen through the puddle: colour drains into murk the deeper it lies. `uPool`: on, level, and 1 while drawing the mirror, which must not show what is under water.
+vec3 drown(vec3 c,vec3 p){ if(uPool.x<.5||p.y>uPool.y) return c; vec3 k=exp((p.y-uPool.y)*vec3(1.45,.95,1.55)); return mix(vec3(.010,.022,.013)*(uKeyCol*.10+envM(vec3(0.,1.,0.),6.)),c,k); }
 float keyed(vec3 p,vec3 N,float soft){ return lit(0,p+N*.03,soft,.012); }
 vec3 soak(vec3 N,vec3 p,out float open){ vec3 a=vec3(0.); float s=0.,t=1e-4; for(int i=0;i<4;i++){ float nl=dot(N,uSkyD[i].xyz)*.5+.5; nl*=nl; float v=lit(i+2,p+N*.05,.03,.03); a+=envM(uSkyD[i].xyz,5.)*nl*mix(.10,1.,v); s+=v*nl; t+=nl; } open=s/t; return a*uSkyD[0].w; }
 // How much stands between p and the light, in centimetres.
@@ -811,15 +813,17 @@ vec3 gloss(vec3 N,vec3 V,float rough,float f0,float sh,float open,float cap){ fl
 const FS_FROG_SKIN: str = r#"
 in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; uniform vec4 uFrog;
 float seg(float a,float b,float x){ return smoothstep(a,b,x); }
-void main(){
+void main(){ if(uPool.z>.5&&wp.y<uPool.y) discard;
   vec3 V=normalize(uEye-wp),N=normalize(wn); vec3 p=rp,n=normalize(tg.xyz+1e-4); float ax=abs(p.x),limb=tg.w,web=tg2.x; if(web>.5&&dot(N,V)<0.) N=-N;
   vec4 n1=noise(p*.11+.3),n2=noise(p*.34+.1),n3=noise(p*1.3); float leg=smoothstep(-.8,-1.2,p.z); float brown=uFrog.x;
   // Colours, in order: back, flank, belly, hands and feet.
-  float end=limb*mix(seg(2.75,3.25,ax),seg(6.35,7.2,ax),leg); float up=n.y+.30*(n1.r-.5)+.10*(n2.r-.5);
+  float end=limb*mix(seg(2.75,3.25,ax),seg(6.35,7.2,ax),leg); float up=n.y+.30*(n1.r-.5)+.10*(n2.r-.5)+1.1*smoothstep(-2.35,-2.75,p.z)*uFrog.w;
   vec3 green=mix(vec3(.055,.270,.012),vec3(.150,.430,.022),seg(.25,.8,n1.r*.6+n2.g*.5)); green*=.82+.30*n3.r; vec3 cream=vec3(.74,.70,.52)*(.9+.2*n2.r); vec3 blue=vec3(.030,.070,.26); vec3 orange=mix(vec3(.80,.20,.018),vec3(.88,.36,.05),n2.r);
   float bar=smoothstep(.30,.62,sin(p.z*6.2+2.5*n1.r+p.y*1.2)*.5+.5); float flank=smoothstep(.16,-.02,up)*smoothstep(-.80,-.50,up)*smoothstep(.75,.35,p.z)*smoothstep(-2.7,-2.1,p.z); vec3 side=mix(blue,vec3(.80,.62,.16),bar*.85);
   vec3 trunk=mix(cream,green,seg(-.18,.06,up)); trunk=mix(trunk,side,flank);
   float strip=seg(mix(.05,.35,seg(.8,1.6,ax)*(1.-leg)),.62,up+.15*seg(3.3,4.,ax)*leg); vec3 lc=mix(mix(cream*vec3(1.,.72,.45),blue,smoothstep(-.7,-.1,up)*seg(6.4,5.2,ax)),orange,seg(.2,.75,n1.g)*.35+.25); lc=mix(lc,green,strip*(1.-end)); lc=mix(lc,orange,end);
+  // The bent knee is green all round, or the blue and orange meet there as a purple knob.
+  float kn=exp(-pow(abs((ax-3.15)/.62),4.))*leg*uFrog.w; lc=mix(lc,mix(green,orange,.10+.25*seg(.2,-.7,up)),kn);
   vec3 c=mix(trunk,lc,smoothstep(.15,.75,limb));
   if(brown>0.){ float bl=smoothstep(.47,.56,noise(p*.17+.55).r+.10*(n2.r-.5)); vec3 b0=mix(vec3(.33,.185,.060),vec3(.20,.085,.022),bl); b0=mix(b0,vec3(.46,.30,.10),smoothstep(.05,.0,abs(ax-.62-.1*n1.r))*smoothstep(1.4,.6,p.z)*.6*(1.-limb)); float band=smoothstep(.17,.09,abs(p.y-.10-.05*p.z))*smoothstep(-.7,.1,p.z)*smoothstep(.45,.8,ax)*(1.-limb); b0=mix(b0,vec3(.050,.022,.008),band*.9); b0*=.8+.4*n3.r; vec3 bb=mix(cream*vec3(.95,.85,.65),b0,seg(-.30,.05,up)); float cross_=limb*smoothstep(.35,.6,sin(ax*5.5+n1.r*3.))*.7; bb=mix(bb,vec3(.085,.036,.012),cross_*seg(-.1,.3,up)); bb=mix(bb,vec3(.42,.24,.085),end*.8); c=mix(c,bb,brown); }
   float h=0.;
@@ -831,13 +835,17 @@ void main(){
   // Fine grain on top, small bumps below.
   float fine=clamp(1.5-length(dFdx(p))*34.,0.,1.); h+=(noise(p*2.3).b-.4)*.012*fine*mix(.55,1.,seg(.1,-.4,n.y)*(1.-limb))+(noise(p*.6).r-.5)*.022;
   if(web>.5){ c=mix(vec3(.80,.24,.030),vec3(.70,.34,.08),brown*.7); h=0.; }
-  vec3 Nb=bump(N,wp,h); float wet=uFrog.y; float rough=mix(.42,.30,wet);
+  vec3 Nb=bump(N,wp,h); float wet=uFrog.y; float above=uPool.x>.5?wp.y-uPool.y:9.; c*=mix(.62,1.,seg(.10,.55,above+.25*(n2.r-.5))); wet=max(wet,seg(.6,.1,above)); float rough=mix(.42,.30,wet);
   float sh=keyed(wp,N,.006),open; vec3 amb=soak(Nb,wp,open); float nl=dot(Nb,uKey);
   // Light sinks in a little way and spreads: the edge of the shade is warm and soft, thin parts glow.
   vec3 wrap=vec3(.34,.22,.10); vec3 dif=max((nl+wrap)/(1.+wrap),0.)*max((nl+wrap)/(1.+wrap),0.)*mix(sh,1.,smoothstep(.1,-.25,nl)*0.); vec3 E=uKeyCol*dif*sh+amb;
+  // Hands in the frog's own shade still get what the leaf and the pale belly throw back.
+  E+=(amb*.9+uKeyCol*.075)*end*limb*(1.-sh)*(1.-brown)*(1.-uFrog.w);
   float th=web>.5?.05:deep(wp-N*.10,.010)+.05; vec3 thru=uKeyCol*exp(-th*vec3(2.6,3.2,7.5))*(.25+.75*max(-nl,0.))*(web>.5?1.3:.75); vec3 tint=sqrt(max(c,0.))*mix(vec3(1.,.72,.40),vec3(1.),.4);
   vec3 col=c*E/PI+c*tint*thru*.38; col*=mix(1.,.55+.45*open,.5);
   vec3 g=gloss(Nb,V,rough,.030,sh,open,30.)*.8; vec3 Nw=bump(N,wp,h*.45+(noise(p*.45+.2).g-.4)*.030); g+=gloss(Nw,V,mix(.30,.115,wet),.028,sh,open,60.)*mix(.35,1.,wet)*(.55+.6*n1.b); col+=g*(web>.5?.5:.8);
+  // Where the skin leaves the water, the water climbs it a little and shines.
+  col=drown(col,wp); col+=(envM(normalize(vec3(V.x*-.4,1.,V.z*-.4)),3.)*.08+gloss(normalize(N+vec3(0.,1.2,0.)),V,.16,.03,sh,1.,20.)*.2)*exp(-pow(abs((above-.02)/.045),2.))*(1.-.85*limb);
   o=vec4(col,uFrog.z);
 }
 "#
@@ -845,44 +853,72 @@ void main(){
 /// Eyes: a red or gold iris, an upright slit, and the gold-netted lower lid that slides up over it.
 const FS_FROG_EYE: str = r#"
 in vec3 wp,wn,lp; in mat3 fr; out vec4 o; uniform vec4 uIris,uFrog; uniform vec3 uHeadUp;
-void main(){
+void main(){ if(uPool.z>.5&&wp.y<uPool.y) discard;
   vec3 V=normalize(uEye-wp),N=normalize(wn),q=normalize(lp); vec3 vl=transpose(fr)*V; float sh=keyed(wp,N,.006),open; vec3 amb=soak(N,wp,open);
   float lid=uIris.w; float edge=mix(-1.08,1.10,lid)-.22*q.x*q.x*(1.-lid)+.10*q.x*q.x*lid; float f=q.y-edge;
   // The iris lies a little below the clear front of the eye.
   vec2 e=q.xy-vl.xy*.16*smoothstep(0.,.6,q.z); float r=length(e),a=atan(e.y,e.x); float pw=uIris.y; vec2 pq=vec2(abs(e.x)/pw,abs(e.y)/.66); float pu=pq.x+pq.y*pq.y;
   float str=noise(vec3(cos(a),sin(a),r*.35)*.42+.3).r,fin=noise(vec3(cos(a)*1.3,sin(a)*1.3,r*.8)).g; vec3 red=mix(vec3(.36,.006,.004),vec3(.78,.060,.010),smoothstep(.3,.75,str*.6+fin*.4)); vec3 gold=mix(vec3(.26,.105,.018),vec3(.72,.42,.085),smoothstep(.3,.7,str*.5+fin*.5)); vec3 c=mix(red,gold,uIris.x); c*=mix(1.,.18,smoothstep(.66,.98,r)); c*=1.+.7*smoothstep(.30,.0,abs(pu-1.18))*(.4+uIris.x); c=mix(c,vec3(.002),smoothstep(1.10,.96,pu));
   float k=.35+.65*max(dot(N,uKey)*.5+.5,0.); vec3 E=uKeyCol*sh*max(dot(N,uKey)*.65+.35,0.)+amb*2.2; c*=E/PI*1.5; c*=1.-.65*smoothstep(-.35,.95,q.y)*.5;
-  if(f<0.&&lid>.001){ vec4 nn=noise(q*.30+.2); float net=smoothstep(.12,.02,abs(noise(q*.62+.6).r-.5))*.85+smoothstep(.12,.03,abs(noise(q*.95+.2).r-.5))*.45; net=clamp(net,0.,1.); vec3 m=mix(vec3(.26,.30,.075),vec3(.80,.58,.16),net)*mix(vec3(1.),vec3(.8,.55,.35),uIris.x); vec3 mc=m*(E/PI+.25*uKeyCol*sh*max(-dot(N,uKey),0.)); c=mix(c*vec3(.55,.50,.30)+mc*.45,mc,.70+.28*net); c*=1.-.35*smoothstep(-.10,.0,f); c+=mc*.6*smoothstep(-.045,-.015,f); }
+  if(f<0.&&lid>.001&&uFrog.w>.5){
+    // Half clear, so the eye still glows through, with a net of fine gold threads in it.
+    float v1=abs(noise(q*.95+.6).r-.5),v2=abs(noise(q*1.55+.2).g-.5),v3=abs(noise(q*.42+.9).r-.5); float net=clamp(smoothstep(.055,.010,v1)*.75+smoothstep(.050,.008,v2)*.45+smoothstep(.030,.006,v3)*.9,0.,1.);
+    vec3 lt=E/PI+.30*uKeyCol*sh*max(-dot(N,uKey),0.); vec3 film=mix(vec3(.30,.27,.10),vec3(.34,.20,.09),uIris.x)*lt,gold2=vec3(1.05,.70,.20)*lt; float turned=1.-clamp(dot(N,V),0.,1.);
+    c=c*vec3(.80,.62,.36)*(1.-.35*turned)+film*(.42+.5*turned); c=mix(c,gold2,net*.62); c*=1.-.30*smoothstep(-.10,.0,f); c+=gold2*.55*smoothstep(-.045,-.015,f); }
+  else if(f<0.&&lid>.001){ vec4 nn=noise(q*.30+.2); float net=smoothstep(.12,.02,abs(noise(q*.62+.6).r-.5))*.85+smoothstep(.12,.03,abs(noise(q*.95+.2).r-.5))*.45; net=clamp(net,0.,1.); vec3 m=mix(vec3(.26,.30,.075),vec3(.80,.58,.16),net)*mix(vec3(1.),vec3(.8,.55,.35),uIris.x); vec3 mc=m*(E/PI+.25*uKeyCol*sh*max(-dot(N,uKey),0.)); c=mix(c*vec3(.55,.50,.30)+mc*.45,mc,.70+.28*net); c*=1.-.35*smoothstep(-.10,.0,f); c+=mc*.6*smoothstep(-.045,-.015,f); }
   else c*=mix(1.,.55,smoothstep(.12,.0,f)*step(.01,lid));
   vec3 R=reflect(-V,N); float nv=clamp(dot(N,V),.04,1.); vec3 g=envM(R,1.6)*fres(.032,nv)*mix(.35,1.,open)*1.5; vec3 H=normalize(uKey+V); float nl=max(dot(N,uKey),0.); g+=uKeyCol*sh*nl*min(ggx(max(dot(N,H),0.),.012)*smithv(max(nl,.02),nv,.012),90.)*fres(.03,max(dot(V,H),0.));
   // A window of open sky, which gives a living eye its spark.
   vec3 sd=normalize(cross(uHeadUp,V)); vec2 hh=vec2(dot(R,sd),R.y); g+=uIris.z*vec3(.80,.95,1.)*smoothstep(1.,.70,length((hh-vec2(.22,.62))/vec2(.20,.15)))*(.4+.6*open);
-  o=vec4(c+g,uFrog.z);
+  o=vec4(drown(c+g,wp),uFrog.z);
 }
 "#
 
-/// Water: beads, drips and splashes, each a small lens that shows the forest upside down.
+/// Water: beads, drips and splashes. `rr` is how wide one is, `mid` its middle.
+const VS_FROG_DROP: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt;
+uniform mat4 uProj; out vec3 wp,wn,lp; out mat3 fr; flat out vec3 mid; flat out float rr;
+void main(){ vec4 w=aAt*vec4(aPos,1.); wp=w.xyz; fr=mat3(normalize(aAt[0].xyz),normalize(aAt[1].xyz),normalize(aAt[2].xyz)); wn=fr*aN; lp=aPos; mid=aAt[3].xyz; rr=length(aAt[0].xyz); gl_Position=uProj*w; }
+"#
+
+/// Each drop is a clear lens. A bead that clings shows what it sits on, bent, dark on the side the
+/// light comes from and bright across from it, where the light gathers. A free one holds the whole
+/// picture behind it upside down. `uBase.x` is 1 for clinging, `uBase.y` how flat they sit.
 const FS_FROG_DROP: str = r#"
-in vec3 wp,wn,lp; in mat3 fr; out vec4 o; uniform vec4 uFrog; uniform vec4 uBase;
+in vec3 wp,wn,lp; in mat3 fr; flat in vec3 mid; flat in float rr; out vec4 o; uniform vec4 uFrog,uBase; uniform sampler2D uScene; uniform mat4 uProj;
+vec2 scr(vec3 p){ vec4 q=uProj*vec4(p,1.); return clamp(q.xy/q.w*.5+.5,.004,.996); }
 void main(){
-  vec3 V=normalize(uEye-wp),N=normalize(wn); float nv=clamp(dot(N,V),.03,1.); vec3 T=refract(-V,N,.75); vec3 n2=normalize(reflect(N,T)+T*.2); vec3 T2=refract(T,-n2,1.2); if(dot(T2,T2)<.1) T2=T; T2=normalize(mix(T,T2,.7)); float sh=lit(0,wp+N*.06,.01,.03);
-  vec3 seen=envM(T2,2.2)*1.05; float inner=clamp(.5-.62*dot(N,uKey),0.,1.); inner*=inner; seen=mix(seen,uBase.rgb*(uKeyCol*(.05+.75*inner)*(.35+.65*sh)+envM(vec3(0.,1.,0.),5.)*.9)*(1.-.5*pow(abs(1.-nv),2.)),smoothstep(.45,-.25,T2.y)*uBase.w); float sun=max(dot(T2,uKey),0.); vec3 c=seen*.93+uKeyCol*sh*(pow(abs(sun),10.)*.16+pow(abs(sun),70.)*2.2)*mix(vec3(1.),uBase.rgb*3.+.2,.35*uBase.w);
-  vec3 R=reflect(-V,N); c=mix(c,envM(R,1.4)*1.3,fres(.02,nv)); vec3 H=normalize(uKey+V); c+=uKeyCol*sh*min(ggx(max(dot(N,H),0.),.02)*.25,80.)*fres(.02,max(dot(V,H),0.))*step(0.,dot(N,uKey));
-  o=vec4(c,uFrog.z); if(uFrog.w>0.){ float k=uFrog.w*nv; o=vec4(c*(1.-k),k); }
+  vec3 V=normalize(uEye-wp),N=normalize(wn); float nv=clamp(dot(N,V),.03,1.),sh=lit(0,wp+N*.06,.01,.03); vec3 T=refract(-V,N,.75),R=reflect(-V,N),c;
+  if(uBase.x>.5){
+    vec3 up=fr[1]; float h=max(dot(wp-mid,up)+.30*rr*uBase.y,0.); vec3 hit=wp+T*min(h/max(-dot(T,up),.30),rr*1.6);
+    vec3 side=normalize(-uKey+up*dot(uKey,up)+1e-4); float x=dot(hit-mid,side)/rr; vec3 seen=min(textureLod(uScene,scr(hit),0.).rgb,vec3(6.));
+    c=seen*mix(.42,1.05,smoothstep(-.85,.05,x)); float pool=smoothstep(.12,.85,x)*smoothstep(0.,.35,h/rr+.15); c+=(seen*1.5+vec3(.016,.018,.012)*uKeyCol)*pool*(.30+.70*sh); c*=mix(.55,1.,smoothstep(.05,.50,nv));
+  } else {
+    vec3 rt=normalize(cross(vec3(0.,1.,0.),V)),ut=cross(V,rt); vec2 a=vec2(dot(N,rt),dot(N,ut)); float l2=dot(a,a); vec2 at=scr(mid)-a*(.35+.65*l2)*vec2(.11,.24);
+    c=min(textureLod(uScene,clamp(at,.01,.99),0.).rgb,vec3(6.))*mix(.22,1.18,smoothstep(.02,.62,nv)); c+=uKeyCol*sh*pow(max(dot(normalize(mix(T,-N,.35)),uKey),0.),14.)*.35;
+  }
+  c=mix(c,min(envM(R,1.6)*1.4,vec3(5.)),fres(.02,nv)*.8); vec3 H=normalize(uKey+V); c+=uKeyCol*sh*min(ggx(max(dot(N,H),0.),.03)*.25,24.)*fres(.03,max(dot(V,H),0.))*step(0.,dot(N,uKey));
+  // The bright patch of sky every wet thing carries.
+  vec3 sd=normalize(cross(vec3(0.,1.,0.),V)); c+=vec3(.75,.90,.92)*smoothstep(1.,.55,length((vec2(dot(R,sd),R.y)-vec2(.18,.66))/vec2(.24,.17)))*.55;
+  o=vec4(c,uFrog.z);
 }
 "#
 
-/// A thin sheet of flung water: nearly clear face on, bright where it turns edge on and at its lip.
+/// A thin sheet of flung water: clear face on, bright where it turns edge on, with holes that open and
+/// spread until only the rim is left. `tg`: height up the sheet, way round it, and 1 on the rim.
 const FS_FROG_SHEET: str = r#"
-in vec3 wp,wn; in vec4 tg; out vec4 o; uniform vec4 uFrog;
+in vec3 wp,wn; in vec4 tg; out vec4 o; uniform vec4 uFrog; uniform sampler2D uScene; uniform vec2 uSize;
 void main(){
-  // The lip tears into fingers as it is thrown out; a round bead of water runs along the torn edge.
-  float a=tg.y*6.28318,f=.5+.5*sin(a*19.+2.2*sin(a*5.)+1.3*sin(a*2.)),cut=mix(1.,.60+.40*pow(abs(f),1.8),uFrog.x),lip=tg.x; if(lip>cut) discard;
-  float bead=smoothstep(cut-.13,cut-.05,lip),side=(lip-cut+.065)/.065;
-  vec3 V=normalize(uEye-wp),N=normalize(wn); if(dot(N,V)<0.) N=-N; vec4 n1=noise(vec3(wp.xy*.10,wp.z*.10+uTime*.3)); N=normalize(N+(n1.rgb-.5)*.7+vec3(0.,1.,0.)*clamp(side,-1.,1.)*bead*.9);
-  float nv=clamp(dot(N,V),.10,1.),F=clamp(fres(.022,nv)*1.2,0.,1.); vec3 R=reflect(-V,N),H=normalize(uKey+V),B=refract(-V,N,.75);
-  vec3 c=envM(R,.6)*F+envM(B,1.6)*(.12+.40*bead)+envM(vec3(0.,1.,0.),5.)*(.10+.30*bead)*smoothstep(.3,.75,n1.a)+uKeyCol*min(ggx(max(dot(N,H),0.),.05)*.25,14.)*fres(.022,max(dot(V,H),0.))+uKeyCol*pow(max(dot(-V,uKey),0.),3.)*.05*(1.+2.*bead);
-  float fade=uFrog.w; o=vec4(c*fade,1.-fade*clamp(F*.8+.08+.35*bead,0.,1.));
+  float a=tg.y*6.28318,rim=tg.z; vec4 n0=noise(vec3(cos(a)*.13,sin(a)*.13,tg.x*.07+.2)); float hole=n0.r-mix(.02,.66,uFrog.x)*mix(.72,1.,tg.x); if(rim<.5&&hole<0.) discard;
+  // The rim parts between its beads, which go on as drops. (The same sum as frog_crown_bead.)
+  float bd=(.5+.5*sin(a*23.+1.7*sin(a*3.+.4)+1.1*sin(a*7.)))*(.45+.55*(.5+.5*sin(a*9.+2.*sin(a*2.)))); if(rim>.5&&bd<uFrog.y) discard;
+  float torn=rim>.5?0.:smoothstep(.035,.0,hole)*smoothstep(.0,.2,uFrog.x);
+  vec3 V=normalize(uEye-wp),N=normalize(wn); if(dot(N,V)<0.) N=-N; vec4 n1=noise(vec3(wp.xy*.05,wp.z*.05+uTime*.2)); if(rim<.5) N=normalize(N+(n1.rgb-.5)*.55);
+  float nv=clamp(dot(N,V),.04,1.),F=clamp(fres(.022,nv),0.,1.); vec3 R=reflect(-V,N),H=normalize(uKey+V),rt=normalize(cross(vec3(0.,1.,0.),V)),ut=cross(V,rt); vec2 b=vec2(dot(N,rt),dot(N,ut));
+  vec3 seen=min(textureLod(uScene,clamp(gl_FragCoord.xy/uSize-b*mix(vec2(.012,.024),vec2(.035,.075),rim),.004,.996),0.).rgb,vec3(6.));
+  vec3 sky=min(envM(R,2.2)*.95,vec3(1.)); vec3 c=seen*mix(1.,mix(.35,1.1,smoothstep(.05,.6,nv)),rim)*(1.-F)*mix(.94,1.,rim)+sky*F*1.5+envM(vec3(0.,1.,0.),5.)*uSkyD[0].w*.026*mix(.6+.8*n1.a,.5,rim); c+=(sky*.25+.018*uKeyCol)*torn*(1.-.8*uFrog.x); c+=uKeyCol*min(ggx(max(dot(N,H),0.),.05)*.25,mix(6.,5.,rim))*fres(.022,max(dot(V,H),0.)); c+=uKeyCol*pow(max(dot(-V,uKey),0.),3.)*.035*max(rim,torn);
+  vec3 q=vec3(dot(R,rt),R.y,0.); c+=vec3(.75,.90,.92)*smoothstep(1.,.5,length((q.xy-vec2(.18,.62))/vec2(.26,.20)))*mix(.10,.14,rim);
+  float fade=uFrog.w; o=vec4(c*fade,1.-fade);
 }
 "#
 
@@ -909,8 +945,8 @@ void main(){
 
 /// Bark, stone and mud. `uLand`: which of them, how wet, moss.
 const FS_FROG_LAND: str = r#"
-in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; uniform vec4 uLand,uFrog,uPool;
-void main(){
+in vec3 wp,wn,rp; in vec4 tg,tg2; out vec4 o; uniform vec4 uLand,uFrog;
+void main(){ if(uPool.z>.5&&wp.y<uPool.y) discard;
   vec3 V=normalize(uEye-wp),N=normalize(wn); vec3 p=rp; vec4 n1=noise(p*.045+.1),n2=noise(p*.13+.4),n3=noise(p*.42); vec3 c; float h,ro=.7; float mossy=tg.x; float wet=uLand.y;
   if(uLand.x<.5){
     vec3 g=vec3(p.x*.035,p.y*.16,p.z*.16); float r1=noise(g+vec3(n1.r*.08)).r,r2=noise(g*2.7+.3).g,r3=noise(vec3(p.x*.12,p.yz*.6)).r; float ridge=smoothstep(.25,.7,r1*.55+r2*.5); h=ridge*.16+r3*.05+n3.b*.02; c=mix(vec3(.020,.013,.008),vec3(.135,.090,.052),ridge*(.5+.6*r3)); c=mix(c,vec3(.10,.115,.075),smoothstep(.55,.72,n2.r)*.55*ridge); }
@@ -928,9 +964,11 @@ void main(){
 
 /// Moss: short shoots, each a tapering ribbon, two cells in the table.
 const VS_FROG_MOSS: str = r#"
-invariant gl_Position; uniform mat4 uProj; uniform vec3 uEye; uniform sampler2D uFur; uniform float uPx,uTime; uniform vec4 uMoss; uniform vec4 uStirV[2]; out vec3 wp,tn; out float along,rnd,sd;
+invariant gl_Position; uniform mat4 uProj; uniform vec3 uEye; uniform sampler2D uFur; uniform float uPx,uTime; uniform vec4 uMoss; uniform vec4 uStirV[2],uKickV[2],uPressV[10]; out vec3 wp,tn; out float along,rnd,sd;
 void main(){ int w=textureSize(uFur,0).x/2,i=gl_InstanceID; ivec2 at=ivec2(i%w*2,i/w); vec4 a=texelFetch(uFur,at,0),b=texelFetch(uFur,at+ivec2(1,0),0); int j=gl_VertexID/2; float s=float(j)/uMoss.x; sd=float(gl_VertexID&1)*2.-1.;
-  float L=length(b.xyz); vec3 d=b.xyz/max(L,1e-4); vec3 bend=vec3(sin(a.w*91.),-.55-.4*fract(a.w*7.),cos(a.w*57.))*.55; vec3 p=a.xyz+b.xyz*s+bend*L*s*s; for(int k=0;k<2;k++){ vec4 q=uStirV[k]; if(q.z>0.) p+=vec3(sin(q.z*52.+a.w*6.),.35*sin(q.z*44.+a.w*9.),cos(q.z*47.+a.w*5.))*L*s*s*.55*exp(-q.z*5.)*smoothstep(q.w,0.,distance(a.xz,q.xy)); } vec3 t=normalize(d+2.*bend*s); vec3 V=normalize(uEye-p),x=normalize(cross(t,V)); float px=distance(uEye,p)*uPx; float ww=max(b.w*(1.-.7*s*s)*(1.+.45*sin(s*21.+a.w*40.)),px*.9); wp=p; tn=t; along=s; rnd=a.w; gl_Position=uProj*vec4(p+x*sd*ww*.5,1.); }
+  // Laid flat under hands, feet and belly; it springs up again when they go.
+  float pr=0.; for(int k=0;k<10;k++){ vec4 q=uPressV[k]; if(q.w!=0.) pr+=q.w*smoothstep(q.z,q.z*.45,distance(a.xz,q.xy)); } b.y*=1.-.80*clamp(pr,-.45,1.); b.xyz*=1.-.30*clamp(pr,-.45,1.);
+  float L=length(b.xyz); vec3 d=b.xyz/max(L,1e-4); vec3 bend=vec3(sin(a.w*91.),-.55-.4*fract(a.w*7.),cos(a.w*57.))*.55; vec3 p=a.xyz+b.xyz*s+bend*L*s*s; for(int k=0;k<2;k++){ vec4 q=uStirV[k]; if(q.z>0.) p+=vec3(sin(q.z*52.+a.w*6.),.35*sin(q.z*44.+a.w*9.),cos(q.z*47.+a.w*5.))*L*s*s*.55*exp(-q.z*5.)*smoothstep(q.w,0.,distance(a.xz,q.xy)); vec4 h=uKickV[k]; if(h.w>0.) p+=(h.xyz*h.w+vec3(0.,-.4*h.w,0.))*L*s*s*smoothstep(q.w*.9,q.w*.2,distance(a.xz,q.xy)); } vec3 t=normalize(d+2.*bend*s); vec3 V=normalize(uEye-p),x=normalize(cross(t,V)); float px=distance(uEye,p)*uPx; float ww=max(b.w*(1.-.7*s*s)*(1.+.45*sin(s*21.+a.w*40.)),px*.9); wp=p; tn=t; along=s; rnd=a.w; gl_Position=uProj*vec4(p+x*sd*ww*.5,1.); }
 "#
 
 const FS_FROG_MOSS: str = r#"
@@ -941,17 +979,26 @@ void main(){ vec3 V=normalize(uEye-wp),T=normalize(tn); vec3 n=normalize(V-T*dot
 /// The forest behind, far out of focus: great soft leaves, some with the sun through them, and discs
 /// of light from wet edges. Drawn once a frame.
 const FS_FROG_BACK: str = r#"
-in vec2 uv; out vec4 o; uniform mat4 uInv; uniform vec4 uBlur,uDim; uniform vec3 uTint;
+in vec2 uv; out vec4 o; uniform mat4 uInv; uniform vec4 uBlur,uDim,uWoods; uniform vec3 uTint;
 float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+// Trees and leaves as a wide-open lens leaves them: trunks fading into mist, then sprays of leaves, nearer ones larger and softer.
+vec3 woods(vec3 c,vec2 at,vec3 d){
+  float sd=uWoods.y,sun=max(dot(d,uKey),0.); vec3 mist=c*mix(.7,2.0,smoothstep(.38,.62,noise(vec3(at.x*.030+sd,at.y*.016,.4)).r))+uTint*uDim.x*vec3(.10,.15,.095)*exp(-pow(abs((at.y-.03)/.22),2.))*smoothstep(.36,.60,noise(vec3(at.x*.045+sd,.1,.9)).r+.05); c=mist;
+  for(int l=0;l<3;l++){ float fl=float(l),m=7.5-2.2*fl,x=at.x*m+fl*3.71+sd*5.,id=floor(x),r1=h1(vec2(id,fl+sd)),r2=h1(vec2(id,fl+sd+4.)); if(r1<.30) continue; float w=(.10+.15*r2)*(1.+.25*smoothstep(.0,-.25,at.y)),so=.07+.03*fl; float e=fract(x)-.5+(r2-.5)*.30+at.y*(r1-.65)*.9+.10*sin(at.y*7.+r1*20.); float t=smoothstep(w+so,w-so,abs(e)); vec3 bark=mix(vec3(.012,.016,.010)*(1.+2.*smoothstep(-w,w,e)),mist*.55,.50-.24*fl); c=mix(c,bark,t*(.90+.03*fl)); }
+  for(int l=0;l<4;l++){ float fl=float(l),s=.050+.026*fl; vec2 g=at/s+fl*7.3+sd*3.,id=floor(g); float so=.060+.035*fl;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); vec2 ce=(q+.5-fl*7.3-sd*3.)*s; float spray=smoothstep(.44,.60,noise(vec3(ce*.050+fl*.31+sd,.7)).r+.10*smoothstep(-.02,-.22,ce.y)+.06*smoothstep(.06,.20,ce.y))*.85; float r1=h1(q+fl),r2=h1(q+3.1),r3=h1(q+9.7); if(r3>spray) continue; vec2 p=g-q-.5-(vec2(r1,r2)-.5)*.9; float th=(noise(vec3(ce*.03,.2+fl*.1)).g-.5)*7.+(r2-.5)*1.4-.5; p=vec2(p.x*cos(th)+p.y*sin(th),p.y*cos(th)-p.x*sin(th)); float L=.62+.40*r1,u=p.x/L,w=.27*(1.-.30*u)*sqrt(max(1.-u*u,0.)); float cov=smoothstep(so,-so,abs(p.y-.10*u*u)-w)*smoothstep(1.25,.55,abs(u)); float hit=(.12+.88*smoothstep(.35,.95,h1(q+5.5)))*smoothstep(.42,.58,noise(vec3(ce*.045+.5,sd)).r+.12*sun)*(.45+1.1*sun); vec3 lc=mix(vec3(.014,.034,.010)*(1.+.8*r1),vec3(.26,.46,.055)*uDim.x,hit); c=mix(c,lc*(uTint*3.2),cov*(.74-.07*fl)); } }
+  return c;
+}
 void main(){
   vec4 a=uInv*vec4(uv*2.-1.,-1.,1.),b=uInv*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(b.xyz/b.w-a.xyz/a.w); vec4 m0=uInv*vec4(0.,0.,-1.,1.),m1=uInv*vec4(0.,0.,1.,1.); vec3 f=normalize(m1.xyz/m1.w-m0.xyz/m0.w); vec3 wide=normalize(f+(d-f*dot(d,f))*uBlur.w);
   vec3 c=envM(wide,uBlur.x)*.6+envM(wide,uBlur.x+1.4)*.4; c*=uTint; float az=atan(d.x,d.z),el=asin(clamp(d.y,-1.,1.)); float a0=atan(f.x,f.z); az=a0+mod(az-a0+PI,2.*PI)-PI; vec2 at=vec2(az,el);
+  if(uWoods.x>.5) c=woods(c,vec2(az-a0,el),d); else {
   // Leaves, back to front, each a pointed oval with a soft edge.
   for(int l=0;l<3;l++){ float fl=float(l),s=.34+.20*fl; vec2 g=at/s+fl*7.3+uBlur.y,id=floor(g);
     for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); float r1=h1(q+fl),r2=h1(q+3.1),r3=h1(q+9.7); if(r3>.62) continue; vec2 p=(g-q-.5-(vec2(r1,r2)-.5)*.7); float th=(r2-.5)*2.6+.6; p=vec2(p.x*cos(th)+p.y*sin(th),p.y*cos(th)-p.x*sin(th)); float L=.62+.35*r1,u=p.x/L; float w=.20*(1.-.35*u)*sqrt(max(1.-u*u,0.)); float sf=.085+.05*fl; float cov=smoothstep(sf,-sf,abs(p.y-.12*u*u)-w)*smoothstep(1.12,.70,abs(u)); float sun=pow(max(dot(d,uKey),0.),2.); float litv=step(.45,h1(q+5.5))*(.25+1.2*sun); vec3 lc=mix(vec3(.010,.026,.007),vec3(.17,.33,.030)*uDim.x,litv*(.55+.45*smoothstep(-.2,.2,p.y))); lc*=1.-.35*smoothstep(.05,.0,abs(p.y-.12*u*u)); c=mix(c,lc*uTint,cov*(.60-.10*fl)); } }
   // Discs.
   for(int l=0;l<3;l++){ float s=uDim.y*(.6+.5*float(l)); vec2 g=at/s+float(l)*17.3,id=floor(g);
-    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); vec2 ce=(q+.5+(vec2(h1(q),h1(q+7.7))-.5)*.9-float(l)*17.3)*s; vec3 dc=vec3(cos(ce.y)*sin(ce.x),sin(ce.y),cos(ce.y)*cos(ce.x)); float sun=max(dot(dc,uKey),0.); if(h1(q+11.3)>uDim.z*(.22+.9*sun*sun)) continue; float r=length((at-ce)/s)/(.26+.20*h1(q+3.1)); c+=mix(vec3(.55,.85,.30),vec3(1.,.90,.62),.3+.7*h1(q+2.2))*uTint*uDim.w*smoothstep(1.,.88,r)*(.80+.25*smoothstep(.5,.96,r))*(.15+.85*h1(q+5.)*h1(q+5.)); } }
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 q=id+vec2(x,y); vec2 ce=(q+.5+(vec2(h1(q),h1(q+7.7))-.5)*.9-float(l)*17.3)*s; vec3 dc=vec3(cos(ce.y)*sin(ce.x),sin(ce.y),cos(ce.y)*cos(ce.x)); float sun=max(dot(dc,uKey),0.); if(h1(q+11.3)>uDim.z*(.22+.9*sun*sun)) continue; float r=length((at-ce)/s)/(.26+.20*h1(q+3.1)); c+=mix(vec3(.55,.85,.30),vec3(1.,.90,.62),.3+.7*h1(q+2.2))*uTint*uDim.w*smoothstep(1.,.88,r)*(.80+.25*smoothstep(.5,.96,r))*(.15+.85*h1(q+5.)*h1(q+5.)); } } }
   float k=max(dot(d,uKey),0.); vec3 hz=uKeyCol*vec3(.62,1.,.50); c+=hz*(pow(abs(k),5.)*.016+pow(abs(k),28.)*.060)*uBlur.z;
   // Shafts of light through the haze.
   vec3 kx=normalize(cross(uKey,vec3(0.,1.,0.))),ky=cross(kx,uKey); float ra=atan(dot(d,ky),dot(d,kx)); float sh=texture(uNoise,vec3(ra*.35,uTime*.006,.2)).r*.6+texture(uNoise,vec3(ra*1.1,uTime*.010,.6)).r*.4; c+=hz*smoothstep(.46,.74,sh)*pow(abs(k),2.)*.050*uBlur.z;
@@ -986,9 +1033,9 @@ void main(){ vec4 me=textureLod(uTex,uv,0.); float r=hash(gl_FragCoord.xy+uJit*1
 const FS_FROG_WATER: str = r#"
 in vec3 wp,wn,lp; in mat3 fr; out vec4 o; uniform vec4 uRingV[28]; uniform sampler2D uMirror; uniform vec2 uSize; uniform vec4 uFrog;
 void main(){
-  vec2 p=wp.xz,g=vec2(0.); for(int i=0;i<28;i++){ vec4 r=uRingV[i]; if(r.w<=0.||r.z<=0.) continue; vec2 d=p-r.xy; float l=length(d)+1e-3,at=21.*r.z,x=l-at; float w=.45+at*.22; if(abs(x)>3.*w) continue; g+=d/l*r.w*exp(-x*x/(w*w))*cos(x*(5.2/(1.+.12*at)))*exp(-r.z*2.2)/sqrt(1.+l*.5)*1.7*smoothstep(0.,.25,l); }
+  vec2 p=wp.xz,g=vec2(0.); for(int i=0;i<28;i++){ vec4 r=uRingV[i]; if(r.w<=0.||r.z<=0.) continue; vec2 d=p-r.xy; float l=length(d)+1e-3,at=21.*r.z,x=l-at; float big=step(.41,r.w),w=mix(.20+at*.10,.45+at*.22,big); if(abs(x)>3.*w) continue; g+=d/l*r.w*exp(-x*x/(w*w))*cos(x*mix(10.5/(1.+.13*at),5.2/(1.+.12*at),big))*exp(-r.z*2.2)/sqrt(1.+l*.5)*mix(1.8,1.7,step(.41,r.w))*smoothstep(0.,.25,l); }
   vec4 n1=noise(vec3(p*.06,uTime*.05)),n2=noise(vec3(p*.16+.3,uTime*.09)); g+=(n1.rg-.5)*.030+(n2.rg-.5)*.020;
-  vec3 N=normalize(vec3(-g.x,1.,-g.y)),V=normalize(uEye-wp); float nv=clamp(dot(N,V),.04,1.); vec3 R=reflect(-V,N); R.y=abs(R.y); vec4 m=textureLod(uMirror,gl_FragCoord.xy/uSize+vec2(N.x,N.z*.8)*.085,0.); vec3 c=mix(min(envM(R,1.8)*uFrog.x,vec3(1.1)),m.rgb,m.a); float F=fres(.022,nv); F=mix(F,1.,.06); float sh=lit(0,wp,.01,.012); vec3 H=normalize(uKey+V);
+  vec3 N=normalize(vec3(-g.x,1.,-g.y)),V=normalize(uEye-wp); float nv=clamp(dot(N,V),.04,1.); vec3 R=reflect(-V,N); R.y=abs(R.y); vec4 m=textureLod(uMirror,gl_FragCoord.xy/uSize+vec2(N.x,N.z*.8)*.085,0.); float tip=1.+clamp(dot(g,normalize(uEye.xz-p))*5.,-.5,1.1); vec3 e=envM(R,2.3)*uFrog.x*tip,c=mix(e/(1.+1.1*e),m.rgb,m.a); float F=fres(.022,nv); F=mix(F,1.,.06); float sh=lit(0,wp,.01,.012); vec3 H=normalize(uKey+V);
   vec3 sun=uKeyCol*sh*min(ggx(max(dot(N,H),0.),.05)*.25,30.)*fres(.022,max(dot(V,H),0.)); vec3 murk=vec3(.020,.026,.016)*(uKeyCol*.12*(.4+.6*sh)+envM(vec3(0.,1.,0.),6.)*.8); float edge=length(p-vec2(0.,-1.)); o=vec4(c*F+sun+murk,(1.-F)*.72);
 }
 "#
@@ -1031,6 +1078,10 @@ struct FrogView {
     span: f32 = 9.0
     dap: [f32; 4] = [0.0, 0.5, 0.0, 0.0]
     wet: f32 = 0.5
+    /// How high the water stands, if there is any.
+    pool: f32 = -99.0
+    /// Trees and leaves in the backdrop instead of discs: 1 for on, and which arrangement.
+    woods: [f32; 2] = [0.0, 0.0]
 }
 
 struct FrogCam { vp: math.Mat4, eye: math.Vec3, dir: math.Vec3, px: f32, sky: [math.Mat4; 10], round: [f32; 16], jit: f32 }
@@ -1112,7 +1163,7 @@ pub fn frogs_ready(data: [f32], mut own: [f32]) needs { Gl, Skin } {
     program(P_FROG_SKIN, VS_BODY, "$LIGHT$FROG_LIGHT$FS_FROG_SKIN")
     program(P_FROG_EYE, VS_EYE, "$LIGHT$FROG_LIGHT$FS_FROG_EYE")
     program(P_FROG_LEAF, VS_BODY, "$LIGHT$FROG_LIGHT$FS_FROG_LEAF")
-    program(P_FROG_DROP, VS_EYE, "$LIGHT$FROG_LIGHT$FS_FROG_DROP")
+    program(P_FROG_DROP, VS_FROG_DROP, "$LIGHT$FROG_LIGHT$FS_FROG_DROP")
     program(P_FROG_LAND, VS_BODY, "$LIGHT$FROG_LIGHT$FS_FROG_LAND")
     program(P_FROG_MOSS, VS_FROG_MOSS, "$LIGHT$FROG_LIGHT$FS_FROG_MOSS")
     program(P_FROG_MOSSDEPTH, VS_FROG_MOSS, FS_SHADE)
@@ -1155,17 +1206,19 @@ fn frog_stand(p: FrogPose, mut own: [f32], g: FrogLand, which: u32) -> FrogRig n
     rig
 }
 
-fn frog_skin(v: FrogView, c: FrogCam, t: f32, p: FrogPose, rig: FrogRig, which: u32, mask: f32, vp: math.Mat4) needs { Gl, Skin } {
+fn frog_skin(v: FrogView, c: FrogCam, t: f32, p: FrogPose, rig: FrogRig, which: u32, mask: f32, vp: math.Mat4, mirror: f32) needs { Gl, Skin } {
     Gl.use_program(P_FROG_SKIN)
     frog_shine(v, c, t)
     set_mat("uProj", vp)
     set1("uPuff", 0.0)
-    set("uFrog", [p.kind, v.wet, mask, 0.0])
+    set("uFrog", [p.kind, v.wet, mask, v.woods[0]])
+    set("uPool", [if v.pool > -90.0 { 1.0 } else { 0.0 }, v.pool, mirror, 0.0])
     Skin.show(S_FROG + which)
     Gl.use_program(P_FROG_EYE)
     frog_shine(v, c, t)
     set_mat("uProj", vp)
-    set("uFrog", [p.kind, v.wet, mask, 0.0])
+    set("uFrog", [p.kind, v.wet, mask, v.woods[0]])
+    set("uPool", [if v.pool > -90.0 { 1.0 } else { 0.0 }, v.pool, mirror, 0.0])
     set("uIris", [p.kind, p.pupil, 0.9, p.lid])
     let up = rig.bones[FROG_HEAD].transform_vector3(vec(0.0, 1.0, 0.0)).normalize_or_zero()
     set3("uHeadUp", up)
@@ -1233,7 +1286,7 @@ struct FrogLeap {
     start: f32
     push: f32 = 0.075
     v: math.Vec3
-    /// Whether it comes down on `to`, and how it then sits.
+    /// Whether it ends in the puddle; `to` is then how low it is, less its own length, as its nose goes in.
     lands: bool = false
     to: FrogLand = FrogLand {}
 }
@@ -1305,51 +1358,52 @@ fn frog_leap(p0: FrogPose, j: FrogLeap, t: f32) -> FrogPose {
     let f = std.f32.min(a, air)
     let vel = vec(j.v.x, j.v.y - FROG_G * f, j.v.z)
     p.at = off.add(j.v.scale(f)).add(vec(0.0, -0.5 * FROG_G * f * f, 0.0))
-    let climb = mix(steep + 0.10, std.f32.atan2(vel.y, flat) * 0.32, smooth(0.0, 0.9, u))
+    // Into water it dives: nose down along its path, arms back, legs drawn up behind it.
+    let dive: f32 = if j.lands { 1.0 } else { 0.0 }
+    let climb = mix(steep + 0.10, std.f32.atan2(vel.y, flat) * mix(0.32, 0.70, dive), smooth(0.0, 0.9, u))
     p.arch = mix(0.02, 0.10, smooth(0.4, 1.0, u))
-    p.nod = mix(-0.12, 0.10, smooth(0.3, 1.0, u))
+    p.nod = mix(-0.12, mix(0.10, -0.08, dive), smooth(0.3, 1.0, u))
     p.turn_ = 0.0
     p.touch = 0.0
-    p.sink = 1.0 - smooth(0.10, 0.45, u)
+    p.sink = std.f32.max(1.0 - smooth(0.10, 0.45, u), 0.85 * dive * smooth(0.75, 1.0, u))
     p = frog_face(p, way, climb)
     if j.lands && a > air {
-        // Touchdown: the arms take the weight, the chest drops, then it settles.
+        // In: the water stops it within a body's length, it levels out just under the surface, comes
+        // up slowly and floats with only its eyes, nose and the top of its back dry.
         let s = a - air
-        let x = p.at.x + j.v.x * 0.030
-        let z = p.at.z + j.v.z * 0.030
-        let sit = frog_sit(j.to, x, z, way, 0.0, size)
-        let om: f32 = 30.0
-        let ea = std.f32.exp(0.0 - om * s)
-        let from = p.at.sub(sit.at)
-        p.at = sit.at.add(from.add(vel.add(from.scale(om)).scale(s)).scale(ea))
-        let sit_climb = std.f32.asin(std.f32.clamp(sit.fwd.y, -1.0, 1.0))
-        p = frog_face(p, way, mix(climb - 0.08 * smooth(0.0, 0.05, s), sit_climb, smooth(0.03, 0.20, s)))
-        p.arch = mix(0.10, sit.arch, smooth(0.0, 0.18, s)) + 0.20 * frog_bump(s, 0.0, 0.05, 0.06, 0.2)
-        p.nod = mix(0.10, sit.nod, smooth(0.0, 0.18, s))
-        p.sink = frog_bump(s, -0.02, 0.02, 0.05, 0.16)
-        p.touch = smooth(0.0, 0.03, s)
+        let rest = FROG_POOL - 0.42 * size
+        let om: f32 = 16.0
+        let high = p.at.y - rest
+        let slip = (1.0 - std.f32.exp(-26.0 * s)) / 26.0
+        let y = rest + (high + (vel.y + om * high) * s) * std.f32.exp(0.0 - om * s) + 0.03 * std.f32.sin(s * 11.0) * smooth(0.12, 0.25, s)
+        p.at = vec(p.at.x + j.v.x * slip, y, p.at.z + j.v.z * slip)
+        let level = smooth(0.045, 0.19, s)
+        p = frog_face(p, way, mix(climb, 0.26, level))
+        p.arch = mix(0.10, 0.14, level)
+        p.nod = mix(-0.08, -0.12, level)
+        p.sink = 0.85 * (1.0 - smooth(0.12, 0.19, s))
         p.lid = p.sink * 0.95
+        let loose = smooth(0.07, 0.21, s)
+        p.fold = mix(0.60, 0.20, loose)
         for i in 0..2u64 {
             let k = frog_side_of(i)
-            let plant = smooth(0.0, 0.012, s)
-            let here = frog_near(p, k * 0.95, -1.25, 1.9)
-            p.hand[i] = here.lerp(sit.hand[i], plant)
-            p.hand_to[i] = sit.hand_to[i]
-            p.hand_up[i] = sit.hand_up[i]
-            p.hand_on[i] = plant
-            let swing_ = smooth(0.0, 0.115, s)
-            p.foot[i] = frog_trail(p, k, 1.0).lerp(sit.foot[i], swing_).add(vec(0.0, 0.5 * size * 4.0 * swing_ * (1.0 - swing_), 0.0))
-            p.foot_to[i] = frog_aimed(p.fwd.scale(-0.4).add(p.up.scale(-0.8)), sit.foot_to[i], swing_)
-            p.foot_up[i] = frog_aimed(p.fwd.scale(-0.6).add(p.up), sit.foot_up[i], swing_)
-            p.foot_on[i] = smooth(0.07, 0.115, s)
+            let side = p.up.cross(p.fwd).scale(k)
+            p.hand[i] = frog_near(p, k * mix(1.10, 1.75, loose), mix(-0.95, -0.90, loose), mix(-0.30, 1.25, loose))
+            p.hand_to[i] = frog_aimed(p.fwd.scale(-0.8).add(p.up.scale(-0.35)), p.fwd.scale(0.6).add(side.scale(0.8)).add(p.up.scale(-0.35)), loose)
+            p.hand_up[i] = p.up
+            p.hand_on[i] = 0.0
+            p.foot[i] = frog_trail(p, k, 0.85).lerp(frog_near(p, k * 2.3, -1.15, -2.7), loose)
+            p.foot_to[i] = frog_aimed(p.fwd.scale(-1.0).add(p.up.scale(-0.15)), side.scale(0.8).add(p.fwd.scale(-0.7)).add(p.up.scale(-0.3)), loose)
+            p.foot_up[i] = frog_aimed(p.up.add(p.fwd.scale(-0.5)), p.up, loose)
+            p.foot_on[i] = 0.0
         }
         return p
     }
     p.lid = p.sink * 0.9
-    p.fold = mix(0.75, 0.15, smooth(0.5, 0.95, u))
+    p.fold = mix(0.75, mix(0.15, 0.60, dive), smooth(0.5, 0.95, u))
     for i in 0..2u64 {
         let s = frog_side_of(i)
-        let reach = smooth(0.30, 0.92, u)
+        let reach = smooth(0.30, 0.92, u) * (1.0 - dive)
         p.hand[i] = frog_near(p, s * 1.10, -0.95, -0.30).lerp(frog_near(p, s * 0.95, -1.25, 1.9), reach).add(p.fwd.cross(p.up).scale(s * -0.45 * size * 4.0 * reach * (1.0 - reach)))
         p.hand_to[i] = p.fwd.scale(-0.8).add(p.up.scale(-0.35)).lerp(p.fwd.add(p.up.scale(-0.25)), reach).add(p.up.cross(p.fwd).scale(s * 1.2 * 4.0 * reach * (1.0 - reach) + 0.01)).normalize_or_zero()
         p.hand_up[i] = p.up
@@ -1357,9 +1411,9 @@ fn frog_leap(p0: FrogPose, j: FrogLeap, t: f32) -> FrogPose {
         // Legs stay straight behind for a while, then draw up ready for the ground.
         let left = p0.foot[i].add(j.v.normalize_or_zero().scale(0.55 * size)).add(p0.foot_up[i].scale(0.25 * size)).sub(off).add(p.at)
         let ease_ = smooth(0.0, 0.34, u)
-        p.foot[i] = left.lerp(frog_trail(p, s, smooth(0.42, 1.0, u)), ease_)
+        p.foot[i] = left.lerp(frog_trail(p, s, smooth(0.42, 1.0, u) * mix(1.0, 0.85, dive)), ease_)
         let back = p0.foot_to[i].scale(0.25).add(j.v.normalize_or_zero().scale(-0.9)).normalize_or_zero()
-        p.foot_to[i] = frog_aimed(back, p.fwd.scale(-1.0).add(p.up.scale(-0.15 - 0.9 * smooth(0.45, 1.0, u))), ease_)
+        p.foot_to[i] = frog_aimed(back, p.fwd.scale(-1.0).add(p.up.scale(-0.15 - 0.9 * (1.0 - dive) * smooth(0.45, 1.0, u))), ease_)
         p.foot_up[i] = frog_aimed(p0.foot_to[i], p.up.add(p.fwd.scale(-0.5)), ease_)
         p.foot_on[i] = 0.0
     }
@@ -1552,8 +1606,6 @@ fn frog_sow(kind: u32, mut own: [f32]) needs { Skin } {
         let l = (0.22 + 0.42 * rand(seed + 3) * grow) * (if rand(seed + 4) > 0.965 { 2.1 } else { 1.0 })
         if kind == 1 { l = l * 0.55 }
         let d = m.scale(0.75).add(vec(rand(seed + 5) - 0.5, rand(seed + 6) * 0.8, rand(seed + 7) - 0.5).scale(1.3)).normalize_or_zero().scale(l)
-        // Pressed flat where the frogs sit.
-        if kind == 0 { let near = std.f32.min((p.x + 3.1).abs() / 2.4, (p.x - 3.3).abs() / 2.2); d = d.scale(mix(0.42, 1.0, smooth(0.5, 1.1, std.f32.max(near, p.z.abs() / 3.4)))) }
         let o = FROG_MOSS + k * 8
         set3at(mut own, o, p.sub(m.scale(0.04)))
         own[o + 3] = rand(seed + 8)
@@ -1642,6 +1694,17 @@ fn frog_flying(mut to: Vec<f32>, p: math.Vec3, r: f32, t: f32, seed: f32) {
     place(mut to, math.Mat4.from_translation(p).mul(math.Mat4.from_scale(vec(r * (1.0 - w * 0.5), r * (1.0 + w), r * (1.0 - w * 0.5)))))
 }
 
+/// The same, drawn out along its path by as much as it moves while one exposure is taken.
+fn frog_streak(mut to: Vec<f32>, p: math.Vec3, v: math.Vec3, r: f32, t: f32, seed: f32, dt: f32) {
+    let w = 0.16 * std.f32.sin(t * 95.0 * std.f32.sqrt(0.12 / r) + seed * 6.0) * std.f32.exp(0.0 - t * 5.0)
+    let y = v.normalize_or_zero()
+    if y.length() < 0.5 { y = vec(0.0, 1.0, 0.0) }
+    let x = y.cross(vec(0.31, 0.2, 0.93)).normalize_or_zero()
+    let z = x.cross(y)
+    let k = r * (1.0 - w * 0.5)
+    place(mut to, math.Mat4.from_cols(x.scale(k).extend(0.0), y.scale(r * (1.0 + w) + v.length() * dt * 0.5).extend(0.0), z.scale(k).extend(0.0), p.extend(1.0)))
+}
+
 /// Dew over the first leaf. Some of it lets go when the leaf whips back.
 fn frog_dew(g: FrogLand, s: [f32], j: FrogLeap, t: f32, mut to: Vec<f32>, mut air: Vec<f32>) {
     for i in 0..330u32 {
@@ -1679,13 +1742,13 @@ fn frog_dew(g: FrogLand, s: [f32], j: FrogLeap, t: f32, mut to: Vec<f32>, mut ai
 }
 
 /// Beads that cling to the frog's own skin.
-fn frog_beads(own: [f32], p: FrogPose, count: u32, big: f32, mut to: Vec<f32>) {
+fn frog_beads(own: [f32], p: FrogPose, count: u32, big: f32, pool: f32, mut to: Vec<f32>) {
     let nv = own[FROG_NV]
     for i in 0..count {
         let k = (rand(i * 3 + 411) * (nv - 1.0)).to_u64()
         let r = get3(own, FROG_REST + k * FROG_ROW)
         let n = get3(own, FROG_REST + k * FROG_ROW + 3)
-        if n.y < 0.25 || r.x.abs() > 5.8 || (r.x.abs() > 1.3 && r.z > -1.2) || r.distance(frog_eye_rest(frog_side_of(if r.x > 0.0 { 0 } else { 1 }))) < 0.60 { continue }
+        if get3(own, FROG_FLOW + k * 6).y < pool + 0.05 || n.y < 0.25 || r.x.abs() > 5.8 || (r.x.abs() > 1.3 && r.z > -1.2) || r.distance(frog_eye_rest(frog_side_of(if r.x > 0.0 { 0 } else { 1 }))) < 0.60 { continue }
         let q = rand(i * 3 + 412)
         frog_bead(mut to, get3(own, FROG_FLOW + k * 6), get3(own, FROG_FLOW + k * 6 + 3), (0.022 + 0.030 * q + 0.055 * q * q * q * q) * big * p.size, 0.60)
     }
@@ -1767,11 +1830,11 @@ fn frog_moment(shot: u32, t: f32, now: f32, s: [f32], ja: FrogLeap) -> FrogMomen
             let jb = frog_leap_two()
             // Both feel it, a moment before the first one goes.
             let start = frog_bump(now, 0.36, 0.39, 0.62, 0.72)
-            let a = frog_flutter(frog_sit(g, -2.7, 0.75, 0.62, 0.0, 1.0), now + 0.3, 1.0 - start)
+            let a = frog_flutter(frog_sit(g, -2.95, 0.75, 0.62, 0.0, 1.0), now + 0.3, 1.0 - start)
             a.turn_ = -0.30 * smooth(0.35, 0.40, now)
             a.at = a.at.add(vec(0.0, -0.10 * start, 0.0))
             a.pupil = 0.24
-            let b = frog_flutter(frog_sit(g, 2.6, 0.95, 0.42, 0.0, 0.80), now * 1.2, 1.0 - smooth(0.36, 0.42, now))
+            let b = frog_flutter(frog_sit(g, 3.05, 0.95, 0.42, 0.0, 0.80), now * 1.2, 1.0 - smooth(0.36, 0.42, now))
             b.kind = 1.0
             b.pupil = 0.42
             b.turn_ = -0.42 - 0.35 * smooth(0.70, 0.75, now)
@@ -1781,7 +1844,7 @@ fn frog_moment(shot: u32, t: f32, now: f32, s: [f32], ja: FrogLeap) -> FrogMomen
             let v = FrogView {
                 eye: vec(-0.5 + 0.12 * t, 0.75, 16.5 - 0.25 * t), aim: vec(0.0, 0.85 + 0.05 * t, 0.0), fov: 24.0, open: 0.055, most: 0.045,
                 key: vec(0.55, 0.62, -0.42), key_col: vec(11.0, 8.6, 5.4).lerp(vec(3.2, 3.8, 3.6), cloud), fill: mix(1.9, 2.3, cloud), env: [0.41, mix(0.85, 0.75, cloud), 0.0, 0.0],
-                blur: [4.4, 2.35, mix(0.9, 0.25, cloud), 1.5], dim: [mix(1.1, 0.5, cloud), 0.075, 0.55, mix(1.0, 0.5, cloud)], tint: vec(0.21, 0.30, 0.16).lerp(vec(0.17, 0.25, 0.21), cloud), mid: vec(0.0, 0.0, 0.0), span: 10.0, wet: 0.55, focus: 15.2,
+                blur: [4.4, 2.35, mix(0.9, 0.25, cloud), 1.5], dim: [mix(1.1, 0.5, cloud), 0.075, 0.55, mix(1.0, 0.5, cloud)], tint: vec(0.21, 0.30, 0.16).lerp(vec(0.17, 0.25, 0.21), cloud), mid: vec(0.0, 0.0, 0.0), span: 10.0, wet: 0.55, focus: 15.2, woods: [1.0, 0.37],
                 dap: [0.45, 0.08, 0.10, 0.60],
             }
             v.focus = v.eye.z - 1.6
@@ -1799,10 +1862,12 @@ fn frog_moment(shot: u32, t: f32, now: f32, s: [f32], ja: FrogLeap) -> FrogMomen
             let v = FrogView {
                 eye: vec(-0.4 + 0.26 * t + 3.2 * smooth(2.8, 4.3, t), 1.9 + 0.5 * smooth(2.5, 3.6, t), 14.6 - 0.12 * t + 4.8 * smooth(2.2, 3.5, t) - 2.6 * smooth(3.7, 4.6, t)), aim: vec(0.9 + 5.0 * smooth(2.8, 4.15, t) + 1.9 * smooth(3.7, 4.7, t), 1.12 + 2.75 * smooth(2.4, 3.45, t) - 2.65 * smooth(3.5, 4.2, t), 0.0), fov: 24.0, open: 0.050, most: 0.045,
                 key: vec(-0.45, 0.66, -0.60), key_col: vec(4.6, 5.5, 5.6), fill: 2.3, env: [0.62, 0.78, 0.0, 0.0],
-                blur: [4.2, 5.1, 0.55, 1.6], dim: [0.60, 0.070, 0.45, 0.75], tint: vec(0.29, 0.40, 0.35), mid: vec(2.0, 0.0, 0.0), span: 11.0, wet: 1.0, focus: 16.5,
+                blur: [4.2, 5.1, 0.55, 1.6], dim: [0.80, 0.070, 0.45, 0.75], tint: vec(0.29, 0.40, 0.35), mid: vec(2.0, 0.0, 0.0), span: 11.0, wet: 1.0, focus: 16.5, pool: FROG_POOL, woods: [1.0, 1.37],
             }
-            v.focus = v.eye.z - mix(1.1, 2.0, smooth(3.0, 3.8, t))
-            FrogMoment { v, a: frog_leap(sit, ja, now), ground: if now > ja.start + ja.push { ja.to } else { g } }
+            let p = frog_leap(sit, ja, now)
+            // Sharp on the stone, then on its face from the top of the leap to the water.
+            v.focus = mix(v.eye.z - mix(1.1, 2.0, smooth(3.0, 3.8, t)), p.at.add(p.fwd.scale(1.2)).sub(v.eye).dot(v.aim.sub(v.eye).normalize_or_zero()), smooth(3.5, 3.95, t))
+            FrogMoment { v, a: p, ground: if now > ja.start + ja.push { ja.to } else { g } }
         }
     }
 }
@@ -1811,7 +1876,7 @@ fn frog_leap_of(shot: u32) -> FrogLeap {
     match shot {
         10 => FrogLeap { start: FROG_GO, push: 0.078, v: frog_heading(0.46, 0.46).scale(165.0) },
         11 => FrogLeap { start: FROG_GO_A, push: 0.075, v: frog_heading(-0.98, 0.62).scale(165.0) },
-        _ => FrogLeap { start: FROG_GO_C, push: 0.157, v: frog_heading(1.22, 0.66).scale(58.0), lands: true, to: FrogLand { y: -0.98 } },
+        _ => FrogLeap { start: FROG_GO_C, push: 0.157, v: frog_heading(1.22, 0.66).scale(58.0), lands: true, to: FrogLand { y: -0.10 } },
     }
 }
 
@@ -1829,7 +1894,7 @@ fn frog_casts(shot: u32, near: bool, own: [f32], two: bool) needs { Skin } {
 
 /// Bark, stone and the floor of the puddle.
 fn frog_grounds(v: FrogView, c: FrogCam, x: Expose, vp: math.Mat4, floor_: bool) needs { Gl, Skin } {
-    let pool: [f32; 4] = if x.shot == 12 { [1.0, FROG_POOL, 0.0, 0.0] } else { [0.0; 4] }
+    let pool: [f32; 4] = if x.shot == 12 { [1.0, FROG_POOL, if floor_ { 0.0 } else { 1.0 }, 0.0] } else { [0.0; 4] }
     Gl.use_program(P_FROG_LAND)
     frog_shine(v, c, x.t)
     set_mat("uProj", vp)
@@ -1852,7 +1917,40 @@ fn frog_grounds(v: FrogView, c: FrogCam, x: Expose, vp: math.Mat4, floor_: bool)
     set("uFrog", [0.0, 0.0, 0.0, 0.0])
     set("uPool", pool)
     set("uLand", [2.0, 1.0, 0.0, 0.0])
-    Gl.draw(M_FROG_PLANE, floats(math.Mat4.from_translation(vec(0.0, -1.40, -20.0)).mul(math.Mat4.from_scale(vec(60.0, 1.0, 45.0)))))
+    Gl.draw(M_FROG_PLANE, floats(math.Mat4.from_translation(vec(0.0, -3.10, -20.0)).mul(math.Mat4.from_scale(vec(60.0, 1.0, 45.0)))))
+}
+
+/// How flat something that let go of the moss `a` seconds ago still leaves it: it springs up, past straight, and settles.
+fn frog_rebound(a: f32) -> f32 { if a <= 0.0 { 1.0 } else { std.f32.exp(-7.5 * a) * std.f32.cos(a * 27.0) } }
+
+/// Tells the moss who stands where, and who has just kicked off from it.
+fn frog_trodden(x: Expose) needs { Gl } {
+    let press: Vec<f32> = []
+    let kick: Vec<f32> = []
+    let now = frog_clock(x.shot, x.t)
+    let j = frog_leap_of(x.shot)
+    let m = frog_moment(x.shot, x.t, 0.0, [0.0], j)
+    for n in 0..2u32 {
+        let on = n == 0 || m.two
+        let p = if n == 0 { m.a } else { m.b }
+        let l = if n == 0 { j } else { frog_leap_two() }
+        let k = if on { p.size } else { 0.0 }
+        for i in 0..2u64 {
+            let h = p.hand[i].add(p.hand_to[i].scale(0.75 * k))
+            for q in [h.x, h.z, 1.45 * k, 0.95 * frog_rebound(now - l.start - 0.25 * l.push) * k] { press.push(q) }
+            let f = p.foot[i].add(p.foot_to[i].scale(0.95 * k))
+            for q in [f.x, f.z, 1.80 * k, 0.95 * frog_rebound(now - l.start - l.push) * k] { press.push(q) }
+        }
+        for q in [p.at.x, p.at.z, 2.2 * k, 0.30 * frog_rebound(now - l.start - 0.3 * l.push) * k] { press.push(q) }
+        // Thrown back as the legs drive, then swinging to rest.
+        let a = now - l.start
+        let back = l.v.normalize_or_zero()
+        let hard = if a > 0.0 && on { smooth(0.0, 0.06, a) * std.f32.exp(-6.0 * a) } else { 0.0 }
+        let sway = 1.5 * std.f32.cos(std.f32.max(a - 0.06, 0.0) * 25.0)
+        for q in [0.0 - back.x * sway, 0.0, 0.0 - back.z * sway, hard] { kick.push(q) }
+    }
+    set("uPressV", press)
+    set("uKickV", kick)
 }
 
 fn frog_mossed(v: FrogView, c: FrogCam, x: Expose, own: [f32], vp: math.Mat4) needs { Gl, Skin } {
@@ -1863,8 +1961,9 @@ fn frog_mossed(v: FrogView, c: FrogCam, x: Expose, own: [f32], vp: math.Mat4) ne
     set1("uPx", c.px)
     tex("uFur", 3, T_FROG_MOSS + kind)
     set("uFrog", [0.0, 0.0, 0.0, 0.0])
-    let stir: [f32; 8] = if x.shot == 11 { let n = frog_clock(11, x.t); [-3.0, 0.4, n - FROG_GO_A, 4.5, 2.6, 0.4, n - FROG_GO_B, 4.0] } else { [-1.5, 0.3, frog_clock(12, x.t) - FROG_GO_C, 3.0, 0.0, 0.0, 0.0, 1.0] }
+    let stir: [f32; 8] = if x.shot == 11 { let n = frog_clock(11, x.t); [-3.2, 0.4, n - FROG_GO_A, 4.5, 2.95, 0.4, n - FROG_GO_B, 4.0] } else { [-1.5, 0.3, frog_clock(12, x.t) - FROG_GO_C, 3.0, 0.0, 0.0, 0.0, 1.0] }
     set("uStirV", stir)
+    frog_trodden(x)
     set("uMoss", [4.0, if x.shot == 12 { 1.0 } else { 0.45 }, 0.0, 0.0])
     Skin.strands(own[20 + kind.to_u64()].to_u32(), 10)
 }
@@ -1882,8 +1981,8 @@ fn frog_strike(i: u32, now: f32) -> (math.Vec3, f32, f32) {
     (vec(x, if on { top } else { FROG_POOL }, z), (k - n) * every, if on { 1.0 } else { 0.0 })
 }
 
-/// The little crowns the rain throws up, and the drop on the frog's head.
-fn frog_patter(now: f32, head: math.Vec3, mut to: Vec<f32>) {
+/// The little crowns the rain throws up, and the drop on the frog's head. `dt` is one exposure.
+fn frog_patter(now: f32, head: math.Vec3, dt: f32, mut to: Vec<f32>) {
     for i in 0..46u32 {
         let (p, a, hard) = frog_strike(i, now)
         let big = 0.6 + 0.6 * rand(i * 11 + 3)
@@ -1892,89 +1991,113 @@ fn frog_patter(now: f32, head: math.Vec3, mut to: Vec<f32>) {
             let th = k.to_f32() * 0.898 + rand(s) * 0.8
             let out = (if hard > 0.5 { 34.0 } else { 17.0 }) * (0.6 + 0.8 * rand(s + 1)) * big
             let up = (if hard > 0.5 { 26.0 } else { 44.0 }) * (0.6 + 0.8 * rand(s + 2)) * big
-            let q = p.add(vec(std.f32.cos(th) * out * a, up * a - 0.5 * FROG_G * a * a, std.f32.sin(th) * out * a))
+            let v = vec(std.f32.cos(th) * out, up - FROG_G * a, std.f32.sin(th) * out)
+            let q = p.add(vec(v.x * a, up * a - 0.5 * FROG_G * a * a, v.z * a))
             if q.y < p.y { continue }
-            frog_flying(mut to, q, 0.030 + 0.040 * rand(s + 3) * big, a, rand(s + 4))
+            frog_streak(mut to, q, v, 0.030 + 0.040 * rand(s + 3) * big, a, rand(s + 4), dt)
         }
     }
     let a = now - FROG_HIT
-    if a < 0.0 && a > -0.05 { place(mut to, math.Mat4.from_translation(head.add(vec(0.0, 0.0 - a * 700.0, 0.0))).mul(math.Mat4.from_scale(vec(0.13, 0.12, 0.13)))) }
+    if a < 0.0 && a > -0.05 { frog_streak(mut to, head.add(vec(0.0, 0.0 - a * 700.0, 0.0)), vec(0.0, -700.0, 0.0), 0.12, 0.0, 0.0, dt) }
     if a >= 0.0 && a < 0.4 {
-        for k in 0..22u32 {
+        // It bursts low and wide off the wet skin: a skirt of fine drops, a few larger ones among them.
+        for k in 0..30u32 {
             let s = 9000 + k * 7
             let th = k.to_f32() * 2.4
             let r = rand(s)
-            let v = vec(std.f32.cos(th) * (14.0 + 34.0 * r), 22.0 + 42.0 * rand(s + 1), std.f32.sin(th) * (14.0 + 34.0 * r))
-            let q = head.add(v.scale(a)).add(vec(0.0, -0.5 * FROG_G * a * a, 0.0))
+            let v = vec(std.f32.cos(th) * (26.0 + 30.0 * r), 10.0 + 24.0 * rand(s + 1), std.f32.sin(th) * (26.0 + 30.0 * r))
+            let q = head.add(vec(std.f32.cos(th) * 0.12, 0.0, std.f32.sin(th) * 0.12)).add(v.scale(a)).add(vec(0.0, -0.5 * FROG_G * a * a, 0.0))
             if q.y < FROG_POOL { continue }
-            frog_flying(mut to, q, 0.030 + 0.045 * rand(s + 2), a, r)
+            let fine = rand(s + 2)
+            frog_streak(mut to, q, v.add(vec(0.0, 0.0 - FROG_G * a, 0.0)), 0.016 + 0.020 * fine + 0.035 * fine * fine * fine * fine, a, r, dt)
         }
     }
 }
 
 /// Moment and place the frog meets the water.
 fn frog_plunge(p: FrogPose, j: FrogLeap) -> (math.Vec3, f32) {
-    let when = j.start + j.push + frog_airtime(frog_leap(p, j, j.start + j.push).at, j.v, j.to, p.size) - 0.012
+    let when = j.start + j.push + frog_airtime(frog_leap(p, j, j.start + j.push).at, j.v, j.to, p.size)
     let q = frog_leap(p, j, when)
-    (vec(q.at.x, FROG_POOL, q.at.z).add(q.fwd.scale(0.6)), when)
+    (vec(q.at.x, FROG_POOL, q.at.z).add(vec(q.fwd.x, 0.0, q.fwd.z).scale(1.5)), when)
 }
 
-const FROG_CROWN_N: u64 = 96
-const FROG_CROWN_H: u64 = 9
+const FROG_CROWN_N: u64 = 200
+const FROG_CROWN_H: u64 = 10
+/// Rows that go round the thick rim.
+const FROG_CROWN_R: u64 = 8
 
 /// The sheet of water thrown up by a landing: a ring that runs outward while its lip rises, thins and falls.
 fn frog_crown_ready() needs { Skin } {
     let fixed: Vec<f32> = []
     let tri: Vec<u32> = []
-    for i in 0..FROG_CROWN_H + 1 {
+    let rows = FROG_CROWN_H + FROG_CROWN_R
+    for i in 0..rows + 1 {
         for j in 0..FROG_CROWN_N + 1 {
-            for q in 0..11u32 { fixed.push(if q == 3 { i.to_f32() / FROG_CROWN_H.to_f32() } else if q == 4 { j.to_f32() / FROG_CROWN_N.to_f32() } else { 0.0 }) }
-            if i < FROG_CROWN_H && j < FROG_CROWN_N { let k = (i * (FROG_CROWN_N + 1) + j).to_u32(); let r = FROG_CROWN_N.to_u32() + 1; for q in [k, k + r, k + 1, k + 1, k + r, k + r + 1] { tri.push(q) } }
+            for q in 0..11u32 { fixed.push(if q == 3 { std.f32.min(i.to_f32() / FROG_CROWN_H.to_f32(), 1.0) } else if q == 4 { j.to_f32() / FROG_CROWN_N.to_f32() } else if q == 5 && i > FROG_CROWN_H { 1.0 } else { 0.0 }) }
+            if i < rows && j < FROG_CROWN_N { let k = (i * (FROG_CROWN_N + 1) + j).to_u32(); let r = FROG_CROWN_N.to_u32() + 1; for q in [k, k + r, k + 1, k + 1, k + r, k + r + 1] { tri.push(q) } }
         }
     }
     Skin.body(S_FROG_CROWN, fixed, tri)
 }
 
-/// How hard the crown is thrown at each angle round it.
-fn frog_crown_kick(th: f32) -> f32 { 1.0 + 0.12 * std.f32.sin(th * 3.0 + 0.7) + 0.08 * std.f32.sin(th * 7.0 + 2.0) + 0.13 * (0.5 + 0.5 * std.f32.sin(th * 15.0 + 0.9 * std.f32.sin(th * 4.0))) }
+/// How hard the crown is thrown at each angle round it: gently uneven, and harder ahead of the frog.
+fn frog_crown_kick(th: f32) -> f32 { 1.0 + 0.07 * std.f32.sin(th * 3.0 + 0.7) + 0.05 * std.f32.sin(th * 5.0 + 2.0) + 0.04 * std.f32.cos(th - 0.35) }
 
-fn frog_crown_at(c: math.Vec3, th: f32, s: f32, a: f32) -> math.Vec3 {
-    let kick = frog_crown_kick(th) * (1.0 + 0.08 * std.f32.cos(th - 0.35))
-    // Water at height s left the surface a little later than the lip did.
-    let left = std.f32.max(a - (1.0 - s) * std.f32.min(a, 0.10), 0.0)
-    let r0 = 0.95 + 11.0 * std.f32.min(a, 0.35) - 9.0 * a * a
-    let out = 20.0 * kick * left * s
-    let up = 62.0 * kick * s * left - 0.5 * FROG_G * left * left
-    vec(c.x + std.f32.cos(th) * (r0 * 1.25 + out), c.y + std.f32.max(up, -0.05) , c.z + std.f32.sin(th) * (r0 * 0.95 + out))
+/// Where the rim gathers into beads, 0 to 1: about two dozen of them, unevenly spaced and sized.
+fn frog_crown_bead(th: f32) -> f32 {
+    let a = 0.5 + 0.5 * std.f32.sin(th * 23.0 + 1.7 * std.f32.sin(th * 3.0 + 0.4) + 1.1 * std.f32.sin(th * 7.0))
+    a * (0.45 + 0.55 * (0.5 + 0.5 * std.f32.sin(th * 9.0 + 2.0 * std.f32.sin(th * 2.0))))
 }
 
-fn frog_crown(c: math.Vec3, a: f32, mut own: [f32], mut to: Vec<f32>) needs { Skin } {
+/// A point of the sheet: `s` runs from the water (0) to the lip (1).
+fn frog_crown_at(c: math.Vec3, th: f32, s: f32, a: f32) -> math.Vec3 {
+    let kick = frog_crown_kick(th)
+    let r0 = 0.85 + 2.6 * (1.0 - std.f32.exp(-15.0 * a))
+    let lip = 62.0 * kick * a - 0.5 * FROG_G * a * a
+    // Only the last of it, near the rim, is drawn up into points; the wall below stays smooth.
+    let peak = 0.22 * (frog_crown_bead(th) - 0.35) * smooth(0.02, 0.09, a) * s * s * s * s * s * s
+    let r = r0 + 13.0 * kick * a * std.f32.pow(s, 1.7)
+    vec(c.x + std.f32.cos(th) * r * 1.12, c.y + std.f32.max(lip * std.f32.pow(s, 0.85) + peak, -0.10), c.z + std.f32.sin(th) * r * 0.95)
+}
+
+fn frog_crown(c: math.Vec3, a: f32, dt: f32, mut own: [f32], mut to: Vec<f32>) needs { Skin } {
     let o = FROG_LEAFNET
     let row = FROG_CROWN_N + 1
-    for i in 0..FROG_CROWN_H + 1 {
-        for j in 0..row {
+    for j in 0..row {
+        let th = j.to_f32() / FROG_CROWN_N.to_f32() * TAU
+        for i in 0..FROG_CROWN_H + 1 {
             let s = i.to_f32() / FROG_CROWN_H.to_f32()
-            let th = j.to_f32() / FROG_CROWN_N.to_f32() * TAU
-            let p = frog_crown_at(c, th, s, a)
-            let u = frog_crown_at(c, th + 0.03, s, a).sub(frog_crown_at(c, th - 0.03, s, a))
+            let u = frog_crown_at(c, th + 0.02, s, a).sub(frog_crown_at(c, th - 0.02, s, a))
             let v = frog_crown_at(c, th, std.f32.min(s + 0.06, 1.0), a).sub(frog_crown_at(c, th, std.f32.max(s - 0.06, 0.0), a))
-            set3at(mut own, o + (i * row + j) * 6, p)
+            set3at(mut own, o + (i * row + j) * 6, frog_crown_at(c, th, s, a))
             set3at(mut own, o + (i * row + j) * 6 + 3, u.cross(v).normalize_or_zero())
         }
+        // The rim: a round cord of water that swells into beads and thins between them.
+        let at = frog_crown_at(c, th, 1.0, a)
+        let along = frog_crown_at(c, th + 0.02, 1.0, a).sub(frog_crown_at(c, th - 0.02, 1.0, a)).normalize_or_zero()
+        let rise = at.sub(frog_crown_at(c, th, 0.9, a)).normalize_or_zero()
+        let out = along.cross(rise).normalize_or_zero()
+        let fat = mix(0.055, 0.022 + 0.085 * frog_crown_bead(th), smooth(0.01, 0.07, a)) * smooth(0.0, 0.015, a)
+        for i in 1..FROG_CROWN_R + 1 {
+            let q = (i.to_f32() / FROG_CROWN_R.to_f32()) * TAU - 1.5707963
+            let n = out.scale(std.f32.cos(q)).add(rise.scale(std.f32.sin(q)))
+            set3at(mut own, o + ((FROG_CROWN_H + i) * row + j) * 6, at.add(n.scale(fat)))
+            set3at(mut own, o + ((FROG_CROWN_H + i) * row + j) * 6 + 3, n)
+        }
     }
-    Skin.flow(S_FROG_CROWN, own[o..o + (FROG_CROWN_H + 1) * row * 6])
-    // Beads pinch off along the lip and fly on.
-    for i in 0..130u32 {
+    Skin.flow(S_FROG_CROWN, own[o..o + (FROG_CROWN_H + FROG_CROWN_R + 1) * row * 6])
+    // Drops of every size pinch off along the rim, mostly where it has gathered, and fly on.
+    for i in 0..260u32 {
         let th = rand(i * 5 + 1) * TAU
-        let when = 0.008 + 0.075 * rand(i * 5 + 2)
-        if a < when { continue }
+        let when = 0.012 + 0.090 * rand(i * 5 + 2)
+        if a < when || frog_crown_bead(th) < 0.30 * rand(i + 411) { continue }
         let p = frog_crown_at(c, th, 1.0, when)
-        let v = p.sub(frog_crown_at(c, th, 1.0, when - 0.004)).scale(250.0 * (0.75 + 0.55 * rand(i * 5 + 3))).add(vec(rand(i * 5 + 4) - 0.5, 0.5 * rand(i + 900), rand(i + 700) - 0.5).scale(26.0))
+        let v = p.sub(frog_crown_at(c, th, 1.0, when - 0.004)).scale(250.0 * (0.60 + 0.62 * rand(i * 5 + 3))).add(vec(rand(i * 5 + 4) - 0.5, 0.6 * rand(i + 900), rand(i + 700) - 0.5).scale(17.0))
         let b = a - when
         let q = p.add(v.scale(b)).add(vec(0.0, -0.5 * FROG_G * b * b, 0.0))
         if q.y < FROG_POOL { continue }
         let r = rand(i + 333)
-        frog_flying(mut to, q, 0.035 + 0.10 * r * r * r, b, r)
+        frog_streak(mut to, q, v.add(vec(0.0, 0.0 - FROG_G * b, 0.0)), 0.024 + 0.050 * r + 0.105 * r * r * r * r, b, r, dt)
     }
 }
 
@@ -1993,9 +2116,9 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
     let wet: Vec<f32> = []
     let air: Vec<f32> = []
     let rig2 = if m.two { frog_stand(m.b, mut own, m.ground, 1) } else { FrogRig { bones: [], toes: [], eye: [v.eye, v.eye], gaze: [v.eye, v.eye] } }
-    if m.two { frog_beads(own, m.b, 150, 0.9, mut wet) }
+    if m.two { frog_beads(own, m.b, 150, 0.9, v.pool, mut wet) }
     let rig = frog_stand(m.a, mut own, m.ground, 0)
-    frog_beads(own, m.a, if x.shot == 12 { 420 } else { 240 }, if x.shot == 12 { 1.25 } else { 1.0 }, mut wet)
+    frog_beads(own, m.a, if x.shot == 12 { 420 } else { 240 }, if x.shot == 12 { 1.25 } else { 1.0 }, v.pool, mut wet)
     let crown: f32 = -1.0
     let rings: Vec<f32> = []
     if x.shot == 10 {
@@ -2008,17 +2131,18 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
     }
     if x.shot == 12 {
         let before = frog_moment(x.shot, x.t, 0.0, s, ja).a
-        frog_patter(now, rig.eye[0].add(rig.eye[1]).scale(0.5).add(vec(0.0, 0.15, 0.0)), mut air)
+        let dt = FROG_RAINY * FROG_SHUT / 24.0 / x.subs.to_f32()
+        frog_patter(now, rig.eye[0].add(rig.eye[1]).scale(0.5).add(vec(0.0, 0.10, 0.0)), dt, mut air)
         let (place_, when) = frog_plunge(before, ja)
         crown = now - when
         if crown > 0.0 {
-            frog_crown(place_, crown, mut own, mut air)
-            for q in [place_.x, place_.z, crown, 0.95, place_.x, place_.z, std.f32.max(crown - 0.13, 0.0), 0.65, place_.x + 0.8, place_.z, std.f32.max(crown - 0.24, 0.0), 0.45] { rings.push(q) }
+            frog_crown(place_, crown, dt, mut own, mut air)
+            for q in [place_.x, place_.z, crown, 0.95, place_.x, place_.z, std.f32.max(crown - 0.13, 0.0), 0.65, m.a.at.x, m.a.at.z, std.f32.max(crown - 0.16, 0.0), 0.55] { rings.push(q) }
         }
         for i in 0..46u32 {
             if rings.len() >= 112 { break }
             let (p, a, hard) = frog_strike(i, now)
-            if hard < 0.5 && p.z > -9.0 && a < 0.6 { for q in [p.x, p.z, a, 0.17 + 0.10 * rand(i)] { rings.push(q) } }
+            if hard < 0.5 && p.z > -9.0 && a < 0.6 { for q in [p.x, p.z, a, 0.33 + 0.07 * rand(i)] { rings.push(q) } }
         }
         while rings.len() < 112 { rings.push(0.0) }
     }
@@ -2037,6 +2161,7 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         set_mat("uInv", c.vp.try_inverse() ?? c.vp)
         set("uBlur", v.blur)
         set("uDim", v.dim)
+        set("uWoods", [v.woods[0], v.woods[1], 0.0, 0.0])
         set3("uTint", v.tint)
         Gl.fill()
     }
@@ -2057,6 +2182,7 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
             set3("uEye", v.key.scale(60.0))
             set1("uPx", 0.0)
             tex("uFur", 3, T_FROG_MOSS + x.shot - 11)
+            frog_trodden(x)
             set("uMoss", [2.0, 0.0, 0.0, 0.0])
             Skin.strands(own[20 + (x.shot - 11).to_u64()].to_u32(), 6)
         }
@@ -2069,7 +2195,7 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         Gl.clear(0.0, 0.0, 0.0, 0.0)
         Gl.state(1, OPAQUE)
         // Its colour is kept only where something stands, which the last number marks.
-        frog_skin(v, c, x.t, m.a, rig, 0, 1.0, vp)
+        frog_skin(v, c, x.t, m.a, rig, 0, 1.0, vp, 1.0)
         frog_mirror_stones(v, c, x, vp)
     }
     // Only the frog that is moving gets drawn out along its path.
@@ -2091,8 +2217,8 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
     if m.two { Skin.show(S_FROG + 1) }
     if x.shot == 10 { Skin.show(S_FROG_LEAF) } else { Skin.show(if x.shot == 11 { S_FROG_LOG } else { S_FROG_STONE }) }
     Gl.state(1, OPAQUE)
-    frog_skin(v, c, x.t, m.a, rig, 0, if second { 0.0 } else { 1.0 }, c.vp)
-    if m.two { frog_skin(v, c, x.t, m.b, rig2, 1, if second { 1.0 } else { 0.0 }, c.vp) }
+    frog_skin(v, c, x.t, m.a, rig, 0, if second { 0.0 } else { 1.0 }, c.vp, 0.0)
+    if m.two { frog_skin(v, c, x.t, m.b, rig2, 1, if second { 1.0 } else { 0.0 }, c.vp, 0.0) }
     if x.shot == 10 {
         Gl.use_program(P_FROG_LEAF)
         frog_shine(v, c, x.t)
@@ -2111,34 +2237,37 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         frog_grounds(v, c, x, c.vp, true)
         frog_mossed(v, c, x, own, c.vp)
     }
+    if x.shot == 12 { frog_pond(v, c, x, rings) }
+    // Drops bend what is behind them, so they need the picture so far.
+    Gl.bind(R_FROG_SMEAR)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, R_FROG)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.bind(R_FROG)
+    Gl.state(1, OPAQUE)
     if wet.len() > 0 {
         Gl.use_program(P_FROG_DROP)
         frog_shine(v, c, x.t)
         set_mat("uProj", c.vp)
         set("uFrog", [0.0, 0.0, 0.0, 0.0])
-        set("uBase", if x.shot == 10 { [0.06, 0.20, 0.02, 1.0] } else { [0.07, 0.24, 0.03, 0.9] })
+        tex("uScene", 3, R_FROG_SMEAR)
+        set("uBase", [1.0, 0.61, 0.0, 0.0])
         Gl.draw(M_FROG_BEAD, wet)
-        set("uBase", [0.10, 0.12, 0.08, 0.0])
+        set("uBase", [0.0, 1.0, 0.0, 0.0])
         if air.len() > 0 { Gl.draw(M_FROG_BEAD, air) }
     }
-    if x.shot == 12 {
+    if x.shot == 12 && crown > 0.0 && crown < 0.13 {
         Gl.state(1, OVER)
-        Gl.use_program(P_FROG_WATER)
+        Gl.use_program(P_FROG_SHEET)
         frog_shine(v, c, x.t)
         set_mat("uProj", c.vp)
-        set("uRingV", rings)
-        set("uFrog", [v.tint.y * 2.0, 0.0, 0.0, 0.0])
+        set1("uPuff", 0.0)
+        set("uFrog", [smooth(0.04, 0.13, crown), 0.42 * smooth(0.035, 0.095, crown), 0.0, 1.0 - smooth(0.085, 0.13, crown)])
         set("uSize", [x.w.to_f32(), x.h.to_f32()])
-        tex("uMirror", 3, R_FROG_MIRROR)
-        Gl.draw(M_FROG_PLANE, floats(math.Mat4.from_translation(vec(0.0, FROG_POOL, -20.0)).mul(math.Mat4.from_scale(vec(60.0, 1.0, 45.0)))))
-        if crown > 0.0 && crown < 0.22 {
-            Gl.use_program(P_FROG_SHEET)
-            frog_shine(v, c, x.t)
-            set_mat("uProj", c.vp)
-            set1("uPuff", 0.0)
-            set("uFrog", [smooth(0.01, 0.07, crown), 0.0, 0.0, 1.0 - smooth(0.13, 0.21, crown)])
-            Skin.show(S_FROG_CROWN)
-        }
+        tex("uScene", 3, R_FROG_SMEAR)
+        Skin.show(S_FROG_CROWN)
     }
     frog_lens(v, c, x, m, ja, s, second)
     if x.shot == 12 {
@@ -2154,6 +2283,19 @@ pub fn frogs_draw(x0: Expose, data: [f32], mut own: [f32]) needs { Gl, Skin } {
         set3("uRainCol", vec(0.55, 0.66, 0.66))
         Skin.strands(460, 4)
     }
+}
+
+/// The face of the puddle, over everything that stands or lies in it.
+fn frog_pond(v: FrogView, c: FrogCam, x: Expose, rings: [f32]) needs { Gl } {
+    Gl.state(1, OVER)
+    Gl.use_program(P_FROG_WATER)
+    frog_shine(v, c, x.t)
+    set_mat("uProj", c.vp)
+    set("uRingV", rings)
+    set("uFrog", [v.tint.y * 2.0, 0.0, 0.0, 0.0])
+    set("uSize", [x.w.to_f32(), x.h.to_f32()])
+    tex("uMirror", 3, R_FROG_MIRROR)
+    Gl.draw(M_FROG_PLANE, floats(math.Mat4.from_translation(vec(0.0, FROG_POOL, -20.0)).mul(math.Mat4.from_scale(vec(60.0, 1.0, 45.0)))))
 }
 
 fn frog_mirror_stones(v: FrogView, c: FrogCam, x: Expose, vp: math.Mat4) needs { Gl, Skin } {
