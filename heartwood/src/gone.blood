@@ -1,0 +1,78 @@
+namespace wood
+
+// The clearing when it has gone: leaves still coming down where it stood, and the red bird of the first shot flying the
+// same line across the picture, through the gap where the antlers were.
+
+const GONE_P_BIRD: u32 = 2529
+const GONE_HAS_BIRD: u64 = 2699994
+
+const GONE_FS_BIRD: str = r#"
+  vec3 c=surface(wp,N,V,al*.8,rough,.035,al*al*thin*1.4,occ,shade(wp,N)*holes(wp))+rimmed(N,V,al,rough); o=vec4(air(c,wp),1.);
+}
+"#
+
+/// Where the bird is. Its place in the frame is the one it had in the first shot, a little quicker; its distance too.
+fn gone_path(t: f32) -> math.Vec3 {
+    let s = 0.95 + 1.75 * (t - 0.95)
+    let a = sky_cam(20, s)
+    let d = sky_path(20, s).sub(a.eye)
+    let z = d.dot(a.f)
+    let m = stag_set(719, t)
+    let f = m.aim.sub(m.eye).normalize_or_zero()
+    let r = f.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+    let u = r.cross(f)
+    let k = std.f32.tan(m.fov * DEG * 0.5) / std.f32.tan(a.fov * DEG * 0.5)
+    m.eye.add(f.scale(z)).add(r.scale(d.dot(a.r) * k)).add(u.scale(d.dot(a.u) * k))
+}
+
+fn gone_bird(x: Expose, m: RunTake, c: RunCam, light: math.Mat4, jit: f32, mut own: [f32]) needs { Gl, Skin } {
+    if x.t < 0.2 { return }
+    Gl.use_program(GONE_P_BIRD)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set("uBolt", [0.0, 0.0, 0.0, 0.0])
+    // Four moments of each exposure, shared out among the pixels, as the sky's own shots do.
+    for k in 0..4u32 {
+        let (n, _) = sky_pose(719, x.t + gap(x) * (k.to_f32() + 0.5) * 0.25, mut own)
+        Skin.flow(SKY_S_BIRD, own[SKY_BIRD..SKY_BIRD + n * 6])
+        set("uWhen", [k.to_f32(), (x.sub % 4u32).to_f32()])
+        Skin.show(SKY_S_BIRD)
+    }
+}
+
+/// Leaves coming down. Those that are heard touch the ground at 0.6 seconds and every half second after.
+fn gone_leaves(t: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..34u32 {
+        let r = i * 11 + 3
+        let heard = i < 7
+        let lands = if heard { 0.6 + 0.5 * i.to_f32() } else { -0.8 + 8.5 * rand(r) }
+        let x = STAG_X + (if heard { 1.9 } else { 4.6 }) * (rand(r + 1) - 0.5)
+        let z = if heard { 29.0 + 1.6 * rand(r + 2) } else { 27.2 + 5.5 * rand(r + 2) }
+        let e = std.f32.max(lands - t, 0.0)
+        let y = run_ground(x, z) + 0.012 + 0.78 * e + 0.05 * std.f32.sin(e * 5.0) * smooth(0.0, 0.3, e)
+        if y > 5.5 { continue }
+        let w = smooth(0.0, 0.25, e)
+        // From side to side as a leaf falls, tipping into each swing.
+        let a = e * 4.6 + 6.0 * rand(r + 3)
+        let side = 0.22 * w
+        let p = vec(x + side * std.f32.sin(a), y, z + 0.6 * side * std.f32.cos(a * 0.8))
+        place(mut out, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(6.0 * rand(r + 4) + 0.9 * e)).mul(math.Mat4.from_rotation_x(0.75 * w * std.f32.cos(a) + 0.12)).mul(math.Mat4.from_rotation_z(0.55 * w * std.f32.sin(a * 0.9))).mul(math.Mat4.from_scale(math.Vec3.splat(0.070 + 0.045 * rand(r + 5)))))
+    }
+    out
+}
+
+fn gone_draw(x: Expose, m: RunTake, c: RunCam, light: math.Mat4, jit: f32, mut own: [f32]) needs { Gl, Skin } {
+    if own[GONE_HAS_BIRD] == 0.0 {
+        own[GONE_HAS_BIRD] = 1.0
+        program(GONE_P_BIRD, SKY_VS_BIRD, "$RUN_LIGHT$SKY_FS_FEATHER$GONE_FS_BIRD")
+        let kept = own[3]
+        sky_hatch(mut own)
+        own[3] = kept
+    }
+    Gl.use_program(RUN_P_PLANT)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set("uSway", [0.0, 0.0, 0.0, 0.0])
+    set("uKind", [1.0, 0.0, 0.0, 0.0])
+    Gl.draw(RUN_M_KIND + RUN_K_LITTER.to_u32(), gone_leaves(x.t))
+    gone_bird(x, m, c, light, jit, mut own)
+}

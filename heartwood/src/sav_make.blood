@@ -1,0 +1,913 @@
+namespace wood
+
+// Building things for the savannah out of boxes, tubes, turned shapes and sheets.
+
+/// A mesh being built: eight numbers a corner (place, facing, two tags), and triangles.
+struct SavKit { v: Vec<f32>, t: Vec<u32> }
+
+fn sav_kit() -> SavKit { SavKit { v: [], t: [] } }
+fn sav_id() -> math.Mat4 { math.Mat4.from_scale(math.Vec3.splat(1.0)) }
+fn sav_at(x: f32, y: f32, z: f32) -> math.Mat4 { math.Mat4.from_translation(vec(x, y, z)) }
+/// Stands at a place, turned about the upright.
+fn sav_turn(p: math.Vec3, yaw: f32) -> math.Mat4 { math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_y(yaw)) }
+fn sav_size(m: math.Mat4, x: f32, y: f32, z: f32) -> math.Mat4 { m.mul(math.Mat4.from_scale(vec(x, y, z))) }
+
+fn sav_dot(mut k: SavKit, p: math.Vec3, n: math.Vec3, a: f32, b: f32) -> u32 {
+    let i = (k.v.len() / 8).to_u32()
+    for x in [p.x, p.y, p.z, n.x, n.y, n.z, a, b] { k.v.push(x) }
+    i
+}
+fn sav_quad(mut k: SavKit, a: u32, b: u32, c: u32, d: u32) { for i in [a, b, c, a, c, d] { k.t.push(i) } }
+fn sav_tri(mut k: SavKit, a: u32, b: u32, c: u32) { for i in [a, b, c] { k.t.push(i) } }
+
+/// A box with its edges taken off, `h` being half its size.
+fn sav_box(mut k: SavKit, m: math.Mat4, h: math.Vec3, bevel: f32, mat: f32, tag: f32) {
+    let b = std.f32.min(bevel, std.f32.min(h.x, std.f32.min(h.y, h.z)) * 0.6)
+    let ids: [u32; 24] = [0; 24]
+    for c in 0..8u64 {
+        let s = vec(if c & 1 == 1 { 1.0 } else { -1.0 }, if (c >> 1) & 1 == 1 { 1.0 } else { -1.0 }, if (c >> 2) & 1 == 1 { 1.0 } else { -1.0 })
+        for f in 0..3u64 {
+            let p = vec(s.x * (h.x - (if f == 0 { 0.0 } else { b })), s.y * (h.y - (if f == 1 { 0.0 } else { b })), s.z * (h.z - (if f == 2 { 0.0 } else { b })))
+            let n = vec(if f == 0 { s.x } else { 0.0 }, if f == 1 { s.y } else { 0.0 }, if f == 2 { s.z } else { 0.0 })
+            ids[c * 3 + f] = sav_dot(mut k, m.transform_point3(p), m.transform_vector3(n).normalize_or_zero(), mat, tag)
+        }
+    }
+    // Faces.
+    for q in [[0u64, 2, 6, 4], [1, 3, 7, 5]] { sav_quad(mut k, ids[q[0] * 3], ids[q[1] * 3], ids[q[2] * 3], ids[q[3] * 3]) }
+    for q in [[0u64, 1, 5, 4], [2, 3, 7, 6]] { sav_quad(mut k, ids[q[0] * 3 + 1], ids[q[1] * 3 + 1], ids[q[2] * 3 + 1], ids[q[3] * 3 + 1]) }
+    for q in [[0u64, 1, 3, 2], [4, 5, 7, 6]] { sav_quad(mut k, ids[q[0] * 3 + 2], ids[q[1] * 3 + 2], ids[q[2] * 3 + 2], ids[q[3] * 3 + 2]) }
+    if b <= 0.0 { return }
+    // Edges between faces, then corners.
+    for e in [[0u64, 1, 1, 2], [2, 3, 1, 2], [4, 5, 1, 2], [6, 7, 1, 2], [0, 2, 0, 2], [1, 3, 0, 2], [4, 6, 0, 2], [5, 7, 0, 2], [0, 4, 0, 1], [1, 5, 0, 1], [2, 6, 0, 1], [3, 7, 0, 1]] { sav_quad(mut k, ids[e[0] * 3 + e[2]], ids[e[1] * 3 + e[2]], ids[e[1] * 3 + e[3]], ids[e[0] * 3 + e[3]]) }
+    for c in 0..8u64 { sav_tri(mut k, ids[c * 3], ids[c * 3 + 1], ids[c * 3 + 2]) }
+}
+/// A plank from `a` to `b`, `w` wide and `d` thick, its flat side facing `up`.
+fn sav_plank(mut k: SavKit, a: math.Vec3, b: math.Vec3, up: math.Vec3, w: f32, d: f32, mat: f32, tag: f32) {
+    let z = b.sub(a)
+    let l = z.length()
+    let f = z.normalize_or_zero()
+    let x = up.cross(f).normalize_or_zero()
+    let y = f.cross(x)
+    let m = math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, f), a.lerp(b, 0.5))
+    sav_box(mut k, m, vec(w * 0.5, d * 0.5, l * 0.5), std.f32.min(0.006, d * 0.25), mat, tag)
+}
+
+/// A tube along a path, its thickness given at each point; the ends are closed.
+fn sav_tube(mut k: SavKit, path: Vec<math.Vec3>, r: Vec<f32>, n: u32, mat: f32, tag: f32, tag_end: f32) {
+    let m = path.len()
+    let side = vec(0.0, 0.0, 0.0)
+    let first = (k.v.len() / 8).to_u32()
+    for i in 0..m {
+        let a = path[if i == 0 { 0 } else { i - 1 }]
+        let b = path[if i + 1 == m { i } else { i + 1 }]
+        let f = b.sub(a).normalize_or_zero()
+        if i == 0 { side = f.cross(if f.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }) }
+        side = side.sub(f.scale(side.dot(f))).normalize_or_zero()
+        let up = side.cross(f)
+        let g = tag + (tag_end - tag) * i.to_f32() / (m - 1).to_f32()
+        for j in 0..n + 1 { let u = j.to_f32() / n.to_f32() * TAU; let d = side.scale(std.f32.cos(u)).add(up.scale(std.f32.sin(u))); let _ = sav_dot(mut k, path[i].add(d.scale(r[i])), d, mat, g) }
+    }
+    let w = n + 1
+    for i in 0..(m - 1).to_u32() { for j in 0..n { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
+    for e in 0..2u64 {
+        let i = if e == 0 { 0 } else { m - 1 }
+        let out = if e == 0 { path[0].sub(path[1]) } else { path[i].sub(path[i - 1]) }
+        let f = out.normalize_or_zero()
+        let c = sav_dot(mut k, path[i].add(f.scale(r[i] * 0.25)), f, mat, if e == 0 { tag } else { tag_end })
+        for j in 0..n { let o = first + i.to_u32() * w + j; sav_tri(mut k, c, o, o + 1) }
+    }
+}
+fn sav_bar(mut k: SavKit, a: math.Vec3, b: math.Vec3, r: f32, n: u32, mat: f32, tag: f32) { sav_tube(mut k, [a, b], [r, r], n, mat, tag, tag) }
+
+/// A shape turned on a lathe about the upright: a list of (radius, height), from the bottom up.
+fn sav_lathe(mut k: SavKit, m: math.Mat4, prof: [(f32, f32)], n: u32, mat: f32, tag: f32) {
+    let first = (k.v.len() / 8).to_u32()
+    let c = prof.len()
+    for i in 0..c {
+        let a = prof[if i == 0 { 0 } else { i - 1 }]
+        let b = prof[if i + 1 == c { i } else { i + 1 }]
+        let e = vec(b.1 - a.1, a.0 - b.0, 0.0).normalize_or_zero()
+        for j in 0..n + 1 {
+            let u = j.to_f32() / n.to_f32() * TAU
+            let d = vec(std.f32.cos(u), 0.0, std.f32.sin(u))
+            let _ = sav_dot(mut k, m.transform_point3(vec(d.x * prof[i].0, prof[i].1, d.z * prof[i].0)), m.transform_vector3(vec(d.x * e.x, e.y, d.z * e.x)).normalize_or_zero(), mat, tag)
+        }
+    }
+    let w = n + 1
+    for i in 0..(c - 1).to_u32() { for j in 0..n { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
+}
+/// A flat disc facing up.
+fn sav_disc(mut k: SavKit, m: math.Mat4, r: f32, n: u32, mat: f32, tag: f32) {
+    let u = m.transform_vector3(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+    let c = sav_dot(mut k, m.transform_point3(vec(0.0, 0.0, 0.0)), u, mat, tag)
+    for j in 0..n + 1 { let a = j.to_f32() / n.to_f32() * TAU; let _ = sav_dot(mut k, m.transform_point3(vec(std.f32.cos(a) * r, 0.0, std.f32.sin(a) * r)), u, mat, tag) }
+    for j in 0..n { sav_tri(mut k, c, c + 1 + j, c + 2 + j) }
+}
+
+/// The shapes a ball can be pressed into.
+const SB_ROUND: u32 = 0
+const SB_MANGO: u32 = 1
+const SB_TOMATO: u32 = 2
+const SB_PEAR: u32 = 3
+const SB_LONG: u32 = 4
+const SB_HEAD: u32 = 5
+const SB_SACK: u32 = 6
+const SB_ROCK: u32 = 7
+
+fn sav_press(shape: u32, d: math.Vec3) -> math.Vec3 {
+    match shape {
+        // A mango: long, flattened, fuller on one shoulder, with a small beak near the tip.
+        1 => {
+            let y = d.y
+            let w = 0.80 + 0.13 * y - 0.10 * y * y
+            let x = d.x * w + 0.10 * y * y - 0.10 * smooth(-0.35, -1.0, y) * y - 0.05
+            vec(x + 0.055 * std.f32.exp(0.0 - ((y + 0.72) * (y + 0.72)) * 22.0) * std.f32.max(d.x, 0.0), y * 1.16 - 0.05 * std.f32.exp(0.0 - (d.x * d.x + d.z * d.z) * 26.0) * smooth(0.0, 1.0, y), d.z * w * 0.86)
+        },
+        2 => { let a = std.f32.atan2(d.z, d.x); let r = 1.0 + 0.030 * std.f32.cos(a * 5.0) * (1.0 - d.y.abs()); vec(d.x * r, d.y * 0.80 - 0.10 * std.f32.exp(0.0 - (d.x * d.x + d.z * d.z) * 14.0) * smooth(0.0, 1.0, d.y), d.z * r) },
+        3 => { let w = 0.86 - 0.26 * smooth(-0.1, 1.0, d.y); vec(d.x * w, d.y * 1.22, d.z * w) },
+        4 => vec(d.x * 0.80, d.y * 1.28, d.z * 0.80),
+        5 => { let low = smooth(0.2, -1.0, d.y); vec(d.x * (0.76 - 0.16 * low), d.y * 1.0, d.z * (0.92 - 0.10 * low) + 0.10 * low) },
+        6 => { let q = std.f32.pow(std.f32.max(1.0 - d.y.abs(), 0.0), 0.35); vec(d.x * mix(0.8, 1.0, q), d.y, d.z * mix(0.8, 1.0, q)) },
+        7 => { let a = 1.0 + 0.14 * std.f32.sin(d.x * 5.0 + 1.0) * std.f32.cos(d.z * 4.0) + 0.10 * std.f32.sin(d.y * 7.0 + d.x * 3.0); vec(d.x * a, d.y * a * 0.75, d.z * a) },
+        _ => d,
+    }
+}
+fn sav_round(shape: u32, a: f32, b: f32) -> math.Vec3 { sav_press(shape, vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b))) }
+/// A ball of `rows` by twice as many sides, pressed into a shape. Radius one unless `m` says otherwise.
+fn sav_ball(mut k: SavKit, m: math.Mat4, shape: u32, rows: u32, mat: f32, tag: f32) {
+    let first = (k.v.len() / 8).to_u32()
+    let cols = rows * 2
+    // Facings must survive a stretched `m`.
+    let l = vec(m.x_axis.truncate().length_sq(), m.y_axis.truncate().length_sq(), m.z_axis.truncate().length_sq())
+    for i in 0..rows + 1 { for j in 0..cols + 1 {
+        let a = i.to_f32() / rows.to_f32() * 3.14159265
+        let b = j.to_f32() / cols.to_f32() * TAU
+        let p = sav_round(shape, a, b)
+        let a1 = std.f32.clamp(a, 0.02, 3.12)
+        let e: f32 = 0.01
+        let n = sav_round(shape, a1, b + e).sub(sav_round(shape, a1, b - e)).cross(sav_round(shape, a1 + e, b).sub(sav_round(shape, a1 - e, b))).normalize_or_zero()
+        if n.dot(p) < 0.0 { n = n.neg() }
+        let _ = sav_dot(mut k, m.transform_point3(p), m.transform_vector3(vec(n.x / l.x, n.y / l.y, n.z / l.z)).normalize_or_zero(), mat, tag)
+    } }
+    let w = cols + 1
+    for i in 0..rows { for j in 0..cols { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
+}
+/// A flat sheet one unit square lying level, for cloth: its sag and flutter are the shader's.
+fn sav_sheet(mut k: SavKit, nx: u32, nz: u32, mat: f32, tag: f32) {
+    let first = (k.v.len() / 8).to_u32()
+    for j in 0..nz + 1 { for i in 0..nx + 1 { let _ = sav_dot(mut k, vec(i.to_f32() / nx.to_f32() - 0.5, 0.0, j.to_f32() / nz.to_f32() - 0.5), vec(0.0, 1.0, 0.0), mat, tag) } }
+    for j in 0..nz { for i in 0..nx { let o = first + j * (nx + 1) + i; sav_quad(mut k, o, o + 1, o + nx + 2, o + nx + 1) } }
+}
+
+// ---- The meshes ----
+
+const SAV_M: u32 = 2300
+const SAV_BLADES: u32 = 2380
+
+const MG_MANGO: u64 = 0
+const MG_MANGO_LOW: u64 = 1
+const MG_BANANAS: u64 = 2
+const MG_TOMATO: u64 = 3
+const MG_ORANGE: u64 = 4
+const MG_AVOCADO: u64 = 5
+const MG_PINE: u64 = 6
+const MG_MELON: u64 = 7
+const MG_CRATE: u64 = 8
+const MG_BASKET: u64 = 9
+const MG_SACK: u64 = 10
+const MG_TABLE: u64 = 11
+const MG_POLE: u64 = 12
+const MG_CLOTH: u64 = 13
+const MG_VALANCE: u64 = 14
+const MG_SCALE: u64 = 15
+const MG_HOUSE: u64 = 16
+const MG_SHOP: u64 = 17
+const MG_CART: u64 = 18
+const MG_WHEEL: u64 = 19
+const MG_BUS: u64 = 20
+const MG_TYRE: u64 = 21
+const MG_ACACIA: u64 = 22
+const MG_LEAVES: u64 = 23
+const MG_LEAVES_LOW: u64 = 24
+const MG_ROCK: u64 = 25
+const MG_LANTERN: u64 = 26
+const MG_COIN: u64 = 27
+const MG_TIN: u64 = 28
+const MG_STOOL: u64 = 29
+const MG_SIGN: u64 = 30
+const MG_LIMB: u64 = 31
+const MG_TORSO: u64 = 32
+const MG_HEAD: u64 = 33
+const MG_SKIRT: u64 = 34
+const MG_FLESH: u64 = 35
+const MG_GIRAFFE: u64 = 36
+const MG_LEG: u64 = 37
+const MG_BIRD: u64 = 38
+const MG_MOUND: u64 = 39
+const MG_BUSH: u64 = 40
+const MG_ROOM: u64 = 41
+const MG_HAND: u64 = 42
+const MG_CAP: u64 = 43
+const MG_STALKS: u64 = 44
+const MG_BUSDOOR: u64 = 45
+const MG_FOOT: u64 = 46
+const MG_SHIRT: u64 = 47
+const MG_HORN: u64 = 48
+const MG_BULB: u64 = 49
+/// An antelope without its neck, and the neck and head, hung at the shoulder so that it can graze.
+const MG_GRAZER: u64 = 50
+const MG_GRAZER_NECK: u64 = 51
+const MG_KINDS: u64 = 52
+
+fn sav_keep(id: u64, k: SavKit) needs { Gl } { Gl.mesh(SAV_M + id.to_u32(), k.v, k.t) }
+
+fn sav_make_fruit() needs { Gl } {
+    let k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_MANGO, 30, SM_MANGO, 0.0)
+    // The stalk.
+    sav_tube(mut k, [vec(0.065, 1.06, 0.0), vec(0.075, 1.14, 0.01), vec(0.11, 1.24, 0.015)], [0.055, 0.040, 0.050], 7, SM_BARK, 0.0, 0.0)
+    sav_keep(MG_MANGO, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_MANGO, 9, SM_MANGO, 0.0)
+    sav_keep(MG_MANGO_LOW, k)
+    // A hand of bananas, curving up from the crown.
+    k = sav_kit()
+    for row in 0..2u32 { for i in 0..8u32 {
+        let a = (i.to_f32() - 3.5) * 0.21 + rand(i + row * 9) * 0.05
+        let out = 0.055 + 0.030 * row.to_f32()
+        let path: Vec<math.Vec3> = []
+        let r: Vec<f32> = []
+        for j in 0..9u64 {
+            let u = j.to_f32() / 8.0
+            let bend = u * 1.25
+            let d = 0.02 + 0.19 * std.f32.sin(bend)
+            path.push(vec(std.f32.sin(a) * (d * 0.9 + out * u), 0.0 - 0.16 * (1.0 - std.f32.cos(bend)) - 0.028 * row.to_f32(), std.f32.cos(a) * (d + out * u)))
+            r.push(0.0175 * smooth(-0.10, 0.22, u) * (1.0 - 0.72 * smooth(0.84, 1.0, u)) + 0.002)
+        }
+        sav_tube(mut k, path, r, 7, SM_BANANA, 0.0, 1.0)
+    } }
+    sav_ball(mut k, sav_size(sav_id(), 0.055, 0.028, 0.030), SB_ROUND, 6, SM_BANANA, 0.98)
+    sav_keep(MG_BANANAS, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_TOMATO, 11, SM_TOMATO, 0.0)
+    for i in 0..5u32 { let a = i.to_f32() / 5.0 * TAU; let c = vec(std.f32.cos(a), 0.0, std.f32.sin(a)); let s = vec(0.0 - c.z, 0.0, c.x); let p = sav_dot(mut k, vec(0.0, 0.74, 0.0).add(s.scale(0.07)), vec(0.0, 1.0, 0.0), SM_TOMATO, 1.0); let q = sav_dot(mut k, vec(0.0, 0.74, 0.0).add(s.scale(-0.07)), vec(0.0, 1.0, 0.0), SM_TOMATO, 1.0); let r = sav_dot(mut k, c.scale(0.50).add(vec(0.0, 0.76, 0.0)), vec(0.0, 1.0, 0.0), SM_TOMATO, 1.0); sav_tri(mut k, p, q, r) }
+    sav_keep(MG_TOMATO, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_ROUND, 10, SM_ORANGE, 0.0)
+    sav_keep(MG_ORANGE, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_PEAR, 11, SM_AVOCADO, 0.0)
+    sav_keep(MG_AVOCADO, k)
+    // In metres from here: a pineapple 0.2 high with its crown.
+    k = sav_kit()
+    sav_ball(mut k, math.Mat4.from_scale(vec(0.085, 0.105, 0.085)), SB_ROUND, 16, SM_PINE, 0.0)
+    for i in 0..26u32 {
+        let a = i.to_f32() * 2.399963
+        let h = i.to_f32() / 26.0
+        let out = mix(0.10, 0.018, h)
+        let top = mix(0.05, 0.20, h)
+        let d = vec(std.f32.cos(a), 0.0, std.f32.sin(a))
+        let s = vec(0.0 - d.z, 0.0, d.x)
+        let base = vec(0.0, 0.095, 0.0).add(d.scale(0.022 * (1.0 - h)))
+        let mid = base.add(d.scale(out * 0.55)).add(vec(0.0, top * 0.70, 0.0))
+        let tip = base.add(d.scale(out * 1.15)).add(vec(0.0, top, 0.0))
+        let n = d.scale(-0.4).add(vec(0.0, 0.9, 0.0)).normalize_or_zero()
+        let p = sav_dot(mut k, base.add(s.scale(0.012)), n, SM_GREEN, 0.0)
+        let q = sav_dot(mut k, base.sub(s.scale(0.012)), n, SM_GREEN, 0.0)
+        let r = sav_dot(mut k, mid.add(s.scale(0.009)), n, SM_GREEN, 0.4)
+        let t = sav_dot(mut k, mid.sub(s.scale(0.009)), n, SM_GREEN, 0.4)
+        let e = sav_dot(mut k, tip, n, SM_GREEN, 1.0)
+        sav_quad(mut k, p, q, t, r)
+        sav_tri(mut k, r, t, e)
+    }
+    sav_keep(MG_PINE, k)
+    k = sav_kit()
+    sav_ball(mut k, math.Mat4.from_scale(vec(0.15, 0.13, 0.15)), SB_ROUND, 14, SM_MELON, 0.0)
+    sav_keep(MG_MELON, k)
+    // A cheek of mango cut from the stone: the cut faces +z.
+    k = sav_kit()
+    for i in 0..13u32 { for j in 0..33u32 {
+        let r = i.to_f32() / 12.0
+        let a = j.to_f32() / 32.0 * TAU
+        let x = std.f32.cos(a) * r * 0.036
+        let y = std.f32.sin(a) * r * 0.052
+        let z = 0.0016 * std.f32.sin(x * 210.0) * std.f32.sin(y * 170.0) * (1.0 - r * r) - 0.002 * r * r
+        let _ = sav_dot(mut k, vec(x, y, z), vec(0.0 - 0.22 * std.f32.cos(x * 210.0) * std.f32.sin(y * 170.0), 0.0 - 0.20 * std.f32.sin(x * 210.0) * std.f32.cos(y * 170.0), 1.0).normalize_or_zero(), SM_FLESH, 0.0)
+    } }
+    for i in 0..12u32 { for j in 0..32u32 { let o = i * 33 + j; sav_quad(mut k, o, o + 1, o + 34, o + 33) } }
+    sav_keep(MG_FLESH, k)
+}
+
+fn sav_grain(s: u32) -> f32 { 0.35 + 0.5 * rand(s) }
+
+fn sav_make_market() needs { Gl } {
+    // A crate of slats, 0.56 by 0.38 and 0.26 high, standing on y = 0.
+    let k = sav_kit()
+    for i in 0..3u32 {
+        let y = 0.045 + 0.088 * i.to_f32()
+        for s in [-1.0f32, 1.0] {
+            sav_box(mut k, sav_at(0.0, y, s * 0.185), vec(0.28, 0.036, 0.006), 0.002, SM_WOOD, sav_grain(i + 3))
+            sav_box(mut k, sav_at(s * 0.274, y, 0.0), vec(0.006, 0.036, 0.178), 0.002, SM_WOOD, 2.0 + sav_grain(i + 7))
+        }
+    }
+    for i in 0..5u32 { sav_box(mut k, sav_at(-0.22 + 0.11 * i.to_f32(), 0.008, 0.0), vec(0.048, 0.006, 0.18), 0.002, SM_WOOD, 2.5) }
+    for sx in [-1.0f32, 1.0] { for sz in [-1.0f32, 1.0] { sav_box(mut k, sav_at(sx * 0.255, 0.13, sz * 0.166), vec(0.013, 0.128, 0.013), 0.002, SM_WOOD, 1.4) } }
+    sav_keep(MG_CRATE, k)
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.004), (0.17, 0.004), (0.20, 0.02), (0.235, 0.09), (0.262, 0.17), (0.275, 0.205), (0.287, 0.215), (0.280, 0.228), (0.262, 0.215), (0.250, 0.17), (0.222, 0.09), (0.185, 0.030), (0.0, 0.024)], 26, SM_BASKET, 0.0)
+    sav_keep(MG_BASKET, k)
+    // An open sack with its neck rolled down, full.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.0), (0.18, 0.0), (0.235, 0.03), (0.262, 0.12), (0.258, 0.27), (0.236, 0.40), (0.232, 0.45), (0.268, 0.462), (0.276, 0.495), (0.254, 0.516), (0.226, 0.500), (0.219, 0.47)], 22, SM_JUTE, 0.0)
+    sav_lathe(mut k, sav_id(), [(0.226, 0.468), (0.17, 0.515), (0.09, 0.553), (0.0, 0.565)], 22, SM_GRAIN, 101.0)
+    sav_keep(MG_SACK, k)
+    // A table of planks on trestles, 1.8 by 0.8, its top at 0.78.
+    k = sav_kit()
+    for i in 0..5u32 { sav_box(mut k, sav_at(0.0, 0.765, -0.32 + 0.16 * i.to_f32()), vec(0.9 + 0.02 * rand(i + 60), 0.014, 0.075), 0.004, SM_WOOD, 0.3 + 0.6 * rand(i + 50)) }
+    for s in [-1.0f32, 1.0] {
+        sav_box(mut k, sav_at(s * 0.74, 0.725, 0.0), vec(0.03, 0.03, 0.38), 0.004, SM_WOOD, 2.6)
+        for z in [-1.0f32, 1.0] { sav_plank(mut k, vec(s * 0.74, 0.72, z * 0.30), vec(s * 0.80, 0.0, z * 0.37), vec(1.0, 0.0, 0.0), 0.05, 0.045, SM_WOOD, 1.6) }
+        sav_box(mut k, sav_at(s * 0.775, 0.28, 0.0), vec(0.016, 0.025, 0.33), 0.004, SM_WOOD, 2.6)
+    }
+    sav_keep(MG_TABLE, k)
+    // A rough pole one metre high, not quite straight.
+    k = sav_kit()
+    let path: Vec<math.Vec3> = []
+    let r: Vec<f32> = []
+    for i in 0..11u64 { let u = i.to_f32() / 10.0; path.push(vec(0.010 * std.f32.sin(u * 7.0), u, 0.008 * std.f32.sin(u * 5.0 + 1.0))); r.push(0.031 - 0.007 * u + 0.002 * std.f32.sin(u * 23.0)) }
+    sav_tube(mut k, path, r, 9, SM_BARK, 0.0, 0.0)
+    sav_keep(MG_POLE, k)
+    k = sav_kit()
+    sav_sheet(mut k, 26, 20, SM_CLOTH, 0.0)
+    sav_keep(MG_CLOTH, k)
+    // The hanging edge of an awning: one wide along x, one deep down y, cut in scallops.
+    k = sav_kit()
+    let n: u32 = 80
+    for i in 0..n + 1 { let u = i.to_f32() / n.to_f32(); let d = 0.72 + 0.28 * std.f32.sin(std.f32.fract(u * 10.0) * 3.14159265).abs(); let w = 0.12 * std.f32.sin(u * 40.0); for j in 0..3u32 { let v = j.to_f32() * 0.5; let _ = sav_dot(mut k, vec(u - 0.5, 0.0 - v * d, w * v * 0.2), vec(0.0 - 0.3 * std.f32.cos(u * 40.0), 0.0, 1.0).normalize_or_zero(), SM_CLOTH, 60.0) } }
+    for i in 0..n { for j in 0..2u32 { let o = i * 3 + j; sav_quad(mut k, o, o + 1, o + 4, o + 3) } }
+    sav_keep(MG_VALANCE, k)
+    // A hanging scale: a dial and a pan on three chains, hung from y = 0.
+    k = sav_kit()
+    let flat = math.Mat4.from_rotation_x(1.5708)
+    sav_bar(mut k, vec(0.0, 0.0, 0.0), vec(0.0, -0.12, 0.0), 0.004, 6, SM_STEEL, 0.4)
+    sav_lathe(mut k, sav_at(0.0, -0.24, -0.03).mul(flat), [(0.0, 0.0), (0.115, 0.0), (0.125, 0.008), (0.125, 0.052), (0.115, 0.06), (0.105, 0.056)], 26, SM_PAINT, 2.2)
+    sav_disc(mut k, sav_at(0.0, -0.24, 0.022).mul(flat), 0.108, 26, SM_PAINT, 9.0)
+    for i in 0..20u32 { let a = i.to_f32() / 20.0 * TAU; let d = vec(std.f32.sin(a), std.f32.cos(a), 0.0); let c = vec(0.0, -0.24, 0.0245); sav_bar(mut k, c.add(d.scale(0.080)), c.add(d.scale(0.098)), 0.0018, 4, SM_PAINT, 12.0) }
+    sav_bar(mut k, vec(0.0, -0.24, 0.027), vec(0.055, -0.185, 0.027), 0.0030, 4, SM_PAINT, 2.0)
+    for i in 0..3u32 { let a = i.to_f32() / 3.0 * TAU; sav_bar(mut k, vec(0.0, -0.37, 0.0), vec(0.19 * std.f32.cos(a), -0.70, 0.19 * std.f32.sin(a)), 0.0028, 5, SM_STEEL, 0.3) }
+    sav_lathe(mut k, sav_at(0.0, -0.75, 0.0), [(0.0, 0.0), (0.12, 0.008), (0.18, 0.032), (0.200, 0.055), (0.204, 0.055), (0.18, 0.028), (0.12, 0.004), (0.0, -0.004)], 26, SM_STEEL, 0.0)
+    sav_keep(MG_SCALE, k)
+    k = sav_kit()
+    sav_box(mut k, sav_id(), vec(0.46, 0.17, 0.011), 0.004, SM_SIGN, 0.0)
+    for s in [-1.0f32, 1.0] { sav_bar(mut k, vec(s * 0.36, 0.15, 0.0), vec(s * 0.36, 0.30, -0.01), 0.004, 5, SM_JUTE, 0.0) }
+    sav_keep(MG_SIGN, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_ROCK, 10, SM_ROCK, 0.0)
+    sav_keep(MG_ROCK, k)
+    // A termite mound, red as the ground.
+    k = sav_kit()
+    for s in 0..4u32 { let a = s.to_f32() * 1.9; let h = [1.0f32, 0.62, 0.45, 0.70][s.to_u64()]; let w = 0.30 + 0.12 * h; let off: f32 = if s == 0 { 0.0 } else { 0.24 }; let p = vec(std.f32.cos(a) * off, 0.0, std.f32.sin(a) * off); sav_tube(mut k, [p.add(vec(0.0, -0.1, 0.0)), p.add(vec(0.02, h * 0.35, 0.0)), p.add(vec(0.05, h * 0.7, 0.03)), p.add(vec(0.04, h, 0.05))], [w * 1.25, w * 0.85, w * 0.55, w * 0.16], 10, SM_EARTH, 0.0, 0.0) }
+    sav_keep(MG_MOUND, k)
+    // The old bulb horn: a brass trumpet with one coil, mouth toward +z, its bracket under it at the origin.
+    k = sav_kit()
+    let pipe: Vec<math.Vec3> = [vec(0.0, 0.03, -0.075), vec(0.0, 0.03, -0.045)]
+    let bore: Vec<f32> = [0.0105, 0.0090]
+    for i in 0..17u64 { let a = i.to_f32() / 16.0 * TAU; pipe.push(vec(0.0 - 0.020 * a / TAU, 0.03 + 0.034 * (1.0 - std.f32.cos(a)), -0.030 + 0.034 * std.f32.sin(a) + 0.020 * a / TAU)); bore.push(0.0078 + 0.0022 * a / TAU) }
+    sav_tube(mut k, pipe, bore, 12, SM_COIN, 0.2, 0.2)
+    sav_lathe(mut k, sav_at(-0.020, 0.03, 0.0).mul(flat), [(0.0095, -0.012), (0.0112, 0.030), (0.0150, 0.070), (0.0225, 0.105), (0.0370, 0.132), (0.0520, 0.146), (0.0545, 0.147), (0.0545, 0.150), (0.0500, 0.148), (0.0350, 0.134), (0.0200, 0.104), (0.0115, 0.060)], 32, SM_COIN, 0.2)
+    sav_bar(mut k, vec(-0.010, -0.028, 0.030), vec(-0.018, 0.022, 0.030), 0.0055, 7, SM_STEEL, 0.4)
+    sav_box(mut k, sav_at(-0.010, -0.030, 0.030), vec(0.013, 0.003, 0.026), 0.001, SM_STEEL, 0.4)
+    sav_lathe(mut k, sav_at(0.0, 0.03, -0.088).mul(flat), [(0.0, 0.0), (0.0150, 0.0), (0.0165, 0.004), (0.0150, 0.016), (0.0110, 0.020)], 18, SM_COIN, 0.2)
+    sav_keep(MG_HORN, k)
+    // Its rubber bulb, from the brass collar at the origin back along -z; squeezed by making it thinner across x.
+    k = sav_kit()
+    sav_lathe(mut k, math.Mat4.from_rotation_x(-1.5708), [(0.0120, -0.004), (0.0135, 0.004), (0.0200, 0.014), (0.0300, 0.030), (0.0345, 0.050), (0.0325, 0.070), (0.0230, 0.088), (0.0110, 0.096), (0.0, 0.098)], 26, SM_RUBBER, 0.5)
+    sav_keep(MG_BULB, k)
+}
+
+fn sav_wall(mut q: SavKit, x0: f32, x1: f32, y0: f32, y1: f32, z: f32) { sav_box(mut q, sav_at((x0 + x1) * 0.5, (y0 + y1) * 0.5, z), vec((x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.09), 0.02, SM_PLASTER, SC_CLAY) }
+fn sav_shirt_half(v: f32) -> f32 { if v < 0.06 { 0.075 } else { mix(0.10, 0.235, smooth(0.05, 0.16, v)) + 0.02 * v } }
+
+/// The house, or a room of it: thick walls round a door in the front (+z) and a window beside it, open to look through.
+/// Four by three metres inside, the floor at y = 0.
+fn sav_make_house() needs { Gl } {
+    let k = sav_kit()
+    let hx: f32 = 2.1
+    let hz: f32 = 1.6
+    let h: f32 = 2.3
+    let w: f32 = 0.09
+    let c: f32 = SC_CLAY
+    // Back, sides; then the front in pieces round the door (0.3 to 1.2) and the window (-1.35 to -0.45).
+    sav_wall(mut k, 0.0 - hx - w * 2.0, hx + w * 2.0, -0.3, h, 0.0 - hz - w)
+    for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * (hx + w), h * 0.5 - 0.15, 0.0), vec(w, h * 0.5 + 0.15, hz), 0.0, SM_PLASTER, c) }
+    sav_wall(mut k, 0.0 - hx - w * 2.0, -1.35, -0.3, h, hz + w)
+    sav_wall(mut k, -1.35, -0.45, -0.3, 0.95, hz + w)
+    sav_wall(mut k, -1.35, -0.45, 1.75, h, hz + w)
+    sav_wall(mut k, -0.45, 0.30, -0.3, h, hz + w)
+    sav_wall(mut k, 0.30, 1.20, 2.02, h, hz + w)
+    sav_wall(mut k, 1.20, hx + w * 2.0, -0.3, h, hz + w)
+    // Gable ends, under the slope.
+    for s in [-1.0f32, 1.0] { for f in [-1.0f32, 1.0] { let x = s * (hx + w) + f * w; let n = vec(f, 0.0, 0.0); let a = sav_dot(mut k, vec(x, h, 0.0 - hz - 0.18), n, SM_PLASTER, c); let b = sav_dot(mut k, vec(x, h, hz + 0.18), n, SM_PLASTER, c); let d = sav_dot(mut k, vec(x, h + 0.62, -0.1), n, SM_PLASTER, c); sav_tri(mut k, a, b, d) } }
+    // Door frame, a door of boards standing open inward, window frame and its shutters open outward.
+    for x in [0.32f32, 1.18] { sav_box(mut k, sav_at(x, 1.0, hz + w), vec(0.03, 1.02, 0.115), 0.006, SM_PAINT, SC_TURQUOISE + 0.7) }
+    sav_box(mut k, sav_at(0.75, 2.02, hz + w), vec(0.46, 0.035, 0.115), 0.006, SM_PAINT, SC_TURQUOISE + 0.7)
+    let hinge = sav_turn(vec(1.15, 0.0, hz), -1.72)
+    for i in 0..5u32 { sav_box(mut k, hinge.mul(sav_at(-0.085 - 0.165 * i.to_f32(), 0.99, 0.0)), vec(0.080, 0.98, 0.014), 0.004, SM_PAINT, SC_TURQUOISE + 0.6) }
+    for y in [0.35f32, 1.6] { sav_box(mut k, hinge.mul(sav_at(-0.42, y, 0.024)), vec(0.40, 0.05, 0.012), 0.004, SM_PAINT, SC_TURQUOISE + 0.6) }
+    for x in [-1.33f32, -0.47] { sav_box(mut k, sav_at(x, 1.35, hz + w), vec(0.025, 0.41, 0.11), 0.005, SM_PAINT, SC_TURQUOISE + 0.7) }
+    for y in [0.96f32, 1.74] { sav_box(mut k, sav_at(-0.90, y, hz + w), vec(0.46, 0.025, 0.12), 0.005, SM_PAINT, SC_TURQUOISE + 0.7) }
+    sav_bar(mut k, vec(-0.90, 0.96, hz + w), vec(-0.90, 1.74, hz + w), 0.012, 6, SM_STEEL, 0.6)
+    for s in [-1.0f32, 1.0] { let m = sav_turn(vec(-0.90 + s * 0.46, 1.35, hz + w * 2.0), s * -2.5); for i in 0..3u32 { sav_box(mut k, m.mul(sav_at(s * (0.0 - 0.075 - 0.15 * i.to_f32()), 0.0, 0.0)), vec(0.072, 0.40, 0.012), 0.003, SM_PAINT, SC_TURQUOISE + 0.6) } }
+    // The roof: two slopes of corrugated tin, in sheets that do not quite agree, on poles.
+    for s in [-1.0f32, 1.0] { for i in 0..6u32 {
+        let x = -2.5 + 1.0 * i.to_f32()
+        let len: f32 = if s > 0.0 { 2.55 } else { 2.0 }
+        let tilt = (0.62 + 0.012 * rand(i + 5)) / 1.72
+        let m = sav_at(x, h + 0.70 + 0.008 * (i % 2).to_f32(), -0.1).mul(math.Mat4.from_rotation_y(if s > 0.0 { 0.0 } else { 3.14159265 })).mul(math.Mat4.from_rotation_x(tilt)).mul(sav_at(0.0, 0.0, len * 0.5))
+        sav_box(mut k, m, vec(0.53, 0.004, len * 0.5 + 0.04 * rand(i + 17)), 0.0, SM_TIN, 0.45 + 0.35 * rand(i + 40))
+    } }
+    for i in 0..5u32 { let x = -2.4 + 1.2 * i.to_f32(); sav_bar(mut k, vec(x, h + 0.62, -0.1), vec(x, h - 0.24, 2.30), 0.030, 7, SM_BARK, 0.0) }
+    for x in [-2.35f32, 2.35] { sav_bar(mut k, vec(x, -0.2, 2.24), vec(x, h - 0.22, 2.24), 0.042, 8, SM_BARK, 0.0) }
+    sav_bar(mut k, vec(-2.5, h - 0.24, 2.24), vec(2.5, h - 0.24, 2.24), 0.035, 7, SM_BARK, 0.0)
+    // A step, a bench by the wall, a water drum.
+    sav_box(mut k, sav_at(0.75, -0.05, hz + 0.42), vec(0.62, 0.07, 0.26), 0.03, SM_EARTH, 0.0)
+    sav_box(mut k, sav_at(-0.95, 0.42, hz + 0.42), vec(0.62, 0.022, 0.14), 0.006, SM_WOOD, 0.8)
+    for x in [-1.4f32, -0.5] { sav_box(mut k, sav_at(x, 0.18, hz + 0.42), vec(0.03, 0.24, 0.12), 0.006, SM_WOOD, 1.8) }
+    sav_lathe(mut k, sav_at(1.85, -0.05, hz + 0.55), [(0.285, 0.0), (0.285, 0.28), (0.298, 0.29), (0.285, 0.30), (0.285, 0.56), (0.298, 0.57), (0.285, 0.58), (0.29, 0.86), (0.285, 0.875), (0.27, 0.86), (0.0, 0.86)], 24, SM_PAINT, SC_BLUE + 0.8)
+    sav_box(mut k, sav_at(0.0, -0.05, 0.0), vec(hx + 0.05, 0.05, hz + 0.1), 0.0, SM_EARTH, 0.0)
+    sav_keep(MG_HOUSE, k)
+    // What is in the room: a shelf with mugs and plates, a bed under a striped blanket, a mat, a calendar of plain colours.
+    k = sav_kit()
+    sav_box(mut k, sav_at(-1.25, 1.42, -1.48), vec(0.55, 0.014, 0.12), 0.003, SM_WOOD, 0.4)
+    for i in 0..4u32 {
+        let m = sav_at(-1.62 + 0.21 * i.to_f32(), 1.436, -1.48 + 0.03 * rand(i + 2))
+        let col = [SC_BLUE, SC_WHITE, SC_GREEN, SC_RED][i.to_u64()]
+        sav_lathe(mut k, m, [(0.0, 0.0), (0.038, 0.0), (0.040, 0.005), (0.041, 0.082), (0.044, 0.085), (0.039, 0.082), (0.037, 0.01), (0.0, 0.01)], 18, SM_PAINT, col + 0.3)
+        sav_tube(mut k, [m.transform_point3(vec(0.040, 0.068, 0.0)), m.transform_point3(vec(0.066, 0.060, 0.0)), m.transform_point3(vec(0.066, 0.030, 0.0)), m.transform_point3(vec(0.040, 0.020, 0.0))], [0.004, 0.005, 0.005, 0.004], 6, SM_PAINT, col + 0.3, col + 0.3)
+    }
+    sav_lathe(mut k, sav_at(-0.82, 1.436, -1.48), [(0.0, 0.0), (0.07, 0.0), (0.115, 0.06), (0.118, 0.085), (0.112, 0.085), (0.066, 0.008), (0.0, 0.006)], 22, SM_STEEL, 0.1)
+    sav_box(mut k, sav_at(-1.25, 1.78, -1.585), vec(0.17, 0.10, 0.004), 0.0, SM_PAINT, SC_CREAM + 0.2)
+    sav_box(mut k, sav_at(-1.25, 1.99, -1.585), vec(0.17, 0.12, 0.004), 0.0, SM_PAINT, SC_YELLOW + 0.2)
+    sav_box(mut k, sav_at(1.35, 0.26, -1.05), vec(0.70, 0.045, 0.48), 0.012, SM_WOOD, 0.5)
+    for x in [0.72f32, 1.98] { for z in [-1.48f32, -0.62] { sav_box(mut k, sav_at(x, 0.24, z), vec(0.03, 0.26, 0.03), 0.005, SM_WOOD, 1.5) } }
+    sav_box(mut k, sav_at(1.35, 0.36, -1.05), vec(0.68, 0.07, 0.46), 0.05, SM_WEAR, SC_RED)
+    sav_box(mut k, sav_at(1.35, 0.375, -1.05), vec(0.40, 0.07, 0.475), 0.05, SM_WEAR, SC_YELLOW)
+    sav_ball(mut k, sav_size(sav_at(1.80, 0.47, -1.05), 0.16, 0.06, 0.30), SB_SACK, 10, SM_WEAR, SC_CREAM)
+    sav_box(mut k, sav_at(-0.1, 0.006, 0.1), vec(1.05, 0.006, 0.70), 0.0, SM_BASKET, 0.0)
+    // A hook rail, for the one good shirt.
+    sav_box(mut k, sav_at(0.10, 1.86, -1.575), vec(0.36, 0.030, 0.014), 0.004, SM_WOOD, 0.4)
+    for x in [-0.12f32, 0.12, 0.32] { sav_bar(mut k, vec(x, 1.86, -1.56), vec(x, 1.875, -1.50), 0.007, 6, SM_STEEL, 0.5) }
+    sav_keep(MG_ROOM, k)
+    // The shirt, hung by its collar at y = 0: a soft sheet with sleeves.
+    k = sav_kit()
+    let cols: u32 = 30
+    let rows: u32 = 18
+    for j in 0..rows + 1 { for i in 0..cols + 1 {
+        let v = j.to_f32() / rows.to_f32()
+        let u = i.to_f32() / cols.to_f32() * TAU
+        let w0 = sav_shirt_half(v)
+        let fold = 1.0 + 0.16 * v * std.f32.sin(u * 5.0 + 1.0) + 0.09 * v * std.f32.sin(u * 9.0)
+        let p = vec(std.f32.cos(u) * w0 * (1.0 + 0.05 * std.f32.sin(u * 5.0) * v), 0.0 - v * 0.70, std.f32.sin(u) * 0.055 * fold)
+        let _ = sav_dot(mut k, p, vec(std.f32.cos(u) * 0.35 + 0.4 * v * std.f32.cos(u * 5.0 + 1.0), 0.05, std.f32.sin(u)).normalize_or_zero(), SM_WEAR, SC_WHITE)
+    } }
+    for j in 0..rows { for i in 0..cols { let o = j * (cols + 1) + i; sav_quad(mut k, o, o + 1, o + cols + 2, o + cols + 1) } }
+    for s in [-1.0f32, 1.0] { sav_tube(mut k, [vec(s * 0.19, -0.10, 0.0), vec(s * 0.28, -0.17, 0.0), vec(s * 0.315, -0.30, 0.01), vec(s * 0.325, -0.42, 0.01)], [0.052, 0.064, 0.062, 0.066], 12, SM_WEAR, SC_WHITE, SC_WHITE) }
+    sav_keep(MG_SHIRT, k)
+    // A stool.
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, 0.44, 0.0), vec(0.17, 0.018, 0.17), 0.008, SM_WOOD, 0.5)
+    for x in [-1.0f32, 1.0] { for z in [-1.0f32, 1.0] { sav_plank(mut k, vec(x * 0.13, 0.43, z * 0.13), vec(x * 0.17, 0.0, z * 0.17), vec(1.0, 0.0, 0.0), 0.030, 0.030, SM_WOOD, 1.5) } }
+    sav_keep(MG_STOOL, k)
+    // A paraffin lamp: tank, burner, glass and flame, cap, wire.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.0), (0.066, 0.0), (0.072, 0.008), (0.070, 0.045), (0.050, 0.060), (0.032, 0.066), (0.030, 0.085), (0.040, 0.088)], 24, SM_PAINT, SC_RED + 0.6)
+    sav_lathe(mut k, sav_id(), [(0.034, 0.205), (0.045, 0.212), (0.040, 0.225), (0.022, 0.240), (0.024, 0.262), (0.0, 0.266)], 24, SM_STEEL, 0.4)
+    sav_lathe(mut k, sav_id(), [(0.030, 0.086), (0.046, 0.115), (0.050, 0.145), (0.042, 0.180), (0.033, 0.206)], 24, SM_FLAME, 0.10)
+    sav_lathe(mut k, sav_id(), [(0.0, 0.086), (0.010, 0.100), (0.013, 0.118), (0.008, 0.145), (0.0, 0.168)], 12, SM_FLAME, 1.0)
+    for s in [-1.0f32, 1.0] { sav_tube(mut k, [vec(s * 0.066, 0.02, 0.0), vec(s * 0.074, 0.10, 0.0), vec(s * 0.066, 0.20, 0.0), vec(s * 0.036, 0.222, 0.0)], [0.004, 0.004, 0.004, 0.004], 6, SM_STEEL, 0.4, 0.4) }
+    let wire: Vec<math.Vec3> = []
+    let thin: Vec<f32> = []
+    for i in 0..13u64 { let a = i.to_f32() / 12.0 * 3.14159; wire.push(vec(std.f32.cos(a) * 0.070, 0.20 + std.f32.sin(a) * 0.11, 0.0)); thin.push(0.0022) }
+    sav_tube(mut k, wire, thin, 5, SM_STEEL, 0.3, 0.3)
+    sav_keep(MG_LANTERN, k)
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, -0.0009), (0.0112, -0.0009), (0.0120, -0.0005), (0.0120, 0.0005), (0.0112, 0.0009), (0.0104, 0.0007), (0.0, 0.0007)], 26, SM_COIN, 0.0)
+    sav_keep(MG_COIN, k)
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.0), (0.050, 0.0), (0.052, 0.003), (0.050, 0.006), (0.050, 0.108), (0.053, 0.112), (0.048, 0.112), (0.048, 0.004), (0.0, 0.004)], 28, SM_PAINT, SC_YELLOW + 0.72)
+    sav_lathe(mut k, sav_id(), [(0.0503, 0.030), (0.0506, 0.031), (0.0506, 0.082), (0.0503, 0.083)], 28, SM_PAINT, SC_GREEN + 0.62)
+    sav_keep(MG_TIN, k)
+    sav_make_shop()
+}
+
+/// A shop at the edge of the town: a plastered front under a veranda, wall and trim in the thing's own two colours. Front faces +z.
+fn sav_make_shop() needs { Gl } {
+    let k = sav_kit()
+    sav_box(mut k, sav_at(0.0, 1.45, -2.0), vec(2.6, 1.75, 2.0), 0.02, SM_PLASTER, 100.0)
+    sav_box(mut k, sav_at(0.0, 3.32, 0.02), vec(2.66, 0.34, 0.07), 0.02, SM_PLASTER, 101.0)
+    sav_box(mut k, sav_at(0.0, 0.25, 0.012), vec(2.62, 0.55, 0.02), 0.0, SM_PLASTER, 101.0)
+    // Door, shutters half open, a counter.
+    sav_box(mut k, sav_at(-1.55, 1.05, 0.0), vec(0.48, 1.05, 0.035), 0.01, SM_PAINT, 101.5)
+    sav_box(mut k, sav_at(-1.55, 1.05, 0.03), vec(0.40, 0.95, 0.02), 0.01, SM_PAINT, SC_BROWN + 0.4)
+    sav_box(mut k, sav_at(0.75, 1.55, 0.005), vec(1.15, 0.68, 0.025), 0.0, SM_PAINT, SC_BROWN + 0.1)
+    sav_box(mut k, sav_at(0.75, 0.86, 0.12), vec(1.25, 0.035, 0.16), 0.01, SM_WOOD, 0.6)
+    for s in [-1.0f32, 1.0] { sav_box(mut k, sav_turn(vec(0.75 + s * 1.20, 1.55, 0.05), s * -0.5).mul(sav_at(s * 0.28, 0.0, 0.0)), vec(0.29, 0.68, 0.018), 0.005, SM_PAINT, 101.6) }
+    // The veranda.
+    for i in 0..5u32 { let m = sav_at(-2.2 + 1.1 * i.to_f32(), 2.78, 0.02).mul(math.Mat4.from_rotation_x(0.20)).mul(sav_at(0.0, 0.0, 0.95)); sav_box(mut k, m, vec(0.58, 0.004, 0.98 + 0.05 * rand(i + 9)), 0.0, SM_TIN, 0.4 + 0.4 * rand(i + 21)) }
+    for x in [-2.5f32, 0.0, 2.5] { sav_bar(mut k, vec(x, -0.2, 1.72), vec(x, 2.42, 1.72), 0.045, 8, SM_BARK, 0.0) }
+    sav_bar(mut k, vec(-2.7, 2.42, 1.72), vec(2.7, 2.42, 1.72), 0.035, 7, SM_BARK, 0.0)
+    sav_box(mut k, sav_at(0.0, -0.08, 0.95), vec(2.7, 0.14, 0.95), 0.03, SM_EARTH, 0.0)
+    sav_keep(MG_SHOP, k)
+}
+
+/// The handcart's wheels have this radius. The bed's middle stands over the axle; it is pushed toward +z by the bar behind.
+const SAV_WHEEL: f32 = 0.31
+fn sav_hoop(mut q: SavKit, r: f32, thick: f32, wide: f32, mat: f32, tag: f32) {
+    let n: u32 = 40
+    let first = (q.v.len() / 8).to_u32()
+    for i in 0..n + 1 { let a = i.to_f32() / n.to_f32() * TAU; let d = vec(0.0, std.f32.cos(a), std.f32.sin(a)); for c in 0..4u64 { let hi = c == 1 || c == 2; let x = if c < 2 { 0.0 - wide } else { wide }; let nx: f32 = if c < 2 { -0.7 } else { 0.7 }; let _ = sav_dot(mut q, d.scale(if hi { r } else { r - thick }).add(vec(x, 0.0, 0.0)), d.scale(if hi { 0.7 } else { -0.7 }).add(vec(nx, 0.0, 0.0)), mat, tag) } }
+    for i in 0..n { for c in 0..4u32 { let a = first + i * 4 + c; let b = first + i * 4 + (c + 1) % 4; sav_quad(mut q, a, b, b + 4, a + 4) } }
+}
+fn sav_make_cart() needs { Gl } {
+    let k = sav_kit()
+    for i in 0..6u32 { sav_box(mut k, sav_at(-0.33 + 0.132 * i.to_f32(), 0.52, 0.05), vec(0.062, 0.013, 0.72 + 0.02 * rand(i)), 0.004, SM_WOOD, 2.35 + 0.5 * rand(i + 4)) }
+    for s in [-1.0f32, 1.0] {
+        // Long shafts that become the handles.
+        sav_plank(mut k, vec(s * 0.36, 0.475, 0.80), vec(s * 0.36, 0.475, -0.72), vec(0.0, 1.0, 0.0), 0.055, 0.065, SM_WOOD, 2.6)
+        sav_plank(mut k, vec(s * 0.36, 0.475, -0.70), vec(s * 0.33, 0.86, -1.42), vec(0.0, 1.0, 0.0), 0.045, 0.045, SM_WOOD, 2.7)
+        for i in 0..2u32 { sav_box(mut k, sav_at(s * 0.405, 0.60 + 0.11 * i.to_f32(), 0.05), vec(0.010, 0.040, 0.74), 0.003, SM_WOOD, 2.4 + 0.4 * rand(i + 30)) }
+        for z in [-0.62f32, 0.05, 0.72] { sav_box(mut k, sav_at(s * 0.387, 0.61, z), vec(0.014, 0.16, 0.022), 0.003, SM_WOOD, 1.5) }
+        sav_plank(mut k, vec(s * 0.31, 0.45, -0.52), vec(s * 0.31, 0.02, -0.60), vec(1.0, 0.0, 0.0), 0.04, 0.04, SM_WOOD, 1.7)
+    }
+    for i in 0..2u32 { sav_box(mut k, sav_at(0.0, 0.60 + 0.11 * i.to_f32(), 0.775), vec(0.40, 0.040, 0.010), 0.003, SM_WOOD, 0.5) }
+    sav_bar(mut k, vec(-0.40, 0.86, -1.41), vec(0.40, 0.86, -1.41), 0.019, 9, SM_WOOD, 0.3)
+    sav_bar(mut k, vec(-0.50, SAV_WHEEL, 0.0), vec(0.50, SAV_WHEEL, 0.0), 0.020, 8, SM_STEEL, 0.8)
+    for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.36, 0.385, 0.0), vec(0.026, 0.075, 0.06), 0.004, SM_WOOD, 1.6) }
+    // A yellow stripe with red ends along each side.
+    for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.4165, 0.71, 0.05), vec(0.0020, 0.018, 0.70), 0.0, SM_PAINT, SC_YELLOW + 0.65); for z in [-0.58f32, 0.68] { sav_box(mut k, sav_at(s * 0.4185, 0.71, z), vec(0.0020, 0.018, 0.05), 0.0, SM_PAINT, SC_RED + 0.5) } }
+    sav_keep(MG_CART, k)
+    // The wheel lies in the plane x = 0 round the origin: iron tyre, wooden rim, ten spokes, hub.
+    k = sav_kit()
+    sav_hoop(mut k, SAV_WHEEL, 0.010, 0.022, SM_STEEL, 0.7)
+    sav_hoop(mut k, SAV_WHEEL - 0.009, 0.040, 0.019, SM_WOOD, 1.6)
+    for i in 0..10u32 { let a = i.to_f32() / 10.0 * TAU; let d = vec(0.0, std.f32.cos(a), std.f32.sin(a)); let g: f32 = if i % 5 < 2 { 1.4 } else { 1.7 }; sav_tube(mut k, [d.scale(0.03), d.scale(SAV_WHEEL - 0.04)], [0.015, 0.011], 7, SM_WOOD, g, g) }
+    sav_tube(mut k, [vec(-0.055, 0.0, 0.0), vec(-0.03, 0.0, 0.0), vec(0.03, 0.0, 0.0), vec(0.055, 0.0, 0.0)], [0.030, 0.046, 0.046, 0.030], 12, SM_WOOD, 0.6, 0.6)
+    sav_keep(MG_WHEEL, k)
+}
+
+// ---- The bus ----
+
+const BUS_LONG: f32 = 6.2
+const BUS_WHEEL: f32 = 0.38
+const BUS_AXLES: [f32; 2] = [2.05, -1.75]
+
+fn sav_sign(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
+/// The skin of the bus: `z` along it, `u` round it (0 at the middle of the floor, a half at the middle of the roof).
+fn bus_skin(z: f32, u: f32) -> math.Vec3 {
+    let half = BUS_LONG * 0.5
+    // The nose is round and leans back a little, the tail is squarer.
+    let front = clamp01((z - (half - 1.0)) / 1.0)
+    let back = clamp01((0.0 - half + 0.45 - z) / 0.45)
+    let shut = std.f32.sqrt(std.f32.max(1.0 - std.f32.pow(front, 3.2), 0.0))
+    let shut2 = std.f32.sqrt(std.f32.max(1.0 - std.f32.pow(back, 4.0), 0.0))
+    let w = 1.02 * mix(0.80, 1.0, shut) * mix(0.90, 1.0, shut2)
+    let top = mix(2.12, 2.56, shut) * mix(0.96, 1.0, shut2)
+    let low = mix(0.62, 0.46, shut)
+    let mid = (top + low) * 0.5
+    let tall = (top - low) * 0.5
+    let a = u * TAU
+    let s = std.f32.sin(a)
+    let c = 0.0 - std.f32.cos(a)
+    let x = sav_sign(s) * std.f32.pow(s.abs(), 0.30) * w
+    let y = sav_sign(c) * std.f32.pow(c.abs(), if c > 0.0 { 0.42 } else { 0.22 }) * tall
+    // Sides lean in above the waist.
+    let lean = 1.0 - 0.075 * smooth(1.3, 2.5, mid + y)
+    vec(x * lean, mid + y, z)
+}
+/// The same, with the points nearest a window's sill and head moved onto them.
+fn bus_snap(z: f32, u: f32) -> math.Vec3 {
+    let p = bus_skin(z, u)
+    if p.x.abs() > 0.7 { for y in [1.46f32, 1.99] { if (p.y - y).abs() < 0.045 { p.y = y } } }
+    p
+}
+fn bus_window(z: f32, y: f32, x: f32) -> bool {
+    if x.abs() < 0.7 || y < 1.46 || y > 1.99 { return false }
+    for i in 0..5u32 { let c = 1.86 - 0.92 * i.to_f32(); if (z - c).abs() < 0.40 { return true } }
+    false
+}
+fn bus_side(s: f32, z: f32, y: f32) -> math.Vec3 { vec(s * (1.005 * (1.0 - 0.075 * smooth(1.3, 2.5, y)) - (if y > 1.9 { 0.012 } else { 0.0 })), y, z) }
+
+fn sav_make_bus() needs { Gl } {
+    let k = sav_kit()
+    let zs: Vec<f32> = []
+    let half = BUS_LONG * 0.5
+    // Rows fall on the edges of the windows.
+    for i in 0..19u32 { zs.push(half - 0.82 * (1.0 - std.f32.sin(1.5708 * (1.0 - i.to_f32() / 18.0)))) }
+    for i in 0..5u32 { let c = 1.86 - 0.92 * i.to_f32(); for d in [0.40f32, 0.2, 0.0, -0.2, -0.40] { zs.push(c + d) } }
+    for i in 1..10u32 { zs.push(-2.22 - (half - 2.22) * i.to_f32() / 9.0) }
+    let us: Vec<f32> = []
+    for i in 0..97u32 { us.push(i.to_f32() / 96.0) }
+    let n = us.len()
+    let m = zs.len()
+    for i in 0..m { for j in 0..n {
+        let z = zs[i]
+        let u = us[j]
+        let p = bus_snap(z, u)
+        let du = bus_skin(z, u + 0.004).sub(bus_skin(z, u - 0.004))
+        let zz = std.f32.clamp(z, 0.0 - half + 0.02, half - 0.022)
+        let dz = bus_skin(zz + 0.01, u).sub(bus_skin(zz - 0.01, u))
+        let nn = dz.cross(du).normalize_or_zero()
+        if nn.dot(vec(p.x, p.y - 1.5, 0.0)) < 0.0 { nn = nn.neg() }
+        let _ = sav_dot(mut k, p, nn, SM_BUS, 0.0)
+    } }
+    for i in 0..m - 1 { for j in 0..n - 1 {
+        let c = bus_snap(zs[i], us[j]).lerp(bus_snap(zs[i + 1], us[j + 1]), 0.5)
+        if bus_window(c.z, c.y, c.x) { continue }
+        // The wheels' arches.
+        let arch = false
+        for a in BUS_AXLES { if c.x.abs() > 0.6 && vec(0.0, c.y - BUS_WHEEL, c.z - a).length() < 0.50 { arch = true } }
+        if arch { continue }
+        let o = (i * n + j).to_u32()
+        let w = n.to_u32()
+        sav_quad(mut k, o, o + 1, o + w + 1, o + w)
+    } }
+    // The flat of the nose, and of the tail round the back door.
+    for e in 0..2u64 {
+        let z = if e == 0 { half } else { 0.0 - half }
+        let nn = vec(0.0, 0.0, if e == 0 { 1.0 } else { -1.0 })
+        let rows: u32 = 24
+        let cols: u32 = 24
+        let at = (k.v.len() / 8).to_u32()
+        for r in 0..rows + 1 { for c in 0..cols + 1 {
+            let a = bus_skin(z, r.to_f32() / rows.to_f32() * 0.5)
+            let x = a.x * (1.0 - 2.0 * c.to_f32() / cols.to_f32())
+            let bulge = (if e == 0 { 0.12 } else { 0.03 }) * (1.0 - (x / 0.92) * (x / 0.92)) * std.f32.sin(clamp01((a.y - 0.5) / 2.0) * 3.14159)
+            let _ = sav_dot(mut k, vec(x, a.y, z + nn.z * bulge), vec(x * 0.25, 0.05 * (a.y - 1.4), nn.z).normalize_or_zero(), SM_BUS, 0.0)
+        } }
+        for r in 0..rows { for c in 0..cols {
+            let o = at + r * (cols + 1) + c
+            let p = bus_skin(z, (r.to_f32() + 0.5) / rows.to_f32() * 0.5)
+            let x = p.x * (1.0 - 2.0 * (c.to_f32() + 0.5) / cols.to_f32())
+            // The back doorway stands open.
+            if e == 1 && x.abs() < 0.50 && p.y > 0.56 && p.y < 2.0 { continue }
+            sav_quad(mut k, o, o + 1, o + cols + 2, o + cols + 1)
+        } }
+    }
+    // Windscreen in two panes, with a bar between; headlamps with rims; a grille that smiles; bumpers.
+    for s in [-1.0f32, 1.0] {
+        let at = (k.v.len() / 8).to_u32()
+        for r in 0..9u32 { for c in 0..9u32 {
+            let v = r.to_f32() / 8.0
+            let x = s * mix(0.045, 0.72 - 0.05 * v, c.to_f32() / 8.0)
+            let y = mix(1.42, 2.00, v)
+            let z = half + 0.128 * (1.0 - (x / 0.92) * (x / 0.92)) * std.f32.sin(clamp01((y - 0.5) / 2.0) * 3.14159) + 0.014 - 0.006 * v
+            let _ = sav_dot(mut k, vec(x, y, z), vec(x * 0.28, 0.16, 1.0).normalize_or_zero(), SM_GLASS, 0.0)
+        } }
+        for r in 0..8u32 { for c in 0..8u32 { let o = at + r * 9 + c; sav_quad(mut k, o, o + 1, o + 10, o + 9) } }
+        let face = sav_at(s * 0.58, 0.98, half + 0.10).mul(math.Mat4.from_rotation_x(1.5708))
+        sav_lathe(mut k, face, [(0.150, -0.09), (0.158, 0.0), (0.150, 0.018), (0.128, 0.020)], 26, SM_STEEL, 0.0)
+        sav_lathe(mut k, face, [(0.128, 0.016), (0.09, 0.034), (0.045, 0.044), (0.0, 0.047)], 26, SM_GLASS, 1.0)
+        sav_ball(mut k, sav_size(sav_at(s * 0.74, 0.74, half + 0.03), 0.05, 0.05, 0.04), SB_ROUND, 8, SM_PAINT, SC_ORANGE)
+        sav_ball(mut k, sav_size(sav_at(s * 0.80, 0.80, 0.0 - half - 0.02), 0.05, 0.07, 0.03), SB_ROUND, 8, SM_PAINT, SC_RED)
+        // Mirrors on stalks.
+        sav_tube(mut k, [vec(s * 0.90, 1.95, half - 0.30), vec(s * 1.12, 1.98, half - 0.16), vec(s * 1.20, 1.90, half - 0.14)], [0.012, 0.012, 0.012], 7, SM_STEEL, 0.2, 0.2)
+        sav_box(mut k, sav_at(s * 1.20, 1.76, half - 0.14), vec(0.075, 0.14, 0.022), 0.02, SM_STEEL, 0.1)
+    }
+    sav_box(mut k, sav_at(0.0, 1.71, half + 0.125), vec(0.022, 0.31, 0.016), 0.006, SM_PAINT, SC_CREAM)
+    for i in 0..5u32 { let y = 0.80 + 0.075 * i.to_f32(); let w = 0.34 - 0.03 * (i.to_f32() - 2.0).abs(); let path: Vec<math.Vec3> = []; let r: Vec<f32> = []; for j in 0..9u64 { let u = j.to_f32() / 4.0 - 1.0; path.push(vec(u * w, y + 0.05 * u * u, half + 0.115 - 0.02 * u * u)); r.push(0.014) }; sav_tube(mut k, path, r, 6, SM_STEEL, 0.1, 0.1) }
+    for e in [half + 0.17, 0.0 - half - 0.10] { let path: Vec<math.Vec3> = []; let r: Vec<f32> = []; let s = sav_sign(e); for j in 0..13u64 { let u = j.to_f32() / 6.0 - 1.0; path.push(vec(u * 1.02, 0.52, e - s * 0.16 * std.f32.pow(u.abs(), 4.0))); r.push(0.055) }; sav_tube(mut k, path, r, 9, SM_STEEL, 0.25, 0.25) }
+    // Trim round the side windows, and the wheel arches' lips.
+    for s in [-1.0f32, 1.0] {
+        for i in 0..5u32 {
+            let c = 1.86 - 0.92 * i.to_f32()
+            let edges: Vec<(f32, f32, f32, f32)> = [(c - 0.40, 1.46, c + 0.40, 1.46), (c - 0.40, 1.99, c + 0.40, 1.99), (c - 0.40, 1.46, c - 0.40, 1.99), (c + 0.40, 1.46, c + 0.40, 1.99)]; for e in edges { sav_bar(mut k, bus_side(s, e.0, e.1), bus_side(s, e.2, e.3), 0.017, 6, SM_PAINT, SC_CREAM + 0.3) }
+        }
+        for a in BUS_AXLES { let path: Vec<math.Vec3> = []; let r: Vec<f32> = []; for j in 0..15u64 { let t = 0.05 + (3.14159 - 0.10) * j.to_f32() / 14.0; path.push(vec(s * 1.012, BUS_WHEEL + std.f32.sin(t) * 0.51, a + std.f32.cos(t) * 0.51)); r.push(0.030) }; sav_tube(mut k, path, r, 7, SM_PAINT, SC_RED + 0.4, SC_RED + 0.4) }
+    }
+    // Inside: floor, two rows of benches; under it, the frame.
+    sav_box(mut k, sav_at(0.0, 0.60, -0.15), vec(0.94, 0.03, 2.85), 0.0, SM_RUBBER, 0.0)
+    for i in 0..5u32 { let z = 1.55 - 0.92 * i.to_f32(); for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.60, 1.00, z), vec(0.32, 0.055, 0.20), 0.03, SM_PAINT, SC_BROWN + 0.2); sav_box(mut k, sav_at(s * 0.60, 1.30, z - 0.21), vec(0.32, 0.30, 0.04), 0.03, SM_PAINT, SC_BROWN + 0.2) } }
+    sav_box(mut k, sav_at(0.0, 0.42, 0.0), vec(0.55, 0.10, 2.8), 0.0, SM_STEEL, 1.0)
+    for a in BUS_AXLES { sav_bar(mut k, vec(-0.85, BUS_WHEEL, a), vec(0.85, BUS_WHEEL, a), 0.05, 8, SM_STEEL, 1.0) }
+    // The roof rack: rails on feet, slats, and the ladder up the back.
+    for s in [-1.0f32, 1.0] { for y in [2.72f32, 2.86] { sav_bar(mut k, vec(s * 0.88, y, 1.9), vec(s * 0.88, y, -2.75), 0.016, 7, SM_STEEL, 0.3) }; for i in 0..7u32 { let z = 1.9 - 0.775 * i.to_f32(); sav_bar(mut k, vec(s * 0.88, 2.42, z), vec(s * 0.88, 2.86, z), 0.013, 6, SM_STEEL, 0.4) } }
+    for y in [2.72f32, 2.86] { for z in [1.9f32, -2.75] { sav_bar(mut k, vec(-0.88, y, z), vec(0.88, y, z), 0.016, 7, SM_STEEL, 0.3) } }
+    for i in 0..16u32 { sav_box(mut k, sav_at(0.0, 2.68, 1.75 - 0.29 * i.to_f32()), vec(0.88, 0.012, 0.055), 0.003, SM_WOOD, 0.8) }
+    for x in [0.62f32, 0.94] { sav_tube(mut k, [vec(x, 0.62, 0.0 - half - 0.12), vec(x, 2.30, 0.0 - half - 0.12), vec(x, 2.80, 0.0 - half + 0.12), vec(x, 2.86, 0.0 - half + 0.35)], [0.015, 0.015, 0.015, 0.015], 7, SM_STEEL, 0.3, 0.3) }
+    for i in 0..7u32 { sav_bar(mut k, vec(0.62, 0.75 + 0.26 * i.to_f32(), 0.0 - half - 0.12), vec(0.94, 0.75 + 0.26 * i.to_f32(), 0.0 - half - 0.12), 0.012, 6, SM_STEEL, 0.3) }
+    // The back step they ride on.
+    sav_box(mut k, sav_at(-0.10, 0.60, 0.0 - half - 0.24), vec(0.60, 0.022, 0.24), 0.008, SM_WOOD, 0.7)
+    for x in [-0.6f32, 0.4] { sav_bar(mut k, vec(x, 0.58, 0.0 - half - 0.42), vec(x, 0.42, 0.0 - half + 0.1), 0.02, 6, SM_STEEL, 0.6) }
+    for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.515, 1.28, 0.0 - half - 0.03), vec(0.022, 0.73, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4) }
+    sav_box(mut k, sav_at(0.0, 2.01, 0.0 - half - 0.03), vec(0.53, 0.022, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4)
+    sav_keep(MG_BUS, k)
+    // A tyre with a painted hub, in the plane x = 0; and one leaf of the back door.
+    k = sav_kit()
+    let side = math.Mat4.from_rotation_z(1.5708)
+    sav_lathe(mut k, side, [(0.20, -0.10), (0.30, -0.125), (0.365, -0.10), (0.38, -0.05), (0.38, 0.05), (0.365, 0.10), (0.30, 0.125), (0.20, 0.10)], 36, SM_RUBBER, 0.0)
+    for s in [-1.0f32, 1.0] { let q = side.mul(math.Mat4.from_scale(vec(1.0, s, 1.0))); sav_lathe(mut k, q, [(0.215, 0.10), (0.205, 0.085), (0.16, 0.055), (0.095, 0.060), (0.085, 0.095), (0.06, 0.112), (0.0, 0.115)], 28, SM_PAINT, SC_YELLOW + 0.65) }
+    for i in 0..5u32 { let a = i.to_f32() / 5.0 * TAU; for s in [-1.0f32, 1.0] { sav_ball(mut k, sav_size(sav_at(s * 0.066, std.f32.cos(a) * 0.125, std.f32.sin(a) * 0.125), 0.014, 0.014, 0.014), SB_ROUND, 5, SM_STEEL, 0.4) } }
+    sav_keep(MG_TYRE, k)
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.25, 1.28, 0.0), vec(0.245, 0.70, 0.022), 0.015, SM_BUS, 0.0)
+    sav_box(mut k, sav_at(0.25, 1.70, -0.004), vec(0.17, 0.20, 0.022), 0.01, SM_GLASS, 0.0)
+    sav_keep(MG_BUSDOOR, k)
+}
+
+/// Parts for the giraffes, the birds, and the stand-in people.
+fn sav_make_life() needs { Gl } {
+    // A limb one long up y, thick at the foot of it (radius 1) and thinner at the top.
+    let k = sav_kit()
+    let prof: Vec<(f32, f32)> = []
+    for i in 0..5u32 { let a = i.to_f32() / 5.0 * 1.5708; prof.push((std.f32.sin(a), 0.0 - 0.09 * std.f32.cos(a))) }
+    for i in 0..9u32 { let u = i.to_f32() / 8.0; prof.push((mix(1.0, 0.76, u) + 0.10 * std.f32.sin(u * 3.14159), u)) }
+    for i in 1..5u32 { let a = i.to_f32() / 4.0 * 1.5708; prof.push((0.76 * std.f32.cos(a), 1.0 + 0.07 * std.f32.sin(a))) }
+    sav_lathe(mut k, sav_id(), prof, 14, SM_WEAR, 100.0)
+    sav_keep(MG_LIMB, k)
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), prof, 14, SM_SKIN, 0.4)
+    sav_keep(MG_LEG, k)
+    // A chest and belly in a shirt: 0 at the hips, 1 at the neck, radii one before the thing's own size.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, -0.10), (0.80, -0.10), (0.90, -0.04), (0.86, 0.10), (0.82, 0.25), (0.88, 0.42), (0.98, 0.60), (1.02, 0.72), (0.96, 0.83), (0.74, 0.92), (0.42, 0.985), (0.36, 1.02), (0.0, 1.02)], 24, SM_WEAR, 100.0)
+    sav_keep(MG_TORSO, k)
+    // Head: skull and jaw, ears, neck; the crown of the head at 1.
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_HEAD, 16, SM_SKIN, 0.5)
+    for s in [-1.0f32, 1.0] { sav_ball(mut k, sav_size(sav_at(s * 0.74, -0.08, -0.06), 0.09, 0.22, 0.14), SB_ROUND, 6, SM_SKIN, 0.5) }
+    sav_ball(mut k, sav_size(sav_at(0.0, -0.18, 0.88), 0.13, 0.17, 0.16), SB_ROUND, 7, SM_SKIN, 0.6)
+    sav_tube(mut k, [vec(0.0, -0.45, -0.10), vec(0.0, -1.0, -0.14), vec(0.0, -1.45, -0.22)], [0.44, 0.44, 0.52], 14, SM_SKIN, 0.4, 0.4)
+    sav_keep(MG_HEAD, k)
+    k = sav_kit()
+    for i in 0..13u32 { for j in 0..29u32 { let b = j.to_f32() / 28.0 * TAU; let low = 1.25 + 0.42 * smooth(0.3, -0.6, std.f32.sin(b)); let a = i.to_f32() / 12.0 * low; let d = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b)); let _ = sav_dot(mut k, sav_press(SB_HEAD, d).scale(1.055), d, SM_HAIR, 0.0) } }
+    for i in 0..12u32 { for j in 0..28u32 { let o = i * 29 + j; sav_quad(mut k, o, o + 1, o + 30, o + 29) } }
+    sav_keep(MG_CAP, k)
+    k = sav_kit()
+    let folds: u32 = 36
+    for i in 0..11u32 { for j in 0..folds + 1 { let v = i.to_f32() / 10.0; let u = j.to_f32() / folds.to_f32() * TAU; let r = mix(0.62, 1.0, std.f32.sqrt(v)) * (1.0 + 0.055 * v * std.f32.sin(u * 7.0)); let q = 0.3 * v * std.f32.cos(u * 7.0); let _ = sav_dot(mut k, vec(std.f32.cos(u) * r, 1.0 - v, std.f32.sin(u) * r), vec(std.f32.cos(u) + q * std.f32.sin(u), 0.25, std.f32.sin(u) - q * std.f32.cos(u)).normalize_or_zero(), SM_WEAR, 101.0) } }
+    for i in 0..10u32 { for j in 0..folds { let o = i * (folds + 1) + j; sav_quad(mut k, o, o + 1, o + folds + 2, o + folds + 1) } }
+    sav_keep(MG_SKIRT, k)
+    // A loosely closed hand: fingers down -y, thumb toward +x. A foot in a sandal, toes to +z.
+    k = sav_kit()
+    sav_ball(mut k, sav_size(sav_at(0.0, -0.040, 0.0), 0.040, 0.050, 0.019), SB_SACK, 9, SM_SKIN, 0.7)
+    for i in 0..4u32 { let x = -0.028 + 0.0187 * i.to_f32(); let l = [0.066f32, 0.074, 0.070, 0.056][i.to_u64()]; sav_tube(mut k, [vec(x, -0.078, 0.0), vec(x, -0.078 - l * 0.45, 0.010), vec(x, -0.078 - l * 0.78, 0.030)], [0.0092, 0.0086, 0.0072], 7, SM_SKIN, 0.7, 0.9) }
+    sav_tube(mut k, [vec(0.030, -0.030, 0.004), vec(0.052, -0.058, 0.014), vec(0.055, -0.088, 0.024)], [0.0115, 0.0100, 0.0080], 7, SM_SKIN, 0.7, 0.9)
+    sav_keep(MG_HAND, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_size(sav_at(0.0, 0.034, 0.065), 0.046, 0.036, 0.125), SB_SACK, 9, SM_SKIN, 0.4)
+    sav_box(mut k, sav_at(0.0, 0.006, 0.065), vec(0.050, 0.008, 0.135), 0.006, SM_RUBBER, 0.0)
+    sav_tube(mut k, [vec(-0.046, 0.03, 0.09), vec(0.0, 0.072, 0.10), vec(0.046, 0.03, 0.09)], [0.007, 0.007, 0.007], 6, SM_RUBBER, 0.0, 0.0)
+    sav_keep(MG_FOOT, k)
+    // A giraffe standing at the origin looking along +z, four and a half metres to its horns; legs apart from it.
+    k = sav_kit()
+    sav_tube(mut k, [vec(0.0, 2.22, -0.95), vec(0.0, 2.32, -0.75), vec(0.0, 2.42, -0.30), vec(0.0, 2.55, 0.25), vec(0.0, 2.68, 0.62), vec(0.0, 2.72, 0.85)], [0.10, 0.36, 0.44, 0.47, 0.40, 0.18], 14, SM_GIRAFFE, 1.0, 1.0)
+    sav_tube(mut k, [vec(0.0, 2.62, 0.50), vec(0.0, 3.05, 0.85), vec(0.0, 3.60, 1.12), vec(0.0, 4.15, 1.34), vec(0.0, 4.42, 1.42)], [0.36, 0.24, 0.165, 0.125, 0.11], 12, SM_GIRAFFE, 1.0, 1.0)
+    sav_tube(mut k, [vec(0.0, 4.50, 1.32), vec(0.0, 4.48, 1.48), vec(0.0, 4.34, 1.74), vec(0.0, 4.24, 1.94)], [0.10, 0.14, 0.095, 0.070], 10, SM_GIRAFFE, 0.6, 0.0)
+    for s in [-1.0f32, 1.0] { sav_bar(mut k, vec(s * 0.055, 4.56, 1.38), vec(s * 0.075, 4.76, 1.33), 0.020, 6, SM_GIRAFFE, 0.0); sav_tube(mut k, [vec(s * 0.10, 4.50, 1.34), vec(s * 0.24, 4.54, 1.28), vec(s * 0.32, 4.50, 1.26)], [0.02, 0.05, 0.01], 6, SM_GIRAFFE, 0.3, 0.3) }
+    sav_tube(mut k, [vec(0.0, 2.35, -1.0), vec(0.0, 1.9, -1.10), vec(0.0, 1.45, -1.08), vec(0.0, 1.2, -1.07)], [0.03, 0.02, 0.018, 0.045], 6, SM_GIRAFFE, 0.5, 0.0)
+    sav_keep(MG_GIRAFFE, k)
+    // One long leg hanging from the origin.
+    k = sav_kit()
+    sav_tube(mut k, [vec(0.0, 0.25, 0.0), vec(0.0, -0.25, 0.02), vec(0.0, -0.95, 0.0), vec(0.0, -1.10, 0.0), vec(0.0, -1.95, 0.0), vec(0.0, -2.05, 0.03), vec(0.0, -2.20, 0.05)], [0.22, 0.17, 0.078, 0.086, 0.052, 0.060, 0.085], 10, SM_GIRAFFE, 1.0, 0.15)
+    sav_keep(MG_STALKS, k)
+    k = sav_kit()
+    sav_tube(mut k, [vec(0.0, 0.94, -0.62), vec(0.0, 0.96, -0.50), vec(0.0, 0.92, -0.05), vec(0.0, 0.93, 0.35), vec(0.0, 0.99, 0.58)], [0.06, 0.19, 0.20, 0.205, 0.10], 10, SM_GIRAFFE, 0.18, 0.18)
+    for s in [-1.0f32, 1.0] { for z in [-0.46f32, 0.40] { sav_tube(mut k, [vec(s * 0.10, 0.95, z), vec(s * 0.11, 0.62, z - 0.02), vec(s * 0.10, 0.36, z + (if z < 0.0 { -0.07 } else { 0.0 })), vec(s * 0.10, 0.0, z)], [0.12, 0.060, 0.030, 0.026], 7, SM_GIRAFFE, 0.15, 0.05) } }
+    sav_tube(mut k, [vec(0.0, 1.02, -0.62), vec(0.0, 0.80, -0.70)], [0.03, 0.02], 5, SM_GIRAFFE, 0.0, 0.0)
+    sav_keep(MG_GRAZER, k)
+    k = sav_kit()
+    sav_tube(mut k, [vec(0.0, -0.05, -0.05), vec(0.0, 0.25, 0.10), vec(0.0, 0.50, 0.18)], [0.13, 0.085, 0.07], 8, SM_GIRAFFE, 0.18, 0.18)
+    sav_tube(mut k, [vec(0.0, 0.56, 0.12), vec(0.0, 0.54, 0.22), vec(0.0, 0.46, 0.42)], [0.05, 0.075, 0.035], 7, SM_GIRAFFE, 0.18, 0.0)
+    for s in [-1.0f32, 1.0] { sav_tube(mut k, [vec(s * 0.035, 0.60, 0.16), vec(s * 0.10, 0.82, 0.08), vec(s * 0.08, 1.02, 0.10)], [0.016, 0.012, 0.004], 5, SM_HAIR, 0.0, 0.0); sav_tube(mut k, [vec(s * 0.05, 0.58, 0.12), vec(s * 0.15, 0.62, 0.08)], [0.03, 0.01], 5, SM_GIRAFFE, 0.0, 0.0) }
+    sav_keep(MG_GRAZER_NECK, k)
+    // Half a bird: body and one wing, bent at the wrist.
+    k = sav_kit()
+    let up = vec(0.0, 1.0, 0.0)
+    let a = sav_dot(mut k, vec(0.0, 0.0, 0.16), up, SM_HAIR, 0.0)
+    let b = sav_dot(mut k, vec(0.0, 0.0, -0.10), up, SM_HAIR, 0.0)
+    let c = sav_dot(mut k, vec(0.42, 0.10, 0.20), up, SM_HAIR, 0.0)
+    let d = sav_dot(mut k, vec(0.40, 0.08, -0.02), up, SM_HAIR, 0.0)
+    let e = sav_dot(mut k, vec(0.98, 0.0, -0.05), up, SM_HAIR, 0.0)
+    sav_quad(mut k, a, c, d, b)
+    sav_tri(mut k, c, e, d)
+    sav_tube(mut k, [vec(0.0, 0.02, 0.42), vec(0.0, 0.0, 0.20), vec(0.0, 0.0, -0.05), vec(0.0, 0.0, -0.38)], [0.012, 0.065, 0.075, 0.015], 6, SM_HAIR, 0.0, 0.0)
+    sav_keep(MG_BIRD, k)
+}
+
+/// A flat-topped thorn tree: a trunk that forks low, limbs that climb outward, and layers of fine leaves.
+fn sav_make_trees() needs { Gl } {
+    let wood = sav_kit()
+    let ends: Vec<math.Vec3> = []
+    let fork = vec(0.16, 1.75, 0.05)
+    sav_tube(mut wood, [vec(0.0, -0.3, 0.0), vec(0.03, 0.15, 0.0), vec(-0.05, 0.8, 0.04), vec(0.06, 1.35, 0.02), fork], [0.42, 0.27, 0.21, 0.20, 0.22], 14, SM_BARK, 0.0, 0.0)
+    for i in 0..5u32 {
+        let a = (i.to_f32() + 0.5 * rand(i + 700)) / 5.0 * TAU
+        let d = vec(std.f32.cos(a), 0.0, std.f32.sin(a))
+        let far = 1.5 + 0.7 * rand(i + 710)
+        let knee = fork.add(d.scale(far * 0.40)).add(vec(0.0, 1.05 + 0.3 * rand(i + 720), 0.0))
+        let tip = fork.add(d.scale(far)).add(vec(0.0, 2.35 + 0.5 * rand(i + 730), 0.0))
+        sav_tube(mut wood, [fork.add(vec(0.0, -0.12, 0.0)), fork.lerp(knee, 0.5).add(d.scale(0.10)), knee, tip], [0.15, 0.115, 0.085, 0.060], 9, SM_BARK, 0.0, 0.0)
+        for j in 0..3u32 {
+            let s = i * 10 + j
+            let b = a + (j.to_f32() - 1.0) * 0.52 + 0.3 * (rand(s + 740) - 0.5)
+            let r = 2.7 + 1.5 * rand(s + 750)
+            let end = vec(fork.x + std.f32.cos(b) * r, 5.05 + 0.42 * rand(s + 760) - 0.05 * r, fork.z + std.f32.sin(b) * r)
+            sav_tube(mut wood, [tip, tip.lerp(end, 0.45).add(vec(0.0, 0.16, 0.0)), end], [0.052, 0.036, 0.018], 6, SM_BARK, 0.0, 0.0)
+            for g in 0..3u32 { let q = s * 7 + g; let c = b + (g.to_f32() - 1.0) * 0.6; let l = 0.5 + 0.7 * rand(q + 800); let e = end.add(vec(std.f32.cos(c) * l, 0.10 + 0.34 * rand(q + 810), std.f32.sin(c) * l)); sav_tube(mut wood, [end.lerp(tip, 0.12), end.lerp(e, 0.6).add(vec(0.0, 0.03, 0.0)), e], [0.018, 0.012, 0.006], 5, SM_BARK, 0.0, 0.0); ends.push(e) }
+            ends.push(tip.lerp(end, 0.62).add(vec(0.0, 0.30, 0.0)))
+        }
+        ends.push(tip.add(vec(0.0, 0.42, 0.0)))
+    }
+    ends.push(vec(fork.x, 5.30, fork.z))
+    sav_keep(MG_ACACIA, wood)
+    for lod in 0..2u64 {
+        let k = sav_kit()
+        let each: u32 = if lod == 0 { 150 } else { 42 }
+        let size: f32 = if lod == 0 { 0.26 } else { 0.42 }
+        let n: u32 = 0
+        for e in ends { n += 1; for i in 0..each {
+            let s = n * 401 + i * 5
+            let a = rand(s) * TAU
+            let r = std.f32.sqrt(rand(s + 1))
+            let wide = 0.50 + 0.34 * rand(n)
+            // Pads: flat below, domed above, standing in tiers with sky between them.
+            let tier = [0.0f32, 0.34, -0.36, 0.12, 0.52][(n % 5).to_u64()] * 0.85
+            let v = rand(s + 2)
+            let y = (v * 0.36 - 0.04) * (1.15 - r * r) - 0.10 * r * r
+            let p = e.add(vec(0.0, tier, 0.0)).add(vec(std.f32.cos(a) * r * wide, y, std.f32.sin(a) * r * wide))
+            sav_leaf(mut k, p, rand(s + 3) * TAU, (rand(s + 4) - 0.35) * 1.1, size * (0.75 + 0.5 * rand(s + 9)), vec(std.f32.cos(a) * r * 0.8, 1.75 * v - 0.65, std.f32.sin(a) * r * 0.8).normalize_or_zero())
+        } }
+        sav_keep(if lod == 0 { MG_LEAVES } else { MG_LEAVES_LOW }, k)
+    }
+    // Scrub: a low ball of the same leaves.
+    let k = sav_kit()
+    for i in 0..620u32 {
+        let d = vec(rand(i * 7 + 1) - 0.5, rand(i * 7 + 2) * 0.62 - 0.08, rand(i * 7 + 3) - 0.5).normalize_or_zero()
+        let lump = 0.72 + 0.28 * std.f32.sin(d.x * 6.0 + d.z * 5.0 + 1.0)
+        let p = vec(d.x * 0.95 * lump, d.y * 0.92 * lump + 0.22, d.z * 0.95 * lump).scale(0.72 + 0.30 * rand(i * 7 + 4))
+        sav_leaf(mut k, p, rand(i * 7 + 5) * TAU, (rand(i * 7 + 6) - 0.4) * 1.6, 0.30, d.add(vec(0.0, 0.35, 0.0)).normalize_or_zero())
+    }
+    sav_keep(MG_BUSH, k)
+}
+/// One card of leaves standing out from `p`.
+fn sav_leaf(mut k: SavKit, p: math.Vec3, yaw: f32, tilt: f32, size: f32, n: math.Vec3) {
+    let f = vec(std.f32.cos(yaw) * std.f32.cos(tilt), std.f32.sin(tilt), std.f32.sin(yaw) * std.f32.cos(tilt))
+    let s = vec(0.0 - std.f32.sin(yaw), 0.25, std.f32.cos(yaw)).normalize_or_zero()
+    let a = sav_dot(mut k, p.sub(s.scale(size * 0.42)), n, 0.0, 0.0)
+    let b = sav_dot(mut k, p.add(s.scale(size * 0.42)), n, 1.0, 0.0)
+    let c = sav_dot(mut k, p.add(s.scale(size * 0.42)).add(f.scale(size)), n, 1.0, 1.0)
+    let d = sav_dot(mut k, p.sub(s.scale(size * 0.42)).add(f.scale(size)), n, 0.0, 1.0)
+    sav_quad(mut k, a, b, c, d)
+}
+
+/// How each ring of grass is cut: side of a patch, blades in it, joints in a blade, how wide, and between which distances.
+struct SavBand { side: f32, blades: u32, joints: u32, wide: f32, from: f32, to: f32, rise: f32, fall: f32 }
+fn sav_band(i: u32) -> SavBand {
+    match i {
+        0 => SavBand { side: 2.0, blades: 1500, joints: 5, wide: 0.0042, from: -2.0, to: 15.0, rise: 1.0, fall: 5.0 },
+        1 => SavBand { side: 5.0, blades: 2300, joints: 3, wide: 0.010, from: 9.0, to: 52.0, rise: 6.0, fall: 16.0 },
+        2 => SavBand { side: 18.0, blades: 3400, joints: 2, wide: 0.030, from: 36.0, to: 230.0, rise: 16.0, fall: 70.0 },
+        _ => SavBand { side: 70.0, blades: 5200, joints: 1, wide: 0.13, from: 160.0, to: 1100.0, rise: 70.0, fall: 300.0 },
+    }
+}
+fn sav_make_grass() needs { Gl } {
+    for n in 0..4u32 {
+        let b = sav_band(n)
+        let v: Vec<f32> = []
+        let t: Vec<u32> = []
+        for i in 0..b.blades {
+            let s = i * 9 + n * 77777 + 5
+            // Blades grow in tufts.
+            let tuft = i / 9
+            let spread: f32 = if n == 0 { 0.075 } else if n == 1 { 0.045 } else { 0.03 }
+            let x = rand(tuft * 3 + n * 991) - 0.5 + (rand(s) - 0.5) * spread
+            let z = rand(tuft * 3 + 1 + n * 991) - 0.5 + (rand(s + 1) - 0.5) * spread
+            let yaw = rand(s + 2) * TAU
+            let high = (0.42 + 0.48 * rand(s + 3)) * (0.75 + 0.5 * rand(tuft * 3 + 2)) * (if n == 3 { 1.35 } else { 1.0 })
+            let bend = 0.12 + 0.75 * rand(s + 4) * rand(s + 5)
+            // Which blades go first where the grass is thin: whole tufts together.
+            let keep = 0.72 * rand(tuft * 7 + 11) + 0.28 * rand(s + 6)
+            let head = rand(s + 7) > 0.55
+            let first = (v.len() / 8).to_u32()
+            for j in 0..b.joints + 1 {
+                let u = j.to_f32() / (b.joints + 1).to_f32()
+                let w = b.wide * (1.0 - 0.72 * u) * (0.75 + 0.5 * rand(s + 8))
+                if head && n < 2 && u > 0.55 { w = b.wide * (if n == 0 { 2.1 } else { 1.5 }) }
+                for q in [-1.0f32, 1.0] { for f in [x * b.side, u, z * b.side, yaw, high, q * w, bend, keep] { v.push(f) } }
+            }
+            for f in [x * b.side, 1.0, z * b.side, yaw, high, 0.0004, bend, keep] { v.push(f) }
+            for j in 0..b.joints { let o = first + j * 2; for q in [o, o + 1, o + 3, o, o + 3, o + 2] { t.push(q) } }
+            let o = first + b.joints * 2
+            for q in [o, o + 1, o + 2] { t.push(q) }
+        }
+        Gl.mesh(SAV_BLADES + n, v, t)
+    }
+    // The ground: rings that widen with distance, round whoever is looking.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let rings: u32 = 190
+    let turn: u32 = 300
+    for i in 0..rings + 1 { let r = 0.05 * (std.f32.pow(1.0605, i.to_f32()) - 1.0) + 0.05 * i.to_f32(); for j in 0..turn + 1 { let a = j.to_f32() / turn.to_f32() * TAU; for f in [std.f32.cos(a) * r, 0.0, std.f32.sin(a) * r, 0.0, 1.0, 0.0, 0.0, 0.0] { v.push(f) } } }
+    for i in 0..rings { for j in 0..turn { let o = i * (turn + 1) + j; for q in [o, o + 1, o + turn + 2, o, o + turn + 2, o + turn + 1] { t.push(q) } } }
+    Gl.mesh(SAV_BLADES + 4, v, t)
+}

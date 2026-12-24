@@ -1,0 +1,478 @@
+namespace wood
+
+// The two of them standing with their bows: raising, drawing, holding, loosing, letting down. The bodies are the ones that
+// walk and run elsewhere; here the arms are worked out from where the arrow points. An arrow lies on the bow hand and
+// on the string, the string runs over the fingers to the cheek, and the limbs bend just as far as its length asks.
+
+/// How one of them stands and what the arms do.
+struct Archer {
+    him: bool = false
+    /// Between the feet, on the ground.
+    x: f32 = 0.0
+    z: f32 = 0.0
+    /// The way the arrow is meant to go.
+    aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 1.0)
+    /// 0 the bow hangs low before the thigh, 1 it stands in line with the eye.
+    up: f32 = 1.0
+    /// How far the string has been drawn, 0 to 1.
+    draw: f32 = 0.0
+    /// The string hand: on the string, or away from it, resting.
+    hook: f32 = 1.0
+    /// How far the string stands off its rest after it has been let go.
+    hum: f32 = 0.0
+    /// The hips' and chest's turn away from the aim, and how far apart the feet are.
+    open: [f32; 2] = [0.92, 1.12]
+    wide: f32 = 0.42
+    /// Where the face looks when it is not along the arrow: a direction, and how much it counts.
+    look: math.Vec3 = math.Vec3.new(0.0, 0.0, 1.0)
+    looks: f32 = 0.0
+    tilt: f32 = 0.0
+    breath: f32 = 0.0
+    /// Weight moved toward the front foot, in metres.
+    sway: f32 = 0.0
+    /// Raises the string elbow, 1 where it belongs, 0 sunk.
+    elbow: f32 = 1.0
+    nocked: bool = true
+    /// Where along the draw the string hand is, once it has let go. Below 0 it is where the string is.
+    fist: f32 = -1.0
+}
+
+/// A posed archer: the bones, and the bow's own frame with the string's middle in it.
+struct Drawn { pose: Posed, bow: math.Mat4, nock: math.Vec3, half: f32 }
+
+fn grip_hook() -> Grip { Grip { thumb: [36.0, 30.0, 26.0], point: [14.0, 74.0, 48.0], rest: [30.0, 84.0, 60.0], lean: 0.9 } }
+
+/// Where the string lies in the fingers: in the crook of the first two, about the resting hand.
+fn hand_crook(d: [f32], side: u64) -> math.Vec3 {
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, math.Mat4.from_scale(math.Vec3.splat(1.0)))
+    hand_bones(d, mut m, side, grip_hook())
+    let one = m[FIN + side * 14 + 3 + 1].transform_point3(finger_joint(d, side, 1, 2))
+    let two = m[FIN + side * 14 + 6 + 1].transform_point3(finger_joint(d, side, 2, 2))
+    let near = m[FIN + side * 14 + 3].transform_point3(finger_joint(d, side, 1, 1)).lerp(m[FIN + side * 14 + 6].transform_point3(finger_joint(d, side, 2, 1)), 0.5)
+    // On the palm's side of the bent joints.
+    one.lerp(two, 0.5).add(hand_axes(d, side).x_axis.scale(-0.012)).lerp(near, 0.10)
+}
+
+/// Length of a drawn arm's reach solved for its elbow: gives the upper arm and forearm as vectors.
+fn arm_bend(to: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) -> [math.Vec3; 2] {
+    let len = std.f32.clamp(to.length(), (l1 - l2).abs() + 0.02, (l1 + l2) * 0.998)
+    let axis = to.normalize_or_zero()
+    let side = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
+    let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+    let upper = axis.scale(ca).add(side.scale(std.f32.sqrt(1.0 - ca * ca)))
+    [upper.scale(l1), axis.scale(len).sub(upper.scale(l1))]
+}
+
+fn arrow_marks(d: [f32]) -> [math.Vec3; 2] { let k = run_hair_at(d) + d[4].to_u64() * 12 + 120; [get3(d, k), get3(d, k + 3)] }
+
+/// The arrow laid from `nock` along `dir`; `up` says which way its feathers turn.
+fn arrow_lay(d: [f32], nock: math.Vec3, dir: math.Vec3, up: math.Vec3) -> math.Mat4 {
+    let k = arrow_marks(d)
+    let down = k[1].sub(k[0]).normalize_or_zero()
+    let flat = dir.normalize_or_zero()
+    let r = run_turn(flat, up.sub(flat.scale(up.dot(flat))).normalize_or_zero(), down, down.cross(vec(1.0, 0.0, 0.0)).normalize_or_zero())
+    math.Mat4.from_mat3_translation(r, nock.sub(r.mul_vec3(k[0])))
+}
+
+/// Where one hand is to be: its wrist, how the hand is turned, which way the elbow points, how the fingers are closed.
+struct Hand { wrist: math.Vec3, turn: math.Mat3, pole: math.Vec3, grip: Grip }
+
+fn turn_of(m: math.Mat4) -> math.Mat3 { math.Mat3.from_cols(vec(m.x_axis.x, m.x_axis.y, m.x_axis.z), vec(m.y_axis.x, m.y_axis.y, m.y_axis.z), vec(m.z_axis.x, m.z_axis.y, m.z_axis.z)) }
+
+/// Bends one arm, whose shoulder is already in place, so that its hand gets there.
+fn arm_set(d: [f32], mut m: Vec<math.Mat4>, side: u64, h: Hand) {
+    let j = 7 + side * 9
+    let js = run_joint(d, j + 1)
+    let je = run_joint(d, j + 2)
+    let jh = run_joint(d, j + 3)
+    let u0 = je.sub(js)
+    let o0 = jh.sub(je)
+    let h0 = u0.cross(o0)
+    let b = 8 + side * 6
+    let clav = turn_of(m[b])
+    let ps = m[b].transform_point3(js)
+    let v = arm_bend(h.wrist.sub(ps), u0.length(), o0.length(), h.pole.normalize_or_zero())
+    let h1 = v[0].cross(v[1])
+    let r_up = run_turn(v[0], h1, u0, h0)
+    let r_fo = run_turn(v[1], h1, o0, h0)
+    let ha = hand_axes(d, side)
+    m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
+    m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
+    m[b + 2] = run_bone(r_up, js, ps)
+    let pe = m[b + 2].transform_point3(je)
+    let pw = run_bone(r_fo, je, pe).transform_point3(jh)
+    let line = v[1].normalize_or_zero()
+    let p0 = r_fo.mul_vec3(ha.y_axis)
+    let p1 = h.turn.mul_vec3(ha.y_axis)
+    p0 = p0.sub(line.scale(p0.dot(line)))
+    p1 = p1.sub(line.scale(p1.dot(line)))
+    let twist = std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1))
+    // The forearm rolls with the hand, most of it near the wrist.
+    m[b + 3] = run_bone(math.Mat3.from_axis_angle(line, twist * 0.18).mul(r_fo), je, pe)
+    m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, twist * 0.62).mul(r_fo), je, pe)
+    m[b + 5] = run_bone(h.turn, jh, pw)
+    hand_bones(d, mut m, side, h.grip)
+}
+
+/// One leg from a hip already in place down to a foot flat on the ground at `at`.
+fn leg_stand(d: [f32], mut m: Vec<math.Mat4>, side: u64, at: math.Vec3, yaw: f32, pel: math.Mat3) {
+    let j = 7 + side * 9
+    let jp = run_joint(d, j + 5)
+    let jk = run_joint(d, j + 6)
+    let ja = run_joint(d, j + 7)
+    let jb = run_joint(d, j + 8)
+    let hip = m[0].transform_point3(jp)
+    let foot = run_euler(0.0, yaw, 0.0)
+    let w = arm_bend(vec(at.x, at.y + ja.y - 0.010, at.z).sub(hip), jp.distance(jk), jk.distance(ja), foot.z_axis.add(pel.z_axis))
+    let hinge = w[0].cross(w[1]).neg().normalize_or_zero()
+    if hinge.length() < 0.5 { hinge = pel.x_axis }
+    let x0 = vec(1.0, 0.0, 0.0)
+    // The hinge runs from right to left, as the resting leg's does.
+    if hinge.dot(pel.x_axis) < 0.0 { hinge = hinge.neg() }
+    let r_th = run_turn(w[0], hinge, jk.sub(jp), x0)
+    let c = 20 + side * 4
+    m[31 + side] = run_bone(turn_mix(pel, r_th, 0.55), jp, hip)
+    m[c] = run_bone(r_th, jp, hip)
+    let pk = hip.add(w[0])
+    m[c + 1] = run_bone(run_turn(w[1], hinge, ja.sub(jk), x0), jk, pk)
+    m[c + 2] = run_bone(foot, ja, pk.add(w[1]))
+    m[c + 3] = run_bone(foot, jb, m[c + 2].transform_point3(jb))
+}
+
+/// Someone who has no bow in hand: standing by, or sitting at a table.
+struct Figure {
+    him: bool = false
+    x: f32 = 0.0
+    z: f32 = 0.0
+    /// The floor, where it is not the forest's ground.
+    floor: f32 = -99.0
+    /// How far the hips have come down: sitting.
+    drop: f32 = 0.03
+    yaw: f32 = 0.0
+    /// The chest's own lean, turn and tilt in the world.
+    chest: [f32; 3] = [0.0, 0.0, 0.0]
+    gaze: math.Vec3 = math.Vec3.new(0.0, 0.0, 1.0)
+    tilt: f32 = 0.0
+    wide: f32 = 0.24
+    /// Feet put this far before the hips.
+    feet: f32 = 0.0
+    /// Hands with something to do. Without, they hang.
+    left: Vec<Hand> = []
+    right: Vec<Hand> = []
+    /// The quiver on the back.
+    gear: bool = true
+}
+
+fn figure_stand(d: [f32], q: Figure) -> Drawn {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let gone = math.Mat4.from_translation(vec(0.0, -50.0, 0.0)).mul(math.Mat4.from_scale(math.Vec3.splat(0.0001)))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    let ground = if q.floor > -90.0 { q.floor } else { run_ground(q.x, q.z) }
+    let mid = run_joint(d, 12).lerp(run_joint(d, 21), 0.5)
+    let pel = run_euler(0.0, q.yaw, 0.0)
+    m[0] = run_bone(pel, mid, vec(q.x, ground + mid.y - q.drop, q.z))
+    let chest = run_euler(q.chest[0], q.chest[1], q.chest[2])
+    let low = turn_mix(pel, chest, 0.35)
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    let rel = chest.transpose().mul_vec3(q.gaze.normalize_or_zero())
+    let yaw = std.f32.clamp(std.f32.atan2(rel.x, rel.z), -1.05, 1.05)
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.y, -1.0, 1.0)), -0.55, 0.55)
+    let skull = chest.mul(run_euler(pitch, yaw, q.tilt))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let jc = run_joint(d, 7 + side * 9)
+        m[8 + side * 6] = run_bone(chest.mul(run_euler(0.0, 0.0, sg * -0.16)), jc, m[5].transform_point3(jc))
+        let ps = m[8 + side * 6].transform_point3(run_joint(d, 8 + side * 9))
+        let hand = if side == 0 { q.left } else { q.right }
+        if hand.len() > 0 { arm_set(d, mut m, side, hand[0].clone()) }
+        else { arm_set(d, mut m, side, Hand { wrist: ps.add(chest.mul_vec3(vec(sg * 0.115, -0.50, 0.055))), turn: chest.mul(reach_turn(d, side, vec(sg * 0.16, -0.97, 0.20), vec(sg * -0.45, 0.15, 0.88))), pole: chest.mul_vec3(vec(sg * 0.62, -0.20, -0.75)), grip: grip_easy() }) }
+        let spot = vec(q.x, 0.0, q.z).add(pel.x_axis.scale(sg * q.wide * 0.5)).add(pel.z_axis.scale(q.feet + (if side == 0 { 0.05 } else { -0.05 })))
+        leg_stand(d, mut m, side, vec(spot.x, if q.floor > -90.0 { q.floor } else { run_ground(spot.x, spot.z) }, spot.z), q.yaw + sg * 0.20, pel)
+    }
+    m[RUN_QUIVER] = if q.gear { m[5] } else { gone }
+    m[BONE_ARROW] = m[RUN_QUIVER]
+    m[BONE_BOW] = gone
+    Drawn { pose: Posed { bones: m, yaw, pitch, roll: q.tilt }, bow: gone, nock: vec(0.0, 0.0, 0.0), half: 0.0 }
+}
+
+fn archer_stand(d: [f32], q: Archer) -> Drawn {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    let him = q.him
+    // She holds the bow in her left hand and draws with the right; he the other way about.
+    let draws: u64 = if him { 0 } else { 1 }
+    let holds: u64 = 1 - draws
+    let hs: f32 = if holds == 0 { 1.0 } else { -1.0 }
+    let aim = q.aim.normalize_or_zero()
+    let flat = std.f32.atan2(aim.x, aim.z)
+    // Turned side-on, the bow's shoulder leading.
+    let hips = flat - hs * q.open[0]
+    let trunk = flat - hs * mix(q.open[1] - 0.22, q.open[1], q.up)
+    let ground = run_ground(q.x, q.z)
+    let mid = run_joint(d, 12).lerp(run_joint(d, 21), 0.5)
+    let ahead = vec(std.f32.sin(flat), 0.0, std.f32.cos(flat))
+    let leg = leg_long(d)
+    let pel = run_euler(0.0, hips, hs * 0.02)
+    m[0] = run_bone(pel, mid, vec(q.x, ground + mid.y - 0.030 * leg, q.z).add(ahead.scale(q.sway)))
+    let lean = 0.035 * (1.0 - q.up) - 0.030 * q.draw - 0.012 * q.breath
+    let chest = run_euler(lean, trunk, hs * 0.030 * q.draw)
+    let low = turn_mix(pel, chest, 0.35)
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    // The head turns along the arrow and settles to the string, as far as a neck allows.
+    let gaze = aim.lerp(q.look.normalize_or_zero(), q.looks).normalize_or_zero()
+    let rel = chest.transpose().mul_vec3(gaze)
+    let yaw = std.f32.clamp(std.f32.atan2(rel.x, rel.z), -1.05, 1.05)
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.y, -1.0, 1.0)) + 0.05 * q.draw, -0.55, 0.55)
+    let roll = std.f32.clamp(q.tilt + hs * -0.10 * q.draw, -0.35, 0.35)
+    let skull = chest.mul(run_euler(pitch, yaw, roll))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    // Shoulders: the bow's one low and forward, the string's one drawn back.
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let jc = run_joint(d, 7 + side * 9)
+        let turn = if side == holds { run_euler(0.0, sg * -0.16 * q.up, sg * mix(-0.16, -0.05, q.up)) } else { run_euler(0.0, sg * mix(-0.10, 0.20, q.draw), sg * mix(-0.16, -0.02, q.up)) }
+        m[8 + side * 6] = run_bone(chest.mul(turn), jc, m[5].transform_point3(jc))
+    }
+    let jw = run_joint(d, 10 + holds * 9)
+    let sh = m[8 + holds * 6].transform_point3(run_joint(d, 8 + holds * 9))
+    let l1 = run_joint(d, 8 + holds * 9).distance(run_joint(d, 9 + holds * 9))
+    let l2 = run_joint(d, 9 + holds * 9).distance(jw)
+    let a = hand_axes(d, holds)
+    // The bow through the fist, as `gait` has it: where its limbs and its front lie about the hand.
+    let limb0 = a.y_axis.scale(0.88).add(a.x_axis.scale(0.47)).normalize_or_zero()
+    let front0 = a.x_axis.scale(0.55).sub(a.y_axis.scale(0.29)).add(a.z_axis.scale(0.78))
+    front0 = front0.sub(limb0.scale(front0.dot(limb0))).normalize_or_zero()
+    let hand0 = math.Mat3.from_cols(limb0.cross(front0), limb0, front0)
+    let grip = hand_hold(d, holds).sub(jw)
+    // In line with the eye: the nock comes to the corner of the mouth, and the bow is as far off as the arm is long.
+    let mouth = m[7].transform_point3(vec(0.0 - hs * 0.043, (if him { 1.673 } else { 1.517 }) - 0.072, (if him { 0.122 } else { 0.110 }) + 0.076))
+    let up = vec(0.0, 1.0, 0.0)
+    let tall = up.sub(aim.scale(up.dot(aim))).normalize_or_zero()
+    let y1 = math.Mat3.from_axis_angle(aim, hs * 0.16).mul_vec3(tall)
+    let f1 = math.Mat3.from_cols(y1.cross(aim), y1, aim)
+    // The arrow lies beside the grip and a little above the fist.
+    let shelf = vec(hs * 0.017, 0.043, 0.0)
+    let wrist1 = f1.mul(hand0.transpose()).mul_vec3(grip)
+    let from = mouth.sub(f1.mul_vec3(shelf)).sub(wrist1)
+    // |from + aim L - shoulder| = arm.
+    let off = from.sub(sh)
+    let arm = (l1 + l2) * 0.985
+    let b_ = off.dot(aim)
+    let full = 0.0 - b_ + std.f32.sqrt(std.f32.max(b_ * b_ - off.dot(off) + arm * arm, 0.0))
+    let hold1 = mouth.sub(f1.mul_vec3(shelf)).add(aim.scale(full))
+    // Hanging low: before the thigh, the arrow pointing at the ground ahead.
+    let side_ = chest.z_axis
+    let a0 = aim.scale(0.80).add(side_.scale(0.10)).add(up.scale(-0.80)).normalize_or_zero()
+    let y0 = up.add(aim.scale(0.62)).add(side_.scale(0.55))
+    y0 = y0.sub(a0.scale(y0.dot(a0))).normalize_or_zero()
+    let f0 = math.Mat3.from_cols(y0.cross(a0), y0, a0)
+    let hold0 = sh.add(aim.scale(0.36).add(side_.scale(0.30)).add(up.scale(-0.82)).normalize_or_zero().scale((l1 + l2) * 0.93)).add(f0.mul(hand0.transpose()).mul_vec3(grip))
+    let frame = turn_mix(f0, f1, q.up)
+    let d0 = hold0.sub(sh)
+    let d1 = hold1.sub(sh)
+    let hold = sh.add(d0.lerp(d1, q.up).normalize_or_zero().scale(mix(d0.length(), d1.length(), q.up)))
+    let r_bow = frame.mul(hand0.transpose())
+    let bow = math.Mat4.from_mat3_translation(frame, hold).mul(math.Mat4.from_translation(vec(0.0, -0.845, 0.0)))
+    m[BONE_BOW] = bow
+    let span = mix(0.140, full, q.draw) + q.hum
+    let nock = hold.add(frame.mul_vec3(shelf.scale(if q.hook > 0.5 || q.nocked { 1.0 } else { 0.0 }))).sub(frame.z_axis.scale(span))
+    // The string hand hooks it, or rests at the belt.
+    let ds: f32 = 0.0 - hs
+    let thumb = frame.y_axis.add(frame.x_axis.scale(ds * mix(0.55, 0.12, q.up)))
+    let along = frame.z_axis.add(chest.z_axis.scale(-0.10))
+    let r_hook = reach_turn(d, draws, along, thumb)
+    let jd = run_joint(d, 10 + draws * 9)
+    let held = if q.fist < 0.0 { nock } else { nock.add(frame.z_axis.scale(span - mix(0.140, full, q.fist))) }
+    let w_hook = held.sub(r_hook.mul_vec3(hand_crook(d, draws).sub(jd)))
+    let r_rest = chest.mul(reach_turn(d, draws, vec(ds * 0.16, -0.97, 0.20), vec(ds * -0.45, 0.15, 0.88)))
+    let sd = m[8 + draws * 6].transform_point3(run_joint(d, 8 + draws * 9))
+    let w_rest = sd.add(chest.mul_vec3(vec(ds * 0.115, -0.50, 0.055)))
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let r_ha = if side == holds { r_bow } else { turn_mix(r_rest, r_hook, q.hook) }
+        let to = if side == holds { hold.sub(r_bow.mul_vec3(grip)) } else { w_rest.lerp(w_hook, q.hook).add(chest.mul_vec3(vec(sg * 0.05, 0.02, 0.10)).scale(std.f32.sin(q.hook * 3.14159265))) }
+        let pole = if side == holds { chest.mul_vec3(vec(sg * 0.25, -0.55, -0.55)).lerp(up.scale(-0.75).add(chest.z_axis.scale(-0.65)), q.up) } else { chest.mul_vec3(vec(sg * 0.62, -0.42, -0.62)).lerp(aim.scale(-1.0).add(up.scale(mix(-0.30, 0.42, q.elbow))).add(chest.mul_vec3(vec(sg * 0.35, 0.0, 0.0))), q.up * q.hook) }
+        arm_set(d, mut m, side, Hand { wrist: to, turn: r_ha, pole, grip: if side == holds { grip_fist() } else { grip_mix(grip_easy(), grip_hook(), q.hook) } })
+        let spot = vec(q.x, 0.0, q.z).add(ahead.scale((if side == holds { 0.5 } else { -0.5 }) * q.wide)).add(pel.z_axis.scale(if side == holds { -0.035 } else { 0.03 }))
+        leg_stand(d, mut m, side, vec(spot.x, run_ground(spot.x, spot.z), spot.z), hips + sg * mix(0.10, 0.22, if side == holds { 1.0 } else { 0.4 }), pel)
+    }
+    m[RUN_QUIVER] = m[5]
+    m[BONE_ARROW] = if q.nocked { let tip = hold.add(frame.mul_vec3(shelf)); arrow_lay(d, nock, tip.sub(nock), frame.x_axis.scale(hs)) } else { m[5] }
+    Drawn { pose: Posed { bones: m, yaw, pitch, roll }, bow, nock, half: if him { 0.76 } else { 0.70 } }
+}
+
+/// Bends the bow in the body's worked-out points so that its string, which never stretches, runs from both tips to the nock.
+fn bow_bend(d: [f32], b: Drawn, flow: u64, mut own: [f32]) {
+    if b.half == 0.0 { return }
+    let back = b.bow.try_inverse() ?? b.bow
+    let q = back.transform_point3(b.nock)
+    let nock = vec(q.x, q.y - 0.845, q.z)
+    let stiff: f32 = 0.115
+    let end = b.half * 0.985
+    // How sharply each limb curves: found from the string's length.
+    let bend: [f32; 2] = [0.0, 0.0]
+    for k in 0..2u64 {
+        let sg: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let lo: f32 = -0.6
+        let hi: f32 = 3.4
+        for _ in 0..24u64 {
+            let c = (lo + hi) * 0.5
+            let p = limb_at(end, -0.137, c, stiff)
+            let l = vec(0.0, sg * p[0], p[1]).distance(nock)
+            // More bend lets the tip come nearer.
+            if l > end { lo = c } else { hi = c }
+        }
+        bend[k] = (lo + hi) * 0.5
+    }
+    for v in 0..d[0].to_u64() {
+        let at = RUN_POINTS + v * RUN_WIDE
+        if d[at + 3].to_u64() & 63 != BONE_BOW { continue }
+        let p = get3(d, at)
+        let y = p.y - 0.845
+        let sg: f32 = if y > 0.0 { 1.0 } else { -1.0 }
+        let c = bend[if y > 0.0 { 0 } else { 1 }]
+        let far = y.abs()
+        let r = p
+        if std.f32.floor(d[at + 5]) == 12.0 {
+            let tip = limb_at(end, -0.137, c, stiff)
+            if far > end * 0.6 { r = vec(p.x, sg * tip[0] + (y - sg * end), tip[1] + (p.z + 0.140)) }
+            else { let u = vec(0.0, sg * tip[0], tip[1]).sub(nock).normalize_or_zero(); r = nock.add(u.scale(0.010)).add(vec(p.x, 0.0, p.z + 0.140)) }
+        } else if far > stiff { let t = limb_at(far, p.z, c, stiff); r = vec(p.x, sg * t[0], t[1]) }
+        else { continue }
+        set3at(mut own, flow + v * 6, b.bow.transform_point3(vec(r.x, r.y + 0.845, r.z)))
+    }
+}
+
+/// Where a place on a limb goes, given as height above the grip and depth, when the limb curves by `c`.
+fn limb_at(y: f32, z: f32, c: f32, stiff: f32) -> [f32; 2] {
+    let u = std.f32.max(y - stiff, 0.0)
+    // Limbs taper, so they curve more toward the tips.
+    let turn = c * u * (0.75 + 0.45 * u)
+    [y - u * turn * turn / 3.2, z - u * turn * 0.5]
+}
+
+// ---- Bringing them into a picture ----
+
+/// How they stand and draw in each shot, given by `crew_how`. Everything about them follows from it.
+fn crew_stand(q: PairData, shot: u32, him: bool, t: f32) -> Drawn {
+    let d = if him { q.him } else { q.her }
+    if shot == 705 || (him && shot > 700 && shot < 705) { return figure_stand(d, crew_figure(q, shot, him, t)) }
+    archer_stand(d, crew_how(shot, him, t))
+}
+
+/// Brings a shirt up to the moment, as `pair_shirt` does.
+fn crew_shirt(q: PairData, shot: u32, him: bool, t: f32, mut own: [f32]) -> f32 {
+    let d = if him { q.him } else { q.her }
+    let c = CLOTH[if him { 1 } else { 0 }]
+    let x = std.f32.max((t - CLOTH_FROM) / CLOTH_STEP, 1.0)
+    let want = std.f32.ceil(x)
+    if own[c + 1] != shot.to_f32() + 1.0 || own[c + 2] > want {
+        cloth_move(d, crew_stand(q, shot, him, CLOTH_FROM).pose.bones, c, true, mut own)
+        own[c + 1] = shot.to_f32() + 1.0
+        own[c + 2] = 0.0
+    }
+    while own[c + 2] < want {
+        own[c + 2] += 1.0
+        cloth_move(d, crew_stand(q, shot, him, CLOTH_FROM + own[c + 2] * CLOTH_STEP).pose.bones, c, false, mut own)
+    }
+    x - (want - 1.0)
+}
+
+/// Her hair, as `pair_keep_up` does. A little air moves it.
+fn crew_keep_up(q: PairData, shot: u32, t: f32, mut mem: [f32]) {
+    let step: f32 = 1.0 / 96.0
+    let want = std.f32.max((t - pair_tick(0)) / step + 0.5, 0.0).to_u32()
+    let done = mem[PAIR_CLOCK + 1].to_u32()
+    if mem[PAIR_CLOCK] != shot.to_f32() + 1.0 || done > want {
+        settle(crew_act(shot, false, pair_tick(0), crew_stand(q, shot, false, pair_tick(0)).pose), mut mem)
+        mem[PAIR_CLOCK] = shot.to_f32() + 1.0
+        done = 0
+        mem[CLOCK] = 0.0
+    }
+    if done >= want { return }
+    let skull = vec(0.0, 0.0, -1.0)
+    let p0 = pair_neck(crew_stand(q, shot, false, pair_tick(done) - step).pose, false).transform_point3(skull)
+    let p1 = pair_neck(crew_stand(q, shot, false, pair_tick(done)).pose, false).transform_point3(skull)
+    while done < want {
+        done += 1
+        let now = crew_stand(q, shot, false, pair_tick(done)).pose
+        let p2 = pair_neck(now, false).transform_point3(skull)
+        let push = p2.sub(p1.scale(2.0)).add(p0).scale(-10.0 / (step * step))
+        let l = push.length()
+        if l > 190.0 { push = push.scale(190.0 / l) }
+        let e = pair_tick(done)
+        push = push.scale(0.75).add(vec(5.0 * std.f32.sin(e * 1.3) + 3.0 * std.f32.sin(e * 3.1), 0.0, 4.0 * std.f32.sin(e * 0.9 + 1.0)))
+        let r = now.bones[RUN_CHEST]
+        let local = r.try_inverse() ?? r
+        sway(crew_act(shot, false, e, now), step, local.transform_vector3(push), mut mem)
+        p0 = p1
+        p1 = p2
+    }
+    mem[PAIR_CLOCK + 1] = want.to_f32()
+}
+
+/// Works out both bodies at one instant and hands their points over. Gives how they stand.
+fn crew_dress(x: Expose, q: PairData, m: RunTake, c: RunCam, who: [bool; 2], mut mem: [f32], mut own: [f32]) -> Vec<Drawn> needs { Skin } {
+    let out: Vec<Drawn> = []
+    for i in 0..2u64 {
+        let him = i == 1
+        let now = crew_stand(q, x.shot, him, x.t)
+        if who[i] {
+            let d = if him { q.him } else { q.her }
+            let late = crew_stand(q, x.shot, him, x.t - 0.050).pose.bones
+            let part = crew_shirt(q, x.shot, him, x.t, mut own)
+            let fly = crew_arrow(q, x.shot, him, x.t)
+            if fly.len() > 0 { now.pose.bones[BONE_ARROW] = fly[0]; late[BONE_ARROW] = fly[0] }
+            run_dress(d, now.pose.bones, late, run_bends(d, now.pose.bones), x.t, PAIR_FLOW[i], CLOTH[i], part, mut own)
+            bow_bend(d, now, PAIR_FLOW[i], mut own)
+            // An arrow in the air is drawn as long as the way it goes while the shutter is open.
+            let soon: Vec<math.Mat4> = now.pose.bones.clone()
+            if fly.len() > 0 { soon[BONE_ARROW] = crew_arrow(q, x.shot, him, x.t + gap(x))[0] }
+            run_smear(d, now.pose.bones, soon, vec(0.0, 0.0, 0.0), m.eye, c.px, PAIR_FLOW[i], mut own)
+            Skin.flow(PAIR_S[i], own[PAIR_FLOW[i]..PAIR_FLOW[i] + d[0].to_u64() * 6])
+            if !him { crew_keep_up(q, x.shot, x.t, mut mem) }
+        }
+        out.push(now)
+    }
+    out
+}
+
+/// Their shapes in the strong light's map.
+fn crew_shade(light: math.Mat4, all: Vec<Drawn>, who: [bool; 2]) needs { Gl, Skin } {
+    let one = floats(math.Mat4.from_scale(math.Vec3.splat(1.0)))
+    for i in 0..2u64 {
+        if !who[i] { continue }
+        Gl.use_program(RUN_P_DEPTH)
+        set_mat("uProj", light)
+        set("uClip", [0.0, 0.0, 0.0, 1.0])
+        Skin.show(PAIR_S[i])
+        Gl.use_program(RUN_P_HEADDEPTH)
+        set_mat("uProj", light)
+        set("uClip", [0.0, 0.0, 0.0, 1.0])
+        set_mat("uHead", all[i].pose.bones[RUN_HEAD])
+        set_mat("uTrunk", all[i].pose.bones[RUN_CHEST])
+        Gl.draw(PAIR_M[i], one)
+    }
+}
+
+fn crew_bodies(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, who: [bool; 2]) needs { Gl, Skin } {
+    for i in 0..2u64 {
+        if !who[i] { continue }
+        Gl.use_program(RUN_P_MAN)
+        run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+        set("uSide", m.side)
+        run_wear(i == 1)
+        Skin.show(PAIR_S[i])
+    }
+}
+
+fn crew_heads(x: Expose, bin: [f32], topo: [u32], mut mem: [f32], m: RunTake, c: RunCam, jit: f32, all: Vec<Drawn>, who: [bool; 2]) needs { Gl, Skin } {
+    for i in 0..2u64 { if who[i] { let him = i == 1; pair_head(bin, topo, mut mem, crew_act(x.shot, him, x.t, all[i].pose), pair_neck(all[i].pose, him), m, c, x, jit) } }
+}

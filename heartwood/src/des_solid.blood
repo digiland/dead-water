@@ -1,0 +1,172 @@
+namespace wood
+
+// Light on everything solid: the plane inside and out, the village, cloth, and the people who stand in until
+// the real ones come. One shader; the first of a corner's two tags says what it is made of.
+
+const DES_VS_SOLID: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aUv; layout(location=4) in mat4 mat; uniform mat4 uProj; uniform vec4 uWindA; uniform float uTime;
+out vec3 vP,vN,vQ,vM; flat out vec2 vT; flat out mat3 vBasis;
+void main(){ vBasis=mat3(normalize(mat[0].xyz),normalize(mat[1].xyz),normalize(mat[2].xyz)); vec4 p=mat*vec4(aPos,1.); if(aUv.x>21.5&&aUv.x<22.5){ float w=uWindA.w; p.xyz+=vec3(.6,.5,.8)*w*.10*(sin(uTime*7.3+aPos.z*2.3+aPos.x*1.7)+.5*sin(uTime*13.1-aPos.x*4.+aPos.z*5.))*(abs(aNrm.z)>.6?clamp((aPos.y-11.9)*-1.2,0.,1.):.5); } vP=p.xyz; vN=mat3(mat)*aNrm; vQ=aPos; vM=aNrm; vT=aUv; gl_Position=uProj*p; }
+"#
+const DES_VS_CAST: str = r#"
+layout(location=0) in vec3 aPos; layout(location=4) in mat4 mat; uniform mat4 uProj; void main(){ gl_Position=uProj*mat*vec4(aPos,1.); }
+"#
+const DES_FS_CAST: str = "void main(){}"
+
+/// Inside the plane light comes in by the ramp and the small round windows, and from lamps.
+const DES_ROOM: str = r#"
+uniform mat4 uRoomM; uniform vec4 uRoomA,uGleam,uLampV[24]; uniform vec3 uRoomC,uDim;
+const float HOLE=.21;
+float holeZ(float z){ return (floor((z+3.7)/2.1)+.5)*2.1-3.7; }
+// The sun, as seen from a point in the hold: through a window or out of the open end.
+float peep(vec3 q,vec3 s){
+  float v=0.; float x=s.x>=0.?1.94:-1.94; if(abs(s.x)>1e-3&&uRoomA.w>0.){ vec3 h=q+s*((x-q.x)/s.x); float d=length(vec2(h.z-holeZ(h.z),h.y-.42)); float w=.012+.006*length(h-q); if(h.z>-3.7&&h.z<8.&&dot(h-q,s)>=0.) v=mask(HOLE+w,HOLE-w,d)*uRoomA.w; }
+  if(s.z<-1e-3&&uRoomA.z>0.){ vec3 h=q+s*((-6.9-q.z)/s.z); float lo=mix(1.45,-1.32,uRoomA.z); if(q.z>-6.9) v=max(v,mask(1.32,1.18,abs(h.x))*smoothstep(lo-.05,lo+.08,h.y)*mask(1.62,1.45,h.y)); else v=1.; }
+  return v;
+}
+vec3 lamps(vec3 p,vec3 n,float wrap){
+  vec3 c=vec3(0.); for(int i=0;i<8;i++){ vec4 a=uLampV[i*3],b=uLampV[i*3+1],k=uLampV[i*3+2]; if(b.x+b.y+b.z<=0.) continue; vec3 l=a.xyz-p; float r2=dot(l,l); l*=inversesqrt(r2+1e-6); float la=max((dot(n,l)+wrap)/(1.+wrap),0.),cone=k.w<-1.5?1.:smoothstep(k.w,k.w+.35,dot(-l,k.xyz));
+    // A lantern (-3): its posts and its lid throw soft shadows. k: the way it faces, and how it has turned.
+    if(k.w<-2.5){ vec2 f=vec2(k.x,k.z); float an=atan(-l.z*f.x+l.x*f.y,-l.x*f.x-l.z*f.y)+k.y; la=la*.45+.30; cone=1.-.72*(exp(-sq((abs(an)-1.02)/.085))+exp(-sq((abs(an)-.30)/.10))); cone*=mask(.95,.62,-l.y)*(.22+.78*mask(.55,.12,l.y)); }
+    c+=b.rgb*cone*la/(r2+a.w*a.w); } return c;
+}
+// Light from the open end, taken at four places across it.
+vec3 mouth(vec3 q,vec3 n){
+  if(uRoomA.y<=0.) return vec3(0.); float lo=mix(1.40,-1.32,uRoomA.z),h=max(1.45-lo,.02),e=0.; for(int i=0;i<4;i++){ vec3 l=vec3(i%2==0?-.6:.6,lo+h*(i<2?.27:.73),-7.2)-q; float r2=dot(l,l)+.12; l*=inversesqrt(r2); e+=max(dot(n,l),0.)*max(-l.z,0.)/r2; } return uRoomC*uRoomA.y*e*2.3*h*.25*.318;
+}
+"#
+
+const DES_MATS: str = r#"
+in vec3 vP,vN,vQ,vM; flat in vec2 vT; flat in mat3 vBasis; out vec4 o; uniform float uPx; uniform vec3 uWear;
+float foot;
+float line(float x,float per,float w){ float d=abs(fract(x/per+.5)-.5)*per; return (1.-smoothstep(w,w+foot*1.2+1e-4,d))*min(1.,w*2./(foot+1e-4)); }
+float dots(vec2 p,float r){ vec2 f=fract(p)-.5; return (1.-smoothstep(r*.7,r*1.3,length(f))); }
+float ggx(float nh,float a){ float q=nh*nh*(a*a-1.)+1.; return a*a/(PI*q*q); }
+float fbm(vec3 p){ return nz(p).r*.55+nz(p*2.7+.3).r*.30+nz(p*7.1+.6).r*.15; }
+struct Mat { vec3 al; float ro,me,sub; vec3 glow; vec3 n; };
+"#
+
+const DES_FS_SOLID: str = r#"
+// Paint, panels and rivets on the plane's skin, with what two years of sand have done to it.
+void paint(inout Mat m,vec3 q,vec3 nq,mat3 tb){
+  float tag=vT.y,lines=0.,riv=0.; vec3 white=vec3(.63,.605,.545),grey=vec3(.335,.325,.30),rust=vec3(.52,.125,.030); vec3 c=white; float along,run;
+  if(tag<.5){
+    float a=atan(q.x,q.y-.0)*2.; lines=max(line(q.z+.3,1.55,.006),line(a,.785,.0045)*step(q.z,12.)); riv=dots(vec2((q.z+.3)/.075,a/.785*1.0+.5),.22)*step(abs(fract(a/.785+.5)-.5)*.785,.055)+dots(vec2(a/.05,(q.z+.36)/1.55*1.),.24)*step(abs(fract((q.z+.36)/1.55+.5)-.5)*1.55,.04);
+    c=mix(grey,white,smoothstep(-.62,-.60,q.y-max(-q.z-7.,0.)*.33)); float st=q.y-max(-q.z-7.,0.)*.33; c=mix(c,rust,smoothstep(-.60,-.585,st)*mask(-.33,-.345,st)*mask(12.6,12.3,q.z)); float band=q.z+7.8-q.y*.45; c=mix(c,rust,smoothstep(-1.1,-1.08,band)*mask(1.1,1.08,band)); c=mix(c,white,smoothstep(1.28,1.30,band)*mask(1.52,1.50,band)*0.); 
+    // A black nose to keep the glare out of the pilots' eyes.
+    c=mix(c,vec3(.030),smoothstep(12.25,12.35,q.z)*smoothstep(-.15,-.05,q.y)*mask(1.2,1.0,abs(q.x)));
+    // Windows: two rows of glass in front, round ones along the hold.
+    float y=q.y; vec2 w=vec2(atan(q.x,q.z-9.2),y); float pane=smoothstep(.36,.39,y)*mask(1.30,1.27,y-.0*q.z)*smoothstep(10.45,10.50,q.z+.5*(.8-y))*step(10.,q.z); float post=1.-line(w.x+.22,.44,.022); post*=1.-line(q.z-11.0,1.7,.02)*step(1.2,abs(q.x)); pane*=post;
+    float d=length(vec2(q.z-holeZ(q.z),q.y-.42)); float rnd=step(-3.7,q.z)*step(q.z,8.)*step(1.7,abs(q.x)); float hole=rnd*mask(HOLE+foot,HOLE-foot,d),rim=rnd*mask(HOLE+.06+foot,HOLE+.06-foot,d); c=mix(c,vec3(.36,.35,.33),rim); m.ro=mix(m.ro,.35,rim); float gl=max(pane,hole); c=mix(c,vec3(.006,.008,.010),gl); m.ro=mix(m.ro,.06,gl); lines*=1.-max(gl,rim); riv*=1.-max(gl,rim);
+    float door=max(abs(q.z-9.0)-.42,abs(q.y+.35)-.86); lines=max(lines,step(1.2,q.x)*(1.-smoothstep(.007,.007+foot*1.2,abs(door)))); 
+    along=q.z; m.sub=gl;
+  } else if(tag<1.5){
+    lines=max(line(q.x,1.72,.006),max(line(q.z-2.95,99.,.006),line(q.z-1.15+abs(q.x)*.01,99.,.009))); riv=dots(vec2(q.x/.09,(q.z-2.9)/.9),.2)*step(abs(q.z-2.9),.06)+dots(vec2(q.x/1.72+.52,q.z/.07),.2)*step(abs(fract(q.x/1.72+.52)-.5)*1.72,.03); c=mix(white,grey,mask(.2,-.2,nq.y)); c=mix(c,rust,smoothstep(17.5,17.52,abs(q.x))); 
+    // Soot behind the engines.
+    float e=min(abs(abs(q.x)-5.75),abs(abs(q.x)-10.85)); float so=exp(-sq(e/.42))*mask(3.2,.2,q.z)*(.5+.5*fbm(vec3(q.x*.8,0.,q.z*.12))); c=mix(c,vec3(.045,.040,.036),so*.72);
+    c=mix(c,vec3(.52,.51,.49),smoothstep(3.55,3.75,q.z+abs(q.x)*.045)*.85); 
+  } else if(tag<2.5){
+    lines=max(line(q.z-5.1,1.25,.005),line(q.y-1.8,99.,.004)); riv=dots(vec2(atan(abs(abs(q.x)-(abs(q.x)>7.8?10.35:5.25)),q.y-1.9)*9.,(q.z-5.1)/.08),.2)*step(abs(fract((q.z-5.1)/1.25+.5)-.5)*1.25,.05); c=mix(white,grey,mask(.1,-.3,nq.y)); c=mix(c,vec3(.50,.49,.47),smoothstep(6.60,6.62,q.z)); c=mix(c,rust,smoothstep(6.96,6.98,q.z)); c=mix(c,vec3(.05,.045,.04),mask(3.6,1.2,q.z)*.55*(.4+.6*fbm(q*vec3(1.,1.,.2))));
+  } else if(tag<3.5){
+    lines=max(line(q.y-2.1,1.32,.006),line(q.z+15.1+(q.y-2.)*.11,99.,.010)); riv=dots(vec2(q.z/.09,(q.y-2.14)/1.32+.5),.2)*step(abs(fract((q.y-2.14)/1.32+.5)-.5)*1.32,.03); c=mix(white,rust,smoothstep(.0,.02,q.y-4.1+(q.z+13.)*.35)*step(abs(q.x),.45)); if(abs(q.x)>.45){ lines=max(line(q.x,1.4,.006),line(q.z+15.0,99.,.008)); c=mix(white,rust,smoothstep(5.9,5.92,abs(q.x))); }
+  } else { lines=line(q.z,1.05,.006); c=grey; riv=dots(vec2(q.x/.08,q.z/1.05+.55),.2)*step(abs(fract(q.z/1.05+.55)-.5)*1.05,.03); }
+  float n1=fbm(q*vec3(.33,.33,.10)),n2=nz(q*vec3(1.9,1.9,.35)).g,n3=nz(q*vec3(5.,5.,1.2)).g;
+  c*=.86+.22*n1; float grime=smoothstep(.42,.75,n1*.6+n2*.5); c=mix(c,c*vec3(.60,.53,.44),grime*.55); 
+  // Sand has rubbed the front edges down to metal.
+  float front=smoothstep(.55,.95,nq.z)*smoothstep(.52,.66,n3*.5+n2*.6); c=mix(c,vec3(.50,.49,.47),front*.8*(1.-m.sub)); m.me=front*.6; 
+  float dust=smoothstep(.35,.9,fbm(q*vec3(.5,.5,.22)+.4)+.25*mask(-.2,-1.6,q.y)*step(tag,.5)); c=mix(c,vec3(.50,.33,.185),dust*.60*(1.-m.sub));
+  float fr=exp(-sq(foot/.02)); c*=1.-.62*lines; riv*=fr; c*=1.-.22*riv; m.al=c; m.ro=mix(mix(.42,.62,dust),m.ro,m.sub);
+  // Skins between ribs are never quite flat.
+  if(m.sub<.5){ vec3 w=vec3(nz(q*vec3(.9,.9,.62)).r,nz(q*vec3(.9,.9,.62)+.37).r,nz(q*vec3(.9,.9,.62)+.71).r)-.5; m.n=normalize(m.n+tb*w*.028); }
+}
+// The instrument board of an old, much repaired plane. Each entry: middle, radius, kind (0 dial, 1 dead dial, 2 horizon, 3 compass, 4 engine dial, 5 radio, 6 the one screen).
+const vec4 BOARD[38]=vec4[38](
+  vec4(.57,.185,.054,0.),vec4(.71,.180,.068,2.),vec4(.85,.185,.054,0.),vec4(.57,.050,.050,0.),vec4(.71,.026,.062,3.),vec4(.85,.050,.054,0.),vec4(.955,.225,.028,0.),vec4(.955,.150,.028,1.),vec4(1.01,.045,.040,0.),
+  vec4(-.57,.185,.054,0.),vec4(-.71,.180,.068,2.),vec4(-.85,.185,.054,0.),vec4(-.57,.050,.050,1.),vec4(-.71,.026,.062,3.),vec4(-.85,.050,.054,0.),vec4(-.965,.215,.036,0.),vec4(-.965,.110,.024,0.),vec4(-1.02,.030,.030,1.),
+  vec4(.171,.225,.035,4.),vec4(.057,.225,.035,4.),vec4(-.057,.225,.035,4.),vec4(-.171,.225,.035,4.),vec4(.171,.140,.029,4.),vec4(.057,.140,.029,4.),vec4(-.057,.140,.029,1.),vec4(-.171,.140,.029,4.),vec4(.171,.070,.021,4.),vec4(.057,.070,.021,4.),vec4(-.057,.070,.021,4.),vec4(-.171,.070,.021,4.),
+  vec4(.352,.200,.044,0.),vec4(-.345,.215,.030,0.),vec4(-.352,.130,.038,0.),vec4(.330,.095,.024,1.),vec4(.402,.095,.024,0.),
+  vec4(1.13,.150,.075,5.),vec4(-1.13,.165,.075,5.),vec4(.02,-.105,.092,6.));
+float words(vec2 f,float w,float s){ vec2 g=vec2((f.x+s)/.0042,f.y/.0055); float on=step(.38,h1(floor(vec2(g.x,s*91.))+.5))*step(abs(f.x),w)*(1.-smoothstep(.35,.5,abs(g.y))); return on*exp(-sq(foot/.004)); }
+void board(inout Mat m,vec3 q){
+  vec2 p=vec2(q.x,q.y); float wear=nz(vec3(p*1.7,.3)).r,fine=nz(vec3(p*9.,.7)).g; m.al=mix(vec3(.060,.070,.064),vec3(.092,.100,.088),wear)*(.75+.4*fine); m.ro=.62;
+  // Plates screwed on side by side, their edges rubbed to the metal.
+  float sx=min(min(abs(abs(p.x)-.268),abs(abs(p.x)-.470)),min(abs(abs(p.x)-1.055),abs(p.y+.040+.004*sign(p.x)))); m.al*=1.-.75*(1.-smoothstep(.0012,.0012+foot,sx)); float rub=(1.-smoothstep(.002,.011,sx))*smoothstep(.48,.66,nz(vec3(p*6.,.2)).r); m.al=mix(m.al,vec3(.30,.29,.27),rub*.7); m.me=rub*.6; m.al=mix(m.al,vec3(.26,.18,.11),.38*smoothstep(.45,.75,nz(vec3(p*2.3,.9)).r+.35*mask(.02,-.30,p.y)));
+  for(int i=0;i<38;i++){ vec4 b=BOARD[i]; vec2 f=p-b.xy; float r=length(f),R=b.z,id=float(i),h=h1(vec2(id,3.)); if(max(abs(f.x),abs(f.y))>R+.030) continue; float an=atan(-f.x,f.y);
+    m.al=mix(m.al,vec3(.46,.44,.38),words(f+vec2(0.,R+.013),R*.62,id+1.)*.8);
+    if(b.w<4.5){ // A round case with four screws, a rim, a black face.
+      float rim=1.-smoothstep(.0,.002+foot,abs(r-R)-.0035),in_=1.-smoothstep(R-.004-foot,R-.003,r); vec2 c=abs(f)-R*.86; m.al*=1.-.6*(1.-smoothstep(.0,.012,r-R))*(1.-in_); m.al=mix(m.al,vec3(.33),(1.-smoothstep(.0035,.0035+foot,length(c)))*.8); m.al=mix(m.al,mix(vec3(.13),vec3(.34,.32,.28),smoothstep(.45,.7,nz(vec3(f*14.,id)).r)),rim); m.al=mix(m.al,vec3(.011),in_); m.ro=mix(m.ro,.12,in_); m.me*=1.-in_; float x=r/R; vec2 u=f/R; vec3 g=vec3(0.),ink=vec3(.50,.43,.30);
+      if(b.w>1.5&&b.w<2.5){ float tl=.045*sin(uTime*.7)+.03*sin(uTime*1.9+id); float hy=u.y*cos(tl)+u.x*sin(tl)+.06*sin(uTime*.9+1.); g=mix(vec3(.13,.085,.045),vec3(.17,.23,.27),smoothstep(-.02,.02,hy))*step(x,.78)*.8; g+=ink*(1.-smoothstep(.015,.035,abs(hy)))*step(x,.78)+ink*step(abs(abs(hy)-.28),.016)*step(abs(u.x),.17)+vec3(1.,.42,.08)*step(abs(u.y),.028)*step(.22,abs(u.x))*step(abs(u.x),.58); }
+      else { float ph=b.w>2.5&&b.w<3.5?an+.5+.05*sin(uTime*.5):an; float n=b.w>3.5?10.:b.w>2.5?36.:h<.5?12.:20.; float ed=abs(fract(ph*n/6.2832+.5)-.5)/n*6.2832*x,big=step(.5,mod(floor(ph*n/6.2832+.5)+.01,b.w>2.5&&b.w<3.5?3.:2.)); float open=b.w>2.5&&b.w<3.5?1.:step(abs(an),2.5); g=ink*(1.-smoothstep(.012,.028,ed))*step(mix(.68,.78,big),x)*step(x,.90)*open; if(h>.6&&b.w<.5||b.w>3.5) g+=mix(vec3(.10,.42,.12),vec3(.62,.07,.03),step(1.2,an))*step(.90,x)*step(x,.955)*step(-.6,an)*step(an,2.3)*.6;
+        float a0=b.w>3.5?.35-.5*floor((float(i)-18.)/4.)+.16*(h-.5)+.02*sin(uTime*11.+id*3.):b.w>2.5?0.:-1.9+3.6*h1(vec2(id,9.))+.05*sin(uTime*(1.+2.*h)+id); if(b.w>.5&&b.w<1.5) a0=-2.45; vec2 dr=vec2(-sin(a0),cos(a0)); float al=dot(u,dr),ac=abs(dot(u,vec2(dr.y,-dr.x))); float nd=step(-.18,al)*step(al,.74)*(1.-smoothstep(.022,.045+foot/R,ac*(1.+.5*max(al,0.)))); g=mix(g,vec3(.95,.60,.26),nd); g=mix(g,vec3(.05),1.-smoothstep(.10,.13,x)); g+=ink*words(f+vec2(0.,R*.36),R*.30,id+40.)*.7; if(b.w>.5&&b.w<1.5) g*=.10; }
+      m.glow+=in_*g*(b.w>.5&&b.w<1.5?.5:.34+.22*h); }
+    else if(b.w<5.5){ // Radios: a box of windows with figures, knobs under them.
+      vec2 k=vec2(f.x,f.y+.0); float box=1.-smoothstep(.0,.002+foot,max(abs(k.x)-.066,abs(k.y)-.074)); m.al=mix(m.al,vec3(.030),box*.85); float row=floor((k.y+.074)/.037),fy=fract((k.y+.074)/.037)-.5; float w=step(abs(fy),.26)*step(-.055,k.x)*step(k.x,.018)*box,dg=step(.5,h1(vec2(floor((k.x+.055)/.0035),floor(fy*9.)+row*13.+id)))*step(.25,fract((k.x+.055)/.0122)); m.glow+=w*(vec3(.02,.012,.004)+dg*vec3(.85,.36,.06)*step(.5,row))*.7; float kn=length(vec2(k.x-.044,fy*.037)); m.al=mix(m.al,vec3(.17,.165,.15),(1.-smoothstep(.0105,.0115+foot,kn))*box); }
+    else { vec2 s=abs(f)/vec2(.092,.062); float bz=1.-smoothstep(1.10,1.14,max(s.x,s.y)),in_=1.-smoothstep(.94,1.,pow(pow(s.x,6.)+pow(s.y,6.),1./6.)); m.al=mix(m.al,vec3(.045),bz); m.al=mix(m.al,vec3(.008),in_); m.ro=mix(m.ro,.12,in_); vec2 v=f+vec2(0.,.055); float rr=length(v),aa=atan(v.x,v.y); float ring=1.-smoothstep(.0006,.0018,abs(fract(rr/.028+.5)-.5)*.028); float echo=smoothstep(.50,.68,nz(vec3(v*7.,.5)).r)*smoothstep(.055,.085,rr); float sw=fract((aa+.9)/1.8-uTime*.35); m.glow+=in_*step(abs(aa),.9)*(vec3(.02,.085,.045)*(.35+ring)+vec3(.10,.42,.18)*echo*(.35+.65*sw))*.8; }
+  }
+  // Rows of switches, some with a lamp over them, on the lower plates.
+  if(p.y<-.050&&abs(p.x)>.14){ vec2 g=vec2(p.x/.047,(p.y+.055)/.062),id=floor(g),f=(fract(g)-.5)*vec2(.047,.062); float h=h1(id+2.),on=step(.30,h)*step(-4.5,id.y); float up=h>.7?.008:-.008; float nut=1.-smoothstep(.0075,.0085+foot,length(f)); float st=1.-smoothstep(.0028,.0040+foot,length(vec2(f.x,f.y-clamp(f.y,min(0.,up),max(0.,up))))); m.al=mix(m.al,vec3(.09),nut*on); m.al=mix(m.al,vec3(.55,.53,.48),st*on); m.al=mix(m.al,vec3(.46,.44,.38),words(f+vec2(0.,.021),.013,id.x+id.y*7.)*on*.7); float lp=1.-smoothstep(.0035,.0045+foot,length(f-vec2(0.,.020))); m.al=mix(m.al,vec3(.10,.05,.03),lp*step(.78,h)); m.glow+=lp*(h>.95?vec3(1.3,.10,.03):h>.90?vec3(.9,.42,.06):h>.87?vec3(.08,.55,.14):vec3(0.)); }
+}
+void stuff(inout Mat m,vec3 q,vec3 nq,mat3 tb,float t){
+  float k=vT.x,tag=vT.y;
+  if(k<1.5) paint(m,q,nq,tb);
+  else if(k<2.5){ m.al=vec3(.01); m.ro=.05; }
+  else if(k<3.5){ float r=length(q.yz),an=atan(q.y,q.z)/6.2831853; float tread=line(q.x,.11,.016)+smoothstep(.12,.17,abs(q.x))*step(.5,fract(an*44.))*.6; m.al=mix(vec3(.022,.021,.020),vec3(.36,.24,.14),.42+.35*nz(vec3(q.yz*.9,q.x)).r)*(1.-.55*tread*smoothstep(.85,.97,r)); m.al=mix(m.al,vec3(.02),.7*line(r-.72,99.,.006)); m.ro=.85; }
+  else if(k<4.5){ float n=fbm(q*1.3); m.al=vec3(tag)*vec3(.80,.78,.74)*(.72+.5*n); m.me=smoothstep(.4,.7,tag)*.75; m.ro=mix(.55,.34,tag)+.2*n; m.al=mix(m.al,vec3(.36,.25,.15),.25*smoothstep(.45,.7,nz(q*2.1+.2).r)); }
+  else if(k<5.5){
+    // Quilted cloth between the ribs, buttoned at every corner.
+    float a=atan(q.x,q.y)*1.95; vec2 g=vec2((q.z+11.4)/.26,a/.30),f=fract(g)-.5; vec2 id=floor(g); float e=min(.5-abs(f.x),.5-abs(f.y)); float puff=smoothstep(0.,.30,e); vec3 dir=tb*normalize(vec3(cos(a/1.95)*f.y,-sin(a/1.95)*f.y,f.x)+1e-4); float fr=exp(-sq(foot/.06)); m.n=normalize(m.n+dir*(1.-puff)*.55*fr*sign(-1.)); float cr=nz(vec3(g*.35,tag)).r-.5; m.n=normalize(m.n+tb*vec3(cr,cr,nz(vec3(g*.6,.4)).r-.5)*.35);
+    m.al=mix(vec3(.175,.170,.130),vec3(.115,.120,.105),step(.6,tag)); m.al*=(.82+.30*h1(id+3.7))*(.62+.42*puff)*(.8+.4*fbm(q*.8)); m.ro=.9; float but=dots(g+.5,.07)*fr; m.al=mix(m.al,vec3(.05),but); m.al=mix(m.al,vec3(.30,.21,.13),.30*mask(-.3,-1.2,q.y)); 
+    if(tag<.4&&q.z>-3.7&&q.z<8.){ float d=length(vec2(q.z-holeZ(q.z),q.y-.42)),w=foot; float rim=mask(HOLE+.05+w,HOLE+.05-w,d)*step(1.2,abs(q.x)),hole=mask(HOLE+w,HOLE-w,d)*step(1.2,abs(q.x)); m.al=mix(m.al,vec3(.30,.29,.27),rim); { vec3 e=normalize(vP-uEye); vec3 s=mix(uHaze*.7+uGround*(uSunC*.10+uZen*.5),skyOf(normalize(vec3(e.x,max(e.y,.004),e.z)),false),smoothstep(-.012,.012,e.y)); m.glow+=hole*s*uGleam.x*(1.-.35*smoothstep(.45,.75,nz(q*1.7).r)); } m.al=mix(m.al,vec3(0.),hole); }
+  }
+  else if(k<6.5){ vec2 g=q.xz/.055; vec2 f=fract(g)-.5; float od=mod(floor(g.x)+floor(g.y),2.); vec2 w=od>.5?vec2(f.x+f.y,f.x-f.y):vec2(f.x-f.y,f.x+f.y); float lo=mask(.16,.06,abs(w.x))*mask(.55,.42,abs(w.y)),fr=exp(-sq(foot/.030)); float n=fbm(vec3(q.xz*.55,.3)); m.al=mix(vec3(.085,.085,.083),vec3(.22,.215,.205),lo*fr*.7+(1.-fr)*.18)*(.6+.75*n); float sa=smoothstep(.46,.72,nz(vec3(q.xz*.42,.6)).r+.12*mask(-1.,-6.,q.z)); m.al=mix(m.al,vec3(.38,.255,.145),sa*.6); m.me=.55*(1.-sa); m.ro=.45+.35*sa; m.n=normalize(m.n+tb*vec3(w.x,0.,w.y)*lo*fr*.25); }
+  else if(k<7.5){ vec2 g=tag>.5?vec2(q.x+q.z,q.y)*260.:q.xz*220.; float fr=exp(-sq(foot/.004)); float we=sin(g.x)*sin(g.y)*fr; vec3 c=tag>1.5?vec3(.055,.052,.046):mix(vec3(.40,.085,.026),vec3(.30,.075,.030),fbm(q*.9)); m.al=c*(.85+.25*we)*(.7+.5*fbm(q*1.7)); m.ro=.8; if(tag<.5){ float s=line(q.z,.13,.030); m.al*=mix(1.,.55,1.-s); } if(tag>1.5){ m.al*=1.-.5*line(q.y-.05,.16,.004); m.ro=.55; } }
+  else if(k<8.5){ m.al=vec3(.34,.27,.16)*(.7+.5*nz(q*9.).g); m.ro=.9; }
+  else if(k<9.5){ m.al=vec3(.5); vec3 g=vec3(0.); if(tag<1.5) g=vec3(9.,.7,.2)*uGleam.w; else if(tag<2.5) g=vec3(14.,12.,9.)*uGleam.w; else if(tag<3.5) g=vec3(5.,4.4,3.4)*uGleam.y; else if(tag<4.5) g=vec3(22.,.55,.18)*max(uGleam.z,0.); else g=vec3(.4,16.,2.2)*max(-uGleam.z,0.); m.al=tag>3.5&&tag<4.5?vec3(.25,.01,.01):tag>4.5?vec3(.01,.16,.03):vec3(.6); m.glow=g; m.ro=.2; }
+  else if(k<10.5){ float n=fbm(q*vec3(.8,2.,.8)); m.al=mix(vec3(.24,.23,.18),vec3(.36,.25,.13),step(.5,tag))*(.65+.6*n); float e=line(q.y+.2,.28,.006); m.al*=1.-.5*e; m.ro=.7; }
+  else if(k<11.5){
+    // Dials and switches, faintly lit.
+    m.al=vec3(.028,.030,.029); m.ro=.5; if(tag<.5) board(m,q);
+    else { vec2 g=vec2(q.x/.052,(tag>1.5?q.z*1.:q.z)/.060),id=floor(g),f=fract(g)-.5; float h=h1(id+tag*7.); float b=mask(.30,.22,max(abs(f.x),abs(f.y))); m.al=mix(m.al,vec3(.11,.11,.10),b*step(.35,h)); m.glow=b*step(.82,h)*(h>.94?vec3(1.4,.20,.05):h>.88?vec3(.10,.70,.25):vec3(.95,.55,.15))*.8; }
+  }
+  else if(k<12.5){ m.al=vec3(.012+.05*tag)*(.7+.6*fbm(q*2.)); m.ro=mix(.9,.4,tag); m.al=mix(m.al,vec3(.36,.25,.15),.12*tag); }
+  else if(k<13.5){
+    // The photograph. A plain likeness holds the place of the real one: a woman with dark hair in a white coat.
+    vec2 g=q.xy/vec2(.09,.13)+.5; float ed=min(min(g.x,1.-g.x)*.9,min(g.y,1.-g.y)*1.3); if(tag<.5){ vec3 c=mix(vec3(.40,.33,.24),vec3(.58,.52,.42),g.y+.25*(nz(vec3(g*.5,.3)).r-.5)); vec2 h=(g-vec2(.5,.60))*vec2(.72,1.)*1.0; float hair=1.-smoothstep(.150,.160,length((h-vec2(0.,.012))*vec2(1.,.86))),neck=(1.-smoothstep(.045,.052,abs(h.x)))*step(h.y,0.)*step(-.22,h.y),face=1.-smoothstep(.098,.106,length((h+vec2(0.,.020))*vec2(1.06,.80))); float sh=1.-smoothstep(-.005,.005,h.y+.185+.75*h.x*h.x+.22*smoothstep(.17,.30,abs(h.x))); vec3 coat=vec3(.74,.73,.69)*(1.-.35*mask(.010,.0,abs(abs(h.x)-.035-(-.18-h.y)*.35))); vec3 sk=vec3(.44,.255,.165); c=mix(c,vec3(.035,.022,.016),hair*step(-.10,h.y)); c=mix(c,coat,sh); c=mix(c,sk*.86,neck*(1.-smoothstep(.0,.05,abs(h.x)-(h.y+.235)*.5))); c=mix(c,sk,face); float ey=1.-smoothstep(.010,.014,length((vec2(abs(h.x)-.040,h.y+.004))*vec2(.75,1.3))),mo=1.-smoothstep(.0,.006,abs(h.y+.068-.35*h.x*h.x)-.003); c=mix(c,vec3(.05,.03,.02),max(ey,mo*(1.-smoothstep(.026,.034,abs(h.x)))*.7)*face); c=mix(c,vec3(.035,.022,.016),(1.-smoothstep(.0,.01,.066-h.y-.5*abs(h.x)))*hair); m.al=mix(vec3(.70,.67,.60),c,smoothstep(.055,.060,ed)); }
+    else { m.al=vec3(.66,.62,.53); m.al*=.9+.15*fbm(vec3(g*.9,.2)); }
+    float cre=1.-smoothstep(.0,.012,abs(g.x*.6+g.y-1.02)); m.al=mix(m.al,vec3(.78,.75,.68),cre*.55); m.al*=1.-.35*mask(.05,.0,ed)*nz(vec3(g*2.,.7)).g; m.ro=.28; }
+  else town(m,q,nq,tb,t);
+}
+void main(){
+  vec3 n0=normalize(vN+vec3(0.,1e-6,0.)),d=vP-uEye; float t=length(d); d/=max(t,1e-4); if(dot(n0,d)>0.&&(vT.x>6.5||vT.x<1.5&&vT.y>3.5)) n0=-n0; foot=t*uPx/max(abs(dot(n0,d)),.12);
+  // How the object's own directions lie in the world.
+  vec3 nq=normalize(vM+vec3(0.,1e-6,0.)); mat3 tb=vBasis;
+  Mat m; m.al=vec3(.4); m.ro=.6; m.me=0.; m.sub=0.; m.glow=vec3(0.); m.n=n0; stuff(m,vQ,nq,tb,t); vec3 n=normalize(m.n+vec3(0.,1e-6,0.));
+  float nv=max(-dot(n,d),.02); vec3 r=reflect(d,n); vec3 f0=mix(vec3(.04),m.al,m.me),df=m.al*(1.-m.me); float a=max(m.ro*m.ro,.004); vec3 F=f0+(max(vec3(1.-m.ro),f0)-f0)*pow(1.-nv,5.);
+  vec3 c; bool room=uRoomA.x>.5; float sh=shaded(vP,n0,uKeyP.z);
+  vec3 h=normalize(uSun-d+vec3(0.,1e-5,0.)); float nl=max(dot(n,uSun),0.),thru=max(-dot(n,uSun),0.); float hi=ggx(max(dot(n,h),0.),a)*.25/max(mix(nl*nv,1.,a),.05);
+  if(room){
+    vec3 q=(uRoomM*vec4(vP,1.)).xyz,qn=mat3(uRoomM)*n,qs=mat3(uRoomM)*uSun; float see=vT.x>4.5&&vT.x<5.5&&vT.y>.9?1.:peep(q,qs); sh*=see; vec3 mo=mouth(q,qn); float up=.5+.5*qn.y;
+    c=df*(uSunC*sh*(nl+m.sub*thru*.5)+mo*3.1416+uDim*(.65+.35*up)+lamps(vP,n,.15)); vec3 qr=mat3(uRoomM)*r; float seen=smoothstep(.2,.9,-qr.z)*uRoomA.z; c+=F*(uDim*1.2+uRoomC*uRoomA.y*seen*.55*smoothstep(-14.,-4.,q.z))+(uSunC*sh*nl*hi)*F;
+  } else {
+    float up=.5+.5*n.y; vec2 sf=normalize(uSun.xz+1e-5); vec3 am=(uZen*1.25*up+uHor*.55*(.45+.55*dot(n.xz,sf)*.6))*uPart.x+uGround*(1.-up)*(uSunC*max(uSun.y,.0)*.9+uZen*.8)*uPart.x*.9; am+=uDim;
+    c=df*(uSunC*sh*(nl+m.sub*thru*.5*step(1.5,vT.x))+am+lamps(vP,n,.15)); vec3 e=r.y>-.02?mix(skyOf(normalize(vec3(r.x,max(r.y,.01),r.z)),false),uHor*.7+uHaze*.3,m.ro*.6):uGround*(uSunC*.10+uZen*.7); e=mix(e,uGround*(uSunC*.10+uZen*.6),mask(.06,-.10,r.y)); c+=F*e*uPart.x*(1.-.5*m.ro)+uSunC*sh*nl*hi*F;
+  }
+  c+=m.glow; if(!room||uRoomA.w<0.){ vec4 a_=airTo(d,t); c=c*a_.a+a_.rgb; }
+  else { float g=1.-exp(-t*uKeyP.y); c=mix(c,uRoomC*uRoomA.y*uRoomA.z*.10+uDim*.4,g); }
+  o=vec4(max(c,0.),1.);
+}
+"#
+
+/// The turning propellers: blades smeared over the time one exposure lasts.
+const DES_FS_DISC: str = r#"
+in vec3 vP,vN,vQ,vM; flat in vec2 vT; out vec4 o; uniform vec4 uSpin; // angle, sweep, metres
+float swept(float x){ return x; }
+void main(){
+  float r=length(vQ.xy)*uSpin.z,an=atan(vQ.y,vQ.x); if(r<.30||r>uSpin.z*.995){ o=vec4(0.,0.,0.,1.); return; }
+  float chord=.30*smoothstep(.25,.7,r)*(1.-.45*smoothstep(.75,1.,r/uSpin.z)); an+=.35*sq(r/uSpin.z); float P=6.2831853/6.,w=chord/r*.62,s=max(uSpin.y,.02);
+  // Average of a blade's outline over the sweep.
+  float a=(an-uSpin.x-s*.5)/P,b=(an-uSpin.x+s*.5)/P,u=w/P; float ca=floor(a)*u+min(fract(a),u),cb=floor(b)*u+min(fract(b),u); float cov=clamp((cb-ca)/max(b-a,1e-3),0.,1.);
+  vec3 n=normalize(vN+vec3(0.,1e-6,0.)),d=normalize(vP-uEye); float t=length(vP-uEye); vec3 al=mix(vec3(.030),vec3(.40,.22,.05),smoothstep(.93,.935,r/uSpin.z)*mask(.985,.98,r/uSpin.z)); float up=.5+.5*n.y; float hl=pow(max(1.-abs(dot(normalize(uSun-d),normalize(vec3(uSun.x,0.,uSun.z)+1e-4)))*.6,0.),3.);
+  vec3 c=al*(uSunC*(.22+.5*abs(dot(n,uSun)))*shaded(vP,n,1.6)+uZen*.8+uHor*.4)+uSunC*.012*hl; vec4 a_=airTo(d,t); c=c*a_.a+a_.rgb; cov*=.92; o=vec4(c*cov,1.-cov);
+}
+"#

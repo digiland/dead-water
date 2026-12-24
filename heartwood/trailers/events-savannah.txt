@@ -1,0 +1,62 @@
+# MANGO SEASON: what can be heard. shot  seconds into the shot  side (-1 left .. 1 right)  what
+500 0.0 0.0 wind in dry grass, whole shot, low
+500 3.5 0.7 far birds crossing right to left, to the end
+501 0.0 -0.3 paraffin lamp, faint hiss, whole shot
+501 0.97 -0.1 coin slid across wood and put on the pile
+501 2.02 -0.1 coin slid across wood and put on the pile
+501 3.07 -0.1 coin slid across wood and put on the pile
+501 4.12 -0.1 coin slid across wood and put on the pile
+501 5.17 -0.1 coin slid across wood and put on the pile
+502 0.0 0.0 morning birds outside the door, whole shot
+503 0.0 0.0 cart wheels rolling on earth, whole shot; two people's steps, the man's every 0.60 s, the boy's every 0.47 s
+503 2.9 0.1 boy's hands take hold of the wooden bar
+504 0.0 0.0 market waking: voices, crates, whole shot, growing
+504 1.4 0.4 awning cloth pulled open, until 4.2
+504 1.4 -0.4 awning cloth pulled open, until 4.2
+504 0.5 0.4 empty cart comes in from the right, wheels and steps, to the end
+505 0.0 0.0 market behind, whole shot
+506 1.6 0.0 boy breathes in the smell of the mango, until 2.8
+507 0.2 -0.2 crate lifted, man's breath
+507 1.63 0.0 crate set down on the bus roof
+507 2.1 -0.2 crate lifted, man's breath
+507 3.53 0.0 crate set down on the bus roof
+507 4.0 -0.2 crate lifted, man's breath
+507 5.43 0.0 crate set down on the bus roof
+508 0.0 0.0 old bus coming nearer from far off, engine and rattling roof load, loudest at 6.0, does not pass
+509 0.0 0.0 bus from its back step: engine, rattles, road, whole shot
+509 5.0 0.0 both laugh, to the end
+510 0.0 0.2 bus rolling in, engine coughing and failing
+510 1.55 0.5 steam bursts from the grille, strong until 3.0, then a long hiss to the end
+510 2.05 0.3 bus stops, brakes creak, body rocks twice
+510 2.30 0.1 horn works loose, small metal snap
+510 2.77 0.0 horn lands in the dust, brass and rubber
+510 3.01 0.0 its small second bounce
+510 3.0 -0.4 boy's running steps, until 4.2
+510 4.55 0.0 horn picked up
+511 0.0 -0.1 loaded cart, wheels creak with each push, every 0.67 s; two people breathing hard
+512 0.25 0.3 first pole walked up
+512 1.05 0.3 first pole knocked home
+512 1.95 0.0 second pole knocked home
+512 2.25 0.0 cloth thrown over, flaps, settles at 3.75
+512 3.6 0.1 boy steps up on a crate
+512 5.0 0.1 sign hung, wood on wood
+513 0.55 0.0 mango put on the pyramid
+513 1.55 0.0 mango put on the pyramid
+513 2.55 0.0 mango put on the pyramid
+513 3.50 0.0 mango put on the pyramid
+513 4.65 0.0 the last mango, on top
+514 0.0 0.0 wind, cloth moving a little, nobody; whole shot
+515 0.2 0.0 coins in a palm, a finger goes through them
+515 0.8 0.2 far thunder
+515 4.1 0.0 first rain, more by 6.0
+516 0.0 0.0 dripping cloth, birds after rain, whole shot
+516 0.0 -0.3 woman's steps on wet earth coming nearer, stop at 1.9
+516 5.10 0.1 one coin put on the table
+517 0.72 0.0 the bite, juicy
+518 0.0 0.2 a queue: many voices, laughter, children, whole shot
+518 0.94 -0.1 coins handed over
+518 2.64 -0.1 coins handed over
+518 4.34 -0.1 coins handed over
+519 1.30 -0.3 THE HORN, full squeeze, let go from 1.58
+519 1.95 -0.3 the horn again, shorter, let go from 2.10
+520 0.0 0.0 cart and steps going away, evening insects

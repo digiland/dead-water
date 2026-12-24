@@ -83,13 +83,16 @@ CUT=talk GPU=1 ./make.sh frames 4    # frames-talk/
 CUT=talk ./make.sh video             # out/talk.mp4
 ```
 
-A draft of the city trailer, LAST LIGHT, can be drawn already. The cars, streets and sound are there; the driver and the people at the end are still stand-ins without faces:
+All five trailers, one after another, on a graphics card:
 
 ```sh
 bash build.sh
-CUT=city GPU=1 EXPOSURES=8 ./make.sh frames 4   # frames-city/, few exposures: quick, a little grainy
-CUT=city ./make.sh video                        # out/city.mp4
+GPU=1 ./make.sh trailers 4                       # out/city.mp4, desert.mp4, savannah.mp4, bells.mp4 (the ninja), stag.mp4 (the rainforest)
+ONLY="city bells" GPU=1 ./make.sh trailers 4     # just these
+EXPOSURES=8 GPU=1 ./make.sh trailers 4           # a quick, slightly grainy look
 ```
+
+The sound of each is ready in `trailers/mix/`. Finished frames are kept in `frames-city/` and so on, so the same command goes on after a stop; empty those folders after pulling a change. With several machines, give each its own part (`ONLY=...`, or `CUT=city SHOTS=300,301 GPU=1 ./make.sh frames 4`), copy the frame folders together, and run `CUT=city ./make.sh video`.
 
 Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them, with the sound effects, together into `trailers/mix/`. The effects are made by our own code, in `soundtrack/src/machines.blood` (the sounds) and `soundtrack/src/trailers.blood` (when they happen); `./make.sh effects` makes them and mixes again. `trailers/check.py` measures the scripts, and `.claude/skills/screenplay-craft` holds the story rules they are written to. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
 

@@ -1,0 +1,193 @@
+namespace wood
+
+// The movement of NINE BELLS. `trailers/bout` cuts and joins recordings of real fighters and tumblers, keeps feet where they
+// stand and brings hands, forearms and shins together where they meet; what it writes is played here. Every row says how a
+// body is turned, where its hips are, and where in the room its wrists and ankles have to be, so that any body with
+// the same bones can take a part: it reaches for the same places with arms and legs of its own length.
+//
+// Who plays: `BOUT_NINJA`, `BOUT_RIVAL`, `BOUT_MASTER`. `bout_posed(d, lp, shot, who, t)` gives all the bones of body `d` at a moment.
+
+pub const BOUT_NINJA: u32 = 0
+pub const BOUT_RIVAL: u32 = 1
+pub const BOUT_MASTER: u32 = 2
+const BOUT_ROW: u64 = 101
+/// The leg of the body the movement was made for.
+const BOUT_LEG: f32 = 0.87282
+
+/// Where a part is kept: its first row, how many there are, the time of the first, and how many a second.
+struct Part { at: u64, rows: f32, from: f32, rate: f32 }
+fn bout_part(lp: [f32], shot: u32, who: u32) -> Part {
+    let o = lp[3].to_u64()
+    if o == 0 { return Part { at: 0, rows: 0.0, from: 0.0, rate: 60.0 } }
+    for i in 0..lp[o].to_u64() {
+        let k = o + 1 + i * 6
+        if lp[k] == shot.to_f32() && lp[k + 1] == who.to_f32() { return Part { at: o + lp[k + 5].to_u64(), rows: lp[k + 4], from: lp[k + 2], rate: lp[k + 3] } }
+    }
+    Part { at: 0, rows: 0.0, from: 0.0, rate: 60.0 }
+}
+pub fn bout_has(lp: [f32], shot: u32, who: u32) -> bool { bout_part(lp, shot, who).rows > 0.0 }
+
+/// Every blow of a shot: when, where, which way and how hard (newton seconds), and 1 when it is the ground that takes it.
+fn bout_hits(lp: [f32], shot: u32) -> Vec<[f32; 8]> {
+    let p = bout_part(lp, shot, 8)
+    let v: Vec<[f32; 8]> = []
+    for i in 0..p.rows.to_u64() { let a = p.at + i * BOUT_ROW; v.push([lp[a], lp[a + 1], lp[a + 2], lp[a + 3], lp[a + 4], lp[a + 5], lp[a + 6], lp[a + 7]]) }
+    v
+}
+
+struct BoutRow { turn: Vec<math.Mat3>, hip: math.Vec3, reach: [math.Vec3; 4], open: [f32; 2] }
+fn bout_row(lp: [f32], p: Part, t: f32) -> BoutRow {
+    let x = std.f32.clamp((t - p.from) * p.rate, 0.0, p.rows - 1.001)
+    let i = x.to_u64()
+    let f = x - i.to_f32()
+    let a = p.at + i * BOUT_ROW
+    let b = a + BOUT_ROW
+    let zero = vec(0.0, 0.0, 0.0)
+    let r = BoutRow { turn: [], hip: get3(lp, a + 84).lerp(get3(lp, b + 84), f), reach: [zero, zero, zero, zero], open: [mix(lp[a + 99], lp[b + 99], f), mix(lp[a + 100], lp[b + 100], f)] }
+    for q in 0..21u64 {
+        let j = a + q * 4
+        let k = b + q * 4
+        r.turn.push(quat_mat(quat_mix(math.Vec4.new(lp[j], lp[j + 1], lp[j + 2], lp[j + 3]), math.Vec4.new(lp[k], lp[k + 1], lp[k + 2], lp[k + 3]), f)))
+    }
+    for q in 0..4u64 { r.reach[q] = get3(lp, a + 87 + q * 3).lerp(get3(lp, b + 87 + q * 3), f) }
+    r
+}
+
+/// The least turn that takes one direction to another.
+fn turn_onto(a: math.Vec3, b: math.Vec3) -> math.Mat3 {
+    let u = a.normalize_or_zero()
+    let v = b.normalize_or_zero()
+    let c = u.cross(v)
+    let w = std.f32.max(1.0 + u.dot(v), 0.0001)
+    let l = 1.0 / std.f32.sqrt(c.dot(c) + w * w)
+    quat_mat(math.Vec4.new(c.x * l, c.y * l, c.z * l, w * l))
+}
+
+/// Every bone of body `d` at one moment of a shot.
+pub fn bout_posed(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> Posed {
+    let s = bout_row(lp, bout_part(lp, shot, who), t)
+    let size = leg_long(d) / BOUT_LEG
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    m[0] = run_bone(s.turn[0], run_joint(d, 12).lerp(run_joint(d, 21), 0.5), vec(s.hip.x, s.hip.y * size + run_joint(d, 15).y - 0.006, s.hip.z))
+    let pel = s.turn[0]
+    let low = turn_mix(pel, s.turn[1], 0.9)
+    let chest = s.turn[2]
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    let rel = chest.transpose().mul(turn_mix(chest, s.turn[4], 0.85))
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.z_axis.y, -1.0, 1.0)), -0.50, 0.42)
+    let yaw = std.f32.clamp(std.f32.atan2(rel.z_axis.x, rel.z_axis.z), -1.0, 1.0)
+    let roll = std.f32.clamp(std.f32.atan2(rel.x_axis.y, rel.y_axis.y), -0.35, 0.35)
+    let skull = chest.mul(run_euler(pitch, yaw, roll))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let g = 5 + side * 8
+        let jc = run_joint(d, j)
+        let js = run_joint(d, j + 1)
+        let je = run_joint(d, j + 2)
+        let jw = run_joint(d, j + 3)
+        let jh = run_joint(d, j + 5)
+        let jk = run_joint(d, j + 6)
+        let ja = run_joint(d, j + 7)
+        let jb = run_joint(d, j + 8)
+        let out = vec(sg * 0.99, -0.14, 0.0).normalize_or_zero()
+        let hinge = vec(0.0, 0.0 - sg, 0.0)
+        let d0 = je.sub(js)
+        let f0 = jw.sub(je)
+        let h0 = d0.cross(f0)
+        let clav = turn_mix(chest, s.turn[g], 0.45).mul(run_euler(0.0, 0.0, 0.0 - sg * 0.12))
+        let b = 8 + side * 6
+        m[b] = run_bone(clav, jc, m[5].transform_point3(jc))
+        let ps = m[b].transform_point3(js)
+        // The arm as it was made, then bent as little as it takes for the wrist to arrive.
+        let u = s.turn[g + 1].mul_vec3(out)
+        let v = s.turn[g + 2].mul_vec3(out)
+        let l1 = d0.length()
+        let l2 = f0.length()
+        let elbow = ps.add(u.scale(l1))
+        let to = s.reach[side].sub(ps)
+        let far = std.f32.clamp(to.length(), (l1 - l2).abs() + 0.03, (l1 + l2) * 0.999)
+        let axis = to.normalize_or_zero()
+        let off = elbow.sub(ps)
+        let pole = off.sub(axis.scale(off.dot(axis))).normalize_or_zero()
+        let ca = std.f32.clamp((l1 * l1 + far * far - l2 * l2) / (2.0 * l1 * far), -1.0, 1.0)
+        let un = axis.scale(ca).add(pole.scale(std.f32.sqrt(1.0 - ca * ca)))
+        let vn = axis.scale(far).sub(un.scale(l1)).normalize_or_zero()
+        let q_up = turn_onto(u, un)
+        let q_fo = turn_onto(v, vn)
+        let r_up = q_up.mul(s.turn[g + 1]).mul(run_turn(out, hinge, d0, h0))
+        let r_fo = q_fo.mul(s.turn[g + 2]).mul(run_turn(out, hinge, f0, h0))
+        let a = hand_axes(d, side)
+        let r_ha = q_fo.mul(turn_mix(s.turn[g + 2], s.turn[g + 3], 0.5)).mul(math.Mat3.from_cols(out, vec(0.0, 0.0, 1.0), out.cross(vec(0.0, 0.0, 1.0)).scale(sg)).mul(a.transpose()))
+        m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
+        m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
+        m[b + 2] = run_bone(r_up, js, ps)
+        let pe = m[b + 2].transform_point3(je)
+        m[b + 3] = run_bone(r_fo, je, pe)
+        let pw = m[b + 3].transform_point3(jw)
+        let line = r_fo.mul_vec3(f0).normalize_or_zero()
+        let p0 = r_fo.mul_vec3(a.y_axis)
+        let p1 = r_ha.mul_vec3(a.y_axis)
+        p0 = p0.sub(line.scale(p0.dot(line)))
+        p1 = p1.sub(line.scale(p1.dot(line)))
+        m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1)) * 0.55).mul(r_fo), je, pe)
+        m[b + 5] = run_bone(r_ha, jw, pw)
+        let open = s.open[side]
+        hand_bones(d, mut m, side, if open < 1.0 { grip_mix(grip_fist(), grip_easy(), open * 0.95 + 0.05) } else { grip_mix(grip_easy(), grip_open(), open - 1.0) })
+        // Legs, to where the ankles have to be.
+        let n = 9 + side * 8
+        let hip = m[0].transform_point3(jh)
+        let s1 = jh.distance(jk)
+        let s2 = jk.distance(ja)
+        let step = s.reach[2 + side].sub(hip)
+        let len = std.f32.min(step.length(), (s1 + s2) * 0.9990)
+        let way = step.normalize_or_zero()
+        let ahead = s.turn[n].mul_vec3(vec(0.0, 0.0, 1.0))
+        let forward = ahead.sub(way.scale(ahead.dot(way))).normalize_or_zero()
+        let hinge_ = forward.cross(way).normalize_or_zero()
+        let cb = std.f32.clamp((s1 * s1 + len * len - s2 * s2) / (2.0 * s1 * len), -1.0, 1.0)
+        let thigh = way.scale(cb).add(forward.scale(std.f32.sqrt(1.0 - cb * cb)))
+        let pk = hip.add(thigh.scale(s1))
+        let shin = hip.add(way.scale(len)).sub(pk)
+        let x0 = vec(1.0, 0.0, 0.0)
+        let r_th = run_turn(thigh, hinge_, jk.sub(jh), x0)
+        let c = 20 + side * 4
+        m[31 + side] = run_bone(turn_mix(pel, r_th, 0.55), jh, hip)
+        m[c] = run_bone(r_th, jh, hip)
+        m[c + 1] = run_bone(run_turn(shin, hinge_, ja.sub(jk), x0), jk, pk)
+        m[c + 2] = run_bone(s.turn[n + 2], ja, hip.add(way.scale(len)))
+        m[c + 3] = run_bone(turn_mix(s.turn[n + 2], s.turn[n + 3], 0.6), jb, m[c + 2].transform_point3(jb))
+    }
+    m[RUN_QUIVER] = m[5]
+    m[BONE_ARROW] = m[5]
+    Posed { bones: m, yaw, pitch, roll }
+}
+
+/// Brings jacket and cape up to the moment from before the shot, as `ninja_cloth` does. Gives how far between steps each is.
+fn bout_cloth(d: [f32], lp: [f32], shot: u32, who: u32, t: f32, cape: bool, mut own: [f32]) -> (f32, f32) {
+    let c = CLOTH[if who == BOUT_NINJA { 0 } else { 1 }]
+    let mark = shot.to_f32() * 4.0 + who.to_f32() + 1.0
+    let x = std.f32.max((t - CLOTH_FROM) / CLOTH_STEP, 1.0)
+    let want = std.f32.ceil(x)
+    if own[c + 1] != mark || own[c + 2] > want {
+        cloth_move(d, bout_posed(d, lp, shot, who, CLOTH_FROM).bones, c, true, mut own)
+        own[c + 1] = mark
+        own[c + 2] = 0.0
+    }
+    while own[c + 2] < want { own[c + 2] += 1.0; cloth_move(d, bout_posed(d, lp, shot, who, CLOTH_FROM + own[c + 2] * CLOTH_STEP).bones, c, false, mut own) }
+    if !cape { return (x - (want - 1.0), 0.0) }
+    let y = std.f32.max((t + 1.0) / CAPE_STEP, 1.0)
+    let need = std.f32.ceil(y)
+    if own[CAPE] != mark || own[CAPE + 1] > need {
+        cape_move(d, bout_posed(d, lp, shot, who, -1.0).bones, shot, -1.0, true, mut own)
+        own[CAPE] = mark
+        own[CAPE + 1] = 0.0
+    }
+    while own[CAPE + 1] < need { own[CAPE + 1] += 1.0; let at = own[CAPE + 1] * CAPE_STEP - 1.0; cape_move(d, bout_posed(d, lp, shot, who, at).bones, shot, at, false, mut own) }
+    (x - (want - 1.0), y - (need - 1.0))
+}

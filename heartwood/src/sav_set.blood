@@ -1,0 +1,319 @@
+namespace wood
+
+// The hours of the day, and the places of the story: home, the market, the road, the stall.
+
+/// A light held near the camera, as from a pale wall or a sheet, so that a face in the shade can be read.
+fn sav_fill(mut m: SavTake, p: math.Vec3, warm: f32, k: f32) { m.lamp = [p.x, p.y, p.z, 0.8]; m.lamp_col = [k, k * mix(0.96, 0.70, warm), k * mix(1.02, 0.42, warm), 0.0] }
+
+fn sav_toward(az: f32, el: f32) -> math.Vec3 { let c = std.f32.cos(el * DEG); vec(std.f32.sin(az * DEG) * c, std.f32.sin(el * DEG), std.f32.cos(az * DEG) * c) }
+
+/// Before the sun is up: `k` runs from the first band of light to the edge of the disc.
+fn sav_dawn(mut m: SavTake, az: f32, k: f32) {
+    m.sun = sav_toward(az, mix(1.2, 2.6, k))
+    m.sun_col = vec(2.1, 0.80, 0.26).scale(mix(0.10, 1.7, k * k))
+    m.zen = vec(0.009, 0.026, 0.085).lerp(vec(0.040, 0.085, 0.20), k)
+    m.mid = vec(0.036, 0.074, 0.175).lerp(vec(0.19, 0.20, 0.29), k)
+    m.hor = vec(0.085, 0.110, 0.185).lerp(vec(0.34, 0.24, 0.24), k)
+    m.glow = vec(0.52, 0.185, 0.065).lerp(vec(1.35, 0.55, 0.16), k)
+    m.gnd = vec(0.020, 0.024, 0.038).lerp(vec(0.075, 0.050, 0.042), k)
+    m.fog = [0.0040, 0.085, 0.0, 1.0]
+    m.sky = [mix(0.055, 0.115, k), mix(7.0, 2.2, k), 0.75, mix(1.5, 1.05, k)]
+    m.high = [mix(0.72, 0.95, k), mix(0.47, 0.40, k), mix(1.0, 0.75, k), mix(1.4, 0.2, k)]
+    m.hill = [1.15, 0.90, 0.13, 0.0]
+    m.beam = [0.0022, 120.0, 0.72, 0.30]
+    m.wind = [0.86, 0.50, 0.30, 4.0]
+}
+/// The low gold light after it is up.
+fn sav_gold(mut m: SavTake, az: f32, el: f32) {
+    m.sun = sav_toward(az, el)
+    m.sun_col = vec(8.6, 4.9, 2.05)
+    m.zen = vec(0.085, 0.175, 0.37)
+    m.mid = vec(0.32, 0.38, 0.48)
+    m.hor = vec(0.62, 0.50, 0.40)
+    m.glow = vec(1.75, 0.98, 0.40)
+    m.gnd = vec(0.20, 0.105, 0.050)
+    m.fog = [0.0042, 0.050, 0.0, 1.0]
+    m.sky = [0.15, 2.4, 1.0, 0.85]
+    m.high = [0.55, 0.47, 0.55, 0.0]
+    m.hill = [1.1, 0.93, 0.13, 6.0]
+    m.beam = [0.0050, 60.0, 0.68, 0.22]
+}
+/// High and hot: hard shade, white haze, heaped cloud standing over the plain.
+fn sav_noon(mut m: SavTake, az: f32) {
+    m.sun = sav_toward(az, 57.0)
+    m.sun_col = vec(8.8, 7.9, 6.5)
+    m.zen = vec(0.075, 0.20, 0.52)
+    m.mid = vec(0.27, 0.45, 0.74)
+    m.hor = vec(0.72, 0.76, 0.78)
+    m.glow = vec(0.86, 0.80, 0.72)
+    m.gnd = vec(0.34, 0.175, 0.090)
+    m.fog = [0.0030, 0.022, 0.0, 1.0]
+    m.sky = [0.13, 3.0, 0.3, 0.80]
+    m.cl = [1500.0, 950.0, 0.47, 0.010]
+    m.cl2 = [7600.0, 9.0, 1500.0, 0.0]
+    m.high = [0.0, 0.5, 0.3, 0.0]
+    m.hill = [1.0, 0.95, 0.4, 6.0]
+}
+/// Late: the sun has gone round and the shadows are as long as the road is wide.
+fn sav_late(mut m: SavTake, az: f32, el: f32) {
+    sav_gold(mut m, az, el)
+    m.sun_col = vec(8.8, 5.3, 2.45)
+    m.zen = vec(0.095, 0.17, 0.33)
+    m.mid = vec(0.38, 0.40, 0.44)
+    m.hor = vec(0.66, 0.50, 0.38)
+    m.cl = [1500.0, 900.0, 0.44, 0.012]
+    m.cl2 = [7000.0, 9.0, 5200.0, 0.0]
+    m.high = [0.35, 0.50, 0.5, 0.0]
+}
+/// The clouds come over.
+fn sav_storm(mut m: SavTake, az: f32) {
+    m.sun = sav_toward(az, 24.0)
+    m.sun_col = vec(0.85, 0.82, 0.78)
+    m.zen = vec(0.105, 0.125, 0.155)
+    m.mid = vec(0.20, 0.225, 0.26)
+    m.hor = vec(0.40, 0.40, 0.385)
+    m.glow = vec(0.62, 0.55, 0.42)
+    m.gnd = vec(0.10, 0.065, 0.045)
+    m.fog = [0.0060, 0.020, 0.0, 0.92]
+    m.sky = [0.22, 2.0, 0.1, 1.05]
+    m.cl = [700.0, 1100.0, 0.70, 0.010]
+    m.cl2 = [5200.0, 26.0, 900.0, 1.0]
+    m.high = [0.0, 0.5, 0.0, 0.0]
+    m.hill = [1.0, 0.95, 0.4, 0.0]
+    m.wind = [-0.35, -0.93, 1.05, 9.0]
+}
+/// It has rained, and the sun is back under the edge of the cloud: everything shines, and a bow stands in the east.
+fn sav_after(mut m: SavTake, az: f32) {
+    sav_gold(mut m, az, 6.0)
+    m.sun_col = vec(10.0, 6.0, 2.9)
+    m.zen = vec(0.085, 0.13, 0.20)
+    m.mid = vec(0.20, 0.25, 0.32)
+    m.hor = vec(0.48, 0.46, 0.44)
+    m.glow = vec(1.55, 1.05, 0.55)
+    m.fog = [0.0030, 0.030, 0.0, 1.0]
+    m.cl = [900.0, 1100.0, 0.57, 0.011]
+    m.cl2 = [6200.0, 14.0, 2600.0, 0.35]
+    m.high = [0.0, 0.5, 0.0, 0.0]
+    m.wet = [1.0, 1.0, 0.3, 1.0]
+    m.beam = [0.0022, 60.0, 0.6, 0.2]
+    m.sky = [0.15, 2.4, 0.8, 0.95]
+    m.hill = [1.0, 0.92, 0.4, 6.0]
+}
+
+// ---- The cart, the horn, the bus ----
+
+/// How far the horn's bulb is squeezed, 0 to 1, in shot 519. It sounds at 1.30 seconds, and again, shorter, at 1.95.
+const SAV_HONK: f32 = 1.30
+fn sav_squeeze(t: f32) -> f32 {
+    let a = smooth(SAV_HONK - 0.07, SAV_HONK + 0.05, t) * (1.0 - smooth(SAV_HONK + 0.28, SAV_HONK + 0.46, t))
+    let b = smooth(1.88, 1.99, t) * (1.0 - smooth(2.10, 2.28, t))
+    std.f32.max(a, b * 0.85)
+}
+/// The horn, its mouth toward the matrix's +z, squeezed by `k`.
+fn sav_horn(mut m: SavTake, at: math.Mat4, k: f32) {
+    sav_put(mut m, MG_HORN, at, 0.0, 0.0, 0.3)
+    sav_put(mut m, MG_BULB, at.mul(sav_at(0.0, 0.03, -0.082)).mul(math.Mat4.from_scale(vec(1.0 - 0.46 * k, 1.0 + 0.13 * k, 1.0 + 0.06 * k))), 0.0, 0.0, 0.0)
+}
+/// Where the horn is tied on the cart's bar, in the cart's own metres; its mouth looks out over the bed.
+fn sav_horn_tied(cart: math.Mat4) -> math.Mat4 { cart.mul(sav_at(-0.17, 0.905, -1.40)).mul(math.Mat4.from_rotation_y(-0.12)) }
+
+/// The cart, standing at `at`, its wheels turned by `roll`; carrying `load` crates of mangoes.
+fn sav_cart(mut m: SavTake, at: math.Mat4, roll: f32, load: u32, horn: bool) {
+    sav_put(mut m, MG_CART, at, 0.0, 0.0, 0.2)
+    for s in [-1.0f32, 1.0] { sav_put(mut m, MG_WHEEL, at.mul(sav_at(s * 0.455, SAV_WHEEL, 0.0)).mul(math.Mat4.from_rotation_x(roll + s * 0.4)), 0.0, 0.0, 0.5 + s * 0.2) }
+    for i in 0..load { sav_crate(mut m, at.mul(sav_at(0.0, 0.533 + 0.265 * (i / 3).to_f32(), -0.42 + 0.44 * (i % 3).to_f32() + 0.2 * (i / 3).to_f32())), if i == 2 { SF_GREEN } else { SF_MANGO }, i * 97 + 11) }
+    if horn { sav_horn(mut m, sav_horn_tied(at), 0.0) }
+}
+/// The cart's place on the ground when its axle is at (x, z).
+fn sav_cart_at(m: SavTake, x: f32, z: f32, yaw: f32) -> math.Mat4 { sav_turn(vec(x, sav_land(m, x + 0.46 * std.f32.cos(yaw), z).max(sav_land(m, x - 0.46 * std.f32.cos(yaw), z)), z), yaw) }
+
+/// The bus with its root under the middle of its floor, driving toward its own +z.
+fn sav_bus(mut m: SavTake, at: math.Mat4, body: math.Mat4, roll: f32, load: u32, horn: bool, door: f32) {
+    let b = at.mul(body)
+    sav_put(mut m, MG_BUS, b, 0.0, 0.0, 0.0)
+    for z in BUS_AXLES { for s in [-1.0f32, 1.0] { sav_put(mut m, MG_TYRE, at.mul(sav_at(s * 0.88, BUS_WHEEL, z)).mul(math.Mat4.from_rotation_x(roll)), 0.0, 0.0, 0.0) } }
+    // The back doors, folded open against the tail.
+    for s in [-1.0f32, 1.0] { sav_put(mut m, MG_BUSDOOR, b.mul(sav_at(s * 0.50, 0.0, -3.17)).mul(math.Mat4.from_rotation_y((if s > 0.0 { 3.14159265 } else { 0.0 }) + s * door)), 0.0, 0.0, 0.0) }
+    // What the roof carries: crates of fruit, sacks, baskets, bananas.
+    let top = 2.695
+    for i in 0..load {
+        let x = -0.55 + 0.56 * (i % 3).to_f32()
+        let z = 1.45 - 0.46 * (i / 3).to_f32()
+        let sort = [SF_ORANGE, SF_BANANA, SF_TOMATO, SF_PINE, SF_AVOCADO, SF_GREEN][(i * 5 % 6).to_u64()]
+        sav_crate(mut m, b.mul(sav_at(x, top, z)), sort, i * 71 + 900)
+    }
+    for i in 0..3u32 { sav_put(mut m, MG_SACK, b.mul(sav_at(-0.55 + 0.52 * i.to_f32(), top, -2.35)), 0.0, [SC_CREAM, SC_RED, SC_BROWN][i.to_u64()], rand(i)) }
+    for i in 0..2u32 { sav_put(mut m, MG_BASKET, b.mul(sav_at(-0.5 + 0.95 * i.to_f32(), top, -1.80)), 0.0, 0.0, rand(i + 5)); for j in 0..9u32 { sav_fruit(mut m, b.mul(sav_at(-0.5 + 0.95 * i.to_f32() + 0.11 * std.f32.cos(j.to_f32() * 0.8) * (if j == 8 { 0.0 } else { 1.0 }), top + 0.215 + (if j == 8 { 0.05 } else { 0.0 }), -1.80 + 0.11 * std.f32.sin(j.to_f32() * 0.8) * (if j == 8 { 0.0 } else { 1.0 }))), if i == 0 { SF_TOMATO } else { SF_ORANGE }, j + i * 50) } }
+    if horn { sav_horn(mut m, b.mul(sav_bus_horn()), 0.0) }
+}
+/// Where the horn is screwed on, beside the driver's window; East African roads keep left, so he sits on the right.
+fn sav_bus_horn() -> math.Mat4 { sav_at(-1.075, 1.375, 2.36).mul(math.Mat4.from_rotation_y(-0.10)) }
+
+/// The bus's place when it is at `z` along the road, and how its body rides over the bumps.
+fn sav_bus_at(m: SavTake, z: f32, x_off: f32) -> math.Mat4 {
+    let f = z + 2.0
+    let b = z - 2.0
+    let pf = vec(sav_roadx(m, f), sav_land(m, sav_roadx(m, f) + 0.88, f), f)
+    let pb = vec(sav_roadx(m, b), sav_land(m, sav_roadx(m, b) + 0.88, b), b)
+    let mid = pf.lerp(pb, 0.5)
+    let d = pf.sub(pb).normalize_or_zero()
+    sav_turn(vec(mid.x + x_off, mid.y, z), std.f32.atan2(d.x, d.z)).mul(math.Mat4.from_rotation_x(0.0 - std.f32.asin(d.y)))
+}
+fn sav_bounce(t: f32, k: f32) -> math.Mat4 {
+    let a = std.f32.sin(t * 9.1) * 0.5 + std.f32.sin(t * 14.7 + 1.0) * 0.3 + std.f32.sin(t * 23.0 + 2.0) * 0.12
+    let b = std.f32.sin(t * 6.3 + 0.7) * 0.6 + std.f32.sin(t * 11.9) * 0.4
+    sav_at(0.0, 0.016 * a * k, 0.0).mul(math.Mat4.from_rotation_z(0.012 * b * k)).mul(math.Mat4.from_rotation_x(0.006 * std.f32.sin(t * 8.0) * k))
+}
+/// Dust thrown up behind something that drives: `at` says where it was `age` seconds ago.
+fn sav_trail(mut m: SavTake, t: f32, wide: f32, much: f32, last: f32, n: u32, at: Vec<math.Vec3>) {
+    for i in 0..n {
+        let born = std.f32.floor(t / last * n.to_f32()) - i.to_f32()
+        let age = t - born * last / n.to_f32()
+        if age < 0.0 { continue }
+        // `at` holds places at even steps of age.
+        let g = age / last * (at.len() - 1).to_f32()
+        let j = std.f32.min(g, (at.len() - 2).to_f32()).to_u64()
+        let p = at[j].lerp(at[j + 1], g - j.to_f32())
+        let s = ((born + 4000.0).to_u32()) * 7
+        let side = (rand(s) - 0.5) * wide
+        let r = 0.30 + 1.05 * std.f32.sqrt(age) * (0.7 + 0.7 * rand(s + 1))
+        m.puffs.push(SavPuff { p: vec(p.x + side + m.wind[0] * age * (0.7 + 1.9 * rand(s + 4)), p.y + 0.10 + r * 0.34 + 0.30 * age * rand(s + 5), p.z + (rand(s + 2) - 0.5) * 0.8 + m.wind[1] * age * 0.4), r, much: much * smooth(0.0, 0.25, age) * (1.0 - smooth(last * 0.35, last, age)), seed: rand(s + 3) * 7.0, pale: 0.0 })
+    }
+}
+
+// ---- Places ----
+
+const SAV_HOME_ROAD: [f32; 4] = [3.6, 0.031, 0.1, 1.45]
+/// The plain round their house: the road runs along z past it.
+fn sav_home(mut m: SavTake) {
+    m.land = [1.0, 0.0, 1.0, 0.0]
+    m.road = SAV_HOME_ROAD
+    m.flat = [-15.5, 2.5, 8.0, 0.0]
+    m.clear = [-14.9, 4.0, 4.6, 2.4]
+    m.grass = [0.98, 1.0, 0.0, 0.0]
+    sav_plain(mut m, 3, 330, 760, 95.0, 700.0)
+}
+fn sav_house_at() -> math.Mat4 { sav_size(sav_turn(vec(-15.5, 0.0, 2.5), 0.42), 1.10, 1.14, 1.10) }
+/// The house as it stands in the plain: its yard, the washing, a thread of smoke from the cooking fire behind.
+fn sav_yard(mut m: SavTake, t: f32) {
+    let h = sav_house_at()
+    let y = sav_turn(vec(-15.5, 0.0, 2.5), 0.42)
+    sav_put(mut m, MG_HOUSE, h, 0.0, 0.0, 0.0)
+    sav_put(mut m, MG_ROOM, h, 0.0, 0.0, 0.0)
+    for x in [3.3f32, 6.6] { sav_put(mut m, MG_POLE, sav_size(y.mul(sav_at(x, -0.1, 0.4)), 1.1, 2.1, 1.1), 0.0, 0.0, x) }
+    sav_put(mut m, MG_LIMB, y.mul(sav_at(3.3, 1.93, 0.4)).mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.008, 3.3, 0.008))), SC_CREAM, SC_CREAM, 0.0)
+    sav_put(mut m, MG_SHIRT, y.mul(sav_at(3.95, 1.95, 0.4)).mul(math.Mat4.from_rotation_x(0.10 * std.f32.sin(t * 1.7))), 0.0, 0.0, 0.0)
+    for i in 0..2u32 { sav_put(mut m, MG_VALANCE, sav_size(y.mul(sav_at(4.85 + 0.95 * i.to_f32(), 1.93, 0.4)).mul(math.Mat4.from_rotation_x(0.13 * std.f32.sin(t * 1.5 + i.to_f32()))), 0.72, 0.95 - 0.2 * i.to_f32(), 1.0), (if i == 0 { SC_RED + 32.0 * SC_YELLOW } else { SC_BLUE + 32.0 * SC_CREAM }), 0.0, 0.0) }
+    sav_put(mut m, MG_STOOL, y.mul(sav_at(-2.4, 0.0, 3.3)).mul(math.Mat4.from_rotation_y(0.4)), 0.0, 0.0, 0.0)
+    sav_put(mut m, MG_BASKET, y.mul(sav_at(-1.7, 0.0, 3.0)), 0.0, 0.0, 0.4)
+    sav_put(mut m, MG_SACK, y.mul(sav_at(-2.75, 0.0, 1.9)), 0.0, SC_CREAM, 0.2)
+    for i in 0..2u32 { sav_put(mut m, MG_CRATE, y.mul(sav_at(2.75, 0.262 * i.to_f32(), 1.75)).mul(math.Mat4.from_rotation_y(0.1 + 0.3 * i.to_f32())), 0.0, 0.0, 0.3 * i.to_f32()) }
+    // Firewood by the wall.
+    for i in 0..11u32 { sav_put(mut m, MG_LIMB, y.mul(sav_at(-3.05 + 0.02 * rand(i), 0.05 + 0.085 * (i / 4).to_f32(), -0.6 + 0.10 * (i % 4).to_f32() + 0.05 * (i / 4).to_f32())).mul(math.Mat4.from_rotation_z(-1.5708 + 0.05 * (rand(i) - 0.5))).mul(math.Mat4.from_scale(vec(0.045, 0.62, 0.045))), SC_BROWN, SC_BROWN, 0.0) }
+    let fire = y.transform_point3(vec(0.9, 0.5, -3.2))
+    for i in 0..22u32 { let a = std.f32.fract(t * 0.055 + i.to_f32() / 22.0) * 18.0; m.puffs.push(SavPuff { p: fire.add(vec(0.10 * a + 0.018 * a * a + 0.22 * std.f32.sin(a * 0.7 + t * 0.1), 0.62 * a, 0.012 * a * a)), r: 0.18 + 0.085 * a, much: 0.11 * smooth(0.0, 1.5, a) * (1.0 - smooth(8.0, 18.0, a)), seed: i.to_f32() * 0.77 + std.f32.floor(t * 0.055 + i.to_f32() / 22.0) * 3.1, pale: 0.75 }) }
+}
+
+/// A stall of the market: a table or two of crates under a striped cloth. Its front faces its own +z.
+fn sav_market_stall(mut m: SavTake, at: math.Mat4, seed: u32, high: f32, open: f32) {
+    let a = (rand(seed + 1) * 5.99).to_u64()
+    let one = [SC_RED, SC_YELLOW, SC_TURQUOISE, SC_ORANGE, SC_PINK, SC_GREEN][a]
+    let two = [SC_CREAM, SC_BLUE, SC_WHITE, SC_YELLOW, SC_CREAM, SC_WHITE][a]
+    for x in [-1.25f32, 1.25] { sav_put(mut m, MG_POLE, sav_size(at.mul(sav_at(x, 0.0, 1.15)), 1.0, high + 0.05, 1.0), 0.0, 0.0, rand(seed)); sav_put(mut m, MG_POLE, sav_size(at.mul(sav_at(x, 0.0, -1.05)), 1.0, high + 0.45, 1.0), 0.0, 0.0, rand(seed + 3)) }
+    let d = mix(0.5, 2.55, open)
+    let tilt = 0.18
+    let cloth = at.mul(sav_at(0.0, high + 0.42, -1.15)).mul(math.Mat4.from_rotation_x(tilt)).mul(sav_at(0.0, 0.0, d * 0.5))
+    sav_cloth(mut m, sav_size(cloth, 2.85, 1.0, d), one, two, 0.13 * open, 0.045)
+    sav_put(mut m, MG_VALANCE, sav_size(cloth.mul(sav_at(0.0, 0.005, d * 0.5)).mul(math.Mat4.from_rotation_x(0.0 - tilt)), 2.85, 0.24, 1.0), one + 32.0 * two, 0.0, 0.0)
+    sav_put(mut m, MG_TABLE, sav_size(at.mul(sav_at(0.0, 0.0, 0.55)), 1.32, 1.0, 1.0), 0.0, 0.0, rand(seed + 4))
+    // Crates on the table lean toward whoever is passing.
+    let sorts = [SF_MANGO, SF_TOMATO, SF_ORANGE, SF_AVOCADO, SF_BANANA, SF_GREEN, SF_PINE, SF_MELON]
+    for i in 0..8u32 {
+        let row = i / 4
+        let q = at.mul(sav_at(-0.87 + 0.58 * (i % 4).to_f32(), 0.80 + 0.20 * row.to_f32(), 0.72 - 0.40 * row.to_f32())).mul(math.Mat4.from_rotation_x(0.26))
+        sav_crate(mut m, q, sorts[((i + seed * 3) * 5 % 8).to_u64()], seed * 131 + i * 17)
+    }
+    for i in 0..3u32 { sav_crate(mut m, sav_turn(at.transform_point3(vec(-0.95 + 0.72 * i.to_f32(), 0.0, 1.32)), rand(seed + i + 9) * 0.3).mul(math.Mat4.from_rotation_y(std.f32.atan2(at.z_axis.x, at.z_axis.z))), sorts[((i * 3 + seed) % 8).to_u64()], seed * 77 + i * 29) }
+    for i in 0..2u32 { sav_put(mut m, MG_SACK, at.mul(sav_at(1.55 + 0.1 * i.to_f32(), 0.0, 0.85 - 0.62 * i.to_f32())), 0.0, [SC_CREAM, SC_RED, SC_BROWN, SC_YELLOW][((seed + i) % 4).to_u64()], rand(seed + i)) }
+    // Bananas and a scale hang from the front bar.
+    sav_put(mut m, MG_LIMB, at.mul(sav_at(-1.3, high, 1.15)).mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.022, 2.6, 0.022))), SC_BROWN, SC_BROWN, 0.0)
+    if seed % 2 == 0 { sav_put(mut m, MG_SCALE, at.mul(sav_at(0.92, high - 0.02, 1.15)), 0.0, 0.0, 0.0) }
+    for i in 0..3u32 { if (seed + i) % 3 != 0 { sav_put(mut m, MG_BANANAS, at.mul(sav_at(-0.95 + 0.42 * i.to_f32(), high - 0.10, 1.13)).mul(math.Mat4.from_rotation_y(rand(seed * 5 + i) * 6.0)).mul(math.Mat4.from_scale(math.Vec3.splat(1.15))), 0.3 * rand(i + seed), 0.0, rand(i + 3)) } }
+}
+/// The market: a street of stalls along z with shops behind them, waking up. `wake` opens the last awnings.
+fn sav_market(mut m: SavTake, wake: f32, apart: f32) {
+    m.land = [0.6, 0.0, 0.0, 0.0]
+    m.road = [0.0, 0.03, 0.0, 2.0]
+    m.flat = [0.0, -14.0, 44.0, 0.0]
+    m.clear = [0.0, -14.0, 40.0, 5.0]
+    m.litter = 1.0
+    m.grass = [0.8, 0.8, 0.0, 0.0]
+    for i in 0..7u32 { for s in 0..2u32 {
+        let g: f32 = if s == 0 { -1.0 } else { 1.0 }
+        let seed = i * 2 + s + 1
+        let z = 3.1 - 3.75 * i.to_f32() + (if s == 1 { 1.2 } else { 0.0 })
+        let late = i == 1 && s == 1 || i == 3 && s == 0
+        sav_market_stall(mut m, sav_turn(vec(g * (3.75 + apart + 0.35 * rand(seed + 60)), 0.0, z), g * -1.5708 + 0.08 * (rand(seed + 70) - 0.5)), seed, 2.05 + 0.22 * rand(seed + 80), if late { wake } else { 1.0 })
+    } }
+    for i in 0..5u32 { for s in 0..2u32 {
+        let g: f32 = if s == 0 { -1.0 } else { 1.0 }
+        let c = i * 2 + s
+        sav_put(mut m, MG_SHOP, sav_size(sav_turn(vec(g * (9.6 + apart), 0.0, 1.0 - 6.1 * i.to_f32()), g * -1.5708), 1.0, 0.94 + 0.22 * rand(c + 5), 1.0), [SC_TURQUOISE, SC_CREAM, SC_PINK, SC_YELLOW, SC_WHITE, SC_CLAY, SC_CREAM, SC_TURQUOISE, SC_YELLOW, SC_WHITE][c.to_u64()], [SC_BLUE, SC_RED, SC_BLUE, SC_GREEN, SC_TURQUOISE, SC_CREAM, SC_GREEN, SC_ORANGE, SC_NAVY, SC_RED][c.to_u64()], rand(c))
+    } }
+    for q in [(-13.0f32, -34.0f32, 1.5f32), (12.0, -38.0, 1.35), (3.0, -52.0, 1.7), (-24.0, -48.0, 1.4), (26.0, -30.0, 1.3)] { sav_tree(mut m, q.0, q.1, q.2, q.0 * 0.37 + 9.0) }
+    sav_plain(mut m, 9, 90, 40, 60.0, 420.0)
+}
+
+/// The stall's own middle; it looks toward +x, over the road.
+const SAV_STALL: math.Vec3 = math.Vec3 { x: -5.6, y: 0.0, z: 0.0 }
+fn sav_stall_at() -> math.Mat4 { sav_turn(SAV_STALL, 1.5707963) }
+fn sav_stall_cart(m: SavTake) -> math.Mat4 { sav_cart_at(m, -4.75, 4.15, 0.10) }
+
+/// The road outside the town. `poles`: how far each of the last two stands up; `cloth` and `sign`: how far they are
+/// in place; `heap` mangoes on the table.
+fn sav_heap_place() -> math.Mat4 { sav_stall_at().mul(sav_at(0.12, 0.779, 0.22)) }
+struct SavBuilt { poles: [f32; 2] = [1.0, 1.0], cloth: f32 = 1.0, sign: f32 = 1.0, heap: u32 = SAV_HEAP, wet: f32 = 0.0, crates: u32 = 4 }
+fn sav_roadside(mut m: SavTake, b: SavBuilt) {
+    m.land = [0.8, 0.0, 0.8, 0.0]
+    m.road = [0.0, 0.03, 0.0, 2.5]
+    m.flat = [-7.0, -13.0, 26.0, 0.0]
+    m.clear = [-4.6, 1.0, 3.3, 2.0]
+    m.grass = [0.85, 0.85, 0.0, 0.0]
+    let s = sav_stall_at()
+    let poles = [(-1.22f32, 1.02f32, 2.34f32), (1.22, 1.02, 2.34), (-1.22, -1.12, 2.02), (1.22, -1.12, 2.02)]
+    for i in 0..4u64 {
+        let q = poles[i]
+        let k = if i == 1 { b.poles[0] } else if i == 3 { b.poles[1] } else { 1.0 }
+        // A pole not yet up lies back over the shoulder of whoever raises it.
+        sav_put(mut m, MG_POLE, sav_size(s.mul(sav_at(q.0, -0.02, q.1)).mul(math.Mat4.from_rotation_x((1.0 - k) * 1.25)), 1.15, q.2, 1.15), 0.0, 0.0, i.to_f32() * 0.23)
+    }
+    // The cloth is thrown from behind over the bars: it comes forward in a wave and settles.
+    let c = b.cloth
+    if c > 0.0 {
+        let d = 2.55 * smooth(0.0, 0.85, c)
+        let up = 0.55 * std.f32.sin(clamp01(c) * 3.14159) 
+        let q = s.mul(sav_at(0.0, 2.02, -1.24)).mul(math.Mat4.from_rotation_x(-0.135 - 0.35 * (1.0 - smooth(0.4, 1.0, c)))).mul(sav_at(0.0, 0.0, d * 0.5))
+        sav_cloth(mut m, sav_size(q, 2.75, 1.0, d), SC_ORANGE, SC_YELLOW, 0.10 * smooth(0.7, 1.0, c) - up * 0.6, 0.035 + 0.20 * (1.0 - smooth(0.5, 1.0, c)))
+        if c > 0.8 { sav_put(mut m, MG_VALANCE, sav_size(s.mul(sav_at(0.0, 2.355, 1.27)), 2.75, 0.20 * smooth(0.8, 1.0, c), 1.0), SC_ORANGE + 32.0 * SC_YELLOW, 0.0, 0.0) }
+        for z in [1.02f32, -1.12] { sav_put(mut m, MG_LIMB, s.mul(sav_at(-1.36, if z > 0.0 { 2.30 } else { 1.98 }, z)).mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.020, 2.72, 0.020))), SC_BROWN, SC_BROWN, 0.0) }
+    }
+    sav_put(mut m, MG_TABLE, s.mul(sav_at(0.0, 0.0, 0.32)), 0.0, 0.0, 0.3)
+    if b.sign > 0.0 { sav_put(mut m, MG_SIGN, sav_size(sav_sign_at(b.sign), 1.25, 1.25, 1.0), 0.0, 0.0, 0.0) }
+    sav_heap(mut m, sav_heap_place(), b.heap, b.wet)
+    // Two crates on the table, two by it, the tin for the money.
+    if b.crates > 0 { sav_crate(mut m, s.mul(sav_at(-0.70, 0.779, 0.36)).mul(math.Mat4.from_rotation_y(1.50)), SF_MANGO, 611) }
+    if b.crates > 1 { sav_crate(mut m, s.mul(sav_at(-0.55, 0.0, 0.98)).mul(math.Mat4.from_rotation_y(-0.10)), SF_MANGO, 677) }
+    if b.crates > 2 { sav_crate(mut m, s.mul(sav_at(0.12, 0.0, 1.0)).mul(math.Mat4.from_rotation_y(0.05)), SF_GREEN, 709) }
+    if b.crates > 3 { sav_put(mut m, MG_CRATE, s.mul(sav_at(0.85, 0.0, 0.95)).mul(math.Mat4.from_rotation_y(0.25)), 0.0, 0.0, 0.6) }
+    sav_put(mut m, MG_TIN, s.mul(sav_at(0.62, 0.779, 0.12)), 0.0, 0.0, 0.0)
+    sav_cart(mut m, sav_stall_cart(m), 0.7, if b.crates == 0 { 4 } else { 0 }, true)
+    // The first shops of the town, down the road.
+    for q in [(-9.4f32, -17.5f32, 1.0f32, 0.0f32), (-9.8, -24.0, 1.0, 1.0), (-9.4, -31.0, 1.0, 2.0), (9.4, -21.0, -1.0, 3.0), (9.6, -28.5, -1.0, 4.0), (-9.6, -38.0, 1.0, 5.0), (9.5, -36.0, -1.0, 6.0)] {
+        let i = q.3.to_u64()
+        sav_put(mut m, MG_SHOP, sav_size(sav_turn(vec(q.0, 0.0, q.1), q.2 * 1.5708), 1.05, 0.9 + 0.2 * rand(i.to_u32() + 3), 1.0), [SC_TURQUOISE, SC_CREAM, SC_PINK, SC_YELLOW, SC_WHITE, SC_CREAM, SC_TURQUOISE][i], [SC_BLUE, SC_GREEN, SC_BLUE, SC_RED, SC_TURQUOISE, SC_RED, SC_ORANGE][i], rand(i.to_u32()))
+    }
+    sav_tree(mut m, -13.5, 8.5, 1.25, 2.1)
+    sav_tree(mut m, -21.0, -6.0, 1.05, 4.0)
+    sav_plain(mut m, 17, 230, 260, 34.0, 560.0)
+}
+fn sav_sign_at(k: f32) -> math.Mat4 { sav_stall_at().mul(sav_at(0.0, mix(1.45, 2.40, smooth(0.0, 1.0, k)), mix(1.75, 1.38, smooth(0.5, 1.0, k)))).mul(math.Mat4.from_rotation_x(-0.06 - 0.25 * (1.0 - k))) }

@@ -64,6 +64,8 @@ pub struct CityScene {
     echo: f32 = 0.42
     fade: f32 = 1.0
     parked: f32 = 95.0
+    /// Nobody walks, and nothing stands at the near corner, this far from the lens.
+    empty: f32 = 0.0
     /// Where nobody has parked on the right, so that we can see along the kerb.
     clear: [f32; 2] = [0.0, 0.0]
     /// Dusk: the street lamps are lit up to here along z.
@@ -216,6 +218,7 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
             // Signals at the corners.
             for q in [-1.0f32, 1.0f32] {
                 let at = vec(q * (CITY_HALF + 0.6), 0.14, cross + q * 6.2)
+                if city_hyp(at.x - s.eye.x, at.z - s.eye.z) < s.empty { continue }
                 city_add(mut s, CITY_M_SIGNAL, city_set(at, if q < 0.0 { 3.14159265 } else { 0.0 }, vec(1.0, 1.0, 1.0)), 0.0, 0.0, 0.0)
                 let go = rand(seed + 9) > 0.5
                 city_add(mut s, CITY_M_TUBE, math.Mat4.from_translation(at.add(vec(0.0, if go { 2.57 } else { 3.13 }, q * 0.20))).mul(math.Mat4.from_rotation_x(1.5707963 * q)).mul(math.Mat4.from_scale(vec(0.085, 0.012, 0.085))), 14.0, if go { city_ink(0.05, 1.0, 0.45) } else { city_ink(1.0, 0.06, 0.03) }, 11.0)
@@ -236,7 +239,7 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
                 let q = seed * 13 + i * 5 + (if side > 0.0 { 2 } else { 0 })
                 if rand(q) > 0.30 { let g = 0.8 + 0.35 * rand(q + 1); city_add(mut s, CITY_M_TREE, city_set(vec(side * (CITY_HALF + 1.2), 0.12, zz + 9.5), rand(q + 2) * TAU, vec(g, g * 1.1, g)), 0.0, 0.0, 0.0) }
                 if rand(q + 3) > 0.4 { city_box(mut s, vec(side * (CITY_HALF + 0.9), 0.60, zz + 4.0), vec(0.45, 0.92, 0.45), 1.0, 0.0, 0.0) }
-                if rand(q + 4) > 0.45 { city_walker(mut s, vec(side * (CITY_HALF + 2.6 + 1.2 * rand(q + 5)), 0.14, zz + 3.0 + 9.0 * rand(q + 6)), if rand(q + 7) > 0.5 { 1.0 } else { -1.0 }, q) }
+                if rand(q + 4) > 0.45 && city_hyp(side * 11.0 - s.eye.x, zz + 7.0 - s.eye.z) > s.empty * 2.0 { city_walker(mut s, vec(side * (CITY_HALF + 2.6 + 1.2 * rand(q + 5)), 0.14, zz + 3.0 + 9.0 * rand(q + 6)), if rand(q + 7) > 0.5 { 1.0 } else { -1.0 }, q) }
             }
         }
         for i in 0..14u32 { for side in [-1.0f32, 1.0f32] {
@@ -369,7 +372,7 @@ pub fn city_tunnel(mut s: CityScene, z0: f32, z1: f32) {
         if (z - s.eye.z).abs() > 260.0 { continue }
         for x in [-1.0f32, 1.0f32] {
             city_add(mut s, CITY_M_BOX, math.Mat4.from_translation(vec(x * 4.35, 5.25, z)).mul(math.Mat4.from_rotation_z(x * 0.72)).mul(math.Mat4.from_scale(vec(0.12, 0.34, 2.6))), 14.0, city_ink(1.0, 0.62, 0.28), 24.0)
-            if (z - s.eye.z).abs() < 120.0 { city_beam(mut s, vec(x * 4.1, 4.95, z), vec(x * -0.5, -0.86, 0.0), vec(1.0, 0.58, 0.25).scale(78.0), 22.0, 0.5, -0.35) }
+            if (z - s.eye.z).abs() < 120.0 { city_beam(mut s, vec(x * 4.1, 4.95, z), vec(x * -0.5, -0.86, 0.0), vec(1.0, 0.55, 0.21).scale(44.0), 22.0, 0.5, -0.35) }
             city_box(mut s, vec(x * 5.16, 0.32, z), vec(0.03, 0.06, 0.10), 14.0, city_ink(1.0, 0.45, 0.08), 3.0)
         }
         city_box(mut s, vec(0.0, 5.80, z), vec(9.6, 0.12, 0.22), 7.0, city_ink(0.08, 0.08, 0.078), 0.2)

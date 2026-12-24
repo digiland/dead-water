@@ -1823,6 +1823,8 @@ struct RunTake {
     clear: f32 = 0.0
     /// Big leaves across the way.
     blades: bool = false
+    /// Faces fill the picture, so every hair counts.
+    fine: bool = false
 }
 
 fn run_take(shot: u32, t: f32) -> RunTake {
@@ -2375,11 +2377,11 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32], bin: [f32], topo: [u3
 fn plate_spot(shot: u32) -> (f32, f32, f32) {
     match shot {
         0 => (0.35, -7.0, 0.55),
-        1 => (0.35, -7.0, 0.62),
+        1 | 709 => (0.35, -7.0, 0.62),
         2 => (0.10, 5.5, -0.50),
         3 => (-0.20, 14.0, 0.42),
         4 => (0.10, 27.6, -0.35),
-        5 | 7 => (-0.30, 21.0, 0.30),
+        5 | 7 | 714 => (-0.30, 21.0, 0.30),
         8 => (0.10, 5.5, -0.50),
         _ => (0.20, -13.0, 0.60),
     }
@@ -2395,7 +2397,7 @@ fn plate_take(m: Take, shot: u32, t: f32) -> RunTake {
     let aim = head.add(turned.transform_vector3(m.aim.scale(0.1)))
     let ahead = aim.sub(eye).normalize_or_zero()
     let key = turned.transform_vector3(m.rim).normalize_or_zero()
-    let sunny = shot < 2 || shot > 5
+    let sunny = shot < 2 || (shot > 5 && shot != 714)
     let mid = head.add(ahead.scale(4.5))
     RunTake {
         steps: [], man: false, time: t, eye, aim, fov: m.fov * 1.45, tilt: 0.0 - m.tilt, lens: 0.0, soft: 0.017, focus: eye.distance(head), split: 0.0,

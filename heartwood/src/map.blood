@@ -12,6 +12,9 @@ pub const GUIDE: u64 = 3400000
 pub const LOCKS: u64 = 3600000
 pub const HAIRS: u64 = 3900000
 pub const STRANDS: u64 = 4300000
+/// The people of the other trailers keep the notes and seeds of their short hair past everything else.
+pub const FOLK_NOTE: u64 = 7000000
+pub const FOLK_SEEDS: u64 = 7001000
 
 /// How many fibres one person's short hair may use, and how many numbers describe each.
 pub const FUR_MAX: u64 = 40000
@@ -25,4 +28,7 @@ pub const DOWN: u64 = 3
 pub const LASH: u64 = 4
 
 /// Where the count and first number of a kind of fibre are noted for a person.
-pub fn note(who: u64, kind: u64) -> u64 { NOTE + who * 16 + kind * 2 }
+pub fn note(who: u64, kind: u64) -> u64 { (if who < 2 { NOTE } else { FOLK_NOTE }) + who * 16 + kind * 2 }
+
+/// Where a person's short hair is remembered.
+pub fn seeds(who: u64) -> u64 { if who < 2 { SEEDS + who * FUR_MAX * SEED } else { FOLK_SEEDS + (who - 2) * FUR_MAX * SEED } }

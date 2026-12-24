@@ -11,8 +11,8 @@ pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp01((x - a) / (b - a)
 pub fn smooth_sum(a: f32, b: f32, x: f32) -> f32 { let u = clamp01((x - a) / (b - a)); (b - a) * u * u * u * (1.0 - 0.5 * u) + std.f32.max(x - b, 0.0) }
 
 /// Slow motion. How far into its story a shot is after `t` seconds on the screen. Time thickens when the two hunters find
-/// each other, and at the height of each of the ninja's kicks. The other slow shots (the frog's leap, the
-/// first drops, the boot in the puddle) keep clocks of their own.
+/// each other, at the height of each of the ninja's kicks, as the crew leaves the plane, when the stag looks at her, and in NINE BELLS when somebody is
+/// off the ground. The other slow shots (the frog's leap, the first drops, the boot in the puddle) keep clocks of their own.
 pub fn pace(shot: u32, t: f32) -> f32 {
     // When it slows, when it is slow, when it lets go, when it is back, and the share of time lost.
     let q: [f32; 5] = match shot {
@@ -20,7 +20,11 @@ pub fn pace(shot: u32, t: f32) -> f32 {
         5 => [0.85, 1.35, 2.45, 3.25, 0.55],
         51 => [0.72, 0.88, 1.60, 1.85, 0.70],
         52 => [0.72, 0.86, 1.65, 1.90, 0.70],
+        717 => [0.20, 0.80, 4.60, 5.60, 0.50],
         53 => [0.98, 1.14, 2.00, 2.30, 0.70],
+        410 => [0.70, 1.20, 5.20, 6.40, 0.62],
+        614 => [1.15, 1.30, 5.90, 6.40, 0.90],
+        618 => [-0.50, -0.30, 5.50, 6.00, 0.90],
         _ => return t,
     }
     t - q[4] * (smooth_sum(q[0], q[1], t) - smooth_sum(q[2], q[3], t))

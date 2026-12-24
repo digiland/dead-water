@@ -1,0 +1,64 @@
+namespace wood
+
+// The storm: a wall of sand a kilometre high, and what the lens and the air do last.
+
+/// `uStorm`: how far the front has come, its height, how strongly it boils, 1. `uStormB`: which way it comes, sideways shift, light.
+const DES_WALL: str = r#"
+float wallD(vec3 p,int fine,out float deep){
+  vec2 D=uStormB.xy; float s=dot(p.xz,D)-uStorm.x,b=dot(p.xz,vec2(-D.y,D.x))+uStormB.z,H=uStorm.y,h=p.y/H; float slow=nz(vec3(b/11000.,.37,.61)).r-.5; s-=slow*1500.; deep=-s;
+  float top=H*(.80+.75*(nz(vec3(b/6100.,.21,s/9000.)).r-.28)); float lean=-.62*H*h*h+130.*exp(-sq((p.y-150.)/120.)); float d=max(s-lean,(p.y-top)*.75); if(d>1300.) return d-900.;
+  float base=smoothstep(-40.,170.,p.y),z=uStorm.z; vec3 q=vec3(b,p.y-uTime*(9.+16.*h)*z,s); 
+  float a=nz(q/4700.+.21).g,c=nz(vec3(q.x*.94+q.y*.34,q.y*.94-q.x*.34,q.z)/1530.).g; d-=((a-.40)*760.+(c-.42)*300.)*(.35+.65*base);
+  if(fine>0){ float e=nz(q.zxy/530.+vec3(0.,uTime*.008,.4)).g; d-=(e-.42)*112.*(.5+.5*base); if(fine>1){ d-=(nz(q/171.+vec3(.3,-uTime*.021,0.)).g-.42)*38.+(nz(q.yzx/61.+.7).g-.42)*12.; } }
+  return d;
+}
+vec4 wallAt(vec3 d,float far,float j){
+  if(uStorm.w<.5) return vec4(0.,0.,0.,1.);
+  vec3 acc=vec3(0.); float T=1.,t=20.,dz=dot(d.xz,uStormB.xy),s0=dot(uEye.xz,uStormB.xy)-uStorm.x,dp; float m=dot(d,uSun);
+  // Nothing of it stands further out than this.
+  if(s0>1900.){ if(dz>-1e-3) return vec4(0.,0.,0.,1.); t=(s0-1900.)/-dz; } t+=j*30.; float H=uStorm.y;
+  vec3 dust=vec3(.56,.285,.120); float ph=.60+.55*pow(max(m,0.),4.)+.25*max(-m,0.);
+  for(int i=0;i<84;i++){
+    if(t>far||T<.012||t>16000.) break; vec3 p=uEye+d*t; if(p.y>H*1.7&&d.y>0.) break; float w=wallD(p,2,dp); float st=max(w*.62,11.+t*.0042);
+    if(w<0.){
+      st=min(11.+t*.0042-w*.25,70.); float k=clamp(-w/38.,0.,1.),od=0.,l=34.,q; vec3 r=p; for(int n=0;n<5;n++){ r+=uSun*l; od+=clamp(.5-wallD(r,n<2?1:0,q)/70.,0.,1.)*l; l*=1.75; }
+      float lit=.86*exp(-od*.0105)+.14*exp(-od*.0022),y=clamp(p.y/H,0.,1.2); float gloom=mix(.13,1.,smoothstep(.02,.42,y)); float cre=mix(.45,1.,smoothstep(-120.,-5.,w)*1.)*mix(.62,1.12,nz(vec3(p.x+p.z,p.y,p.z-p.x)/210.).g*1.5);
+      vec3 L=dust*(uSunC*lit*ph*1.05*gloom+(uZen*mix(.10,1.05,y*y)+uHor*mix(.06,.42,y))*cre*(.35+.65*gloom)); L*=uStormB.w;
+      vec3 b=p-uBolt.xyz; float g=dot(b,b); L+=vec3(1.,.66,.46)*uBolt.w*(.55*exp(-g/150000.)+.13*exp(-g/900000.))*mix(.6,1.,cre); 
+      float tr=exp(-k*.036*st); acc+=T*(1.-tr)*L; T*=tr;
+    } else if(p.y<260.){ // Sand running ahead of it along the ground.
+      float s=dot(p.xz,uStormB.xy)-uStorm.x; float e=.0016*exp(-max(p.y,0.)/55.)*mask(1500.,-100.,s)*(.35+1.2*nz(vec3(p.x*.003-uTime*.03,p.y*.006,p.z*.003)).r); float tr=exp(-e*min(st,far-t)); acc+=T*(1.-tr)*dust*(uSunC*.18+uZen*.35+uHor*.22)*uStormB.w; T*=tr; }
+    t+=st;
+  }
+  // Far parts of it fade into the haze like everything else.
+  vec4 a_=airTo(d,min(t,far)); return vec4(acc*a_.a+a_.rgb*(1.-T),T);
+}
+"#
+
+/// Shafts of light in dusty air, at half size: light from the sun's openings, and a soft ball round each lamp.
+const DES_FS_SHAFT: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uDep; uniform vec4 uLens,uShaft;
+void main(){
+  float z=textureLod(uDep,uv,0.).r*2.-1.; z=2.*uLens.x*uLens.y/(uLens.y+uLens.x-z*(uLens.y-uLens.x)); vec3 r=uCF+uCR*(uv.x*2.-1.)+uCU*(uv.y*2.-1.); float k=length(r); vec3 d=r/k; float far=min(z*k,uShaft.z),st=far/26.,t=st*dith(); vec3 acc=vec3(0.); vec3 qd=mat3(uRoomM)*d,qs=mat3(uRoomM)*uSun,qe=(uRoomM*vec4(uEye,1.)).xyz; float m=dot(d,uSun); float ph=.35+.9*pow(max(m,0.),3.)+2.2*pow(max(m,0.),18.);
+  if(uShaft.x>0.) for(int i=0;i<26;i++){ vec3 p=uEye+d*t; float v=shaded(p,vec3(0.),2.); if(uRoomA.x>.5&&v>0.) v*=peep(qe+qd*t,qs); float n=.55+.9*nz(p*vec3(.13,.13,.13)+vec3(uTime*.02,0.,uTime*.013)).r; acc+=uSunC*v*ph*n*uShaft.x*st*exp(-t*uShaft.x*.5); t+=st; }
+  if(uShaft.y>0.) for(int i=0;i<8;i++){ vec4 a=uLampV[i*3],b=uLampV[i*3+1]; if(b.x+b.y+b.z<=0.) continue; vec3 l=a.xyz-uEye; float tb=dot(l,d),h2=max(dot(l,l)-tb*tb,0.)+a.w*a.w*2.+.0025,h=sqrt(h2); acc+=b.rgb*uShaft.y*(atan((far-tb)/h)+atan(tb/h))/h; }
+  o=vec4(acc,1.);
+}
+"#
+
+/// Soft shade where things meet, the shafts laid over, and the colour of the desert.
+const DES_FS_LAST: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex,uDep,uAirT; uniform vec4 uLens,uAo,uTint;
+float lin(float z){ z=z*2.-1.; return 2.*uLens.x*uLens.y/(uLens.y+uLens.x-z*(uLens.y-uLens.x)); }
+vec3 at(vec2 u){ u=clamp(u,vec2(.0005),vec2(.9995)); float z=lin(textureLod(uDep,u,0.).r); return vec3((u*2.-1.)*uLens.zw*z,-z); }
+void main(){
+  vec2 px=1./uSize; vec3 c=textureLod(uTex,uv,0.).rgb,p=at(uv); float z=-p.z;
+  vec3 l=p-at(uv-vec2(px.x,0.)),r=at(uv+vec2(px.x,0.))-p,b=p-at(uv-vec2(0.,px.y)),t=at(uv+vec2(0.,px.y))-p; vec3 dx=abs(l.z)<abs(r.z)?l:r,dy=abs(b.z)<abs(t.z)?b:t; vec3 n=cross(dx,dy); n/=max(length(n),1e-12);
+  float R=uAo.x*(1.+z*.012),s=R/(z*uLens.w*2.),j=dith()*6.2832,ao=0.; float use=uAo.y*mask(uAo.z,uAo.z*.4,z)*smoothstep(1.5,5.,s*uSize.y);
+  for(int i=0;i<12;i++){ float a=j+float(i)*2.39996,q=(float(i)+fract(j*3.1))/12.; vec2 o_=vec2(cos(a)*uSize.y/uSize.x,sin(a))*min(s,.35)*sqrt(q); vec3 v=at(uv+o_)-p; float d2=dot(v,v); ao+=max(dot(v,n)-.004*z-.012*R,0.)/(d2+.04*R*R)*mask(R*R*2.2,R*R*.4,d2)*R; }
+  ao*=smoothstep(.04,.34,dot(n,-normalize(p))); ao=clamp(exp(-ao*.135),0.,1.); c*=mix(1.,ao*mix(1.,.9,1.-ao),use);
+  vec4 a=textureLod(uAirT,uv,0.); c+=a.rgb;
+  float lo=1./(1.+dot(c,vec3(.2126,.7152,.0722))*uTint.w*9.); c/=mix(vec3(1.04,1.,.94),vec3(.86,1.02,1.02),lo); c*=mix(vec3(1.02,1.,.97),uTint.rgb,lo);
+  o=vec4(max(c,0.),1.);
+}
+"#

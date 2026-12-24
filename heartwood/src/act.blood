@@ -128,6 +128,9 @@ pub fn unturn(a: Act, p: math.Vec3, k: f32) -> math.Vec3 {
     vec(q.x * cr + q.y * sr, q.y * cr - q.x * sr, q.z).add(pivot)
 }
 
+/// How much further than the average each person's lids have to travel to meet.
+fn lid_reach(who: u64) -> f32 { match who { 0 => 1.30, 2 => 1.18, 3 => 1.07, 4 => 1.03, 5 => 1.17, 6 => 0.99, 7 => 1.20, 8 => 1.11, 9 => 1.0, 10 => 1.01, 11 => 1.0, 13 => 1.24, _ => 1.06 } }
+
 /// Spells out the grouped movements, and lets the lids follow where the eyes look.
 fn muscles(a: Act) -> [f32; 64] {
     let f = a.face
@@ -154,7 +157,7 @@ fn muscles(a: Act) -> [f32; 64] {
     let eyes: [(u64, f32); 8] = [(GAZE_DOWN_L, down), (GAZE_DOWN_R, down), (GAZE_UP_L, up), (GAZE_UP_R, up), (GAZE_OUT_L, left), (GAZE_IN_R, left), (GAZE_IN_L, right), (GAZE_OUT_R, right)]
     for (m, k) in eyes { f[m] = f[m] + k * open }
     // The movement was measured on average eyes. Larger ones have further to close.
-    for m in [SHUT_L, SHUT_R] { f[m] = std.f32.min(f[m], 1.0) * (if a.who == 0 { 1.30 } else { 1.06 }) }
+    for m in [SHUT_L, SHUT_R] { f[m] = std.f32.min(f[m], 1.0) * lid_reach(a.who) }
     for m in [SLIT_L, SLIT_R] { f[m] = f[m] * (1.0 - std.f32.min(f[SHUT_L], 1.0)) }
     f
 }

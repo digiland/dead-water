@@ -1,0 +1,7 @@
+/// `folkcast`: dresses and rigs the people of the city, desert, savannah and courtyard for `web/folk.bin`.
+Package {
+    name: "folkcast"
+    src: "src"
+    entry: "folkcast.main"
+    deps: [Dep { name: "math", source: .Blood }]
+}

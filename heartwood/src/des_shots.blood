@@ -1,0 +1,904 @@
+namespace wood
+
+// The shots of SANDLIGHT: camera, light, air, who is there, what flies about.
+
+/// Where the crew comes down, from the village.
+const DES_DROP: math.Vec3 = math.Vec3.new(150.0, 0.0, 900.0)
+const DES_BENCH: f32 = -0.87
+/// A place in the plane, seen from the world.
+fn des_in(c: DesCraft, x: f32, y: f32, z: f32) -> math.Vec3 { c.at.transform_point3(vec(x, y, z)) }
+fn des_lamp(mut m: DesTake, p: math.Vec3, size: f32, col: math.Vec3) { for x in [p.x, p.y, p.z, size, col.x, col.y, col.z, 0.0, 0.0, -1.0, 0.0, -2.0] { m.lamps.push(x) } }
+fn des_ahead(a: math.Mat4) -> math.Vec3 { a.transform_vector3(vec(0.0, 0.0, 1.0)) }
+
+/// Turbulence, in metres and radians: mostly small, with a few real jolts.
+fn des_jolt(t: f32, seed: f32, hits: [f32]) -> f32 {
+    let s = 0.35 * des_drift(t * 3.1, seed) + 0.12 * std.f32.sin(t * 23.0 + seed * 4.0)
+    for h in hits { if t > h { s += std.f32.exp((h - t) * 4.5) * std.f32.sin((t - h) * 26.0 + seed) * 1.6 } }
+    s
+}
+
+/// The plane in level flight for the shots inside it.
+fn des_aloft(shot: u32, t: f32) -> DesCraft {
+    let rough: f32 = match shot { 402 => 0.5, 403 => 0.5, 404 => 0.7, 405 => 0.8, 407 => 1.3, 408 => 3.0, _ => 1.4 }
+    let hits: Vec<f32> = match shot { 408 => [0.35, 1.55, 2.60, 3.70], 407 => [2.9], 405 => [2.2], 404 => [3.6], _ => [] }
+    let up = 0.035 * rough * des_jolt(t, 1.0, hits)
+    let roll = 0.012 * rough * des_jolt(t, 2.0, hits) + 0.05 * des_drift(t * 0.45, shot.to_f32() * 0.37)
+    DesCraft { on: true, at: des_fly(vec(0.0, 420.0 + up, 0.0 - 74.0 * t), 0.0, 0.02 + 0.006 * rough * des_jolt(t, 3.0, hits), roll), hold: true, spin: 0.0 }
+}
+
+/// How far to turn the lens so that `up` stands upright in the picture.
+fn des_level(m: DesTake, up: math.Vec3) -> f32 { let f = m.aim.sub(m.eye).normalize_or_zero(); let r = f.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero(); let u = r.cross(f); 0.0 - std.f32.atan2(up.dot(r), up.dot(u)) }
+
+/// Every shot: where the camera is and why, the light, the air.
+pub fn des_take(shot: u32, t: f32) -> DesTake {
+    let m = DesTake {}
+    match shot {
+        400 | 420 => {
+            // The dunes to the horizon; a shadow runs out from under us, and we follow it until we find what throws it.
+            m.sun = des_to(-1.42, 0.205)
+            m.dune = [92.0, 3.4, 1311.0, 3873.0]
+            let v: f32 = 74.0
+            let way: f32 = -0.20
+            let go = des_to(way, 0.0)
+            let home = shot == 420
+            let u = if home { 1.15 + 0.05 * t } else { t }
+            let craft = vec(-560.0, 124.0 + 1.2 * des_drift(u * 0.7, 3.0), 260.0).add(go.scale(v * u))
+            let off = vec(m.sun.x, 0.0, m.sun.z).scale((124.0 - 48.0) / m.sun.y)
+            let shade = craft.sub(off)
+            let k = smooth(3.6, 7.0, u)
+            let near = smooth(0.0, 3.8, u)
+            let from = shade.sub(go.scale(mix(260.0, 150.0, near)))
+            m.eye = vec(from.x, mix(196.0, 138.0, near), from.z).lerp(vec(mix(from.x, craft.x, 0.46), 119.0, mix(from.z, craft.z, 0.40)), k).add(vec(0.0, 0.5 * des_drift(u, 1.0), 0.0))
+            let low = vec(shade.x + 20.0, mix(66.0, 58.0, near), shade.z).add(go.scale(mix(330.0, 40.0, near)))
+            m.aim = low.lerp(craft.add(go.scale(3.0)).add(vec(0.0, -1.5, 0.0)), k)
+            m.fov = mix(40.0, 12.0, k)
+            m.tilt = -0.07 * smooth(2.8, 4.8, u) * (1.0 - smooth(5.4, 7.6, u))
+            if home {
+                // The same dunes; the storm has gone over, and the shadow comes back the other way.
+                craft = shade.add(off).add(go.scale(330.0 - 86.0 * t)).add(vec(18.0, 0.0, 0.0))
+                m.craft = DesCraft { on: true, at: des_fly(craft, way + 3.14159265, 0.02, 0.03 * des_drift(t, 6.0)) }
+                m.wind[1] = 0.25
+                m.wind[2] = 0.45
+                m.exposure = 0.27
+                m.fade = smooth(0.0, 0.7, t)
+            } else {
+                m.craft = DesCraft { on: true, at: des_fly(craft, way, 0.02 + 0.008 * des_drift(t * 1.3, 5.0), mix(-0.62, -0.05, smooth(2.6, 5.0, t)) + 0.05 * des_drift(t, 6.0)) }
+                m.fade = smooth(0.0, 0.9, t)
+            }
+            m.lit = craft
+        },
+        401 => {
+            // Alongside, just over the crests; it comes past us and on toward the sun.
+            m.sun = des_to(-2.25, 0.21)
+            m.dune = [92.0, 3.4, 0.0, 0.0]
+            m.wind = [11.0, 0.18, 1.0, 0.0]
+            let go = des_to(-1.25, 0.0)
+            let craft = vec(400.0, 112.0 + 0.8 * des_drift(t * 1.1, 2.0), -300.0).add(go.scale(82.0 * t))
+            m.craft = DesCraft { on: true, at: des_fly(craft, -1.25, 0.015 + 0.012 * des_drift(t * 1.4, 1.0), 0.06 * des_drift(t * 0.9, 4.0)) }
+            let right = go.cross(vec(0.0, 1.0, 0.0))
+            m.eye = craft.add(go.scale(mix(30.0, -4.0, smooth(-1.0, 7.0, t)))).add(right.scale(mix(-19.0, -30.0, smooth(0.0, 6.0, t)))).add(vec(0.4 * des_drift(t * 1.7, 7.0), mix(1.0, 6.5, smooth(0.0, 6.0, t)) + 0.4 * des_drift(t * 1.5, 8.0), 0.0))
+            m.aim = craft.add(go.scale(mix(1.0, 3.0, smooth(0.0, 6.0, t))))
+            m.fov = 38.0
+            m.exposure = 0.50
+            m.lit = craft
+        },
+        402 | 403 | 404 | 407 | 408 | 409 => des_hold_take(shot, t, mut m),
+        405 => {
+            // Between the pilots; the plane heaves, and the brown line ahead does not.
+            let c = des_aloft(shot, t)
+            c.hold = false
+            c.deck = true
+            m.craft = c.clone()
+            m.place = 3
+            m.near = 0.12
+            m.eye = des_in(c, -0.38 + 0.010 * des_drift(t * 1.3, 2.0), 0.47 + 0.012 * des_drift(t * 1.7, 5.0), mix(9.42, 9.62, smooth(0.0, 5.0, t)))
+            m.aim = des_in(c, mix(0.98, 0.55, smooth(2.6, 4.8, t)), 0.40, 12.4)
+            m.tilt = 0.05 * des_drift(t * 0.45, 405.0 * 0.37) * -0.35
+            m.fov = 42.0
+            m.lens = 0.007
+            m.focus = mix(1.45, 30.0, smooth(3.1, 4.0, t))
+            des_lamp(mut m, des_in(c, 0.15, 0.95, 10.75), 0.25, vec(0.42, 0.33, 0.24))
+            m.sun = des_to(-1.15, 0.24)
+            m.hor = vec(0.80, 0.56, 0.38)
+            m.lit = des_in(c, 0.0, 0.3, 11.2)
+            m.reach = 3.4
+            m.soft = 2.2
+            m.part[3] = 0.012
+            m.dune[0] = 92.0
+            m.storm = [-7600.0 - 40.0 * t, 1250.0, 1.0, 1.0]
+            m.storm_b = [0.0, 1.0, 900.0, 0.62]
+            m.air[0] = 0.00011
+            m.ao = [0.30, 0.95, 6.0, 0.0]
+            m.exposure = 0.60
+        },
+        406 => {
+            // From behind a crest: it takes the whole sky, and a very small plane goes to meet it.
+            m.sun = des_to(-1.30, 0.20)
+            m.sun_col = vec(8.4, 4.7, 2.0)
+            m.hor = vec(0.62, 0.42, 0.30)
+            m.zen = vec(0.13, 0.22, 0.40)
+            m.eye = vec(-60.0, 0.0, 900.0)
+            m.eye.y = des_floor(m, m.eye.x, m.eye.z) + 3.0 + 9.0 * smooth(0.0, 7.0, t)
+            m.aim = m.eye.add(des_to(0.0, 0.17).scale(100.0))
+            m.fov = 52.0
+            m.storm = [-900.0 + 26.0 * t, 1080.0, 1.0, 1.0]
+            m.storm_b = [0.0, 1.0, 0.0, 0.9]
+            m.bolt = des_bolt(shot, t)
+            m.exposure = 0.52
+            m.craft = DesCraft { on: true, at: des_fly(vec(52.0 + 6.0 * t, m.eye.y + 46.0 + 5.0 * t, 740.0 - 78.0 * t), 0.08, 0.05, 0.05 + 0.03 * des_drift(t, 2.0)) }
+            m.lit = m.craft.at.transform_point3(vec(0.0, 0.0, 0.0))
+        },
+        410 => {
+            // Beside the ramp as they go, and then after them.
+            m.sun = des_to(-0.75, 0.30)
+            let c = des_leaving(t)
+            m.craft = c.clone()
+            let k = smooth(0.80, 1.75, t)
+            let man = des_jumper(1, t)
+            let side = des_in(c, 3.5, -1.0 + 0.10 * des_drift(t * 2.0, 1.0), -13.4)
+            let after = man.add(c.at.transform_vector3(vec(1.3, 1.9, -4.6)))
+            m.eye = side.lerp(after, k)
+            m.aim = des_in(c, 0.0, -0.6, -8.6).lerp(man.add(c.at.transform_vector3(vec(-0.9, 0.7, 6.0))), smooth(0.70, 1.30, t))
+            m.fov = mix(44.0, 50.0, k)
+            m.tilt = 0.10 * k
+            m.lit = c.at.transform_point3(vec(0.0, -3.0, -9.0)).lerp(man, k)
+            m.reach = 22.0
+            m.air[0] = 0.00030
+            m.dune = [128.0, 1.7, 700.0, 0.0]
+            m.dim = vec(0.060, 0.050, 0.042)
+            m.mouth = vec(1.5, 1.05, 0.70)
+            m.gleam = [0.8, 0.7, 1.0, 0.0]
+            for i in 0..3u32 { des_lamp(mut m, des_in(c, if i % 2 == 0 { 0.62 } else { -0.62 }, 1.45, -5.0 + 3.6 * i.to_f32()), 0.20, vec(1.25, 0.95, 0.62)) }
+            des_redness(mut m, c, 0.6)
+            m.open = 0.8
+            m.storm = [-3300.0, 1100.0, 1.0, 1.0]
+            m.storm_b = [0.0, 1.0, 400.0, 0.85]
+            m.exposure = 0.58
+        },
+        411 => {
+            // Hanging among them, between the light and the dark; far under the wall, a few roofs.
+            m.sun = des_to(-1.05, 0.21)
+            m.sun_col = vec(8.8, 4.9, 2.1)
+            m.hor = vec(0.78, 0.50, 0.33)
+            m.eye = DES_DROP.add(vec(1.0 * t, 252.0 - 4.75 * t + 0.3 * des_drift(t, 3.0), 0.0))
+            m.aim = m.eye.add(des_to(-0.10 + 0.020 * t, -0.105).scale(50.0))
+            m.fov = 44.0
+            m.dune = [110.0, 2.6, 2200.0 - DES_DROP.x, 600.0 - DES_DROP.z]
+            m.flat = DES_TOWN_AT
+            m.town = true
+            m.part[2] = 1.0
+            m.air = [0.00034, 170.0, 1.0, 0.0]
+            m.lit = DES_DROP.add(vec(-4.0, 247.0, -24.0))
+            m.reach = 40.0
+            m.storm = [-2000.0 + 24.0 * t, 1120.0, 1.0, 1.0]
+            m.storm_b = [0.0, 1.0, 1850.0, 0.85]
+            m.bolt = des_bolt(shot, t)
+            m.exposure = 0.55
+            m.grain = [260.0, 20.0, 0.35, 0.004]
+        },
+        412 => {
+            // Down in the sand beside the last man's boots; then up, to see how far the line has gone along the ridge.
+            m.sun = des_to(-0.62, 0.15)
+            m.sun_col = vec(8.2, 4.4, 1.8)
+            m.hor = vec(0.80, 0.50, 0.30)
+            m.dune[2] = 1311.0
+            m.dune[3] = 3873.0
+            let z0 = DES_FILE_Z
+            let base = des_ridge(m, z0)
+            let up = smooth(1.2, 5.4, t)
+            m.eye = vec(base.x + mix(0.75, 1.5, up), base.y + mix(0.30, 1.30, up), base.z + 0.4)
+            let far = des_ridge(m, z0 - mix(2.6, 26.0, up))
+            m.aim = vec(far.x + mix(0.15, 0.0, up), far.y + mix(0.36, 1.15, up), far.z)
+            m.fov = mix(37.0, 33.0, up)
+            m.lens = 0.011
+            m.focus = 2.6 + 1.15 * t + 3.0 * smooth(2.0, 4.5, t)
+            m.near = 0.08
+            m.lit = far
+            m.reach = 16.0
+            m.wind = [12.0, 1.0, 1.6, 0.0]
+            m.dust = [0.0012, 0.0, 13.0, 60.0]
+            m.storm = [-1650.0 + 20.0 * t, 1050.0, 1.0, 1.0]
+            m.storm_b = [0.35, 0.94, 0.0, 0.8]
+            m.grain = [900.0, 12.0, 0.45, 0.0035]
+            m.gust = vec(11.0, 0.5, 0.0)
+            m.exposure = 0.56
+        },
+        413 => {
+            des_town_take(mut m, t)
+            // Along the empty street, toward the only thing that moves.
+            m.eye = vec(1.7, 10.65 + 0.02 * des_drift(t, 2.0), mix(3.4, 0.6, smooth(-1.0, 7.5, t)))
+            m.aim = vec(-1.7, 11.05, -14.0)
+            m.fov = 44.0
+            m.lit = vec(0.0, 9.0, -16.0)
+            m.reach = 34.0
+        },
+        414 => {
+            des_town_take(mut m, t)
+            // A light where there should be none.
+            let w = des_window()
+            m.eye = w.transform_point3(vec(mix(-1.5, -0.55, smooth(0.0, 6.0, t)), mix(0.35, 0.10, smooth(0.0, 6.0, t)), mix(3.6, 1.7, smooth(-0.5, 6.5, t))))
+            m.aim = w.transform_point3(vec(mix(0.35, 0.05, smooth(0.0, 6.0, t)), -0.12, 0.0))
+            m.fov = 34.0
+            m.lens = 0.010
+            m.focus = m.eye.sub(w.transform_point3(vec(0.0, 0.0, 0.0))).length()
+            m.near = 0.08
+            m.sun_col = vec(0.75, 0.40, 0.17)
+            m.zen = vec(0.050, 0.055, 0.075)
+            m.hor = vec(0.20, 0.120, 0.070)
+            m.glow = vec(0.25, 0.13, 0.05)
+            m.haze = vec(0.13, 0.085, 0.055)
+            m.dust[0] = 0.020
+            m.gleam = [0.0, 1.0, 0.0, 0.0]
+            m.lit = w.transform_point3(vec(0.0, 0.0, 0.0))
+            m.reach = 9.0
+            m.exposure = 0.95
+            m.grain = [1500.0, 9.0, 0.45, 0.0030]
+            m.gust = vec(2.5, 0.5, -13.0)
+            m.wind[3] = 1.4
+            let f = 1.0 + 0.10 * des_drift(t * 4.3, 8.0)
+            let q = w.transform_point3(vec(0.05, -0.33, 0.17))
+            let n = w.transform_vector3(vec(0.0, 0.0, 1.0))
+            for x in [q.x, q.y, q.z, 0.12, 0.95 * f, 0.38 * f, 0.10 * f, 0.0, n.x, 0.05 * std.f32.sin(t * 1.9), n.z, -3.0] { m.lamps.push(x) }
+            m.shaft = [0.0, 0.018, 20.0, 0.0]
+        },
+        415 => {
+            // Candle light on her face; the captain's shoulder comes into it when he speaks.
+            m.place = 2
+            m.near = 0.06
+            m.sun = vec(0.35, 0.62, 0.70).normalize_or_zero()
+            m.sun_col = vec(0.0, 0.0, 0.0)
+            m.zen = vec(0.004, 0.005, 0.008)
+            m.hor = vec(0.010, 0.008, 0.007)
+            m.glow = vec(0.0, 0.0, 0.0)
+            m.dim = vec(0.050, 0.030, 0.017)
+            m.gleam = [0.0, 1.0, 0.0, 0.0]
+            m.flat = [0.0, 0.0, 9.0, 0.0]
+            m.air[0] = 0.0
+            m.eye = vec(mix(0.46, 0.34, smooth(0.0, 6.0, t)) + 0.006 * des_drift(t, 1.0), 1.16 + 0.006 * des_drift(t, 2.0), mix(0.72, 0.42, smooth(0.0, 6.0, t)))
+            m.aim = vec(-0.10, 1.03, -1.25)
+            m.fov = 19.0
+            m.lens = 0.010
+            m.focus = mix(1.93, 1.63, smooth(0.0, 6.0, t))
+            m.lit = vec(0.0, 0.5, -1.0)
+            m.ao = [0.35, 1.0, 12.0, 0.0]
+            m.exposure = 0.92
+            m.tint = [0.96, 0.96, 1.05, 1.0]
+            let k: f32 = 0.0
+            for q in des_candles() { des_lamp(mut m, q.add(vec(0.0, 0.030, 0.0)), 0.05, vec(0.62, 0.265, 0.075).scale(1.0 + 0.12 * des_drift(t * 4.3, k + 5.0))); k += 1.7 }
+            // A lamp held out of the picture, near the lens, and what the stair lets down of the day.
+            des_lamp(mut m, vec(-0.75, 1.55, 0.55), 0.18, vec(0.95, 0.44, 0.15).scale(1.0 + 0.05 * des_drift(t * 3.0, 2.0)))
+            des_lamp(mut m, vec(1.15, 1.75, 2.7), 0.35, vec(0.62, 0.60, 0.66))
+            des_lamp(mut m, vec(1.35, 1.55, -2.35), 0.25, vec(0.40, 0.20, 0.085))
+            m.shaft = [0.0, 0.010, 12.0, 0.0]
+        },
+        416 | 417 | 418 => des_field_take(shot, t, mut m),
+        _ => {},
+    }
+    m
+}
+
+/// Lightning deep in the wall: where, how bright. Each stroke stutters and dies.
+fn des_bolt(shot: u32, t: f32) -> [f32; 4] {
+    let hits: Vec<f32> = match shot { 406 => [2.05, 2.17, 2.32, 5.35, 5.46], 411 => [3.1, 3.24], 416 => [1.2, 1.31, 4.0], _ => [] }
+    let sum: f32 = 0.0
+    for h in hits { if t > h { sum += std.f32.exp((h - t) * 13.0) * 11.0 } }
+    if shot == 406 { return if t < 4.0 { [430.0, 380.0, -1450.0, sum] } else { [-650.0, 300.0, -1500.0, sum] } }
+    if shot == 411 { return [650.0, 420.0, -2450.0, sum] }
+    [-150.0, 260.0, 620.0, sum]
+}
+
+/// Light in the hold, and the camera's six ways of looking at it.
+fn des_hold_take(shot: u32, t: f32, mut m: DesTake) {
+    let c = des_aloft(shot, t)
+    m.place = 1
+    m.near = 0.05
+    m.ao = [0.32, 1.0, 14.0, 0.0]
+    m.sun = des_to(-1.45, 0.24)
+    m.sun_col = vec(10.0, 6.4, 3.2)
+    m.mouth = vec(2.4, 1.9, 1.35)
+    m.gleam = [1.5, 0.55, 0.0, 0.0]
+    m.dim = vec(0.115, 0.105, 0.100)
+    m.lit = des_in(c, 0.0, -0.2, 0.0)
+    m.reach = 7.0
+    m.soft = 2.5
+    m.part[3] = 0.010
+    m.inner = 0.010
+    m.tint = [0.95, 0.98, 1.06, 1.0]
+    m.shaft = [0.030, 0.0, 16.0, 0.0]
+    m.exposure = 0.80
+    let sway = 0.006 * des_drift(t * 1.7, 4.0)
+    match shot {
+        402 => {
+            // Down the aisle, between the knees, to the youngest of them.
+            let k = smooth(-0.6, 6.4, t)
+            m.eye = des_in(c, mix(-0.16, -0.30, k) + sway, mix(0.10, 0.0, k), mix(-2.75, -1.30, k))
+            m.aim = des_in(c, mix(0.86, 1.33, smooth(-0.8, 4.0, t)), mix(-0.14, -0.13, k), mix(0.25, 0.10, k))
+            m.fov = mix(36.0, 19.0, smooth(-0.8, 4.6, t))
+            m.lens = 0.010
+            m.focus = mix(3.2, 2.05, k)
+            m.exposure = 1.15
+            des_lamp(mut m, des_in(c, -0.35, 0.95, -0.75), 0.25, vec(0.80, 0.63, 0.42))
+            for i in 0..3u32 { des_lamp(mut m, des_in(c, if i % 2 == 0 { 0.62 } else { -0.62 }, 1.50, -2.0 + 3.6 * i.to_f32()), 0.20, vec(0.85, 0.74, 0.55)) }
+        },
+        403 => {
+            // Over his shoulder.
+            let p = des_photo(t)
+            let at = p.transform_point3(vec(0.0, 0.0, 0.0))
+            m.eye = des_in(c, 1.23 + sway * 0.5, mix(0.58, 0.50, smooth(0.0, 5.0, t)), -0.035)
+            m.aim = at.add(c.at.transform_vector3(vec(-0.015, 0.0, 0.02)))
+            m.fov = mix(15.0, 12.5, smooth(0.0, 5.0, t))
+            m.tilt = des_level(m, p.transform_vector3(vec(0.0, 1.0, 0.0)))
+            m.exposure = 1.1
+            m.lens = 0.009
+            m.focus = at.sub(m.eye).length()
+            // The sun through the round window behind his shoulder falls on it.
+            m.sun = vec(-0.97, 0.78, 0.55).normalize_or_zero()
+            m.sun_col = vec(2.5, 1.85, 1.1)
+            des_lamp(mut m, des_in(c, 0.55, 1.2, 0.35), 0.15, vec(0.75, 0.62, 0.44))
+        },
+        404 => {
+            // The captain leans across the aisle into the light.
+            let k = smooth(0.0, 2.2, t)
+            m.eye = des_in(c, 0.55 + sway, -0.02, mix(-0.95, -0.85, k))
+            m.aim = des_in(c, mix(-1.22, -1.00, k), mix(-0.06, -0.20, k), 0.16)
+            m.fov = mix(25.0, 22.0, k)
+            m.exposure = 1.1
+            m.lens = 0.014
+            m.focus = mix(2.10, 1.82, k)
+            des_lamp(mut m, des_in(c, 0.35, 0.75, 0.55), 0.20, vec(0.95, 0.72, 0.47))
+            des_lamp(mut m, des_in(c, -1.25, 1.35, 1.5), 0.20, vec(0.42, 0.46, 0.52))
+        },
+        407 => {
+            // The lamp by the ramp goes red, and everyone gets up.
+            let on = des_red(t)
+            m.eye = des_in(c, 0.16 + sway, mix(-0.42, -0.10, smooth(0.6, 3.0, t)), mix(3.4, 2.6, smooth(0.0, 5.0, t)))
+            m.aim = des_in(c, 0.0, mix(-0.30, 0.02, smooth(0.6, 3.0, t)), -6.0)
+            m.fov = 44.0
+            m.lens = 0.010
+            m.focus = 4.2
+            m.sun_col = vec(2.6, 1.3, 0.55)
+            m.gleam = [1.0, 0.10, on, 0.0]
+            m.dim = vec(0.026, 0.028, 0.036)
+            des_cool(mut m, c, 1.0)
+            m.exposure = 1.0
+            des_redness(mut m, c, on)
+        },
+        408 => {
+            // Along the cable, hand after hand.
+            let hits: [f32; 4] = [0.35, 1.55, 2.60, 3.70]
+            let j = des_jolt(t, 6.0, hits)
+            m.eye = des_in(c, 0.10 + 0.012 * j, 0.52 + 0.016 * des_jolt(t, 7.0, hits), 0.15)
+            m.aim = des_in(c, 0.66, 0.62, -2.4)
+            m.tilt = 0.05 + 0.014 * des_jolt(t, 8.0, hits)
+            m.fov = 30.0
+            m.lens = 0.014
+            m.focus = mix(1.55, 2.6, smooth(2.0, 3.6, t))
+            m.sun_col = vec(1.6, 0.8, 0.35)
+            m.gleam = [0.9, 0.08, 1.0, 0.0]
+            m.dim = vec(0.026, 0.028, 0.036)
+            des_cool(mut m, c, 1.0)
+            m.exposure = 1.0
+            des_redness(mut m, c, 1.0)
+        },
+        _ => {
+            // Slowly toward the light.
+            c.ramp = des_lowering(t)
+            let o = smooth(-14.0, 6.0, c.ramp)
+            m.eye = des_in(c, 0.04 + sway, mix(0.02, 0.16, smooth(0.0, 6.0, t)), mix(1.3, -1.7, smooth(-1.0, 7.0, t)))
+            m.aim = des_in(c, 0.0, -0.12, -8.0)
+            m.fov = 40.0
+            m.lens = 0.006
+            m.focus = 4.0
+            m.sun = des_to(3.14159265 - 0.10, 0.30)
+            let used = smooth(3.2, 5.4, t)
+            m.sun_col = vec(16.0, 11.5, 7.0).scale(mix(1.0, 0.55, used))
+            m.hor = vec(2.6, 2.0, 1.45).lerp(vec(0.85, 0.58, 0.40), used)
+            m.zen = vec(0.85, 0.95, 1.10).lerp(vec(0.22, 0.32, 0.50), used)
+            m.glow = vec(6.0, 4.2, 2.4).lerp(vec(1.6, 0.95, 0.45), used)
+            m.haze = vec(1.7, 1.35, 1.0).lerp(vec(0.62, 0.45, 0.31), used)
+            m.open = mix(1.3, 0.8, used) * o
+            m.mouth = vec(3.4, 2.7, 1.95)
+            m.gleam = [0.30, 0.06, 1.0, 0.0]
+            m.dim = vec(0.030, 0.020, 0.018).lerp(vec(0.10, 0.085, 0.07), o)
+            m.shaft = [mix(0.060, 0.012, used), 0.0, 14.0, 0.0]
+            m.lit = des_in(c, 0.0, -0.4, -4.0)
+            m.air[0] = 0.0006
+            // Blinding at first; then the eye gets used to it, and there are the dunes and the wall.
+            m.exposure = mix(mix(1.05, 0.46, smooth(0.25, 1.0, o)), 0.42, used)
+            m.storm = [-2600.0, 1100.0, 1.0, 1.0]
+            m.storm_b = [0.0, -1.0, 300.0, 1.6]
+            des_redness(mut m, c, 1.0 - 0.6 * o)
+        },
+    }
+    m.craft = c.clone()
+}
+/// The jump light: it stutters once and stays.
+fn des_red(t: f32) -> f32 { if t < 0.45 { 0.0 } else { if t < 0.53 { 0.8 } else { if t < 0.60 { 0.1 } else { 1.0 } } } }
+fn des_redness(mut m: DesTake, c: DesCraft, k: f32) {
+    if k <= 0.0 { return }
+    for s in 0..2u32 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; des_lamp(mut m, des_in(c, 1.40 * g, 0.94, -5.68), 0.10, vec(3.9, 0.30, 0.13).scale(k)); des_lamp(mut m, des_in(c, 0.62 * g, 1.45, 0.4), 0.20, vec(0.62, 0.050, 0.025).scale(k)) }
+    m.shaft[1] = 0.010
+}
+/// Daylight from the round windows, colder than the lamp, along the edges of helmets and shoulders.
+fn des_cool(mut m: DesTake, c: DesCraft, k: f32) { for i in 0..4u32 { des_lamp(mut m, des_in(c, if i % 2 == 0 { 1.72 } else { -1.72 }, 0.62, if i < 2 { -2.65 } else { 0.50 }), 0.22, vec(0.36, 0.48, 0.66).scale(k)) } }
+/// The ramp's angle in degrees as it comes down.
+fn des_lowering(t: f32) -> f32 { mix(-14.0, 9.0, smooth(0.5, 4.7, t)) + 0.7 * std.f32.exp((4.7 - std.f32.max(t, 4.7)) * 5.0) * std.f32.sin((std.f32.max(t, 4.7) - 4.7) * 24.0) }
+
+/// The photograph the rookie holds in shot 403: its middle, the picture facing +z, up +y. It is `DES_PHOTO_SIZE`
+/// across and up. A real portrait goes on this surface: draw it here and leave out `DES_M_PHOTO`.
+pub fn des_photo(t: f32) -> math.Mat4 {
+    let c = des_aloft(403, t)
+    // Blank side up at first; he turns it over.
+    let flip = 3.14159265 * (1.0 - smooth(0.9, 2.1, t)) + 0.05 * des_drift(t * 1.6, 3.0)
+    let lift = 0.035 * std.f32.sin(clamp01((t - 0.9) / 1.2) * 3.14159265)
+    // Its face looks up and back at him; its top points away from him, across the aisle.
+    let n = vec(0.36, 0.93, -0.06).normalize_or_zero()
+    let up = vec(-0.93, 0.36, 0.02)
+    let x = up.cross(n).normalize_or_zero()
+    let y = n.cross(x)
+    c.at.mul(math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, n), vec(0.97 + 0.004 * des_drift(t, 1.0), -0.36 + lift, 0.0))).mul(math.Mat4.from_rotation_z(0.07 + 0.03 * des_drift(t * 1.1, 2.0))).mul(math.Mat4.from_rotation_y(flip))
+}
+
+/// The plane as they leave it, in the shot's own slowed time.
+fn des_leaving(t: f32) -> DesCraft { DesCraft { on: true, at: des_fly(vec(0.0, 640.0 + 0.2 * des_drift(t, 2.0), 0.0 - 60.0 * t), 0.0, 0.03, 0.03 * des_drift(t * 0.8, 1.0)), ramp: 8.0, hold: true, spin: 15.0 } }
+/// When each of them steps off, in the shot's own time.
+pub const DES_LEAPS: [f32; 5] = [0.45, 1.00, 1.60, 2.25, 2.95]
+/// Where a jumper's hips are: running down the ramp, then left behind by the plane and falling.
+pub fn des_jumper(i: u64, t: f32) -> math.Vec3 {
+    let a = t - DES_LEAPS[i]
+    let x = 0.22 * (if i % 2 == 0 { 1.0 } else { -1.0 })
+    if a < 0.0 {
+        let z = -9.9 - a * 3.6
+        let floor_ = if z > DES_HINGE { DES_FLOOR } else { DES_FLOOR + (z - DES_HINGE) * std.f32.tan(8.0 * DEG) }
+        return des_in(des_leaving(t), x, floor_ + 0.90, z)
+    }
+    let off = des_in(des_leaving(DES_LEAPS[i]), x, DES_FLOOR + 0.36, -9.9)
+    let drag: f32 = 0.42
+    // The plane's speed, less their own run aft, eaten by the air; a small hop, and the long drop.
+    off.add(vec(x * 0.8 * a, 0.9 * a - 4.6 * a * a, -56.4 * (1.0 - std.f32.exp(0.0 - drag * a)) / drag))
+}
+
+/// The top of the great dune's crest at a z, found by feeling for it.
+pub fn des_ridge(m: DesTake, z: f32) -> math.Vec3 {
+    let best = vec(0.0, -9.0, z)
+    for i in 0..161u32 { let x = -320.0 + i.to_f32() * 4.0 + DES_RIDGE_X; let h = des_floor(m, x, z); if h > best.y { best = vec(x, h, z) } }
+    for step in [0.5f32, 0.05] { let c = best.x; for i in 0..21u32 { let x = c + (i.to_f32() - 10.0) * step; let h = des_floor(m, x, z); if h > best.y { best = vec(x, h, z) } } }
+    best
+}
+const DES_RIDGE_X: f32 = -470.0
+/// Where the walk in 412 starts: here the crest bends right and comes back.
+const DES_FILE_Z: f32 = 1148.0
+
+/// Late light in the village, the wall already over the roofs.
+fn des_town_take(mut m: DesTake, t: f32) {
+    m.town = true
+    m.flat = DES_TOWN_AT
+    m.flat[1] = -18.0
+    m.dune = [92.0, 6.5, 905.0, 210.0]
+    m.sun = des_to(0.62, 0.30)
+    m.sun_col = vec(5.2, 2.9, 1.25)
+    m.zen = vec(0.205, 0.180, 0.165)
+    m.hor = vec(0.66, 0.43, 0.27)
+    m.glow = vec(1.1, 0.60, 0.25)
+    m.haze = vec(0.48, 0.32, 0.20)
+    m.part[2] = 1.0
+    m.wind = [10.0, 1.0, 1.0, 1.0]
+    m.dust = [0.0055, 0.0, 11.0, 60.0]
+    m.storm = [-620.0 + 18.0 * t, 1050.0, 1.0, 1.0]
+    m.storm_b = [0.0, 1.0, 300.0, 0.62]
+    m.grain = [1100.0, 14.0, 0.40, 0.0035]
+    m.gust = vec(9.0, 0.5, 4.0)
+    m.ao = [0.9, 1.0, 90.0, 0.0]
+    m.exposure = 0.66
+    m.gleam = [0.0, 0.5, 0.0, 0.0]
+}
+
+const DES_FIELD_Y: f32 = 8.0
+/// How far the plane has rolled, t seconds into 417 or 418.
+pub fn des_rolled(shot: u32, t: f32) -> f32 { if shot == 416 { 0.0 } else { if shot == 417 { 0.62 * t * t * smooth(0.3, 1.8, t) } else { 7.4 * t + 0.35 * t * t } } }
+/// The plane on the sand, nose along -z.
+pub fn des_grounded(shot: u32, t: f32) -> DesCraft {
+    let z = -60.0 - des_rolled(shot, t)
+    let v = if shot == 416 { 0.0 } else { std.f32.min(0.6 + des_rolled(shot, t) * 0.12, 1.6) }
+    let bob = 0.022 * v * des_drift(t * 5.2, 2.0) + 0.006 * std.f32.sin(t * 31.0)
+    DesCraft { on: true, at: des_fly(vec(0.0, DES_FIELD_Y - DES_WHEELS - 0.13 + bob, z), 0.0, 0.004 * v * des_drift(t * 4.1, 3.0), 0.006 * v * des_drift(t * 3.6, 5.0)), ramp: if shot == 416 { 20.8 } else { mix(20.0, 16.5, smooth(0.0, 2.0, if shot == 418 { t + 2.0 } else { t })) }, wheels: true, hold: true, spin: 15.0, rolled: des_rolled(shot, t) }
+}
+/// Out on the flat beside the village as the storm arrives.
+fn des_field_take(shot: u32, t: f32, mut m: DesTake) {
+    let c = des_grounded(shot, t)
+    m.craft = c.clone()
+    m.flat = [0.0, -70.0, 60.0, DES_FIELD_Y]
+    m.flat_b = [3.4, 1.0, 0.0, 0.0]
+    m.dune = [92.0, 6.5, 1800.0, 900.0]
+    m.sun = des_to(-0.85, 0.26)
+    m.sun_col = vec(3.6, 1.85, 0.75)
+    m.zen = vec(0.155, 0.145, 0.150)
+    m.hor = vec(0.56, 0.335, 0.185)
+    m.glow = vec(0.95, 0.48, 0.18)
+    m.haze = vec(0.40, 0.245, 0.135)
+    m.dust = [0.013, 0.0, 17.0, 50.0]
+    m.wind = [17.0, 1.4, 1.0, 0.0]
+    m.gust = vec(17.0, 0.6, -9.0)
+    m.ao = [0.9, 1.0, 70.0, 0.0]
+    m.dim = vec(0.0, 0.0, 0.0)
+    m.gleam = [0.5, 0.8, 0.0, if std.f32.fract(t * 0.9) < 0.12 { 1.0 } else { 0.05 }]
+    m.mouth = vec(1.25, 0.80, 0.48)
+    m.open = 0.7
+    m.bolt = des_bolt(416, t)
+    for i in 0..2u32 { des_lamp(mut m, des_in(c, if i == 0 { 0.6 } else { -0.6 }, 1.45, -5.6 + 3.6 * i.to_f32()), 0.20, vec(1.5, 1.25, 0.85)) }
+    m.exposure = 0.82
+    match shot {
+        416 => {
+            // Beside the ramp, looking back the way they must come.
+            m.storm = [-190.0 + 21.0 * t, 1050.0, 1.0, 1.0]
+            m.storm_b = [0.0, -1.0, 200.0, 0.60]
+            m.eye = vec(mix(5.4, 4.6, smooth(0.0, 6.0, t)), DES_FIELD_Y + mix(1.05, 1.35, smooth(0.0, 6.0, t)) + 0.02 * des_drift(t * 2.0, 2.0), -54.5)
+            m.aim = vec(-0.6, DES_FIELD_Y + 3.0, -26.0)
+            m.fov = 46.0
+            m.near = 0.12
+            m.lens = 0.006
+            m.focus = mix(18.0, 9.0, smooth(1.0, 6.0, t))
+            m.lit = vec(0.0, DES_FIELD_Y + 1.0, -45.0)
+            m.reach = 26.0
+            m.grain = [2600.0, 16.0, 0.55, 0.0040]
+        },
+        417 => {
+            // Down by the wheels as they bite and begin to turn.
+            let z = -60.0 - des_rolled(shot, t)
+            m.storm = [-10.0 + 20.0 * t, 1050.0, 1.0, 1.0]
+            m.storm_b = [0.0, -1.0, 200.0, 0.50]
+            m.eye = vec(mix(4.7, 5.6, smooth(1.0, 6.0, t)), DES_FIELD_Y + mix(0.38, 0.75, smooth(2.0, 6.0, t)) + 0.012 * des_drift(t * 6.0, 1.0), -67.2 - 0.12 * des_rolled(shot, t))
+            m.aim = vec(1.7, DES_FIELD_Y + mix(1.0, 1.7, smooth(1.0, 6.0, t)), mix(z - 1.4, z + 2.5, smooth(3.0, 6.0, t)))
+            m.fov = 42.0
+            m.near = 0.12
+            m.lens = 0.008
+            m.focus = m.eye.sub(vec(2.3, DES_FIELD_Y + 0.7, z - 1.0)).length()
+            m.lit = vec(0.0, DES_FIELD_Y + 1.0, z)
+            m.reach = 24.0
+            m.exposure = 0.95
+            m.grain = [2600.0, 14.0, 0.55, 0.0040]
+        },
+        _ => {
+            // Running behind the last man, with him, toward the hand.
+            let k = smooth(0.0, 5.6, t)
+            m.storm = [-95.0 - 7.4 * t, 1050.0, 1.0, 0.0]
+            // Wide, then low at his heels, then the two hands.
+            let a = smooth(0.2, 2.5, t)
+            let b = smooth(2.9, 5.2, t)
+            let hand = des_in(c, 0.0, -1.58, -10.45)
+            let sway = vec(0.03 * des_drift(t * 5.0, 1.0), 0.035 * des_drift(t * 6.3, 2.0), 0.0)
+            let one = des_in(c, -5.6, -0.2, -17.6)
+            let two = des_in(c, -2.3, -2.25, -14.2)
+            let three = des_in(c, -1.55, -1.42, -11.55)
+            m.eye = one.lerp(two, a).lerp(three, b).add(sway.scale(1.0 - 0.5 * b))
+            m.aim = des_in(c, 0.0, -0.75, -9.6).lerp(des_in(c, 0.0, -1.25, -10.6), a).lerp(hand, b)
+            m.tilt = 0.02 * des_drift(t * 4.0, 3.0)
+            m.fov = mix(mix(40.0, 38.0, a), 27.0, b)
+            m.near = 0.08
+            m.lens = 0.012
+            let _ = k
+            m.focus = m.aim.sub(m.eye).length()
+            m.lit = des_in(c, 0.0, -1.5, -9.0)
+            m.reach = 16.0
+            m.dust[0] = 0.026
+            m.grain = [3200.0, 11.0, 0.60, 0.0038]
+            m.exposure = 0.85
+        },
+    }
+}
+
+/// Everyone in a shot, for whoever draws the people.
+pub fn des_cast(shot: u32, t: f32) -> Vec<DesPerson> {
+    let all: Vec<DesPerson> = []
+    match shot {
+        402 | 403 | 404 | 407 => {
+            // Two rows of eight, facing each other. The rookie sits third on the left side (+x); the captain across from him.
+            let c = des_aloft(shot, t)
+            for i in 0..16u32 {
+                let left = i < 8
+                let g: f32 = if left { 1.0 } else { -1.0 }
+                let z = -2.45 + (i % 8u32).to_f32() * 0.82 + 0.05 * (rand(i + 7) - 0.5)
+                let seat = c.at.mul(math.Mat4.from_translation(vec(1.44 * g, DES_BENCH, z))).mul(math.Mat4.from_rotation_y(-1.5707963 * g))
+                let p = DesPerson { id: i, at: seat, does: DES_SITS, phase: t, tall: 1.70 + 0.14 * rand(i + 21), inside: true, helmet: true }
+                if i == 3 { p.who = DES_ROOKIE; p.tall = 1.74; p.helmet = shot == 407; p.look = des_in(c, -1.30, 0.0, 0.0); p.turns = if shot == 402 { 0.85 * smooth(0.2, 0.9, t) } else { 0.7 }; if shot == 402 { p.speaks = t - 1.0 } }
+                if i == 11 {
+                    p.who = DES_CAPTAIN
+                    p.tall = 1.82
+                    p.helmet = shot == 407
+                    p.look = des_in(c, 1.30, -0.05, 0.0)
+                    p.turns = 0.8
+                    if shot == 404 { p.bent = 0.46 * smooth(0.0, 1.5, t); p.speaks = t - 0.5 }
+                    if shot == 402 { p.bent = 0.10; p.turns = 0.8 * smooth(1.6, 2.6, t) }
+                }
+                if shot == 403 && i == 3 {
+                    // Both hands on the photograph's lower corners.
+                    let q = des_photo(t)
+                    let l = des_in(c, 1.050, -0.415, 0.088)
+                    let r = des_in(c, 1.050, -0.415, -0.088)
+                    let _ = q
+                    p.left = [l.x, l.y, l.z, 1.0]
+                    p.right = [r.x, r.y, r.z, 1.0]
+                    p.bent = 0.12
+                    p.look = q.transform_point3(vec(0.0, 0.0, 0.0))
+                    p.turns = 1.0
+                }
+                if shot == 407 { p.rise = smooth(0.0, 1.0, (t - 0.95 - 0.8 * rand(i + 33)) / 1.25); p.pack = true; p.look = des_in(c, 0.0, 0.0, -9.0); p.turns = 0.75 * smooth(0.6, 1.4, t) }
+                if shot == 403 && (i == 2 || i == 4) { p.at = seat.mul(math.Mat4.from_translation(vec(0.0, 0.0, -0.04))) }
+                all.push(p)
+            }
+        },
+        405 => {
+            let c = des_aloft(shot, t)
+            for s in 0..2u32 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let p = DesPerson { who: if s == 0 { DES_PILOT } else { DES_COPILOT }, id: 40 + s, at: c.at.mul(math.Mat4.from_translation(vec(0.72 * g, -0.45, 10.34))), does: DES_SITS, phase: t, tall: 1.76, inside: false }
+                let l = des_in(c, (0.72 * g) + 0.18, -0.10, 11.04)
+                let r = des_in(c, (0.72 * g) - 0.18, -0.10, 11.04)
+                p.left = [l.x, l.y, l.z, 1.0]
+                p.right = [r.x, r.y, r.z, 1.0]
+                p.look = des_in(c, 0.5, 0.7, 30.0)
+                p.turns = 0.6
+                // He glances across as he speaks, so that we see his face.
+                if s == 0 { p.speaks = t - 0.5; p.look = des_in(c, 0.5, 0.7, 30.0).lerp(des_in(c, -0.9, 0.45, 10.0), smooth(0.4, 0.9, t) * (1.0 - smooth(3.2, 3.9, t))); p.turns = 0.9 }
+                all.push(p)
+            }
+        },
+        408 | 409 => {
+            // On their feet in two lines, facing the ramp, a hand on the strap above.
+            let c = des_aloft(shot, t)
+            if shot == 409 { c.ramp = des_lowering(t) }
+            for i in 0..12u32 {
+                let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+                let z = -4.6 + (i / 2u32).to_f32() * 0.92 + 0.12 * rand(i + 3)
+                if shot == 409 && z > -2.3 { continue }
+                let j = 0.03 * des_jolt(t, i.to_f32(), [0.35, 1.55, 2.60, 3.70])
+                let p = DesPerson { id: i, at: c.at.mul(math.Mat4.from_translation(vec(0.52 * g + (if shot == 408 { j } else { 0.0 }), DES_FLOOR, z))).mul(math.Mat4.from_rotation_y(3.14159265)), does: DES_STANDS, phase: t, tall: 1.70 + 0.14 * rand(i + 21), inside: true, pack: true }
+                let h = des_strap_end(c, i, t)
+                if g > 0.0 { p.right = [h.x, h.y, h.z, 1.0] } else { p.left = [h.x, h.y, h.z, 1.0] }
+                if i == 0 { p.who = DES_CAPTAIN; p.tall = 1.82 }
+                if i == 2 { p.who = DES_ROOKIE; p.tall = 1.74 }
+                all.push(p)
+            }
+        },
+        410 => {
+            for i in 0..5u64 {
+                let a = t - DES_LEAPS[i]
+                let c = des_leaving(t)
+                let p = DesPerson { who: if i == 0 { DES_CAPTAIN } else { if i == 1 { DES_ROOKIE } else { DES_SOLDIER } }, id: i.to_u32() + 1, phase: t, tall: 1.78, pack: true }
+                let hip = des_jumper(i, t)
+                if a < 0.0 {
+                    p.does = if a > -1.6 { DES_RUNS } else { DES_STANDS }
+                    p.phase = a * 1.35
+                    p.inside = false
+                    let z = c.at.try_inverse()
+                    let _ = z
+                    p.at = math.Mat4.from_translation(hip.sub(vec(0.0, 0.90, 0.0))).mul(math.Mat4.from_rotation_y(0.0))
+                } else {
+                    // Out of the door upright, then the air lays them flat.
+                    p.does = DES_FALLS
+                    let flat_ = smooth(0.0, 0.9, a)
+                    p.at = math.Mat4.from_translation(hip).mul(des_turn(mix(-1.05, 0.10 + 0.10 * std.f32.sin(a * 2.0 + i.to_f32()), flat_), 0.35 * (rand(i.to_u32() + 60) - 0.5) * a, 0.16 * std.f32.sin(a * 1.7 + i.to_f32() * 2.0)))
+                }
+                all.push(p)
+            }
+        },
+        411 => {
+            for i in 0..9u64 {
+                let p = DesPerson { id: i.to_u32() + 1, at: des_canopy(i, t), does: DES_HANGS, phase: t, tall: 1.78, pack: false }
+                if i == 0 { p.who = DES_CAPTAIN }
+                if i == 1 { p.who = DES_ROOKIE }
+                all.push(p)
+            }
+        },
+        412 => {
+            let m = des_take(412, 0.0)
+            for i in 0..9u32 {
+                // The last man starts beside the lens; the others are strung out ahead of him.
+                let z = des_file(i, t)
+                let a = des_ridge(m, z)
+                let b = des_ridge(m, z - 1.2)
+                let d = b.sub(a)
+                all.push(DesPerson { who: if i == 0 { DES_ROOKIE } else { if i == 8 { DES_CAPTAIN } else { DES_SOLDIER } }, id: i, at: math.Mat4.from_translation(vec(a.x - 0.10 + 0.22 * (rand(i + 50) - 0.5), a.y - 0.075 - 0.02 * rand(i + 51), z)).mul(math.Mat4.from_rotation_y(std.f32.atan2(d.x, d.z))), does: DES_WALKS, phase: t * 0.80 + i.to_f32() * 0.37, tall: 1.72 + 0.10 * rand(i + 5), pack: true, bent: 0.10 })
+            }
+        },
+        415 => {
+            // The doctor kneels among the children; more people behind her, down to the end of the room.
+            let eye = des_take(415, t).eye
+            let hand = vec(-0.20, 0.62, -1.02)
+            all.push(DesPerson { who: DES_DOCTOR, id: 0, at: math.Mat4.from_translation(vec(0.08, 0.03, -1.30)).mul(math.Mat4.from_rotation_y(0.10)), does: DES_KNEELS, phase: t, tall: 1.66, look: vec(0.42, 1.06, 0.30), turns: 1.0, left: [0.42, 0.55, -1.00, 1.0], right: [hand.x, hand.y, hand.z, 1.0], speaks: t - 0.4, helmet: false })
+            let kids: [[f32; 4]; 4] = [[-0.34, -1.12, 0.35, 1.16], [0.54, -1.10, -0.30, 1.05], [0.86, -1.62, -0.35, 1.28], [-0.66, -1.72, 0.45, 1.24]]
+            for i in 0..4u32 { let k = kids[i.to_u64()]; all.push(DesPerson { who: DES_CHILD, id: i, at: math.Mat4.from_translation(vec(k[0], 0.03, k[1])).mul(math.Mat4.from_rotation_y(k[2])), does: DES_SETTLES, phase: t, tall: k[3], look: eye, turns: 0.9, helmet: false }) }
+            for i in 0..7u32 { all.push(DesPerson { who: DES_VILLAGER, id: i + 10, at: math.Mat4.from_translation(vec(-1.75 + 0.58 * i.to_f32(), 0.03, -2.45 + 0.22 * rand(i + 4))).mul(math.Mat4.from_rotation_y(0.5 * (rand(i + 14) - 0.5))), does: DES_SETTLES, phase: t, tall: 1.58 + 0.18 * rand(i + 24), look: eye, turns: 0.6, helmet: false }) }
+            // The captain, on one knee with his back to us, comes into the edge of the picture.
+            let k = smooth(3.9, 4.9, t)
+            all.push(DesPerson { who: DES_CAPTAIN, id: 0, at: math.Mat4.from_translation(vec(mix(1.05, 0.46, k), 0.03, mix(0.05, -0.26, k))).mul(math.Mat4.from_rotation_y(3.14159265 + 0.62)), does: DES_KNEELS, phase: t, tall: 1.82, look: vec(0.08, 0.95, -1.25), turns: 1.0, helmet: false, speaks: t - 5.0 })
+        },
+        416 => {
+            // A chain of hands: a soldier, then the people of the village, a child between each two, the doctor, the captain last.
+            for i in 0..15u32 {
+                let z = -48.5 + 2.6 + 0.92 * i.to_f32() - 2.65 * (t - 1.2)
+                let x = 0.45 * std.f32.sin(z * 0.21) + 0.22 * (rand(i + 3) - 0.5)
+                let child = i % 3 == 2
+                let who = if i == 0 { DES_ROOKIE } else { if i == 14 { DES_CAPTAIN } else { if i == 7 { DES_DOCTOR } else { if child { DES_CHILD } else { DES_VILLAGER } } } }
+                // Up the ramp, or on the sand.
+                let c = des_grounded(shot, t)
+                let foot = c.at.z_axis.z
+                let _ = foot
+                let y = des_deck_at(c, z)
+                let p = DesPerson { who, id: i, at: math.Mat4.from_translation(vec(x, y, z)).mul(math.Mat4.from_rotation_y(3.14159265 + 0.09 * std.f32.cos(z * 0.21))), does: DES_RUNS, phase: t * 1.42 + i.to_f32() * 0.41, tall: if child { 1.12 + 0.2 * rand(i + 5) } else { 1.62 + 0.2 * rand(i + 6) }, helmet: who <= DES_SOLDIER, inside: z < -52.0 }
+                // Hands: the one ahead, and the one behind, meet half way.
+                let low: f32 = 0.80
+                if i > 0 { p.left = [x + 0.10, y + low, z - 0.46, 0.92] }
+                if i < 14 { p.right = [x - 0.10, y + low, z + 0.46, 0.92] }
+                all.push(p)
+            }
+            // One at the foot of the ramp, waving them in.
+            let w = vec(1.55, DES_FIELD_Y + 1.75 + 0.25 * std.f32.sin(t * 6.0), -48.2)
+            all.push(DesPerson { who: DES_SOLDIER, id: 21, at: math.Mat4.from_translation(vec(1.9, DES_FIELD_Y, -48.8)).mul(math.Mat4.from_rotation_y(-0.35)), does: DES_STANDS, phase: t, bent: 0.10, left: [w.x + 0.5, w.y, w.z, 0.9] })
+        },
+        417 | 418 => {
+            let c = des_grounded(shot, t)
+            let edge = -9.35
+            let q = des_ramp(c).mul(math.Mat4.from_translation(vec(0.30, 0.0, edge - DES_HINGE))).mul(math.Mat4.from_rotation_y(3.14159265)).mul(math.Mat4.from_rotation_x((0.0 - c.ramp) * DEG))
+            if shot == 418 {
+                // The captain runs after us; the rookie kneels at the ramp's lip and reaches.
+                let near = smooth(0.4, 5.0, t)
+                let man = vec(mix(-0.50, -0.28, near), 0.0, mix(-13.1, -11.02, near))
+                let foot = des_in(c, man.x, 0.0, man.z)
+                let shake = vec(0.02 * des_drift(t * 7.0, 1.0), 0.03 * des_drift(t * 6.0, 2.0), 0.0)
+                let hr = des_in(c, 0.02, mix(-1.62, -1.55, near), mix(-10.20, -10.35, near)).add(shake)
+                let gap = mix(0.62, 0.02, smooth(1.5, 5.3, t))
+                let hc = hr.add(c.at.transform_vector3(vec(-0.03, -0.06, 0.0 - gap)))
+                all.push(DesPerson { who: DES_ROOKIE, id: 3, at: q, does: DES_KNEELS, phase: t, tall: 1.74, bent: 0.42, look: des_in(c, -0.55, -0.95, -12.2), turns: 0.95, right: [hr.x, hr.y, hr.z, 1.0], left: [0.0, 0.0, 0.0, 0.0], speaks: t - 1.5, inside: false })
+                all.push(DesPerson { who: DES_CAPTAIN, id: 0, at: math.Mat4.from_translation(vec(foot.x, DES_FIELD_Y, foot.z)).mul(math.Mat4.from_rotation_y(3.14159265 - 0.10)), does: DES_RUNS, phase: t * 1.50, tall: 1.82, look: hr, turns: 0.9, right: [hc.x, hc.y, hc.z, 0.95 * smooth(0.6, 1.6, t)], helmet: true })
+            }
+            // Those already aboard, sitting on the floor of the hold and holding on.
+            for i in 0..10u32 { let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }; all.push(DesPerson { who: if i == 3 { DES_DOCTOR } else { if i % 5 == 2 { DES_CHILD } else { DES_VILLAGER } }, id: i + 60, at: c.at.mul(math.Mat4.from_translation(vec(1.40 * g, DES_BENCH, -4.75 + 0.88 * (i / 2u32).to_f32() + 0.12 * rand(i + 2)))).mul(math.Mat4.from_rotation_y(-1.5707963 * g - 0.5 * g * rand(i + 8))), does: DES_SITS, phase: t, tall: if i % 5 == 2 { 1.25 } else { 1.60 + 0.16 * rand(i + 3) }, look: des_in(c, 0.0, -1.0, -11.0), turns: 0.75, inside: true, helmet: false }) }
+            for i in 0..8u32 { let x = -1.0 + (i % 4u32).to_f32() * 0.66 + 0.10 * rand(i); let z = -3.6 + (i / 4u32).to_f32() * 0.85; all.push(DesPerson { who: if i == 1 { DES_DOCTOR } else { if i % 3 == 2 { DES_CHILD } else { DES_VILLAGER } }, id: i + 30, at: c.at.mul(math.Mat4.from_translation(vec(x, DES_FLOOR, z))).mul(math.Mat4.from_rotation_y(3.14159265 + 0.4 * (rand(i + 9) - 0.5))), does: DES_SETTLES, phase: t, tall: if i % 3 == 2 { 1.2 } else { 1.65 }, inside: true, helmet: false }) }
+        },
+        _ => {},
+    }
+    all
+}
+/// The height of what is underfoot along the middle of the plane on the ground: sand, ramp, or the hold's floor.
+fn des_deck_at(c: DesCraft, z: f32) -> f32 {
+    let hinge = des_in(c, 0.0, DES_FLOOR, DES_HINGE)
+    let end = des_ramp(c).transform_point3(vec(0.0, 0.0, -4.2))
+    if z <= hinge.z { return hinge.y }
+    if z < end.z { return mix(hinge.y, end.y, (z - hinge.z) / (end.z - hinge.z)) }
+    mix(end.y, DES_FIELD_Y, smooth(0.0, 0.4, z - end.z))
+}
+/// The end of the strap that hangs over the i-th of those standing in the hold.
+pub fn des_strap_end(c: DesCraft, i: u32, t: f32) -> math.Vec3 { des_strap_at(c, i, t).transform_point3(vec(0.0, -0.97, 0.0)) }
+fn des_strap_at(c: DesCraft, i: u32, t: f32) -> math.Mat4 {
+    let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+    let z = -4.6 + (i / 2u32).to_f32() * 0.92 - 0.22 + 0.12 * rand(i + 3)
+    let hits: [f32; 4] = [0.35, 1.55, 2.60, 3.70]
+    let s = 0.10 * des_jolt(t - 0.03 * i.to_f32(), 4.0 + 0.3 * i.to_f32(), hits)
+    c.at.mul(math.Mat4.from_translation(vec(0.78 * g, 1.20, z))).mul(des_turn(0.12 + 0.6 * s, 1.35 + rand(i) * 0.5, 0.05 * g + s)).mul(math.Mat4.from_scale(vec(1.0, 0.60, 1.0)))
+}
+
+/// Where the i-th canopy's jumper hangs: y along the lines, turning and swinging a little as it sinks.
+pub fn des_canopy(i: u64, t: f32) -> math.Mat4 {
+    // One close to us, the rest strung out on a slant toward the storm.
+    let all: [f32; 36] = [
+        -6.4, -4.6, -15.5, 0.4,
+        3.6, -6.8, -33.0, 1.7,
+        -9.0, 6.0, -52.0, 2.9,
+        15.0, -11.0, -58.0, 4.0,
+        29.0, -4.0, -82.0, 5.2,
+        34.0, -24.0, -112.0, 0.9,
+        62.0, -16.0, -146.0, 2.2,
+        74.0, -44.0, -190.0, 3.3,
+        118.0, -42.0, -250.0, 4.6,
+    ]
+    let k = i * 4
+    let j = all[k + 3]
+    math.Mat4.from_translation(DES_DROP.add(vec(all[k] + 1.3 * t, 250.0 + all[k + 1] - (4.4 + 0.5 * std.f32.sin(j * 3.0)) * t, all[k + 2]))).mul(des_turn(0.10 * std.f32.sin(t * 1.15 + j), j + 0.05 * t, 0.12 * std.f32.sin(t * 1.0 + j * 2.0)))
+}
+
+/// Things beyond the plane, the village and the people.
+fn des_extras(m: DesTake, shot: u32, t: f32, mut all: Vec<DesThing>) {
+    if shot == 403 { let p = des_one(DES_M_PHOTO, des_photo(t)); p.inside = true; all.push(p) }
+    if shot == 408 || shot == 409 || shot == 407 {
+        let v: Vec<f32> = []
+        for i in 0..12u32 { place(mut v, des_strap_at(m.craft, i, t)) }
+        all.push(DesThing { mesh: DES_M_STRAP, inside: true, at: v })
+    }
+    if shot == 411 { let v: Vec<f32> = []; for i in 0..9u64 { place(mut v, des_canopy(i, t)) }; all.push(DesThing { mesh: DES_M_CHUTE, at: v }) }
+}
+
+/// The i-th walker's z on the ridge in 412: never quite evenly spaced.
+fn des_file(i: u32, t: f32) -> f32 { DES_FILE_Z - 2.3 - 1.15 * t - (if i == 0 { 0.0 } else { 2.0 + 2.3 * i.to_f32() + 1.9 * rand(i + 61) + (if i > 4 { 2.6 } else { 0.0 }) }) }
+/// Marks on the sand, four numbers each: x, z, reach, strength of shade; a footprint's strength is below 0, a rut's is -2 (x, from z, to z).
+fn des_blobs(m: DesTake, shot: u32, t: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if shot == 412 || shot == 416 || shot == 418 { for p in des_cast(shot, t) { if out.len() < 60 && !p.inside { let q = p.at.transform_point3(vec(0.0, 0.0, 0.0)); for x in [q.x, q.z, 0.38, 0.55] { out.push(x) } } } }
+    if shot == 412 {
+        // Those ahead have left their prints, and the last man adds his own.
+        let last = des_file(0, t)
+        for i in 0..44u32 {
+            let z = DES_FILE_Z - 0.37 * i.to_f32() + 0.10 * rand(i + 5)
+            let q = des_ridge(m, z)
+            let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+            for x in [q.x - 0.08 + 0.15 * g + 0.10 * (rand(i + 31) - 0.5), z, 0.115, if z > last { -1.35 } else { -1.05 }] { out.push(x) }
+        }
+    }
+    if m.craft.wheels {
+        for s in 0..2u32 {
+            let g: f32 = if s == 0 { 2.3 } else { -2.3 }
+            for z in [1.75f32, 0.1] { let q = m.craft.at.transform_point3(vec(g, 0.0, z)); for x in [q.x, q.z, 0.62, 0.92] { out.push(x) } }
+            // The plane came in along the same line, and leaves by it.
+            let q = m.craft.at.transform_point3(vec(g, 0.0, 1.9))
+            for x in [q.x, 40.0, q.z, -2.0] { out.push(x) }
+        }
+        let q = m.craft.at.transform_point3(vec(0.0, 0.0, 10.5))
+        for x in [q.x + 0.34, 40.0, q.z, -2.0] { out.push(x) }
+        for x in [q.x - 0.34, 40.0, q.z, -2.0] { out.push(x) }
+    }
+    while out.len() < 256 { out.push(0.0) }
+    out
+}
+
+/// Sand thrown up: place, size, thickness for each puff.
+fn des_puffs(m: DesTake, shot: u32, t: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if shot == 412 {
+        for p in des_cast(412, t) {
+            // A little sand slides off at every step.
+            for s in 0..2u32 {
+                let u = p.phase + 0.5 * s.to_f32()
+                let age = std.f32.fract(u) / 0.80
+                if p.id > 5 { continue }
+                let back = p.at.transform_point3(vec(0.10 - 0.2 * s.to_f32(), 0.05, 0.36)).sub(vec(0.0, 0.0, -1.15 * age))
+                des_puff(mut out, back.add(vec(0.9 * age, 0.12 * age, 0.0)), 0.10 + 0.34 * age, 0.36 * (1.0 - smooth(0.2, 1.0, age)) * smooth(0.0, 0.08, age))
+            }
+        }
+    }
+    if shot == 416 {
+        for i in 0..40u32 {
+            let age = std.f32.fract(t * 0.9 + rand(i)) 
+            let c = i % 15u32
+            let z = -48.5 + 2.6 + 0.92 * c.to_f32() - 2.65 * (t - age / 0.9 - 1.2)
+            if z < -49.6 { continue }
+            des_puff(mut out, vec(0.45 * std.f32.sin(z * 0.21) + 2.2 * age * age, DES_FIELD_Y + 0.12 + 0.35 * age, z), 0.22 + 0.9 * age, 0.34 * (1.0 - age) * smooth(0.0, 0.1, age))
+        }
+    }
+    if shot == 416 || shot == 417 || shot == 418 {
+        // The propellers blow a long low cloud back under the tail.
+        for i in 0..46u32 {
+            let life: f32 = 1.5
+            let u = t / life + rand(i + 70)
+            let age = std.f32.fract(u)
+            let n = std.f32.floor(u).to_u32() + 40
+            let born = des_rolled(shot, std.f32.max(t - age * life, 0.0))
+            let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+            des_puff(mut out, vec((5.0 + 6.0 * rand(i * 3 + n)) * g + 3.0 * age, DES_FIELD_Y + 0.2 + 1.6 * age * rand(i + n * 5), -64.0 - born + 30.0 * age + 4.0 * rand(i + n)), 0.9 + 3.6 * age, 0.30 * smooth(0.0, 0.15, age) * (1.0 - smooth(0.45, 1.0, age)))
+        }
+    }
+    if shot == 417 || shot == 418 {
+        // What the wheels throw back.
+        for i in 0..110u32 {
+            let life = 0.75 + 0.5 * rand(i + 9)
+            let u = t / life + rand(i + 170)
+            let age = std.f32.fract(u)
+            let n = std.f32.floor(u).to_u32() + 40
+            let at = std.f32.max(t - age * life, 0.0)
+            let v = (des_rolled(shot, at + 0.05) - des_rolled(shot, at)) / 0.05
+            let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+            let wz = if i % 4 < 2 { 1.75 } else { 0.10 }
+            let a = age * life
+            let s = clamp01(v / 6.0)
+            des_puff(mut out, vec(2.3 * g + (rand(i + n) - 0.3) * 1.2 * a * g + 1.5 * a * a, DES_FIELD_Y + 0.10 + (0.5 + 2.4 * s * rand(i * 7 + n)) * a * 1.4 - 2.2 * a * a * 0.5, -60.0 - des_rolled(shot, at) - wz + 0.5 + (1.0 + 4.0 * s * rand(i * 5 + n)) * a), 0.14 + 0.95 * a, (0.16 + 0.42 * s) * smooth(0.0, 0.06, age) * (1.0 - smooth(0.35, 1.0, age)))
+        }
+    }
+    if shot == 413 {
+        // Sand lifted off the sill whenever the door slams.
+        let d = des_doorway().transform_point3(vec(0.6, 0.05, 0.2))
+        let u = std.f32.fract((t + 0.55) / 2.7) * 2.7 - 2.7 * 0.80
+        if u > 0.0 || u < -1.6 { let a = if u > 0.0 { u } else { u + 2.7 }; for i in 0..6u32 { des_puff(mut out, d.add(vec(0.5 * a * rand(i + 2) + 0.1, 0.3 * a * rand(i + 5), (i.to_f32() - 2.5) * 0.2)), 0.12 + 0.5 * a, 0.30 * (1.0 - smooth(0.0, 1.1, a))) } }
+    }
+    let _ = m
+    out
+}
+fn des_puff(mut out: Vec<f32>, p: math.Vec3, size: f32, thick: f32) { for x in [p.x, p.y, p.z, size, thick] { out.push(x) } }

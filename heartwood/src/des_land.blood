@@ -1,0 +1,193 @@
+namespace wood
+
+// The desert's ground, sky and air. The dunes are not a picture of dunes: wind blows along +x, climbs the long
+// side, and drops its sand over a crest onto a slope as steep as sand can lie. Three sizes of them ride on
+// each other. The same sums are done here for cameras and feet as in the shader for the picture.
+
+/// Shared by everything outdoors and in.
+const DES_COMMON: str = r#"
+uniform vec3 uEye,uCF,uCR,uCU,uSun,uSunC,uZen,uHor,uGlow,uHaze,uGround; uniform vec4 uSkyA,uAir,uDust,uDune,uFlat,uFlatB,uWindA,uStorm,uStormB,uBolt,uKeyP,uPart; uniform vec2 uSize; uniform float uTime,uJit;
+uniform sampler3D uNoise; uniform sampler2DShadow uShade; uniform mat4 uShadeM,uProj;
+const float PI=3.14159265;
+vec4 nz(vec3 p){ return textureLod(uNoise,p,0.); }
+float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+// Even noise over the picture, different for every exposure.
+float dith(){ return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy)+uJit*5.588238,vec2(.06711056,.00583715)))); }
+float sq(float x){ return x*x; }
+float mask(float a,float b,float x){ float t=clamp((x-a)/(b-a),0.,1.); return t*t*(3.-2.*t); }
+// How much of the key light gets past the solid things.
+float shaded(vec3 p,vec3 n,float soft){
+  vec4 h=uShadeM*vec4(p+n*uPart.w,1.); if(h.w<=0.) return 1.; vec3 a=h.xyz/h.w*.5+.5; vec2 e=abs(a.xy-.5); if(max(e.x,e.y)>.495) return 1.; a.z=min(a.z,.99995)-.00012;
+  float v=0.,r=soft/float(textureSize(uShade,0).x),j=dith()*6.2832; for(int i=0;i<6;i++){ float q=j+float(i)*2.39996; v+=textureLod(uShade,vec3(a.xy+vec2(cos(q),sin(q))*r*sqrt((float(i)+.5)/6.),a.z),0.); } return mix(v/6.,1.,smoothstep(.42,.495,max(e.x,e.y)));
+}
+// The air between the eye and a point t metres off: thin and clear near by, thick and lit by the sun far away.
+vec4 airTo(vec3 d,float t){
+  float y=d.y/uAir.y; float s=abs(y*t)<1e-3?t:(1.-exp(-clamp(y*t,-30.,30.)))/y; float od=uAir.x*exp(-max(uEye.y-uAir.w,-20.)/uAir.y)*s;
+  float m=max(dot(d,uSun),0.); vec3 c=mix(uHaze,uGlow,uAir.z*(.35*pow(m,3.)+.65*pow(m,14.)));
+  float a=exp(-od);
+  // Blown sand, in sheets that travel with the wind.
+  if(uDust.x>0.){ float q=min(t,uDust.w*3.); vec3 p=uEye+d*q*.5; p.x-=uTime*uDust.z; float g=nz(p*vec3(.0070,.013,.012)).r*.6+nz(p*vec3(.021,.040,.036)+.3).r*.4; float b=exp(-uDust.x*t*(.35+1.45*g*g*2.)); vec3 dc=mix(uGround,uGlow,.55*pow(m,3.))*(.55+.9*g); c=mix(dc,c,(1.-a)/max(2.-a-b,1e-3)); a*=b; }
+  return vec4(c*(1.-a),a);
+}
+"#
+
+/// The shape of the ground.
+const DES_LAND: str = r#"
+float swell(float f){ if(f<.70){ float s=f/.70; return s*s*(1.75-.75*s); } float t=(f-.70)/.30; return (1.-t)*(1.-.30*t); }
+// Metres: height. k: share of the way down the steep side (below 0, up the long side), height of the crest here, metres past the crest, how freely small dunes may ride.
+float land(vec2 g,bool fine,out vec4 k){
+  vec2 p=g+uDune.zw,q=p/640.;
+  float w=.40*sin(q.y*1.7+.9*sin(q.x*.61+q.y*.37)+.4)+.17*sin(q.y*3.9+q.x*1.3+2.1)+.055*sin(q.y*9.1-q.x*2.3+.7)+.014*sin(q.y*23.+q.x*5.)+(.5+.5*sin(q.y*13.7+q.x*5.))*(.0024*sin(q.y*97.+q.x*31.+2.*sin(q.y*37.))+.0007*sin(q.y*263.+q.x*71.));
+  float u=q.x+w,id=floor(u),f=u-id,a=mix(.36,1.,.5+.5*sin(id*2.39+q.y*1.15+1.7*sin(id*1.3+q.y*.4)));
+  vec2 r=vec2(p.x*.86+p.y*.51,p.y*.86-p.x*.51)/470.;
+  float w2=.36*sin(r.y*1.9+1.1*sin(r.x*.53-r.y*.41)+1.9)+.15*sin(r.y*4.7-r.x*1.1+.3)+.045*sin(r.y*10.3+r.x*2.9);
+  float u2=r.x+w2,i2=floor(u2),f2=u2-i2,a2=.70*mix(.25,1.,.5+.5*sin(i2*1.93+r.y*1.31+1.1*sin(i2*2.1-r.y*.5)));
+  float A=a*swell(f),B=a2*swell(f2); float len=640.; if(B>A){ A=B; a=a2; f=f2; len=470.; }
+  float s=(f-.70)/.30; k.x=s; k.y=a*uDune.x; k.z=(f-.70)*len; k.w=s<0.?1.-mask(.52,.95,f/.70):mask(.62,1.,s);
+  float h=A*uDune.x;
+  vec2 m=p/92.; float w3=.50*sin(m.y*.83+1.2*sin(m.x*.31+m.y*.23)+1.)+.20*sin(m.y*2.1+m.x*.6)+.07*sin(m.y*5.3-m.x*1.2); float u3=m.x+w3,i3=floor(u3); float a3=.5+.5*sin(i3*2.7+m.y*.9+sin(i3*1.7)); float f3=u3-i3; h+=k.w*uDune.y*a3*swell(f3);
+  if(fine){ m=p/17.; w3=.45*sin(m.y*.9+1.3*sin(m.x*.27+m.y*.33))+.16*sin(m.y*2.3+m.x*.7+1.); u3=m.x+w3; i3=floor(u3); a3=.5+.5*sin(i3*2.1+m.y*.8+2.*sin(i3*1.1)); h+=k.w*uDune.y*.13*a3*swell(u3-i3)*(1.-smoothstep(.75,.98,f3)); }
+  // A levelled place for people to live, or for a plane to come down.
+  vec2 v=g-uFlat.xy; if(uFlatB.x>0.){ v=vec2(v.x*uFlatB.y+v.y*uFlatB.z,v.y*uFlatB.y-v.x*uFlatB.z); v.y/=uFlatB.x; } float e=smoothstep(uFlat.z*.72,uFlat.z*1.75,length(v)); if(uFlat.z>0.&&e<1.){ float low=uFlat.w+.22*sin(g.x*.071+sin(g.y*.043))+.12*sin(g.y*.17+g.x*.05); h=mix(low,h,e); k.w=mix(1.,k.w,e); k.z=mix(-60.,k.z,e); k.x=mix(-1.,k.x,e); }
+  return h;
+}
+"#
+
+/// Sun on sand, sky, and far mesas.
+const DES_SKY: str = r#"
+vec3 skyOf(vec3 d,bool disc){
+  float e=max(d.y,0.),m=max(dot(d,uSun),0.); vec2 fl=normalize(d.xz+1e-5),sf=normalize(uSun.xz+1e-5); float az=dot(fl,sf);
+  vec3 c=mix(uHor,uZen,1.-exp(-e*uSkyA.x));
+  // Away from the sun: the earth's own shadow, blue under rose.
+  float an=mask(.1,-1.,az)*uSkyA.w; c=mix(c,vec3(.36,.36,.50)*dot(uHor,vec3(.4)),an*exp(-e*22.)*.85); c+=vec3(.22,.08,.07)*an*exp(-sq((e-.11)/.07));
+  c+=uGlow*(.85*exp(-(1.-m)*uSkyA.y)+.42*pow(m,3.)*exp(-e*5.5));
+  // Thin high cloud, combed by the wind and lit from below.
+  if(uSkyA.z>0.&&d.y>.006){ vec2 g=d.xz/(d.y+.10); g=vec2(g.x*.94+g.y*.34,(g.y*.94-g.x*.34)*2.7); g.x+=uTime*.0016; float n=nz(vec3(g*.037,.17)).r*.55+nz(vec3(g*.11+.2,.52)).r*.29+nz(vec3(g*.35+nz(vec3(g*.05,.4)).r*.10,.83)).g*.16; float q=smoothstep(.45,.66,n)*uSkyA.z*smoothstep(.006,.10,d.y); c=mix(c,mix(uHor*.62+vec3(.02,.03,.06),uGlow*.50+uHor*.65,.20+.80*pow(m,2.5)),q); }
+  if(disc) c+=uSunC*smoothstep(.99990,.99996,m)*5.;
+  return c;
+}
+// Flat-topped hills on the edge of the world, in three depths.
+vec3 mesas(vec3 c,vec3 d){
+  float az=atan(d.x,d.z)/6.2831853+.5,m=max(dot(d,uSun),0.);
+  for(int i=0;i<3;i++){ float f=float(i),s=3.+f*2.; float n=nz(vec3(az*s,.13+f*.27,.31)).r*.7+nz(vec3(az*s*3.7,.33+f*.21,.71)).r*.3; float top=smoothstep(.485,.540,n)*.55+smoothstep(.560,.590,n)*.45; float ru=nz(vec3(az*s*21.,.5,f*.3)).g; float y=(.0055+.0125*(2.-f)*.62)*top*(1.+.05*(ru-.5))+.0012*(nz(vec3(az*s*9.,.2,.6)).r-.5);
+    float w=.00045; float in_=mask(w,-w,d.y-y)*step(.01,top)*uPart.y; if(in_<=0.) continue; float strata=.86+.28*nz(vec3(az*2.,d.y*95.+f,.4)).r; float gully=nz(vec3(az*s*34.,d.y*4.,.9)).g; vec3 r=mix(vec3(.28,.16,.13),vec3(.50,.27,.17),gully)*strata*(uZen*.8+uHor*.35+uSunC*.05*gully*(1.-m)); vec3 hz=mix(uHaze,uGlow,uAir.z*(.35*pow(m,3.)+.65*pow(m,14.))); c=mix(c,mix(r,hz,.90-.13*(2.-f)),in_); }
+  return c;
+}
+"#
+
+const DES_FS_LAND: str = r#"
+in vec2 uv; out vec4 o; uniform vec4 uBlobV[64];
+uniform float uPx;
+const vec2 RIP=vec2(.985,.174);
+float past(vec3 p,float soft){ // sun reaching a point over the dunes
+  float t=.6+soft*2.,v=1.; vec4 k; float tan_=.021; for(int i=0;i<34;i++){ vec3 q=p+uSun*t; if(q.y>uDune.x+uDune.y+2.) break; float d=q.y-land(q.xz,false,k); v=min(v,.5+.5*d/(t*tan_+.10)); if(v<=0.) break; t+=max(d*1.5,t*.055+.35); } return smoothstep(0.,1.,max(v,0.));
+}
+vec3 sand(vec3 p,float t,vec3 d,vec4 k,out float glint){
+  float e=max(.012,t*uPx*.9); vec4 kk; bool fine=t<1400.; float hx=land(p.xz+vec2(e,0.),fine,kk)-land(p.xz-vec2(e,0.),fine,kk),hz=land(p.xz+vec2(0.,e),fine,kk)-land(p.xz-vec2(0.,e),fine,kk); vec3 n=normalize(vec3(-hx,2.*e,-hz)),bn=n;
+  float slip=smoothstep(-.02,.03,k.x)*(1.-smoothstep(.80,1.,k.x)),foot=t*uPx/max(-dot(n,d),.06);
+  vec2 g=p.xz; float wv=nz(vec3(g*.021,.3)).r*3.2+nz(vec3(g*.0053,.6)).r*7.;
+  // Ripples across the wind, forking where the ground bends them; none on the steep side, where the sand runs.
+  float r1=dot(g,RIP)/.17+wv*3.1+2.6*nz(vec3(g*.16,.7)).r+.9*nz(vec3(g*.71,.2)).r,r2=dot(g,RIP)/1.9+wv*1.6+1.4*nz(vec3(g*.06,.4)).r; float pat=smoothstep(.30,.62,nz(vec3(g*.035,.85)).r); float f1=exp(-sq(foot/.045))*(.35+.65*pat),f2=exp(-sq(foot/.42))*.75; float s1=sin(r1*6.2832),s2=sin(r2*6.2832); float push=(1.-slip)*(.34*f1*(s1+.35*sin(r1*12.566+.8))+.13*f2*(s2+.3*sin(r2*12.566+.6))*(.4+nz(vec3(g*.011,.2)).r));
+  n.xz-=RIP*push;
+  // Weight on the sand: soft shade under things, footprints (below 0), and the ruts of wheels (below -1.5: across, from, to).
+  float shut=1.,mark=0.; for(int i=0;i<64;i++){ vec4 b=uBlobV[i]; if(b.w==0.) break; if(b.w>0.){ vec2 v=(p.xz-b.xy)/b.z; shut*=1.-b.w*exp(-dot(v,v)); } else if(b.w>-1.5){ vec2 v=(p.xz-b.xy)/b.z; float q=exp(-dot(v,v)*1.3); n.xz+=v*q*b.w*1.9; mark=max(mark,-b.w*smoothstep(.35,.9,q)); } else { float v=(g.x-b.x)/.25,al_=smoothstep(b.z-.2,b.z+.5,g.y)*(1.-smoothstep(b.y-.6,b.y+.6,g.y)),q=exp(-v*v*v*v); n.x-=v*exp(-v*v*.9)*1.5*al_; n.z+=.38*sin(g.y*39.)*q*al_*exp(-sq(foot/.05)); mark=max(mark,q*al_); } }
+  // Tongues where the steep side has slid.
+  float run=nz(vec3(g.y*.11+g.x*.03,g.x*.006,.4)).r-.5,ru2=nz(vec3(g.y*.5,g.x*.02,.8)).r-.5; float f3=exp(-sq(foot/1.6)); n.z+=slip*(run*.22+ru2*.35*f3); 
+  float gr=(nz(vec3(g*3.1,.5)).g-.4)*exp(-sq(foot/.012)); n.xz+=gr*.35; n=normalize(n);
+  float big=nz(vec3(g*.0021,.25)).r,mid=nz(vec3(g*.017,.55)).r; vec3 al=mix(vec3(.50,.255,.105),vec3(.66,.385,.185),clamp(big*.8+mid*.5-.15+.25*slip,0.,1.)); al*=1.-.16*(1.-slip)*(f1*(.5-.5*s1)+f2*.6*(.5-.5*s2)); al=mix(al,al*vec3(.74,.70,.72),.35*(1.-slip)*smoothstep(.55,.75,nz(vec3(g*.0065,.9)).r)*mask(-.4,-1.2,k.x));
+  al=mix(al,vec3(.47,.335,.215)*(.85+.3*mid),uPart.z*mask(uFlat.z*1.6,uFlat.z*.6,length(g-uFlat.xy)));
+  float sun=uSunC.x+uSunC.y>0.?past(p+bn*(.02+t*uPx),t*uPx):0.; float mesh=shaded(p,bn,uKeyP.w); sun*=mesh;
+  float nl=max(dot(n,uSun),0.); float nv=max(-dot(n,d),0.),back=pow(max(dot(d,uSun),0.),6.);
+  // Rough sand sends light back the way it came, and lets a little through at the edge of a crest.
+  vec3 li=uSunC*sun*(nl*(1.-.25*(1.-nl))+.10*back*mask(.35,0.,nl)*smoothstep(-.25,.05,dot(n,uSun)));
+  float open=.62+.38*smoothstep(-.6,1.,(p.y-k.y*.35)/max(k.y*.5,1.)); if(uFlat.z>0.) open=mix(1.,open,smoothstep(uFlat.z,uFlat.z*1.8,length(g-uFlat.xy)));
+  vec3 am=(uZen*1.0*(.5+.5*n.y)+uGround*uSunC*.075*(.8-.4*n.y)+uHor*.42*(.5-.35*n.y+.28*dot(n.xz,normalize(uSun.xz+1e-5))))*open*uPart.x;
+  li*=mix(1.,shut,.7); shut*=1.-.30*mark; al*=1.-.42*mark;
+  vec3 as_=mix(al,vec3(dot(al,vec3(.3,.5,.2)))*vec3(1.05,.96,.98),.26); vec3 c=al*(li+uSunC*sun*.03*shut)+as_*am*1.35*shut+al*al*uSunC*.05*sun;
+  float sp=h13(floor(p*70.)+floor(d*30.)); glint=step(.9975,sp)*exp(-sq(foot/.02))*sun*step(.05,nl)*3.; c+=uSunC*glint*.35;
+  // Sand creeping low over the ground in long threads.
+  if(uWindA.y>0.){ vec2 s=vec2(g.x-uTime*uWindA.x,g.y+.6*sin(g.x*.05)); float th=nz(vec3(s.x*.018,s.y*.21,.35+uTime*.03)).r*.6+nz(vec3(s.x*.05,s.y*.62,.1)).r*.4; float gust=nz(vec3((g.x-uTime*uWindA.x*.7)*.0045,g.y*.006,.8)).r; float q=smoothstep(.50,.78,th)*smoothstep(.35,.65,gust)*(1.-.8*slip)*exp(-sq(foot/.9))*(.12+.88*sun)*uWindA.y; c=mix(c,(uSunC*.085*(sun*.85+.15)*vec3(1.,.80,.60)+am*.5)*(1.+1.2*back),clamp(q,0.,.55)); }
+  return c;
+}
+// Sand carried off a crest hangs behind it, lit through by the sun.
+vec4 plume(vec3 p,vec4 k,float h,float st,float t){
+  if(k.z<-26.||k.z>95.||uWindA.z<=0.||k.y<14.) return vec4(0.,0.,0.,1.); float y=p.y-k.y,z=k.z; float mid=z>0.?.5-z*.085:h-k.y+.35,th=z>0.?.42+.085*z:.42; float b=sq((p.y-(z>0.?k.y+mid:h+.3))/th); if(b>7.) return vec4(0.,0.,0.,1.);
+  vec3 q=p; q.x-=uTime*uWindA.x*1.25; float who=nz(vec3(p.z*.0035+p.x*.0007,.4,uTime*.012)).r; float n=nz(q*vec3(.026,.12,.062)).r*.6+nz(q*vec3(.075,.30,.20)+.4).r*.4; float e=uWindA.z*exp(-b)*smoothstep(.36,.60,who)*smoothstep(.34,.66,n)*exp(-max(z,0.)/30.)*smoothstep(-26.,-2.,z)*.13; if(e<1e-5) return vec4(0.,0.,0.,1.);
+  float a=exp(-e*st); return vec4(0.,0.,0.,a);
+}
+void main(){
+  vec3 d=normalize(uCF+uCR*(uv.x*2.-1.)+uCU*(uv.y*2.-1.)); float top=uDune.x+uDune.y*1.2+1.,t=.05; bool miss=false; float j=dith();
+  if(uEye.y>top){ if(d.y>=-1e-5) miss=true; else t=(uEye.y-top)/-d.y; }
+  float hor=length(d.xz),far=15000.,last=t; vec4 k=vec4(-1.,0.,-99.,1.); float T=1.; float h=0.; bool hit=false;
+  if(!miss&&t<far) for(int i=0;i<170;i++){
+    vec3 p=uEye+d*t; if(p.y>top&&d.y>0.) break; h=land(p.xz,t<1400.,k); float q=p.y-h; if(q<.00022*t+.002){ hit=true; break; } last=t; float st=min(q/max(.78*hor-d.y,.06),t*.35+30.); st=max(st,.0011*t+.012);
+    if(uWindA.z>0.&&t<2600.&&k.z>-26.&&k.z<95.&&k.y>14.&&p.y<k.y+4.&&p.y>k.y-13.){ st=min(st,max(1.1,t*.0045))*(.75+.5*j); T*=plume(p,k,h,st,t).a; }
+    t+=st; if(t>far) break;
+  }
+  vec3 c; float dep=1.;
+  float m=max(dot(d,uSun),0.); vec3 pl=(uSunC*(.035+.30*pow(m,5.)+.75*pow(m,40.))*vec3(1.,.80,.55)+uZen*.35+uHor*.18);
+  if(!miss&&!hit&&t<far&&d.y<0.) hit=true;
+  if(hit){
+    vec4 kk; float a=last,b=t; for(int i=0;i<6;i++){ float q=.5*(a+b); vec3 p=uEye+d*q; if(p.y-land(p.xz,q<1400.,kk)<0.) b=q; else a=q; } t=.5*(a+b); vec3 p=uEye+d*t; h=land(p.xz,t<1400.,k); p.y=h; float gl; c=sand(p,t,d,k,gl); c=c*T+pl*(1.-T); vec4 a_=airTo(d,t); c=c*a_.a+a_.rgb; vec4 q=uProj*vec4(uEye+d*t,1.); dep=clamp(q.z/q.w*.5+.5,0.,.999999);
+  } else { t=far; c=mesas(skyOf(d,uSkyA.w>-1.),d); c=c*T+pl*(1.-T); vec4 a_=airTo(d,far); float up=exp(-max(d.y,0.)*14.); c=mix(c,c*a_.a+a_.rgb,up); }
+#ifdef STORM
+  vec4 w=wallAt(d,hit?t:1e6,j); c=c*w.a+w.rgb;
+#endif
+  o=vec4(max(c,0.),1.); gl_FragDepth=dep;
+}
+"#
+
+fn des_swell(f: f32) -> f32 {
+    if f < 0.70 { let s = f / 0.70; return s * s * (1.75 - 0.75 * s) }
+    let t = (f - 0.70) / 0.30
+    (1.0 - t) * (1.0 - 0.30 * t)
+}
+fn des_mask(a: f32, b: f32, x: f32) -> f32 { let t = clamp01((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+fn des_sin(x: f32) -> f32 { std.f32.sin(x) }
+
+/// The height of the ground, as `land` in the shader.
+pub fn des_land(d: [f32; 4], fl: [f32; 4], fb: [f32; 4], gx: f32, gz: f32) -> f32 {
+    let px = gx + d[2]
+    let py = gz + d[3]
+    let qx = px / 640.0
+    let qy = py / 640.0
+    let w = 0.40 * des_sin(qy * 1.7 + 0.9 * des_sin(qx * 0.61 + qy * 0.37) + 0.4) + 0.17 * des_sin(qy * 3.9 + qx * 1.3 + 2.1) + 0.055 * des_sin(qy * 9.1 - qx * 2.3 + 0.7) + 0.014 * des_sin(qy * 23.0 + qx * 5.0) + (0.5 + 0.5 * des_sin(qy * 13.7 + qx * 5.0)) * (0.0024 * des_sin(qy * 97.0 + qx * 31.0 + 2.0 * des_sin(qy * 37.0)) + 0.0007 * des_sin(qy * 263.0 + qx * 71.0))
+    let u = qx + w
+    let id = std.f32.floor(u)
+    let f = u - id
+    let a = mix(0.36, 1.0, 0.5 + 0.5 * des_sin(id * 2.39 + qy * 1.15 + 1.7 * des_sin(id * 1.3 + qy * 0.4)))
+    let rx = (px * 0.86 + py * 0.51) / 470.0
+    let ry = (py * 0.86 - px * 0.51) / 470.0
+    let w2 = 0.36 * des_sin(ry * 1.9 + 1.1 * des_sin(rx * 0.53 - ry * 0.41) + 1.9) + 0.15 * des_sin(ry * 4.7 - rx * 1.1 + 0.3) + 0.045 * des_sin(ry * 10.3 + rx * 2.9)
+    let u2 = rx + w2
+    let i2 = std.f32.floor(u2)
+    let f2 = u2 - i2
+    let a2 = 0.70 * mix(0.25, 1.0, 0.5 + 0.5 * des_sin(i2 * 1.93 + ry * 1.31 + 1.1 * des_sin(i2 * 2.1 - ry * 0.5)))
+    let big = a * des_swell(f)
+    let other = a2 * des_swell(f2)
+    if other > big { big = other; f = f2 }
+    let s = (f - 0.70) / 0.30
+    let free = if s < 0.0 { 1.0 - des_mask(0.52, 0.95, f / 0.70) } else { des_mask(0.62, 1.0, s) }
+    let h = big * d[0]
+    let mx = px / 92.0
+    let my = py / 92.0
+    let u3 = mx + 0.50 * des_sin(my * 0.83 + 1.2 * des_sin(mx * 0.31 + my * 0.23) + 1.0) + 0.20 * des_sin(my * 2.1 + mx * 0.6) + 0.07 * des_sin(my * 5.3 - mx * 1.2)
+    let i3 = std.f32.floor(u3)
+    let f3 = u3 - i3
+    h += free * d[1] * (0.5 + 0.5 * des_sin(i3 * 2.7 + my * 0.9 + des_sin(i3 * 1.7))) * des_swell(f3)
+    let nx = px / 17.0
+    let ny = py / 17.0
+    let u4 = nx + 0.45 * des_sin(ny * 0.9 + 1.3 * des_sin(nx * 0.27 + ny * 0.33)) + 0.16 * des_sin(ny * 2.3 + nx * 0.7 + 1.0)
+    let i4 = std.f32.floor(u4)
+    h += free * d[1] * 0.13 * (0.5 + 0.5 * des_sin(i4 * 2.1 + ny * 0.8 + 2.0 * des_sin(i4 * 1.1))) * des_swell(u4 - i4) * (1.0 - smooth(0.75, 0.98, f3))
+    if fl[2] > 0.0 {
+        let vx = gx - fl[0]
+        let vz = gz - fl[1]
+        if fb[0] > 0.0 { let x = vx * fb[1] + vz * fb[2]; vz = (vz * fb[1] - vx * fb[2]) / fb[0]; vx = x }
+        let e = smooth(fl[2] * 0.72, fl[2] * 1.75, std.f32.sqrt(vx * vx + vz * vz))
+        let low = fl[3] + 0.22 * des_sin(gx * 0.071 + des_sin(gz * 0.043)) + 0.12 * des_sin(gz * 0.17 + gx * 0.05)
+        h = mix(low, h, e)
+    }
+    h
+}

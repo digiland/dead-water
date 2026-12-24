@@ -1,0 +1,524 @@
+namespace wood
+
+// Where the two of them live: a small house of grey planks in a clearing, its roof gone to moss, with a stone chimney,
+// a porch, a stack of split wood, a block with an axe in it, and a straw target on three poles. And the room inside, at night.
+
+const CABIN_P_PART: u32 = 2520
+const CABIN_P_DEPTH: u32 = 2521
+const CABIN_M_BOX: u32 = 2520
+const CABIN_M_STONE: u32 = 2521
+const CABIN_M_LOG: u32 = 2522
+const CABIN_M_AXE: u32 = 2523
+const CABIN_M_STRAW: u32 = 2524
+const CABIN_M_ANTLER: u32 = 2525
+
+/// The middle of the house on the ground, the height of its floor, and where the target stands.
+const CABIN_X: f32 = -1.3
+const CABIN_Z: f32 = 71.6
+const CABIN_FLOOR: f32 = 0.66
+const TARGET: [f32; 3] = [0.15, 1.30, 53.0]
+
+/// One solid piece. Its own size is kept, so that grain is as wide on a small piece as on a large one. `uKind`: what it
+/// is made of (0 plank, 1 roof shake, 2 stone, 3 log, 4 lit window, 5 iron, 6 straw, 7 antler), how mossy, how much
+/// of the light is fire, how dark it is where it stands.
+const CABIN_VS: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt; invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn,lp,sz; out vec2 mt; out float cut,id;
+void main(){ vec3 k=vec3(length(aAt[0].xyz),length(aAt[1].xyz),length(aAt[2].xyz)); vec4 w=aAt*vec4(aPos,1.); wp=w.xyz; wn=mat3(aAt)*(aN/max(k*k,vec3(1e-8))); lp=aPos*k; sz=k; mt=aMat; id=fract(sin(dot(aAt[3].xyz,vec3(12.9898,78.233,37.719)))*4375.5453); cut=dot(w,uClip); gl_Position=uProj*w; }
+"#
+const CABIN_FS: str = r#"
+in vec3 wp,wn,lp,sz; in vec2 mt; in float cut,id; out vec4 o; uniform vec4 uKind;
+void main(){
+  vec3 N=normalize(wn+vec3(0.,1e-7,0.)),V=normalize(uEye-wp); float l=lodof(lp),kind=uKind.x; vec3 q=lp+vec3(id*7.3,id*3.1,id*5.7),thru=vec3(0.); vec3 c=vec3(.1); float ro=.7,h=0.,ao=1.,f0=.035; vec4 big=nz(wp*.35,l),mid=nz(wp*1.9,l+1.);
+  if(kind<1.5){
+    // Weathered wood: silver where rain and sun reach it, brown beneath, split along the grain, dark at the nails.
+    float warp=nz(q*vec3(2.,.5,2.),l).r*.09; vec4 g1=nz(vec3(q.x*9.+warp*8.,q.y*.55,q.z*9.),l+3.),g2=nz(vec3(q.x*31.+warp*20.,q.y*1.3,q.z*31.),l+5.),g3=nz(vec3(q.x*3.,q.y*2.1,q.z*3.),l+1.5);
+    float grain=g1.g*.55+g2.r*.45,split=smoothstep(.66,.74,g2.g)*smoothstep(.35,.55,g1.r); vec3 grey=mix(vec3(.105,.100,.092),vec3(.225,.215,.198),grain),brown=mix(vec3(.050,.032,.020),vec3(.135,.088,.052),grain); c=mix(grey,brown,clamp(.25+.9*(id-.5)+.8*(big.r-.5)+uKind.z*.55,0.,1.))*(.68+.55*fract(id*13.7)); c*=1.-.72*split; h=(grain-.5)*.0030-split*.0035; ro=.62; ao=1.-.5*split;
+    float knot=smoothstep(.76,.86,g3.r); c=mix(c,c*.45,knot*.7);
+    // The gaps between boards are dark; damp climbs from below.
+    vec3 e=sz*.5-abs(lp); float rim_=min(min(max(e.x,e.y),max(e.y,e.z)),max(e.x,e.z)); ao*=mix(.45,1.,smoothstep(0.,.012,rim_)); c*=mix(.55,1.,smoothstep(.55,1.5,wp.y+.5*mid.r));
+    float up=clamp(N.y,0.,1.),m=smoothstep(.50,.66,mid.r*.45+big.g*.35+up*.26*uKind.y+.30*smoothstep(1.3,.5,wp.y+.4*big.r)*step(kind,.5)*uKind.y+.10*nz(wp*7.,l+3.).r+(uKind.y-1.)*.12)*min(uKind.y,1.); vec4 mo=nz(wp*13.,l+4.); vec3 mc=mix(vec3(.016,.030,.006),vec3(.085,.120,.018),mo.g*.7+.3*mid.g); c=mix(c,mc,m); h+=m*(mo.r-.3)*.012; ro=mix(ro,.92,m); thru=mc*m*.3; f0=mix(f0,.02,m);
+  } else if(kind<2.5){ float r=nz(q*3.,l+1.).r,s=nz(q*13.,l+4.).g; c=mix(vec3(.060,.058,.054),vec3(.190,.180,.165),r)*(.6+.6*fract(id*7.9)); c=mix(c,vec3(.10,.11,.075),smoothstep(.55,.7,nz(q*6.,l+2.).b)*.6); float m=smoothstep(.55,.70,mid.g*.6+clamp(N.y,0.,1.)*.3+.15*s)*uKind.y; c=mix(c,vec3(.030,.048,.010)*(.6+s),m); h=(r-.5)*.02+(s-.5)*.006; ro=.75; ao=mix(.35,1.,smoothstep(.55,.95,mt.x)); c*=mix(1.,.45,smoothstep(3.6,5.2,wp.y)*(1.-uKind.z)); }
+  else if(kind<3.5){
+    // A split log: bark round it, pale rings and cracks on the cut ends.
+    float r=mt.y; if(mt.x>.5){ float an=atan(lp.z,lp.x); float ring=nz(vec3(r*3.2+.12*nz(vec3(lp.x*4.,lp.z*4.,id),l).r,id*3.,.5),0.).g; float crack=smoothstep(.93,1.,sin(an*3.+id*20.+4.*nz(vec3(lp.xz*5.,id),0.).r))*smoothstep(.15,.4,r); c=mix(vec3(.170,.118,.068),vec3(.300,.225,.140),ring)*(.55+.6*fract(id*9.1)); c*=1.-.75*crack; c=mix(c,vec3(.050,.034,.022),smoothstep(.90,.96,r)); h=-crack*.004; ro=.7; }
+    else { float b=nz(vec3(q.x*7.,q.y*1.4,q.z*7.),l+3.).g; c=mix(vec3(.030,.022,.016),vec3(.130,.100,.072),b)*(.6+.7*fract(id*5.3)); h=(b-.5)*.012; ro=.85; float m=smoothstep(.55,.68,mid.r*.7+.25*clamp(N.y,0.,1.)+.1*b)*uKind.y; c=mix(c,vec3(.040,.062,.012),m); }
+  } else if(kind<4.5){ o=vec4(0.); float f=.75+.25*sin(uTime*7.3+sin(uTime*3.1)*2.)*.6; vec2 p=lp.xy/max(sz.xy,vec2(1e-3)); float bar=min(min(abs(p.x),abs(p.y)),.5); c=vec3(1.9,.78,.22)*(.35+.9*exp(-dot(p-vec2(.1,-.35),p-vec2(.1,-.35))*5.))*f*smoothstep(.012,.03,bar)+vec3(.02); o=vec4(air(c*uKind.w,wp),1.); }
+  else if(kind<5.5){ float r=nz(q*21.,l+4.).r; c=mix(vec3(.050,.048,.046),vec3(.110,.060,.032),smoothstep(.5,.7,r)); f0=.35; ro=.42+.3*r; c=mix(c,vec3(.42,.42,.41),mt.x); ro=mix(ro,.24,mt.x); }
+  else if(kind<6.5){
+    // Straw rope wound from the middle, sewn, with rings daubed on it and the paint worn off where arrows have been.
+    float r=length(lp.xy),an=atan(lp.y,lp.x),turn=r/.030-an/6.2831853,ro_=fract(turn),n=floor(turn),along=(an+6.2831853*n)*max(r,.03); vec4 s=nz(vec3(along*9.,ro_*.9+n*.37,n*.61),l+3.5),f=nz(vec3(along*3.,ro_*3.+n,.2),l+4.5); float cord=1.-pow(abs(ro_*2.-1.),2.5); vec3 st=mix(vec3(.130,.088,.040),vec3(.420,.320,.170),s.r*.5+f.g*.6); float sew=smoothstep(.82,.95,sin(along*70.+n*1.7)); st*=1.-.45*sew;
+    float worn=smoothstep(.38,.62,nz(vec3(lp.xy*4.,.3),l).r+.25*(s.g-.5)); vec3 paint=r<.085?vec3(.330,.040,.022):r<.105?vec3(.40,.37,.31):r<.235?st:r<.262?vec3(.050,.045,.042):st; c=mix(st,paint*(.6+.6*f.r),worn*.90); c*=mix(.40,1.,smoothstep(0.,.5,cord)); h=cord*.0080+(s.g-.5)*.003; ro=.85; thru=c*.2; ao=mix(.45,1.,cord);
+    if(mt.x<.5){ c=st*(.5+.5*sin(lp.z*180.)*.4); h=0.; }
+  } else {
+    // An old piece of antler, handled smooth, with a running stag cut into it and lines round both ends.
+    float b=nz(q*vec3(17.,5.,17.),l+3.).g,pit=nz(q*41.,l+5.).r; c=mix(vec3(.165,.105,.058),vec3(.470,.375,.245),smoothstep(.25,.75,b+.35*mt.y)); float cutl=mt.x; c=mix(c,vec3(.045,.026,.014),clamp(cutl,0.,1.)*.88); h=(b-.5)*.0016-cutl*.0016+(pit-.5)*.0005; ro=.34+.25*cutl; f0=.045; thru=c*.25;
+  }
+  if(kind<3.5||kind>4.5){
+    N=bump(N,wp,h*1.5); float sh=shade(wp,N)*holes(wp); ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.))*uKind.w; vec3 wet=mix(vec3(1.),vec3(.72),uWet.x*.6); c*=wet; ro=mix(ro,ro*.8,uWet.x*.5); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); o=vec4(air(r,wp),1.);
+  }
+  if(cut<0.) discard;
+}
+"#
+
+// ---- Pieces ----
+
+fn cabin_meshes() needs { Gl } {
+    // A box one metre each way.
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for f in 0..6u64 {
+        let ax = f / 2
+        let sg: f32 = if f % 2 == 0 { 1.0 } else { -1.0 }
+        let n = vec(if ax == 0 { sg } else { 0.0 }, if ax == 1 { sg } else { 0.0 }, if ax == 2 { sg } else { 0.0 })
+        let a = vec(n.y, n.z, n.x)
+        let b = n.cross(a)
+        let k = (v.len() / 8).to_u32()
+        for i in 0..4u32 {
+            let x: f32 = if i == 0 || i == 3 { -0.5 } else { 0.5 }
+            let y: f32 = if i < 2 { -0.5 } else { 0.5 }
+            let p = n.scale(0.5).add(a.scale(x)).add(b.scale(y))
+            let _ = run_point(mut v, p, n, 0.0, 0.0)
+        }
+        run_quad(mut t, k, k + 1, k + 2, k + 3)
+    }
+    Gl.mesh(CABIN_M_BOX, v, t)
+    // A field stone: between a ball and a block.
+    let sv: Vec<f32> = []
+    let st: Vec<u32> = []
+    for i in 0..13u32 { for j in 0..19u32 {
+        let th = i.to_f32() / 12.0 * 3.14159265
+        let ph = j.to_f32() / 18.0 * TAU
+        let n = vec(std.f32.sin(th) * std.f32.cos(ph), std.f32.cos(th), std.f32.sin(th) * std.f32.sin(ph))
+        let p = vec(stone_edge(n.x), stone_edge(n.y), stone_edge(n.z)).scale(0.5)
+        let _ = run_point(mut sv, p, n, (0.5 + 0.5 * std.f32.max(n.x.abs(), std.f32.max(n.y.abs(), n.z.abs()))), 0.0)
+        if i < 12 && j < 18 { let k = i * 19 + j; run_quad(mut st, k, k + 1, k + 20, k + 19) }
+    } }
+    Gl.mesh(CABIN_M_STONE, sv, st)
+    // A log a metre long and one across, standing up; and the straw round, lying the other way.
+    log_mesh(CABIN_M_LOG, false)
+    log_mesh(CABIN_M_STRAW, true)
+    axe_mesh()
+    antler_mesh()
+}
+fn stone_edge(x: f32) -> f32 { (if x < 0.0 { -1.0 } else { 1.0 }) * std.f32.pow(x.abs(), 0.55) * 0.92 }
+
+/// A drum. Its ends know how far each point is from the middle.
+fn log_mesh(id: u32, flat: bool) needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let n: u32 = 28
+    for e in 0..2u32 {
+        let y: f32 = if e == 0 { 0.5 } else { -0.5 }
+        let k = (v.len() / 8).to_u32()
+        for r in 0..5u32 { for j in 0..n + 1 {
+            let a = j.to_f32() / n.to_f32() * TAU
+            let q = r.to_f32() / 4.0
+            let p = vec(std.f32.cos(a) * q * 0.5, y, std.f32.sin(a) * q * 0.5)
+            let m = vec(0.0, y * 2.0, 0.0)
+            if flat { let _ = run_point(mut v, vec(p.x, p.z, y), vec(0.0, 0.0, y * 2.0), 1.0, q) } else { let _ = run_point(mut v, p, m, 1.0, q) }
+            if r < 4 && j < n { let i = k + r * (n + 1) + j; run_quad(mut t, i, i + 1, i + n + 2, i + n + 1) }
+        } }
+    }
+    let k = (v.len() / 8).to_u32()
+    for e in 0..2u32 { for j in 0..n + 1 {
+        let a = j.to_f32() / n.to_f32() * TAU
+        let y: f32 = if e == 0 { 0.5 } else { -0.5 }
+        if flat { let _ = run_point(mut v, vec(std.f32.cos(a) * 0.5, std.f32.sin(a) * 0.5, y), vec(std.f32.cos(a), std.f32.sin(a), 0.0), 0.0, 1.0) } else { let _ = run_point(mut v, vec(std.f32.cos(a) * 0.5, y, std.f32.sin(a) * 0.5), vec(std.f32.cos(a), 0.0, std.f32.sin(a)), 0.0, 1.0) }
+        if e == 0 && j < n { run_quad(mut t, k + j, k + j + 1, k + n + 2 + j, k + n + 1 + j) }
+    } }
+    Gl.mesh(id, v, t)
+}
+
+/// An axe head: a thick poll thinning to a curved edge along +x. Bright only where it is ground.
+fn axe_mesh() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for side in 0..2u64 { for i in 0..9u32 { for j in 0..9u32 {
+        let u = i.to_f32() / 8.0
+        let w = j.to_f32() / 8.0 * 2.0 - 1.0
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let x = mix(-0.055, 0.135 - 0.022 * w * w, u)
+        let y = w * (0.032 + 0.045 * smooth(0.35, 1.0, u)) - 0.012 * smooth(0.4, 1.0, u)
+        let z = sg * (0.0165 * (1.0 - smooth(0.25, 1.0, u)) + 0.0008)
+        let _ = run_point(mut v, vec(x, y, z), vec(0.12 * u, 0.12 * w, sg).normalize_or_zero(), smooth(0.80, 0.90, u), 0.0)
+        if i < 8 && j < 8 { let k = (side.to_u32() * 81) + i * 9 + j; run_quad(mut t, k, k + 1, k + 10, k + 9) }
+    } } }
+    Gl.mesh(CABIN_M_AXE, v, t)
+}
+
+/// The piece of antler: a hand long, forked at one end, worn. `aMat.x` is how deep the knife went.
+fn antler_mesh() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let limbs: [DeerBough; 2] = [deer_sweep(vec(-0.115, 0.0, 0.0), vec(1.0, 0.05, 0.02), vec(0.92, 0.0, 0.40), 0.225, 0.0185, 0.0105, 60, 0.03, 77, 0.7), deer_sweep(vec(0.028, 0.0, 0.008), vec(0.62, 0.02, -0.80), vec(0.95, 0.0, -0.30), 0.085, 0.0110, 0.0045, 24, 0.04, 91, 1.0)]
+    for q in 0..2u64 {
+        let first = (v.len() / 8).to_u32()
+        let m = limbs[q].path.len()
+        let n: u32 = 40
+        for i in 0..m {
+            let f = deer_way(limbs[q], i.to_f32() / (m - 1).to_f32())
+            let side = vec(0.0, 1.0, 0.0).cross(f).normalize_or_zero()
+            let up = f.cross(side)
+            let u = i.to_f32() / (m - 1).to_f32()
+            // Sawn ends.
+            let r = limbs[q].r[i] * (if i == 0 || (i + 1 == m && q == 0) { 0.0 } else { 1.0 })
+            for j in 0..n + 1 {
+                let a = j.to_f32() / n.to_f32() * TAU
+                let d = side.scale(std.f32.cos(a)).add(up.scale(std.f32.sin(a)))
+                let p = limbs[q].path[if i == 0 { 1 } else if i + 1 == m && q == 0 { m - 2 } else { i }].add(d.scale(r))
+                let ring = if q == 0 { std.f32.max(line_at(u, 0.10, 0.007), std.f32.max(line_at(u, 0.135, 0.007), line_at(u, 0.93, 0.007))) } else { 0.0 }
+                // The figure lies on top.
+                let mark = if q == 0 { carved((u - 0.33) * 0.225, (a - 1.5708) * limbs[q].r[i]) } else { 0.0 }
+                let _ = run_point(mut v, p, if i == 0 { f.neg() } else if i + 1 == m && q == 0 { f } else { d }, std.f32.max(ring, mark), u)
+            }
+        }
+        for i in 0..(m - 1).to_u32() { for j in 0..n { let k = first + i * (n + 1) + j; run_quad(mut t, k, k + 1, k + n + 2, k + n + 1) } }
+    }
+    Gl.mesh(CABIN_M_ANTLER, v, t)
+}
+fn line_at(u: f32, at: f32, wide: f32) -> f32 { smooth(wide, wide * 0.4, (u - at).abs()) }
+fn stroke(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, r: f32) -> f32 {
+    let u = clamp01(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / std.f32.max((bx - ax) * (bx - ax) + (by - ay) * (by - ay), 0.0000001))
+    let dx = x - mix(ax, bx, u)
+    let dy = y - mix(ay, by, u)
+    smooth(r * 1.5, r * 0.6, std.f32.sqrt(dx * dx + dy * dy))
+}
+/// A stag in a dozen strokes of a knife, in metres.
+fn carved(x: f32, y: f32) -> f32 {
+    let k: f32 = 0.0
+    for s in [[-0.014f32, 0.001, 0.014, 0.002, 0.0036], [0.012, 0.002, 0.020, 0.008, 0.0020], [0.020, 0.008, 0.026, 0.0065, 0.0014], [-0.012, 0.0, -0.017, -0.012, 0.0011], [-0.010, -0.001, -0.008, -0.013, 0.0011], [0.010, 0.0, 0.008, -0.013, 0.0011], [0.013, 0.0, 0.019, -0.011, 0.0011], [0.0205, 0.009, 0.016, 0.017, 0.0009], [0.018, 0.0135, 0.021, 0.018, 0.0008], [0.0215, 0.009, 0.026, 0.0165, 0.0009], [0.0238, 0.0128, 0.0225, 0.0185, 0.0008]] { k = std.f32.max(k, stroke(x, y, s[0], s[1], s[2], s[3], s[4])) }
+    k
+}
+
+/// A piece `size` big, turned about each axis in turn, with its middle at `at`.
+fn piece(mut list: Vec<f32>, at: math.Vec3, turn: math.Vec3, size: math.Vec3) { place(mut list, math.Mat4.from_translation(at).mul(math.Mat4.from_rotation_y(turn.y)).mul(math.Mat4.from_rotation_x(turn.x)).mul(math.Mat4.from_rotation_z(turn.z)).mul(math.Mat4.from_scale(size))) }
+
+struct Cabin { boards: Vec<f32>, roof: Vec<f32>, stones: Vec<f32>, logs: Vec<f32>, dark: Vec<f32> }
+
+/// The whole house, built board by board.
+fn cabin_build() -> Cabin {
+    let c = Cabin { boards: [], roof: [], stones: [], logs: [], dark: [] }
+    let w: f32 = 2.85
+    let d: f32 = 2.10
+    let y0 = CABIN_FLOOR
+    let wall: f32 = 2.30
+    let rise: f32 = 1.55
+    let o = vec(CABIN_X, 0.0, CABIN_Z)
+    let s: u32 = 9000
+    // Front and back walls of standing boards, with the door and the window left open in front.
+    for face in 0..2u64 {
+        let z = if face == 0 { 0.0 - d } else { d }
+        let x = 0.0 - w
+        while x < w - 0.02 {
+            s += 7
+            let wide = 0.17 + 0.09 * rand(s)
+            if x + wide > w { wide = w - x }
+            let mid = x + wide * 0.5
+            let lo = y0 - 0.12 + 0.05 * rand(s + 1)
+            let hi = y0 + wall
+            let turn = vec(0.012 * (rand(s + 2) - 0.5), 0.05 * (rand(s + 3) - 0.5), 0.010 * (rand(s + 4) - 0.5))
+            let at = o.add(vec(mid, 0.0, z + 0.014 * (rand(s + 5) - 0.5)))
+            if face == 0 && mid > -0.55 && mid < 0.45 { piece(mut c.boards, at.add(vec(0.0, (y0 + 1.98 + hi) * 0.5, 0.0)), turn, vec(wide - 0.008, hi - y0 - 1.98, 0.030)) }
+            else if face == 0 && mid > 1.15 && mid < 2.05 {
+                piece(mut c.boards, at.add(vec(0.0, (lo + y0 + 0.90) * 0.5, 0.0)), turn, vec(wide - 0.008, y0 + 0.90 - lo, 0.030))
+                piece(mut c.boards, at.add(vec(0.0, (hi + y0 + 1.72) * 0.5, 0.0)), turn, vec(wide - 0.008, hi - y0 - 1.72, 0.030))
+            } else { piece(mut c.boards, at.add(vec(0.0, (lo + hi) * 0.5, 0.0)), turn, vec(wide - 0.008, hi - lo, 0.030)) }
+            x += wide
+        }
+    }
+    // The gable ends run up under the roof.
+    for face in 0..2u64 {
+        let x = if face == 0 { 0.0 - w } else { w }
+        let z = 0.0 - d
+        while z < d - 0.02 {
+            s += 7
+            let wide = 0.17 + 0.09 * rand(s)
+            if z + wide > d { wide = d - z }
+            let mid = z + wide * 0.5
+            let lo = y0 - 0.12 + 0.05 * rand(s + 1)
+            let hi = y0 + wall + rise * (1.0 - mid.abs() / (d + 0.10))
+            piece(mut c.boards, o.add(vec(x + 0.014 * (rand(s + 5) - 0.5), (lo + hi) * 0.5, mid)), vec(0.0, 0.0, 0.010 * (rand(s + 2) - 0.5)), vec(0.030, hi - lo, wide - 0.008))
+            z += wide
+        }
+    }
+    // Frame: corner posts, sills, the door's and the window's.
+    for q in 0..4u64 { let x = if q % 2 == 0 { 0.0 - w } else { w }; let z = if q < 2 { 0.0 - d } else { d }; piece(mut c.boards, o.add(vec(x, y0 + 1.05, z)), vec(0.0, 0.0, 0.0), vec(0.15, 2.60, 0.15)) }
+    for q in 0..2u64 { let z = if q == 0 { 0.0 - d } else { d }; piece(mut c.boards, o.add(vec(0.0, y0 - 0.10, z)), vec(0.0, 0.0, 1.5708), vec(0.18, w * 2.0 + 0.2, 0.17)) }
+    for x in [-0.60f32, 0.48, 1.12, 2.06] { let tall: f32 = if x < 1.0 { 2.04 } else { 0.94 }; let mid: f32 = if x < 1.0 { 1.00 } else { 1.31 }; piece(mut c.boards, o.add(vec(x, y0 + mid, 0.0 - d - 0.026)), vec(0.0, 0.0, 0.0), vec(0.10, tall, 0.05)) }
+    piece(mut c.boards, o.add(vec(-0.06, y0 + 2.04, 0.0 - d - 0.030)), vec(0.0, 0.0, 1.5708), vec(0.12, 1.24, 0.05))
+    piece(mut c.boards, o.add(vec(1.59, y0 + 0.86, 0.0 - d - 0.050)), vec(0.0, 0.0, 1.5708), vec(0.07, 1.12, 0.12))
+    piece(mut c.boards, o.add(vec(1.59, y0 + 1.76, 0.0 - d - 0.028)), vec(0.0, 0.0, 1.5708), vec(0.09, 1.08, 0.05))
+    // The door, shut: five boards and two battens.
+    for k in 0..5u32 { piece(mut c.boards, o.add(vec(-0.46 + 0.20 * k.to_f32(), y0 + 0.98, 0.0 - d + 0.02)), vec(0.0, 0.0, 0.0), vec(0.192, 1.95, 0.034)) }
+    for y in [0.35f32, 1.60] { piece(mut c.boards, o.add(vec(-0.06, y0 + y, 0.0 - d - 0.005)), vec(0.0, 0.0, 1.5708), vec(0.12, 0.94, 0.028)) }
+    // Dark behind the boards, so no light comes through the cracks.
+    piece(mut c.dark, o.add(vec(0.0, y0 + 1.02, 0.06)), vec(0.0, 0.0, 0.0), vec(w * 2.0 - 0.10, 2.35, d * 2.0 - 0.16))
+    // The roof: rows of split shakes, each row over the one below.
+    let long = std.f32.sqrt((d + 0.50) * (d + 0.50) + rise * rise * ((d + 0.50) / d) * ((d + 0.50) / d))
+    let pitch = std.f32.atan2(rise, d)
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { -1.0 } else { 1.0 }
+        for r in 0..13u32 {
+            let u = (r.to_f32() + 0.5) / 13.0
+            let x = 0.0 - w - 0.42
+            while x < w + 0.40 {
+                s += 7
+                let wide = 0.13 + 0.12 * rand(s)
+                let down = u * long + 0.05 * (rand(s + 1) - 0.5)
+                let sag = 0.05 * std.f32.sin((x + w) / (2.0 * w) * 3.14159)
+                let z = sg * down * std.f32.cos(pitch)
+                let y = y0 + wall + rise + 0.05 - down * std.f32.sin(pitch) - sag
+                piece(mut c.roof, o.add(vec(x + wide * 0.5, y, z)), vec(sg * (pitch - 0.055), 0.0, 0.0).add(vec(0.0, 0.03 * (rand(s + 2) - 0.5), 0.05 * (rand(s + 3) - 0.5))), vec(wide - 0.007, 0.022 + 0.012 * rand(s + 4), 0.40))
+                x += wide
+            }
+        }
+    }
+    for q in 0..2u64 { let sg: f32 = if q == 0 { -1.0 } else { 1.0 }; piece(mut c.roof, o.add(vec(0.0, y0 + wall + rise + 0.045, sg * 0.075)), vec(sg * 0.72, 0.0, 1.5708), vec(0.19, w * 2.0 + 0.9, 0.030)) }
+    // A black sheet under the shakes.
+    for q in 0..2u64 { let sg: f32 = if q == 0 { -1.0 } else { 1.0 }; piece(mut c.dark, o.add(vec(0.0, y0 + wall + rise - 0.03 - long * 0.5 * std.f32.sin(pitch), sg * long * 0.5 * std.f32.cos(pitch))), vec(sg * pitch, 0.0, 0.0), vec(w * 2.0 + 0.7, 0.02, long - 0.05)) }
+    // The porch: floor, step, posts, a beam and its own lower roof.
+    let front = 0.0 - d - 1.45
+    let x = 0.0 - w
+    while x < w { s += 7; let wide = 0.16 + 0.05 * rand(s); piece(mut c.boards, o.add(vec(x + wide * 0.5, y0 - 0.03 + 0.006 * rand(s + 1), 0.0 - d - 0.74)), vec(1.5708, 0.0, 0.0), vec(wide - 0.010, 1.50 + 0.05 * rand(s + 2), 0.035)); x += wide }
+    piece(mut c.boards, o.add(vec(0.0, y0 - 0.13, front + 0.02)), vec(0.0, 0.0, 1.5708), vec(0.17, w * 2.0, 0.06))
+    piece(mut c.boards, o.add(vec(-0.05, y0 - 0.26, front - 0.22)), vec(1.5708, 0.0, 1.5708), vec(0.32, 1.30, 0.06))
+    for px in [-2.75f32, -0.95, 0.85, 2.75] { piece(mut c.boards, o.add(vec(px, y0 + 0.98, front + 0.12)), vec(0.0, 0.0, 0.012 * px), vec(0.11, 2.04, 0.11)) }
+    piece(mut c.boards, o.add(vec(0.0, y0 + 2.02, front + 0.12)), vec(0.0, 0.0, 1.5708), vec(0.14, w * 2.0 + 0.4, 0.12))
+    for r in 0..5u32 {
+        let x = 0.0 - w - 0.35
+        while x < w + 0.33 {
+            s += 7
+            let wide = 0.13 + 0.12 * rand(s)
+            let u = (r.to_f32() + 0.4) / 5.0
+            piece(mut c.roof, o.add(vec(x + wide * 0.5, y0 + 2.50 - 0.40 * u + 0.01 * rand(s + 1), 0.0 - d - 0.10 - 1.62 * u)), vec(-0.18, 0.03 * (rand(s + 2) - 0.5), 0.04 * (rand(s + 3) - 0.5)), vec(wide - 0.007, 0.022 + 0.010 * rand(s + 4), 0.46))
+            x += wide
+        }
+    }
+    piece(mut c.dark, o.add(vec(0.0, y0 + 2.265, 0.0 - d - 0.86)), vec(-0.24, 0.0, 0.0), vec(w * 2.0 + 0.55, 0.015, 1.62))
+    // Stones under the sill, and the chimney against the right-hand end.
+    for row in 0..2u32 { for i in 0..27u32 {
+        s += 9
+        let px = mix(0.0 - w, w, (i.to_f32() + 0.5 * (row % 2).to_f32()) / 27.0)
+        for z in [front + 0.06, 0.0 - d, d] { s += 5; let g = run_ground(o.x + px, o.z + z) - 0.04; let tall = (y0 - 0.20 - g) * 0.5; piece(mut c.stones, o.add(vec(px, g + tall * (row.to_f32() + 0.5), z)), vec(0.10 * (rand(s + 4) - 0.5), 0.4 * (rand(s) - 0.5), 0.3 * (rand(s + 1) - 0.5)), vec(0.22 + 0.12 * rand(s + 2), tall * (1.10 + 0.35 * rand(s + 5)), 0.24 + 0.10 * rand(s + 3))) }
+    } }
+    let y: f32 = 0.10
+    let row: u32 = 0
+    while y < 5.30 {
+        let tall = 0.15 + 0.07 * rand(s + row * 3)
+        let half = if y < 2.4 { 0.52 } else { mix(0.52, 0.33, smooth(2.4, 3.1, y)) }
+        for f in 0..4u64 { for k in 0..3u32 {
+            s += 9
+            let u = (k.to_f32() + 0.5 + 0.25 * (rand(s) - 0.5) + (if row % 2 == 0 { 0.16 } else { -0.16 })) / 3.0 * 2.0 - 1.0
+            let e = half * u
+            let at = if f == 0 { vec(e, y, 0.0 - half) } else if f == 1 { vec(half, y, e) } else if f == 2 { vec(e, y, half) } else { vec(0.0 - half, y, e) }
+            piece(mut c.stones, o.add(vec(w + 0.42, 0.0, 0.35)).add(at), vec(0.10 * (rand(s + 1) - 0.5), (if f % 2 == 0 { 0.0 } else { 1.5708 }) + 0.16 * (rand(s + 2) - 0.5), 0.12 * (rand(s + 3) - 0.5)), vec(half * 0.76 * mix(0.85, 1.15, rand(s + 4)), tall * 1.12, 0.24))
+        } }
+        y += tall
+        row += 1
+    }
+    piece(mut c.dark, o.add(vec(w + 0.42, 2.7, 0.35)), vec(0.0, 0.0, 0.0), vec(0.62, 5.1, 0.62))
+    // Split wood, stacked against the porch's left end, and the block.
+    for r in 0..7u32 { for k in 0..13u32 {
+        s += 11
+        let rad = 0.115 + 0.065 * rand(s)
+        let px = -5.02 + 0.150 * k.to_f32() + (if r % 2 == 0 { 0.0 } else { 0.075 }) + 0.02 * (rand(s + 1) - 0.5)
+        if r > 4 && rand(s + 7) < 0.25 + 0.2 * (r - 4).to_f32() { continue }
+        let g = run_ground(o.x - 4.1, o.z - 2.0)
+        piece(mut c.logs, o.add(vec(px, g + 0.09 + 0.128 * r.to_f32(), -2.05 + 0.07 * (rand(s + 2) - 0.5))), vec(1.5708 + 0.05 * (rand(s + 3) - 0.5), 0.06 * (rand(s + 4) - 0.5), 0.0), vec(rad, 0.42 + 0.06 * rand(s + 5), rad * mix(0.75, 1.0, rand(s + 6))))
+    } }
+    let b = cabin_block()
+    piece(mut c.logs, b.add(vec(0.0, 0.20, 0.0)), vec(0.03, 0.4, 0.02), vec(0.50, 0.46, 0.47))
+    for i in 0..9u32 { s += 11; let a = rand(s) * TAU; let r = 0.45 + 0.6 * rand(s + 1); let px = b.x + r * std.f32.cos(a); let pz = b.z + r * std.f32.sin(a); piece(mut c.logs, vec(px, run_ground(px, pz) + 0.045, pz), vec(1.5708, rand(s + 2) * TAU, 0.0), vec(0.10 + 0.05 * rand(s + 3), 0.40, 0.075)) }
+    // The target's three poles.
+    let g = vec(TARGET[0], 0.0, TARGET[2])
+    for q in [[-0.44f32, 0.03], [0.44, 0.03], [0.0, 0.92]] {
+        let foot = vec(g.x + q[0], run_ground(g.x + q[0], g.z - q[1]) - 0.05, g.z - q[1])
+        let top = vec(g.x + q[0] * 0.06, 1.98, g.z - 0.15)
+        let way = top.sub(foot)
+        let l = way.length()
+        let r = math.Mat4.from_translation(foot.lerp(top, 0.5)).mul(math.Mat4.from_rotation_y(std.f32.atan2(way.x, way.z))).mul(math.Mat4.from_rotation_x(1.5707963 - std.f32.asin(way.y / l))).mul(math.Mat4.from_scale(vec(0.055, l + 0.12, 0.055)))
+        place(mut c.logs, r)
+    }
+    piece(mut c.logs, vec(g.x, TARGET[1] - 0.455, g.z + 0.01), vec(0.0, 0.0, 1.5708), vec(0.05, 0.86, 0.05))
+    piece(mut c.logs, vec(g.x - 0.29, TARGET[1] - 0.455, g.z - 0.04), vec(1.5708, 0.0, 0.0), vec(0.03, 0.16, 0.03))
+    piece(mut c.logs, vec(g.x + 0.29, TARGET[1] - 0.455, g.z - 0.04), vec(1.5708, 0.0, 0.0), vec(0.03, 0.16, 0.03))
+    c
+}
+
+/// Where the chopping block stands.
+fn cabin_block() -> math.Vec3 { let x = CABIN_X - 3.55; let z = CABIN_Z - 4.35; vec(x, run_ground(x, z), z) }
+
+fn cabin_ready() needs { Gl } {
+    program(CABIN_P_PART, CABIN_VS, "$RUN_LIGHT$CABIN_FS")
+    program(CABIN_P_DEPTH, CABIN_VS, RUN_FS_DEPTH)
+    program(YARD_P_ROOM, VS_FULL, ROOM_FS_ENV)
+    cabin_meshes()
+}
+
+/// Everything of the house that moves or is lit from within: the shutter, which swings back at 1.6 seconds, and the
+/// window behind it. Gives the shutter's boards, then the window.
+fn cabin_shutter(open: f32) -> [Vec<f32>; 2] {
+    let boards: Vec<f32> = []
+    let hinge = math.Mat4.from_translation(vec(CABIN_X + 2.04, CABIN_FLOOR + 1.31, CABIN_Z - 2.10 - 0.070)).mul(math.Mat4.from_rotation_y(-2.75 * open))
+    for k in 0..4u32 { place(mut boards, hinge.mul(math.Mat4.from_translation(vec(-0.115 - 0.222 * k.to_f32(), 0.0, 0.0))).mul(math.Mat4.from_scale(vec(0.212, 0.84, 0.026)))) }
+    for y in [-0.27f32, 0.27] { place(mut boards, hinge.mul(math.Mat4.from_translation(vec(-0.45, y, -0.022))).mul(math.Mat4.from_rotation_z(1.5708)).mul(math.Mat4.from_scale(vec(0.09, 0.80, 0.022)))) }
+    let glass: Vec<f32> = []
+    piece(mut glass, vec(CABIN_X + 1.59, CABIN_FLOOR + 1.31, CABIN_Z - 2.10 + 0.012), vec(0.0, 0.0, 0.0), vec(0.90, 0.84, 0.010))
+    [boards, glass]
+}
+
+fn cabin_kind(k: f32, moss: f32, fire: f32, ao: f32) needs { Gl } { set("uKind", [k, moss, fire, ao]) }
+
+/// The axe, its edge sunk into the block.
+fn cabin_axe() -> [math.Mat4; 2] {
+    let b = cabin_block()
+    let at = math.Mat4.from_translation(b.add(vec(0.02, 0.475, 0.0))).mul(math.Mat4.from_rotation_y(0.45)).mul(math.Mat4.from_rotation_z(-2.12))
+    [at, at.mul(math.Mat4.from_translation(vec(0.004, 0.27, 0.0))).mul(math.Mat4.from_scale(vec(0.034, 0.74, 0.024)))]
+}
+
+/// The house and the yard. `open` is the shutter; `glow` how bright the window is.
+fn cabin_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, h: Cabin, open: f32, glow: f32) needs { Gl } {
+    Gl.use_program(CABIN_P_PART)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    let axe = cabin_axe()
+    let s = cabin_shutter(open)
+    cabin_kind(0.0, 0.80, 0.0, 1.0)
+    Gl.draw(CABIN_M_BOX, h.boards)
+    Gl.draw(CABIN_M_BOX, s[0])
+    cabin_kind(0.0, 0.0, 0.0, 0.10)
+    Gl.draw(CABIN_M_BOX, h.dark)
+    cabin_kind(1.0, 1.0, 0.0, 1.0)
+    Gl.draw(CABIN_M_BOX, h.roof)
+    cabin_kind(2.0, 0.9, 0.0, 1.0)
+    Gl.draw(CABIN_M_STONE, h.stones)
+    cabin_kind(3.0, 0.5, 0.0, 1.0)
+    Gl.draw(CABIN_M_LOG, h.logs)
+    cabin_kind(4.0, 0.0, 0.0, glow)
+    Gl.draw(CABIN_M_BOX, s[1])
+    cabin_kind(5.0, 0.0, 0.0, 1.0)
+    Gl.draw(CABIN_M_AXE, floats(axe[0]))
+    cabin_kind(0.0, 0.0, 0.9, 1.0)
+    Gl.draw(CABIN_M_LOG, floats(axe[1]))
+    cabin_kind(6.0, 0.0, 0.0, 1.0)
+    Gl.draw(CABIN_M_STRAW, floats(target_at()))
+}
+fn target_at() -> math.Mat4 { math.Mat4.from_translation(vec(TARGET[0], TARGET[1], TARGET[2])).mul(math.Mat4.from_rotation_x(-0.10)).mul(math.Mat4.from_scale(vec(0.84, 0.84, 0.13))) }
+
+fn cabin_shade(light: math.Mat4, h: Cabin, open: f32) needs { Gl } {
+    Gl.use_program(CABIN_P_DEPTH)
+    set_mat("uProj", light)
+    set("uClip", [0.0, 0.0, 0.0, 1.0])
+    let axe = cabin_axe()
+    Gl.draw(CABIN_M_BOX, h.boards)
+    Gl.draw(CABIN_M_BOX, cabin_shutter(open)[0])
+    Gl.draw(CABIN_M_BOX, h.dark)
+    Gl.draw(CABIN_M_BOX, h.roof)
+    Gl.draw(CABIN_M_STONE, h.stones)
+    Gl.draw(CABIN_M_LOG, h.logs)
+    Gl.draw(CABIN_M_AXE, floats(axe[0]))
+    Gl.draw(CABIN_M_LOG, floats(axe[1]))
+    Gl.draw(CABIN_M_STRAW, floats(target_at()))
+}
+
+/// The yard: trees and brush taken away round the house, low growth and leaves put back, and thick leaves behind the target.
+fn cabin_yard(mut own: [f32]) {
+    for k in 0..RUN_KINDS {
+        let n = own[RUN_SPOTS - RUN_KINDS + k].to_u64()
+        let kept: u64 = 0
+        for i in 0..n {
+            let from = RUN_SPOTS + (k * RUN_MOST + i) * 16
+            let x = own[from + 12]
+            let z = own[from + 14]
+            let wide = 7.4 + 1.2 * run_wob(z * 0.5, 3.0)
+            if x.abs() < wide && z > 49.8 && z < 78.0 { continue }
+            let to = RUN_SPOTS + (k * RUN_MOST + kept) * 16
+            for j in 0..16u64 { own[to + j] = own[from + j] }
+            kept += 1
+        }
+        own[RUN_SPOTS - RUN_KINDS + k] = kept.to_f32()
+    }
+    let s: u32 = 40000
+    for i in 0..900u32 {
+        s += 9
+        let z = 50.0 + 28.0 * rand(s)
+        let x = 17.0 * (rand(s + 1) - 0.5)
+        // Trodden bare by the door, round the block and where they stand to shoot.
+        let dx = (x - CABIN_X).abs()
+        if dx < 3.6 && z > CABIN_Z - 3.9 && z < CABIN_Z + 2.4 { continue }
+        if x > CABIN_X - 5.6 && x < CABIN_X - 2.6 && z > CABIN_Z - 5.6 && z < CABIN_Z { continue }
+        let worn = smooth(1.6, 0.5, x.abs() - 0.25 * run_wob(x, z)) + smooth(2.6, 0.9, std.f32.sqrt((x - 0.2) * (x - 0.2) + (z - 64.8) * (z - 64.8)))
+        if rand(s + 5) < worn { continue }
+        let size = 0.55 + 0.6 * rand(s + 2)
+        let edge = smooth(4.4, 7.6, x.abs())
+        if i % 4 == 0 && x.abs() > 1.9 { run_stand(mut own, RUN_K_FERN, x, z, 0.02, rand(s + 4) * TAU, size * mix(0.55, 1.05, edge), 0.0) }
+        else if edge > 0.45 && i % 7 == 1 { run_stand(mut own, if i % 2 == 0 { RUN_K_BROAD } else { RUN_K_LONG }, x, z, 0.02, rand(s + 4) * TAU, size * 0.9, 0.0) }
+        else { run_stand(mut own, RUN_K_TUFT, x, z, 0.01, rand(s + 4) * TAU, size * 1.7, 0.0) }
+    }
+    for i in 0..150u32 {
+        s += 9
+        let x = 9.0 * (rand(s) - 0.5)
+        let z = 46.2 + 3.9 * rand(s + 1)
+        let size = 0.75 + 0.7 * rand(s + 2)
+        run_stand(mut own, if i % 3 == 0 { RUN_K_BROAD } else if i % 3 == 1 { RUN_K_LONG } else { RUN_K_FERN }, x, z, 0.03, rand(s + 4) * TAU, size, 0.1 * (rand(s + 5) - 0.5))
+    }
+    for i in 0..260u32 { s += 9; run_stand(mut own, RUN_K_LITTER, 9.0 * (rand(s) - 0.5), 52.0 + 16.0 * rand(s + 1), -0.006, rand(s + 3) * TAU, 0.055 + 0.085 * rand(s + 4), 0.35 * (rand(s + 5) - 0.5)) }
+}
+
+// ---- The room ----
+
+const TABLE_Y: f32 = 0.755
+
+/// Inside at night. The table's middle is over (0, 0); they sit at its far side, the fire burns in front of it to the left.
+struct Room { boards: Vec<f32>, warm: Vec<f32>, stones: Vec<f32>, iron: Vec<f32> }
+fn room_build() -> Room {
+    let r = Room { boards: [], warm: [], stones: [], iron: [] }
+    let s: u32 = 21000
+    let x: f32 = -3.4
+    while x < 3.4 { s += 7; let w = 0.18 + 0.09 * rand(s); piece(mut r.boards, vec(x + w * 0.5, 1.35, -1.95 + 0.016 * (rand(s + 1) - 0.5)), vec(0.0, 0.04 * (rand(s + 2) - 0.5), 0.0), vec(w - 0.007, 2.9, 0.03)); x += w }
+    // Beams, a shelf, the frame of a window with night behind it.
+    piece(mut r.boards, vec(0.0, 2.36, -1.70), vec(0.0, 0.0, 1.5708), vec(0.17, 7.0, 0.16))
+    for q in [-2.3f32, 0.1, 2.5] { piece(mut r.boards, vec(q, 1.3, -1.88), vec(0.0, 0.0, 0.0), vec(0.15, 2.8, 0.13)) }
+    piece(mut r.boards, vec(1.38, 1.62, -1.78), vec(1.5708, 0.0, 1.5708), vec(0.24, 1.9, 0.034))
+    for q in [0.62f32, 2.14] { piece(mut r.boards, vec(q, 1.54, -1.80), vec(0.0, 0.0, 0.0), vec(0.04, 0.14, 0.18)) }
+    // The table: four thick boards.
+    for k in 0..4u32 { piece(mut r.warm, vec(0.01 * k.to_f32(), TABLE_Y - 0.024, -0.36 + 0.215 * k.to_f32()), vec(0.002, 0.0, 1.5708), vec(0.048, 2.10 + 0.03 * k.to_f32(), 0.211)) }
+    for q in [-0.90f32, 0.90] { for z in [-0.34f32, 0.26] { piece(mut r.warm, vec(q, 0.35, z), vec(0.0, 0.0, 0.0), vec(0.085, 0.72, 0.085)) } }
+    let _ = r.stones.len()
+    r
+}
+
+fn room_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, r: Room, antler: math.Mat4) needs { Gl } {
+    Gl.use_program(CABIN_P_PART)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    cabin_kind(0.0, 0.0, 1.0, 1.0)
+    Gl.draw(CABIN_M_BOX, r.boards)
+    // On the shelf: jars and a bowl, a coil of rope. On its pegs, a bow.
+    let pots: Vec<f32> = []
+    for q in [[0.80f32, 0.10, 0.16], [0.95, 0.075, 0.11], [1.22, 0.13, 0.09], [1.62, 0.09, 0.19], [1.78, 0.11, 0.13], [2.00, 0.07, 0.10]] { piece(mut pots, vec(q[0], 1.637 + q[2] * 0.5, -1.77), vec(0.0, q[0] * 3.0, 0.0), vec(q[1], q[2], q[1])) }
+    cabin_kind(2.0, 0.0, 1.0, 0.8)
+    Gl.draw(CABIN_M_LOG, pots)
+    let bow: Vec<f32> = []
+    for i in 0..18u32 { let u = i.to_f32() / 17.0 * 2.0 - 1.0; piece(mut bow, vec(-1.12 + 0.70 * u, 1.92 - 0.15 * u * u, -1.80), vec(0.0, 0.0, 1.5708 - 0.42 * u), vec(0.026 * (1.0 - 0.5 * u * u), 0.090, 0.020)) }
+    cabin_kind(0.0, 0.0, 1.0, 1.0)
+    Gl.draw(CABIN_M_LOG, bow)
+    let _ = antler
+}
+
+/// What the fire is near to: the table and what lies on it.
+fn room_table(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, r: Room, antler: math.Mat4) needs { Gl } {
+    Gl.use_program(CABIN_P_PART)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    cabin_kind(0.0, 0.0, 1.0, 1.0)
+    Gl.draw(CABIN_M_BOX, r.warm)
+    cabin_kind(7.0, 0.0, 1.0, 1.0)
+    Gl.draw(CABIN_M_ANTLER, floats(antler))
+}
+
+fn room_shade(light: math.Mat4, r: Room, antler: math.Mat4) needs { Gl } {
+    Gl.use_program(CABIN_P_DEPTH)
+    set_mat("uProj", light)
+    set("uClip", [0.0, 0.0, 0.0, 1.0])
+    Gl.draw(CABIN_M_BOX, r.boards)
+    Gl.draw(CABIN_M_BOX, r.warm)
+    Gl.draw(CABIN_M_ANTLER, floats(antler))
+}

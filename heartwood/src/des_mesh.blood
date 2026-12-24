@@ -1,0 +1,140 @@
+namespace wood
+
+// Small tools for building solid things: sheets, boxes, tubes, balls. Each corner carries its place, the way it
+// faces, what it is made of and one number more.
+
+pub struct DesMesh { v: Vec<f32>, t: Vec<u32> }
+pub fn des_mesh() -> DesMesh { DesMesh { v: [], t: [] } }
+
+fn des_corner(mut m: DesMesh, p: math.Vec3, n: math.Vec3, mat: f32, tag: f32) -> u32 {
+    let i = (m.v.len() / 8).to_u32()
+    for x in [p.x, p.y, p.z, n.x, n.y, n.z, mat, tag] { m.v.push(x) }
+    i
+}
+fn des_face(mut m: DesMesh, a: u32, b: u32, c: u32, d: u32) { for i in [a, b, c, a, c, d] { m.t.push(i) } }
+
+/// A curved sheet of nu by nv squares; each corner is asked for by u and v from 0 to 1. `out` is a point the
+/// sheet faces away from, a quarter of the way along v; the rest of it follows round.
+fn des_sheet(mut m: DesMesh, nu: u32, nv: u32, mat: f32, tag: f32, out: math.Vec3, f: (f32, f32) -> math.Vec3, keep: (f32, f32) -> bool) {
+    let first = (m.v.len() / 8).to_u32()
+    let e: f32 = 0.0008
+    let q0 = f(0.5, 0.25)
+    let turn: f32 = if f(0.5 + e, 0.25).sub(f(0.5 - e, 0.25)).cross(f(0.5, 0.25 + e).sub(f(0.5, 0.25 - e))).dot(q0.sub(out)) < 0.0 { -1.0 } else { 1.0 }
+    for i in 0..nu + 1 {
+        for j in 0..nv + 1 {
+            let u = i.to_f32() / nu.to_f32()
+            let v = j.to_f32() / nv.to_f32()
+            let p = f(u, v)
+            let a = f(std.f32.min(u + e, 1.0), v).sub(f(std.f32.max(u - e, 0.0), v))
+            let b = f(u, std.f32.min(v + e, 1.0)).sub(f(u, std.f32.max(v - e, 0.0)))
+            let n = a.cross(b)
+            // At a point where the sheet closes, look a little way in.
+            if n.length() < 1e-9 {
+                let uu = clamp01(u + (0.5 - u) * 0.02)
+                let vv = clamp01(v + (0.5 - v) * 0.02)
+                n = f(uu + e, vv).sub(f(uu - e, vv)).cross(f(uu, vv + e).sub(f(uu, vv - e)))
+            }
+            n = n.normalize_or_zero().scale(turn)
+            des_corner(mut m, p, n, mat, tag)
+        }
+    }
+    for i in 0..nu {
+        for j in 0..nv {
+            if !keep((i.to_f32() + 0.5) / nu.to_f32(), (j.to_f32() + 0.5) / nv.to_f32()) { continue }
+            let k = first + i * (nv + 1) + j
+            des_face(mut m, k, k + nv + 1, k + nv + 2, k + 1)
+        }
+    }
+}
+
+/// A box set in place by a matrix.
+fn des_box_at(mut m: DesMesh, at: math.Mat4, h: math.Vec3, mat: f32, tag: f32) {
+    let axes: [math.Vec3; 3] = [vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0)]
+    for k in 0..3u64 {
+        for s in 0..2u32 {
+            let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+            let n = axes[k].scale(g)
+            let a = axes[(k + 1) % 3]
+            let b = axes[(k + 2) % 3]
+            let q: [u32; 4] = [0, 0, 0, 0]
+            let nn = at.transform_vector3(n).normalize_or_zero()
+            for c in 0..4u64 {
+                let x: f32 = if c == 0 || c == 3 { -1.0 } else { 1.0 }
+                let y: f32 = if c < 2 { -1.0 } else { 1.0 }
+                let p = n.add(a.scale(x)).add(b.scale(y))
+                q[c] = des_corner(mut m, at.transform_point3(vec(p.x * h.x, p.y * h.y, p.z * h.z)), nn, mat, tag)
+            }
+            des_face(mut m, q[0], q[1], q[2], q[3])
+        }
+    }
+}
+fn des_box(mut m: DesMesh, c: math.Vec3, h: math.Vec3, mat: f32, tag: f32) { des_box_at(mut m, math.Mat4.from_translation(c), h, mat, tag) }
+
+/// A round rod through points, closed at both ends, thinning from r0 to r1.
+fn des_rod(mut m: DesMesh, path: Vec<math.Vec3>, r0: f32, r1: f32, n: u32, mat: f32, tag: f32) {
+    let k = path.len()
+    if k < 2 { return }
+    let first = (m.v.len() / 8).to_u32()
+    let side = vec(0.0, 0.0, 0.0)
+    for i in 0..k {
+        let a = path[if i == 0 { 0 } else { i - 1 }]
+        let b = path[if i + 1 < k { i + 1 } else { i }]
+        let d = b.sub(a).normalize_or_zero()
+        if i == 0 { side = d.cross(if d.y.abs() < 0.9 { vec(0.0, 1.0, 0.0) } else { vec(1.0, 0.0, 0.0) }) }
+        let x = side.sub(d.scale(side.dot(d))).normalize_or_zero()
+        side = x
+        let y = d.cross(x)
+        let r = mix(r0, r1, i.to_f32() / (k - 1).to_f32())
+        for j in 0..n + 1 {
+            let w = j.to_f32() / n.to_f32() * TAU
+            let o = x.scale(std.f32.cos(w)).add(y.scale(std.f32.sin(w)))
+            des_corner(mut m, path[i].add(o.scale(r)), o, mat, tag)
+        }
+    }
+    for i in 0..k.to_u32() - 1 { for j in 0..n { let q = first + i * (n + 1) + j; des_face(mut m, q, q + n + 1, q + n + 2, q + 1) } }
+    for end in 0..2u64 {
+        let i = if end == 0 { 0u64 } else { k - 1 }
+        let d = if end == 0 { path[0].sub(path[1]).normalize_or_zero() } else { path[k - 1].sub(path[k - 2]).normalize_or_zero() }
+        let c = des_corner(mut m, path[i], d, mat, tag)
+        let q = first + i.to_u32() * (n + 1)
+        for j in 0..n { for x in [c, q + j, q + j + 1] { m.t.push(x) } }
+    }
+}
+fn des_line(mut m: DesMesh, a: math.Vec3, b: math.Vec3, r: f32, n: u32, mat: f32, tag: f32) { let p: Vec<math.Vec3> = [a, b]; des_rod(mut m, p, r, r, n, mat, tag) }
+
+/// A ball drawn out along each axis.
+fn des_ball(mut m: DesMesh, c: math.Vec3, r: math.Vec3, n: u32, mat: f32, tag: f32) {
+    let first = (m.v.len() / 8).to_u32()
+    for i in 0..n + 1 {
+        for j in 0..n * 2 + 1 {
+            let a = i.to_f32() / n.to_f32() * 3.14159265
+            let b = j.to_f32() / n.to_f32() * 3.14159265
+            let d = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b))
+            des_corner(mut m, c.add(vec(d.x * r.x, d.y * r.y, d.z * r.z)), vec(d.x / r.x, d.y / r.y, d.z / r.z).normalize_or_zero(), mat, tag)
+        }
+    }
+    let w = n * 2 + 1
+    for i in 0..n { for j in 0..n * 2 { let q = first + i * w + j; des_face(mut m, q, q + w, q + w + 1, q + 1) } }
+}
+
+/// Something turned on a lathe about the line through c along z: pairs of place along it and radius.
+fn des_turned(mut m: DesMesh, c: math.Vec3, rings: [(f32, f32)], n: u32, mat: f32, tag: f32) {
+    let first = (m.v.len() / 8).to_u32()
+    let k = rings.len()
+    for i in 0..k {
+        let (za, ra) = rings[if i == 0 { 0 } else { i - 1 }]
+        let (zb, rb) = rings[if i + 1 < k { i + 1 } else { i }]
+        let (z, r) = rings[i]
+        let l = std.f32.sqrt((zb - za) * (zb - za) + (rb - ra) * (rb - ra)) + 1e-6
+        let nr = (za - zb).abs() / l
+        let nz_ = (rb - ra) / l * (if za > zb { 1.0 } else { -1.0 })
+        for j in 0..n + 1 {
+            let a = j.to_f32() / n.to_f32() * TAU
+            des_corner(mut m, c.add(vec(std.f32.cos(a) * r, std.f32.sin(a) * r, z)), vec(std.f32.cos(a) * nr, std.f32.sin(a) * nr, nz_).normalize_or_zero(), mat, tag)
+        }
+    }
+    for i in 0..k.to_u32() - 1 { for j in 0..n { let q = first + i * (n + 1) + j; des_face(mut m, q, q + n + 1, q + n + 2, q + 1) } }
+}
+
+fn des_turn(x: f32, y: f32, z: f32) -> math.Mat4 { math.Mat4.from_mat3(math.Mat3.from_rotation_y(y).mul(math.Mat3.from_rotation_x(x)).mul(math.Mat3.from_rotation_z(z))) }
+fn des_at(p: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(p) }

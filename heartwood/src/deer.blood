@@ -1,0 +1,1348 @@
+namespace wood
+
+// The great stag. Its body is grown once from rounded pieces melted together, then carried by a skeleton that walks.
+// Over it lies a wet coat of some hundreds of thousands of hairs, with moss along the back; its antlers are old
+// branches with leaves and water on them. Built in the size of an ordinary stag and drawn larger by `DEER_BIG`.
+// It looks along +z, +x is its left, and the ground is y = 0.
+
+const DEER_BIG: f32 = 1.62
+const DEER_BONES: u64 = 32
+const B_HIPS: u64 = 0
+const B_LOIN: u64 = 1
+const B_CHEST: u64 = 2
+const B_NECK: u64 = 3
+const B_THROAT: u64 = 4
+const B_HEAD: u64 = 5
+const B_EAR: u64 = 6
+const B_JAW: u64 = 8
+const B_TAIL: u64 = 9
+/// Shoulder, upper arm, forearm, cannon and hoof of the left foreleg; the right one is five on.
+const B_FORE: u64 = 10
+/// Thigh, shank, cannon and hoof of the left hind leg; the right one is four on.
+const B_HIND: u64 = 20
+/// Upper lids, then lower.
+const B_LID: u64 = 28
+
+const DEER_P_SKIN: u32 = 2500
+const DEER_P_DEPTH: u32 = 2501
+const DEER_P_FUR: u32 = 2502
+const DEER_P_HORN: u32 = 2503
+const DEER_P_HORNDEPTH: u32 = 2504
+const DEER_P_EYE: u32 = 2505
+const DEER_P_DROP: u32 = 2506
+const DEER_S_BODY: u32 = 2500
+const DEER_M_HORN: u32 = 2500
+const DEER_M_LEAF: u32 = 2501
+const DEER_M_EYE: u32 = 2502
+const DEER_M_LID: u32 = 2503
+const DEER_M_DROP: u32 = 2508
+const DEER_T_FUR: u32 = 2550
+const DEER_ROW: u64 = 512
+
+/// Where the skull sits on the neck, and how far the resting nose points down.
+const DEER_POLL: [f32; 3] = [0.0, 1.735, 0.905]
+const DEER_NOSE: f32 = 0.50
+const DEER_EYE: [f32; 3] = [0.0655, 0.026, 0.128]
+const DEER_BALL: f32 = 0.0216
+
+fn deer_head0() -> math.Mat4 { math.Mat4.from_translation(vec(DEER_POLL[0], DEER_POLL[1], DEER_POLL[2])).mul(math.Mat4.from_rotation_x(DEER_NOSE)) }
+
+/// A piece of the body. A limb from `a` to `b`, thinning from `r0` to `r1`; or an egg about `a` with half-widths `b`,
+/// tilted by `r0`. `thin` flattens a limb sideways. `melt` is how far it runs into what came before it, and `soft`
+/// how far its bone's pull reaches. Paired pieces are given for the left and mirrored.
+struct DeerPart {
+    egg: bool = false
+    carve: bool = false
+    skull: bool = false
+    pair: bool = false
+    bone: u64
+    a: math.Vec3
+    b: math.Vec3
+    r0: f32 = 0.0
+    r1: f32 = 0.0
+    thin: f32 = 1.0
+    melt: f32 = 0.05
+    soft: f32 = 0.05
+}
+
+// Joints at rest: shoulder blade's top, point of the shoulder, elbow, knee, fetlock; hip, stifle, hock, fetlock.
+fn deer_fore0() -> [math.Vec3; 5] { [vec(0.115, 1.30, 0.37), vec(0.165, 0.945, 0.545), vec(0.160, 0.815, 0.345), vec(0.152, 0.470, 0.392), vec(0.150, 0.150, 0.388)] }
+fn deer_hind0() -> [math.Vec3; 4] { [vec(0.120, 1.09, -0.60), vec(0.170, 0.82, -0.395), vec(0.142, 0.525, -0.800), vec(0.140, 0.160, -0.735)] }
+
+fn deer_parts() -> Vec<DeerPart> {
+    let f = deer_fore0()
+    let h = deer_hind0()
+    let out: Vec<DeerPart> = [
+        // The trunk: a deep chest, a tucked belly, the loin, high withers.
+        DeerPart { egg: true, bone: B_CHEST, a: vec(0.0, 1.075, 0.20), b: vec(0.232, 0.335, 0.47), r0: -0.04, soft: 0.10 },
+        DeerPart { egg: true, bone: B_LOIN, a: vec(0.0, 1.045, -0.17), b: vec(0.225, 0.262, 0.44), r0: -0.06, melt: 0.10, soft: 0.10 },
+        DeerPart { egg: true, bone: B_HIPS, a: vec(0.0, 1.150, -0.56), b: vec(0.195, 0.220, 0.33), r0: 0.10, melt: 0.09, soft: 0.10 },
+        DeerPart { bone: B_CHEST, a: vec(0.0, 1.335, 0.40), b: vec(0.0, 1.255, 0.05), r0: 0.105, r1: 0.105, melt: 0.10, soft: 0.10 },
+        DeerPart { bone: B_LOIN, a: vec(0.0, 1.255, 0.05), b: vec(0.0, 1.245, -0.40), r0: 0.100, r1: 0.110, melt: 0.08, soft: 0.10 },
+        DeerPart { egg: true, bone: B_CHEST, a: vec(0.0, 0.915, 0.50), b: vec(0.125, 0.170, 0.150), r0: 0.2, melt: 0.09, soft: 0.10 },
+        // The neck, thick with muscle and flattened a little.
+        DeerPart { bone: B_NECK, a: vec(0.0, 1.150, 0.440), b: vec(0.0, 1.420, 0.700), r0: 0.230, r1: 0.160, thin: 0.80, melt: 0.11, soft: 0.11 },
+        DeerPart { bone: B_THROAT, a: vec(0.0, 1.420, 0.700), b: vec(0.0, 1.690, 0.880), r0: 0.160, r1: 0.092, thin: 0.82, melt: 0.07, soft: 0.09 },
+        // Shoulder and foreleg.
+        DeerPart { egg: true, pair: true, bone: B_FORE, a: vec(0.158, 1.120, 0.430), b: vec(0.078, 0.270, 0.150), r0: 0.42, melt: 0.07, soft: 0.07 },
+        DeerPart { pair: true, bone: B_FORE + 1, a: f[1].add(vec(-0.02, 0.02, -0.04)), b: f[2].add(vec(-0.008, 0.02, 0.0)), r0: 0.092, r1: 0.082, melt: 0.07, soft: 0.05 },
+        DeerPart { egg: true, pair: true, bone: B_FORE + 1, a: vec(0.150, 0.940, 0.330), b: vec(0.066, 0.165, 0.105), r0: -0.25, melt: 0.06, soft: 0.05 },
+        DeerPart { pair: true, bone: B_FORE + 2, a: f[2].add(vec(0.0, 0.0, 0.005)), b: f[3], r0: 0.070, r1: 0.036, thin: 0.86, melt: 0.05, soft: 0.030 },
+        DeerPart { egg: true, pair: true, bone: B_FORE + 2, a: f[2].add(vec(0.004, -0.090, 0.025)), b: vec(0.040, 0.105, 0.048), r0: -0.1, melt: 0.04, soft: 0.03 },
+        DeerPart { egg: true, pair: true, bone: B_FORE + 3, a: f[3].add(vec(0.0, 0.000, 0.005)), b: vec(0.0345, 0.052, 0.0400), melt: 0.030, soft: 0.022 },
+        DeerPart { pair: true, bone: B_FORE + 3, a: f[3], b: f[4].add(vec(0.0, 0.02, 0.0)), r0: 0.0300, r1: 0.0240, thin: 0.88, melt: 0.030, soft: 0.022 },
+        DeerPart { pair: true, bone: B_FORE + 3, a: f[3].add(vec(0.0, -0.05, -0.022)), b: f[4].add(vec(0.0, 0.03, -0.020)), r0: 0.016, r1: 0.015, melt: 0.020, soft: 0.022 },
+        // Thigh and hind leg, with the cord down to the hock.
+        DeerPart { egg: true, pair: true, bone: B_HIND, a: vec(0.112, 1.030, -0.570), b: vec(0.098, 0.275, 0.225), r0: -0.22, melt: 0.09, soft: 0.06 },
+        DeerPart { pair: true, bone: B_HIND, a: h[0], b: h[1].add(vec(-0.012, 0.02, -0.03)), r0: 0.140, r1: 0.088, thin: 0.82, melt: 0.08, soft: 0.05 },
+        DeerPart { pair: true, bone: B_HIND + 1, a: h[1].add(vec(-0.006, -0.01, -0.03)), b: h[2].add(vec(0.0, 0.010, 0.010)), r0: 0.084, r1: 0.033, thin: 0.80, melt: 0.06, soft: 0.035 },
+        DeerPart { pair: true, bone: B_HIND + 1, a: vec(0.140, 0.800, -0.640), b: h[2].add(vec(0.0, 0.028, -0.020)), r0: 0.050, r1: 0.015, thin: 0.75, melt: 0.035, soft: 0.035 },
+        DeerPart { egg: true, pair: true, bone: B_HIND + 2, a: h[2].add(vec(0.0, 0.000, -0.004)), b: vec(0.030, 0.050, 0.040), r0: 0.25, melt: 0.030, soft: 0.022 },
+        DeerPart { pair: true, bone: B_HIND + 2, a: h[2].add(vec(0.0, -0.01, 0.006)), b: h[3].add(vec(0.0, 0.02, 0.0)), r0: 0.0315, r1: 0.0250, thin: 0.86, melt: 0.030, soft: 0.022 },
+        DeerPart { pair: true, bone: B_HIND + 2, a: h[2].add(vec(0.0, -0.03, -0.018)), b: h[3].add(vec(0.0, 0.03, -0.018)), r0: 0.017, r1: 0.015, melt: 0.020, soft: 0.022 },
+        // The tail.
+        DeerPart { bone: B_TAIL, a: vec(0.0, 1.230, -0.860), b: vec(0.0, 1.080, -0.935), r0: 0.034, r1: 0.016, melt: 0.04, soft: 0.03 },
+    ]
+    // Feet: fetlock, pastern, a split hoof and the two small claws behind.
+    for leg in 0..2u64 {
+        let k = if leg == 0 { f[4] } else { h[3] }
+        let bone = if leg == 0 { B_FORE + 4 } else { B_HIND + 3 }
+        out.push(DeerPart { egg: true, pair: true, bone, a: k, b: vec(0.0295, 0.036, 0.0340), melt: 0.020, soft: 0.018 })
+        out.push(DeerPart { pair: true, bone, a: k, b: vec(k.x, 0.062, k.z + 0.048), r0: 0.0260, r1: 0.0290, melt: 0.020, soft: 0.018 })
+        for q in 0..2u64 {
+            let s: f32 = if q == 0 { 1.0 } else { -1.0 }
+            out.push(DeerPart { pair: true, bone, a: vec(k.x + s * 0.0185, 0.042, k.z + 0.040), b: vec(k.x + s * 0.0130, 0.014, k.z + 0.112), r0: 0.0270, r1: 0.0120, thin: 0.80, melt: 0.008, soft: 0.018 })
+            out.push(DeerPart { pair: true, bone, a: vec(k.x + s * 0.0185, 0.022, k.z + 0.030), b: vec(k.x + s * 0.0165, 0.012, k.z + 0.090), r0: 0.0230, r1: 0.0140, thin: 0.95, melt: 0.010, soft: 0.018 })
+            out.push(DeerPart { pair: true, bone, a: vec(k.x + s * 0.017, k.y - 0.030, k.z - 0.030), b: vec(k.x + s * 0.018, k.y - 0.058, k.z - 0.036), r0: 0.0125, r1: 0.0070, melt: 0.008, soft: 0.018 })
+        }
+    }
+    // The head, in its own space: a long wedge with a broad brow, the nose along +z.
+    let e = vec(DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+    let skull: Vec<DeerPart> = [
+        DeerPart { egg: true, bone: B_HEAD, a: vec(0.0, 0.002, 0.050), b: vec(0.078, 0.078, 0.118), r0: 0.08, melt: 0.05, soft: 0.05 },
+        DeerPart { egg: true, bone: B_HEAD, a: vec(0.0, 0.030, 0.105), b: vec(0.062, 0.042, 0.095), r0: 0.14, melt: 0.035, soft: 0.05 },
+        DeerPart { bone: B_HEAD, a: vec(0.0, 0.006, 0.150), b: vec(0.0, -0.024, 0.400), r0: 0.0530, r1: 0.0335, thin: 0.86, melt: 0.045, soft: 0.05 },
+        DeerPart { bone: B_HEAD, a: vec(0.0, 0.032, 0.190), b: vec(0.0, 0.000, 0.385), r0: 0.0260, r1: 0.0200, melt: 0.030, soft: 0.05 },
+        // Brow bones over the eyes, and the cheekbone running forward beneath them.
+        DeerPart { egg: true, pair: true, bone: B_HEAD, a: vec(0.0560, 0.047, 0.122), b: vec(0.0190, 0.0125, 0.036), r0: 0.10, melt: 0.022, soft: 0.05 },
+        DeerPart { pair: true, bone: B_HEAD, a: vec(0.0590, -0.006, 0.112), b: vec(0.0320, -0.020, 0.235), r0: 0.0180, r1: 0.0140, melt: 0.030, soft: 0.05 },
+        DeerPart { egg: true, pair: true, bone: B_HEAD, a: vec(0.0455, -0.048, 0.055), b: vec(0.0290, 0.060, 0.068), r0: 0.20, melt: 0.035, soft: 0.05 },
+        // The lower jaw and chin.
+        DeerPart { pair: true, bone: B_JAW, a: vec(0.0360, -0.092, 0.072), b: vec(0.0090, -0.080, 0.340), r0: 0.0290, r1: 0.0170, melt: 0.030, soft: 0.022 },
+        DeerPart { egg: true, bone: B_JAW, a: vec(0.0, -0.074, 0.382), b: vec(0.0230, 0.0150, 0.0300), r0: 0.10, melt: 0.014, soft: 0.022 },
+        // The muzzle: full upper lips and a broad wet nose.
+        DeerPart { egg: true, pair: true, bone: B_HEAD, a: vec(0.0165, -0.044, 0.402), b: vec(0.0215, 0.0240, 0.0420), r0: 0.20, melt: 0.018, soft: 0.04 },
+        DeerPart { egg: true, bone: B_HEAD, a: vec(0.0, -0.020, 0.424), b: vec(0.0390, 0.0295, 0.0285), r0: 0.35, melt: 0.016, soft: 0.04 },
+        DeerPart { egg: true, pair: true, bone: B_HEAD, a: vec(0.0265, -0.0175, 0.426), b: vec(0.0145, 0.0190, 0.0230), r0: 0.35, melt: 0.010, soft: 0.04 },
+        DeerPart { egg: true, carve: true, pair: true, bone: B_HEAD, a: vec(0.0300, -0.0215, 0.4490), b: vec(0.0105, 0.0080, 0.0180), r0: 0.70, melt: 0.008 },
+        // The line of the mouth.
+        DeerPart { carve: true, pair: true, bone: B_HEAD, a: vec(0.0040, -0.0615, 0.436), b: vec(0.0400, -0.0560, 0.300), r0: 0.0030, r1: 0.0022, melt: 0.006 },
+        // Stumps the antlers grow from, and the root of each ear.
+        DeerPart { pair: true, bone: B_HEAD, a: vec(0.0330, 0.050, 0.040), b: vec(0.0480, 0.118, 0.018), r0: 0.0260, r1: 0.0225, melt: 0.030, soft: 0.05 },
+        DeerPart { pair: true, bone: B_HEAD, a: vec(0.0620, 0.022, -0.020), b: vec(0.0880, 0.044, -0.036), r0: 0.0280, r1: 0.0205, melt: 0.030, soft: 0.05 },
+        // Sockets, and the scent gland's furrow before each eye.
+        DeerPart { egg: true, carve: true, pair: true, bone: B_HEAD, a: e, b: vec(0.0224, 0.0224, 0.0224), melt: 0.006 },
+        DeerPart { carve: true, pair: true, bone: B_HEAD, a: vec(0.0600, 0.008, 0.160), b: vec(0.0445, -0.006, 0.205), r0: 0.0050, r1: 0.0025, melt: 0.010 },
+    ]
+    for q in skull { out.push(DeerPart { skull: true, ..q }) }
+    out
+}
+
+/// Distance to one piece, for a point already in the piece's own space and on its own side.
+fn deer_part(q: DeerPart, p: math.Vec3) -> f32 {
+    if q.egg {
+        let c = p.sub(q.a)
+        let co = std.f32.cos(q.r0)
+        let si = std.f32.sin(q.r0)
+        let y = c.y * co + c.z * si
+        let z = c.z * co - c.y * si
+        let mx = c.x / q.b.x
+        let my = y / q.b.y
+        let mz = z / q.b.z
+        let k = std.f32.sqrt(mx * mx + my * my + mz * mz)
+        let nx = mx / q.b.x
+        let ny = my / q.b.y
+        let nz = mz / q.b.z
+        return k * (k - 1.0) / std.f32.max(std.f32.sqrt(nx * nx + ny * ny + nz * nz), 0.001)
+    }
+    let ab = q.b.sub(q.a)
+    let s = clamp01(p.sub(q.a).dot(ab) / std.f32.max(ab.length_sq(), 0.0000001))
+    let d = p.sub(q.a.add(ab.scale(s)))
+    if q.thin == 1.0 { return d.length() - mix(q.r0, q.r1, s) }
+    let t2 = q.thin * q.thin
+    let k = std.f32.sqrt(d.x * d.x / t2 + d.y * d.y + d.z * d.z)
+    (k - mix(q.r0, q.r1, s)) * k / std.f32.max(std.f32.sqrt(d.x * d.x / (t2 * t2) + d.y * d.y + d.z * d.z), 0.0001)
+}
+
+/// The pieces with a ball round each, so that far ones can be passed over.
+struct DeerShape { parts: Vec<DeerPart>, mid: Vec<math.Vec3>, reach: Vec<f32>, skull: math.Mat4 }
+fn deer_shape() -> DeerShape {
+    let parts = deer_parts()
+    let mid: Vec<math.Vec3> = []
+    let reach: Vec<f32> = []
+    for q in parts {
+        if q.egg { mid.push(q.a); reach.push(std.f32.max(q.b.x, std.f32.max(q.b.y, q.b.z))) }
+        else { mid.push(q.a.add(q.b).scale(0.5)); reach.push(q.a.distance(q.b) * 0.5 + std.f32.max(q.r0, q.r1)) }
+    }
+    DeerShape { parts, mid, reach, skull: deer_head0().try_inverse() ?? deer_head0() }
+}
+
+/// How far a point is from the resting body: below zero inside.
+fn deer_far(s: DeerShape, p0: math.Vec3) -> f32 {
+    let body = vec(p0.x.abs(), p0.y, p0.z)
+    let h = s.skull.transform_point3(p0)
+    let head = vec(h.x.abs(), h.y, h.z)
+    let d: f32 = 9.0
+    for i in 0..s.parts.len() {
+        let melt = s.parts[i].melt
+        let p = if s.parts[i].skull { head } else { body }
+        let off = p.sub(s.mid[i])
+        let l = off.length() - s.reach[i]
+        if s.parts[i].carve {
+            if l > melt + 0.01 { continue }
+            let one = 0.0 - deer_part(s.parts[i], p)
+            let k = clamp01(0.5 - 0.5 * (d - one) / melt)
+            d = mix(d, one, k) + melt * k * (1.0 - k)
+            continue
+        }
+        // An egg's distance is only a guess, and can be short of the truth.
+        if l > (if s.parts[i].egg { 3.0 * std.f32.max(d, 0.0) + 3.0 * melt } else { d + melt }) { continue }
+        let one = deer_part(s.parts[i], p)
+        let k = clamp01(0.5 + 0.5 * (one - d) / melt)
+        d = mix(one, d, k) - melt * k * (1.0 - k)
+    }
+    d
+}
+
+fn deer_out(s: DeerShape, p: math.Vec3) -> math.Vec3 {
+    let e: f32 = 0.0015
+    vec(deer_far(s, vec(p.x + e, p.y, p.z)) - deer_far(s, vec(p.x - e, p.y, p.z)), deer_far(s, vec(p.x, p.y + e, p.z)) - deer_far(s, vec(p.x, p.y - e, p.z)), deer_far(s, vec(p.x, p.y, p.z + e)) - deer_far(s, vec(p.x, p.y, p.z - e))).normalize_or_zero()
+}
+
+/// The three bones that carry a point of the resting body, and their shares.
+struct DeerHold { bone: [u64; 3], share: [f32; 3] }
+fn deer_hold(s: DeerShape, p0: math.Vec3) -> DeerHold {
+    let w: [f32; 32] = [0.0; 32]
+    let h = s.skull.transform_point3(p0)
+    for i in 0..s.parts.len() {
+        if s.parts[i].carve { continue }
+        let q = if s.parts[i].skull { h } else { p0 }
+        let p = vec(q.x.abs(), q.y, q.z)
+        let soft = s.parts[i].soft
+        if p.distance(s.mid[i]) - s.reach[i] > soft * 5.0 { continue }
+        let d = std.f32.max(deer_part(s.parts[i], p), 0.0) / soft
+        let b = s.parts[i].bone
+        if s.parts[i].pair && q.x < 0.0 && b >= B_FORE { b += if b >= B_HIND { 4 } else { 5 } }
+        w[b] = std.f32.max(w[b], std.f32.exp(0.0 - d * d * 1.5))
+    }
+    let out = DeerHold { bone: [0, 0, 0], share: [0.0, 0.0, 0.0] }
+    for b in 0..DEER_BONES {
+        if w[b] <= out.share[2] { continue }
+        let k: u64 = 2
+        while k > 0 && w[b] > out.share[k - 1] { out.share[k] = out.share[k - 1]; out.bone[k] = out.bone[k - 1]; k -= 1 }
+        out.share[k] = w[b]
+        out.bone[k] = b
+    }
+    let sum = std.f32.max(out.share[0] + out.share[1] + out.share[2], 0.000001)
+    for k in 0..3u64 { out.share[k] = out.share[k] / sum }
+    out
+}
+
+/// A smooth random value about 0.5, one blob to a unit.
+fn deer_noise(p: math.Vec3, salt: u32) -> f32 {
+    let x = std.f32.floor(p.x)
+    let y = std.f32.floor(p.y)
+    let z = std.f32.floor(p.z)
+    let fx = p.x - x
+    let fy = p.y - y
+    let fz = p.z - z
+    let sx = fx * fx * (3.0 - 2.0 * fx)
+    let sy = fy * fy * (3.0 - 2.0 * fy)
+    let sz = fz * fz * (3.0 - 2.0 * fz)
+    let i = (x + 512.0).to_u32()
+    let j = (y + 512.0).to_u32()
+    let k = (z + 512.0).to_u32()
+    let v: [f32; 8] = [0.0; 8]
+    for c in 0..8u32 { v[c.to_u64()] = rand((i + (c & 1)) * 73 + (j + ((c >> 1) & 1)) * 5147 + (k + (c >> 2)) * 91019 + salt * 7) }
+    mix(mix(mix(v[0], v[1], sx), mix(v[2], v[3], sx), sy), mix(mix(v[4], v[5], sx), mix(v[6], v[7], sx), sy), sz)
+}
+
+struct DeerMesh { p: Vec<math.Vec3>, n: Vec<math.Vec3>, tri: Vec<u32> }
+
+/// Grows the skin inside a box, `h` between grid lines. One half is measured and used for both. The head is grown
+/// on a finer grid than the rest, and `inside` says which of the two this is.
+fn deer_grow(s: DeerShape, lo: math.Vec3, hi: math.Vec3, h: f32, inside: bool, mut m: DeerMesh) {
+    let nx = (hi.x / h).to_u64() + 2
+    let ny = ((hi.y - lo.y) / h).to_u64() + 2
+    let nz = ((hi.z - lo.z) / h).to_u64() + 2
+    let f: Vec<f32> = Vec.filled(nx * ny * nz, 1.0)
+    // Blocks that hold no surface are passed over.
+    let block: u64 = 6
+    let k: u64 = 0
+    while k < nz {
+        let j: u64 = 0
+        while j < ny {
+            let i: u64 = 0
+            while i < nx {
+                let c = vec((i.to_f32() + 2.5) * h, lo.y + (j.to_f32() + 2.5) * h, lo.z + (k.to_f32() + 2.5) * h)
+                let far = deer_far(s, c)
+                let skip = far.abs() > h * 7.5
+                for z in k..(if k + block < nz { k + block } else { nz }) { for y in j..(if j + block < ny { j + block } else { ny }) { for x in i..(if i + block < nx { i + block } else { nx }) {
+                    f[(z * ny + y) * nx + x] = if skip { far } else { deer_far(s, vec(x.to_f32() * h, lo.y + y.to_f32() * h, lo.z + z.to_f32() * h)) }
+                } } }
+                i += block
+            }
+            j += block
+        }
+        k += block
+    }
+    // A point in every cell the surface crosses, for the left half; the right half mirrors it.
+    let id: Vec<u32> = Vec.filled(nx * ny * nz, 0)
+    let first = m.p.len()
+    for z in 0..nz - 1 { for y in 0..ny - 1 { for x in 0..nx - 1 {
+        let sum = vec(0.0, 0.0, 0.0)
+        let count: f32 = 0.0
+        let v: [f32; 8] = [0.0; 8]
+        let under: u32 = 0
+        for c in 0..8u64 { v[c] = f[((z + (c >> 2)) * ny + y + ((c >> 1) & 1)) * nx + x + (c & 1)]; if v[c] < 0.0 { under += 1 } }
+        if under == 0 || under == 8 { continue }
+        for c in 0..8u64 { for axis in 0..3u64 {
+            let bit: u64 = if axis == 0 { 1 } else if axis == 1 { 2 } else { 4 }
+            if c & bit != 0 { continue }
+            let a = v[c]
+            let b = v[c + bit]
+            if (a < 0.0) == (b < 0.0) { continue }
+            let g = a / (a - b)
+            sum = sum.add(vec((c & 1).to_f32() + (if axis == 0 { g } else { 0.0 }), ((c >> 1) & 1).to_f32() + (if axis == 1 { g } else { 0.0 }), (c >> 2).to_f32() + (if axis == 2 { g } else { 0.0 })))
+            count += 1.0
+        } }
+        let q = sum.scale(1.0 / count)
+        let p = vec((x.to_f32() + q.x) * h, lo.y + (y.to_f32() + q.y) * h, lo.z + (z.to_f32() + q.z) * h)
+        let n = deer_out(s, p)
+        for _ in 0..2u64 { p = p.sub(n.scale(std.f32.clamp(deer_far(s, p) * 0.8, 0.0 - h * 0.5, h * 0.5))) }
+        m.p.push(p)
+        m.n.push(deer_out(s, p))
+        id[(z * ny + y) * nx + x] = m.p.len().to_u32()
+    } } }
+    let half = m.p.len()
+    for i in first..half { m.p.push(vec(0.0 - m.p[i].x, m.p[i].y, m.p[i].z)); m.n.push(vec(0.0 - m.n[i].x, m.n[i].y, m.n[i].z)) }
+    let over = (half - first).to_u32()
+    for z in 1..nz - 1 { for y in 1..ny - 1 { for x in 0..nx - 1 {
+        let at = (z * ny + y) * nx + x
+        let a = f[at]
+        for axis in 0..3u64 {
+            let b = f[at + (if axis == 0 { 1 } else if axis == 1 { nx } else { ny * nx })]
+            if (a < 0.0) == (b < 0.0) { continue }
+            if axis != 0 && x == 0 {
+                // Across the middle: the two halves meet here.
+                let c = [at, at - (if axis == 1 { ny * nx } else { nx })]
+                let q: [u32; 4] = [id[c[0]], id[c[1]], id[c[1]] + over, id[c[0]] + over]
+                if id[c[0]] == 0 || id[c[1]] == 0 { continue }
+                deer_quad(mut m, q, inside)
+                continue
+            }
+            let u = if axis == 0 { nx } else if axis == 1 { ny * nx } else { 1 }
+            let v = if axis == 0 { ny * nx } else if axis == 1 { 1 } else { nx }
+            let q: [u32; 4] = [id[at], id[at - u], id[at - u - v], id[at - v]]
+            if q[0] == 0 || q[1] == 0 || q[2] == 0 || q[3] == 0 { continue }
+            deer_quad(mut m, q, inside)
+            deer_quad(mut m, [q[0] + over, q[1] + over, q[2] + over, q[3] + over], inside)
+        }
+    } } }
+}
+
+/// Adds a face, turned to look outward, if it belongs to this half of the job: the head, or everything else.
+fn deer_quad(mut m: DeerMesh, q: [u32; 4], inside: bool) {
+    let a = m.p[(q[0] - 1).to_u64()]
+    let c = m.p[(q[2] - 1).to_u64()]
+    let h = deer_skull(a.add(c).scale(0.5))
+    if (inside && (h.z < -0.060 || h.y < -0.170)) || (!inside && h.z > -0.045 && h.y > -0.155) { return }
+    let out = c.sub(a).cross(m.p[(q[3] - 1).to_u64()].sub(m.p[(q[1] - 1).to_u64()])).dot(m.n[(q[0] - 1).to_u64()].add(m.n[(q[2] - 1).to_u64()]))
+    for k in (if out > 0.0 { [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] } else { [0u64, 2u64, 1u64, 0u64, 3u64, 2u64] }) { m.tri.push(q[k] - 1) }
+}
+
+/// A resting point in the head's own space.
+fn deer_skull(p: math.Vec3) -> math.Vec3 {
+    let y = p.y - DEER_POLL[1]
+    let z = p.z - DEER_POLL[2]
+    let c = std.f32.cos(DEER_NOSE)
+    let s = std.f32.sin(DEER_NOSE)
+    vec(p.x, y * c + z * s, z * c - y * s)
+}
+
+// ---- Standing and walking ----
+
+/// What the stag is doing at one instant.
+struct DeerMood {
+    /// Where the middle of the body is over the ground, and which way it faces.
+    x: f32 = 0.0
+    z: f32 = 0.0
+    yaw: f32 = 0.0
+    /// How many whole strides it has taken.
+    stride: f32 = 0.0
+    /// The neck's turn to its left and lift, then the head's own.
+    neck: [f32; 2] = [0.0, 0.0]
+    head: [f32; 3] = [0.0, 0.0, 0.0]
+    ear: [f32; 2] = [0.0, 0.0]
+    /// Lids: 0 open, 1 shut.
+    blink: f32 = 0.0
+    /// Where the eyes point: toward the nose, and up.
+    look: [f32; 2] = [0.0, 0.0]
+    /// Filled lungs, -1 to 1.
+    breath: f32 = 0.0
+    tail: f32 = 0.0
+    time: f32 = 0.0
+    /// The stride it halts at; 0 while it goes on walking.
+    halt: f32 = 0.0
+}
+
+/// Distance covered by one stride, and the share of it each foot spends on the ground, in the resting body's own size.
+const DEER_STEP: f32 = 0.88
+const DEER_HOLD: f32 = 0.66
+/// When in a stride each foot lands: left fore, right fore, left hind, right hind.
+const DEER_LAND: [f32; 4] = [0.0, 0.5, 0.75, 0.25]
+
+struct DeerFoot { z: f32, y: f32, tip: f32, side: f32 }
+
+/// One foot from the middle of the body: how far ahead of its resting place, how high, and how far tipped onto the toe.
+fn deer_foot(k: u64, stride: f32, halt: f32) -> DeerFoot {
+    let u = stride - DEER_LAND[k]
+    let turn = std.f32.floor(u)
+    let f = u - turn
+    let half = DEER_HOLD * 0.5
+    if f < DEER_HOLD {
+        // Down: the body passes over it. The heel leaves first and the toe last.
+        let off = smooth(0.70, 1.0, f / DEER_HOLD)
+        return DeerFoot { z: (half - f) * DEER_STEP, y: 0.0, tip: 0.62 * off, side: 0.0 }
+    }
+    let s = (f - DEER_HOLD) / (1.0 - DEER_HOLD)
+    // The last foot to move comes down short, as the body stops over it.
+    let last = halt > 0.0 && turn + 1.0 + DEER_LAND[k] > halt
+    if last { s = clamp01((f - DEER_HOLD) / (halt - DEER_LAND[k] - turn - DEER_HOLD)) }
+    let fore_ = if last { 0.10 } else { half }
+    if last && s >= 1.0 { return DeerFoot { z: fore_ * DEER_STEP, y: 0.0, tip: 0.0, side: 0.0 } }
+    // Through the air: it trails, folds, reaches past where it will land and settles back onto the ground.
+    let go = s * s * (3.0 - 2.0 * s)
+    let z = mix(0.0 - half, fore_, mix(go, s, 0.25)) * DEER_STEP + 0.030 * std.f32.sin(s * 3.14159) * smooth(0.4, 0.9, s)
+    let y = (if k < 2 { 0.115 } else { 0.090 }) * std.f32.pow(std.f32.sin(std.f32.pow(s, 0.80) * 3.14159), 1.25)
+    DeerFoot { z, y, tip: 0.62 * (1.0 - smooth(0.0, 0.25, s)) + (if k < 2 { 0.95 } else { 0.60 }) * smooth(0.05, 0.30, s) * smooth(0.85, 0.45, s) - 0.16 * smooth(0.55, 0.85, s) * smooth(1.0, 0.92, s), side: std.f32.sin(s * 3.14159) }
+}
+
+fn deer_ang(a: math.Vec3, b: math.Vec3) -> f32 { std.f32.atan2(b.z - a.z, b.y - a.y) }
+/// A bone turned by `r` radians about the side-to-side axis, whose joint has moved to `to`.
+fn deer_bone(r: f32, joint: math.Vec3, to: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(to).mul(math.Mat4.from_rotation_x(r)).mul(math.Mat4.from_translation(joint.neg())) }
+fn deer_side(p: math.Vec3, s: f32) -> math.Vec3 { vec(p.x * s, p.y, p.z) }
+
+/// Where each hoof stands on the real ground: its height over the ground under the middle of the body.
+fn deer_lay(m: DeerMood, f: DeerFoot, x: f32, z: f32) -> f32 {
+    let q = math.Mat4.from_rotation_y(m.yaw).transform_vector3(vec(x, 0.0, z + f.z).scale(DEER_BIG))
+    (run_ground(m.x + q.x, m.z + q.z) - run_ground(m.x, m.z)) / DEER_BIG
+}
+
+/// A turn about a point.
+fn deer_about(at: math.Vec3, r: math.Mat4) -> math.Mat4 { math.Mat4.from_translation(at).mul(r).mul(math.Mat4.from_translation(at.neg())) }
+
+/// Every bone at one instant, from the resting body to the world.
+fn deer_pose(m: DeerMood) -> Vec<math.Mat4> {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let b: Vec<math.Mat4> = Vec.filled(DEER_BONES, one)
+    let f0 = deer_fore0()
+    let h0 = deer_hind0()
+    let feet = [deer_foot(0, m.stride, m.halt), deer_foot(1, m.stride, m.halt), deer_foot(2, m.stride, m.halt), deer_foot(3, m.stride, m.halt)]
+    let two = m.stride * TAU * 2.0
+    let one_ = m.stride * TAU
+    // How firmly each end is carried: it sinks as weight comes onto a new leg and rises over it.
+    let walking = 1.0
+    let dip_f = 0.013 * std.f32.cos(two - 0.9) * walking - 0.012
+    let dip_h = 0.012 * std.f32.cos(two + 0.7) * walking - 0.012
+    let lay: [f32; 4] = [deer_lay(m, feet[0], 0.15, f0[4].z), deer_lay(m, feet[1], -0.15, f0[4].z), deer_lay(m, feet[2], 0.14, h0[3].z), deer_lay(m, feet[3], -0.14, h0[3].z)]
+    let up_f = (lay[0] + lay[1]) * 0.5
+    let up_h = (lay[2] + lay[3]) * 0.5
+    // The trunk: hips and shoulders swing against each other, and it leans over the legs that bear it.
+    let lean = 0.016 * std.f32.sin(one_ + 0.4)
+    let swing_ = 0.030 * std.f32.sin(one_ + 0.6)
+    let pitch = std.f32.atan2((up_h + dip_h) - (up_f + dip_f), 0.95)
+    let trunk = math.Mat4.from_translation(vec(0.0, 1.10 + (up_f + dip_f + up_h + dip_h) * 0.5, 0.0)).mul(math.Mat4.from_rotation_x(pitch)).mul(math.Mat4.from_rotation_z(lean))
+    let mid = math.Mat4.from_translation(vec(0.0, -1.10, 0.0))
+    b[B_LOIN] = trunk.mul(mid)
+    b[B_HIPS] = b[B_LOIN].mul(deer_about(vec(0.0, 1.16, -0.38), math.Mat4.from_rotation_y(swing_).mul(math.Mat4.from_rotation_z(0.030 * std.f32.sin(one_ + 2.2)))))
+    b[B_CHEST] = b[B_LOIN].mul(deer_about(vec(0.0, 1.20, -0.02), math.Mat4.from_rotation_y(0.0 - swing_ * 0.7).mul(math.Mat4.from_rotation_z(-0.020 * std.f32.sin(one_ + 0.9)))))
+    b[B_TAIL] = b[B_HIPS].mul(deer_about(vec(0.0, 1.235, -0.850), math.Mat4.from_rotation_z(m.tail).mul(math.Mat4.from_rotation_x(0.05 * std.f32.sin(two)))))
+    // Neck and head. The head nods as each forefoot takes the weight, and holds itself level.
+    let nod = 0.030 * std.f32.cos(two - 0.4)
+    let bow_ = 0.0 - m.neck[1]
+    b[B_NECK] = b[B_CHEST].mul(deer_about(vec(0.0, 1.17, 0.44), math.Mat4.from_rotation_y(m.neck[0] * 0.45).mul(math.Mat4.from_rotation_x(bow_ * 0.6 + nod * 0.6))))
+    b[B_THROAT] = b[B_NECK].mul(deer_about(vec(0.0, 1.43, 0.69), math.Mat4.from_rotation_y(m.neck[0] * 0.55).mul(math.Mat4.from_rotation_x(bow_ * 0.4 + nod * 0.4))))
+    b[B_HEAD] = b[B_THROAT].mul(deer_about(vec(0.0, DEER_POLL[1] - 0.005, DEER_POLL[2] - 0.010), math.Mat4.from_rotation_y(m.head[0]).mul(math.Mat4.from_rotation_x(0.0 - m.head[1] - nod * 0.8)).mul(math.Mat4.from_rotation_z(m.head[2]))))
+    let skull = b[B_HEAD].mul(deer_head0())
+    let back = deer_head0().try_inverse() ?? one
+    b[B_JAW] = b[B_HEAD]
+    for s in 0..2u64 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        // An ear turns about its own root: forward, or back and down.
+        let root = vec(sg * 0.082, 0.040, -0.034)
+        let axis = vec(sg * 0.35, 0.92, -0.10).normalize_or_zero()
+        b[B_EAR + s] = skull.mul(deer_about(root, math.Mat4.from_axis_angle(axis, 0.0 - sg * m.ear[s]).mul(math.Mat4.from_rotation_z(0.0 - sg * 0.35 * m.ear[s].abs())))).mul(back)
+        let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+        let corner = deer_lids(sg)
+        b[B_LID + s] = skull.mul(deer_about(e, math.Mat4.from_axis_angle(corner, sg * (0.10 * m.look[1] - 1.24 * m.blink)))).mul(back)
+        b[B_LID + 2 + s] = skull.mul(deer_about(e, math.Mat4.from_axis_angle(corner, sg * (0.06 * m.look[1] + 0.16 * m.blink)))).mul(back)
+    }
+    for s in 0..2u64 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        // Foreleg. The shoulder blade slides on the ribs, forward with the foot and up as it bears weight.
+        let k = s
+        let f = feet[k]
+        let q = B_FORE + s * 5
+        let toe = vec(0.0, 0.012, f0[4].z + 0.105)
+        let tip = f.tip
+        // The hoof tips about its toe; the fetlock goes with it.
+        let foot = vec(sg * f0[4].x, f0[4].y + f.y + lay[k], f0[4].z + f.z)
+        let arm = vec(0.0, f0[4].y - toe.y, f0[4].z - toe.z)
+        let ca = std.f32.cos(tip)
+        let sa = std.f32.sin(tip)
+        foot.y += arm.y * ca - arm.z * sa - arm.y
+        foot.z += arm.y * sa + arm.z * ca - arm.z
+        let blade = b[B_CHEST].mul(deer_about(deer_side(f0[0], sg), math.Mat4.from_rotation_x(0.0 - 0.52 * f.z + 0.06)))
+        let point = blade.transform_point3(deer_side(f0[1], sg))
+        let turn = 0.0 - 0.80 * f.z - 0.55 * std.f32.max(f.y, 0.0) / 0.115 * 0.45
+        b[q] = blade
+        b[q + 1] = deer_bone(turn, deer_side(f0[1], sg), point)
+        let elbow = b[q + 1].transform_point3(deer_side(f0[2], sg))
+        let l1 = f0[2].distance(vec(f0[2].x, f0[3].y, f0[3].z))
+        let l2 = vec(f0[3].x, f0[3].y, f0[3].z).distance(vec(f0[3].x, f0[4].y, f0[4].z))
+        let dy = foot.y - elbow.y
+        let dz = foot.z - elbow.z
+        let want = std.f32.sqrt(dy * dy + dz * dz)
+        let len = std.f32.min(want, (l1 + l2) * 0.9995)
+        let inner = 1.5707963 - std.f32.asin(std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0))
+        // The knee folds forward.
+        let go = std.f32.atan2(dz, dy) - inner
+        let knee = vec(mix(elbow.x, foot.x, 0.5), elbow.y + l1 * std.f32.cos(go), elbow.z + l1 * std.f32.sin(go))
+        let end = vec(foot.x, elbow.y + dy * len / want, elbow.z + dz * len / want)
+        b[q + 2] = deer_bone(go - deer_ang(f0[2], f0[3]), deer_side(f0[2], sg), elbow)
+        b[q + 3] = deer_bone(deer_ang(knee, end) - deer_ang(f0[3], f0[4]), deer_side(f0[3], sg), knee)
+        b[q + 4] = deer_bone(tip, deer_side(f0[4], sg), end)
+    }
+    for s in 0..2u64 {
+        // Hind leg. Stifle and hock open and close together, as cords tie them.
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let k = 2 + s
+        let f = feet[k]
+        let q = B_HIND + s * 4
+        let toe = vec(0.0, 0.012, h0[3].z + 0.105)
+        let foot = vec(sg * h0[3].x, h0[3].y + f.y + lay[k], h0[3].z + f.z)
+        let arm = vec(0.0, h0[3].y - toe.y, h0[3].z - toe.z)
+        let ca = std.f32.cos(f.tip)
+        let sa = std.f32.sin(f.tip)
+        foot.y += arm.y * ca - arm.z * sa - arm.y
+        foot.z += arm.y * sa + arm.z * ca - arm.z
+        let hip = b[B_HIPS].transform_point3(deer_side(h0[0], sg))
+        let dy = foot.y - hip.y
+        let dz = foot.z - hip.z
+        let want = std.f32.sqrt(dy * dy + dz * dz)
+        // Angles of the three bones at rest; bending turns the thigh one way, the shank back, the cannon again.
+        let a0 = deer_ang(h0[0], h0[1])
+        let a1 = deer_ang(h0[1], h0[2])
+        let a2 = deer_ang(h0[2], h0[3])
+        let l: [f32; 3] = [std.f32.sqrt((h0[1].y - h0[0].y) * (h0[1].y - h0[0].y) + (h0[1].z - h0[0].z) * (h0[1].z - h0[0].z)), std.f32.sqrt((h0[2].y - h0[1].y) * (h0[2].y - h0[1].y) + (h0[2].z - h0[1].z) * (h0[2].z - h0[1].z)), std.f32.sqrt((h0[3].y - h0[2].y) * (h0[3].y - h0[2].y) + (h0[3].z - h0[2].z) * (h0[3].z - h0[2].z))]
+        let lo: f32 = -0.75
+        let hi: f32 = 0.9
+        for _ in 0..22u64 {
+            let u = (lo + hi) * 0.5
+            let y = l[0] * std.f32.cos(a0 - u) + l[1] * std.f32.cos(a1 + u) + l[2] * std.f32.cos(a2 - u * 0.9)
+            let z = l[0] * std.f32.sin(a0 - u) + l[1] * std.f32.sin(a1 + u) + l[2] * std.f32.sin(a2 - u * 0.9)
+            if std.f32.sqrt(y * y + z * z) > want { lo = u } else { hi = u }
+        }
+        let u = (lo + hi) * 0.5
+        let y = l[0] * std.f32.cos(a0 - u) + l[1] * std.f32.cos(a1 + u) + l[2] * std.f32.cos(a2 - u * 0.9)
+        let z = l[0] * std.f32.sin(a0 - u) + l[1] * std.f32.sin(a1 + u) + l[2] * std.f32.sin(a2 - u * 0.9)
+        let all = std.f32.atan2(dz, dy) - std.f32.atan2(z, y)
+        let t0 = a0 - u + all
+        let t1 = a1 + u + all
+        let t2 = a2 - u * 0.9 + all
+        let stifle = vec(mix(hip.x, foot.x, 0.35) + sg * 0.030, hip.y + l[0] * std.f32.cos(t0), hip.z + l[0] * std.f32.sin(t0))
+        let hock = vec(mix(hip.x, foot.x, 0.8), stifle.y + l[1] * std.f32.cos(t1), stifle.z + l[1] * std.f32.sin(t1))
+        let end = vec(foot.x, hock.y + l[2] * std.f32.cos(t2), hock.z + l[2] * std.f32.sin(t2))
+        b[q] = deer_bone(t0 - a0, deer_side(h0[0], sg), hip)
+        b[q + 1] = deer_bone(t1 - a1, deer_side(h0[1], sg), stifle)
+        b[q + 2] = deer_bone(t2 - a2, deer_side(h0[2], sg), hock)
+        b[q + 3] = deer_bone(f.tip, deer_side(h0[3], sg), end)
+    }
+    let place_ = math.Mat4.from_translation(vec(m.x, run_ground(m.x, m.z), m.z)).mul(math.Mat4.from_rotation_y(m.yaw)).mul(math.Mat4.from_scale(math.Vec3.splat(DEER_BIG)))
+    for i in 0..DEER_BONES { b[i] = place_.mul(b[i]) }
+    b
+}
+
+/// The line through the two corners of an eye, about which its lids turn, in the head's own space.
+fn deer_lids(sg: f32) -> math.Vec3 { vec(sg * -0.40, 0.02, 0.92).normalize_or_zero() }
+/// The way an eye looks when it looks at nothing.
+fn deer_gaze(sg: f32) -> math.Vec3 { let c = deer_lids(sg); vec(sg * 0.90, 0.10, 0.42).normalize_or_zero().sub(c.scale(vec(sg * 0.90, 0.10, 0.42).normalize_or_zero().dot(c))).normalize_or_zero() }
+
+// ---- The coat ----
+
+/// How the coat grows at one place: how many hairs, how long and thick, which way they lie, how far they stand up,
+/// their colour, and how widely wet ones gather into locks.
+struct DeerCoat { rate: f32, long: f32, wide: f32, lie: math.Vec3, lift: f32, tint: math.Vec3, lock: f32 }
+
+fn deer_coat(p: math.Vec3, n: math.Vec3) -> DeerCoat {
+    let h = deer_skull(p)
+    let sg: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+    let blotch = deer_noise(p.scale(5.0), 1)
+    let fine = deer_noise(p.scale(17.0), 2)
+    let dark = vec(0.034, 0.0205, 0.0125)
+    let warm = vec(0.072, 0.039, 0.019)
+    if h.z > -0.045 && h.y > -0.13 {
+        // The head: short and close, from the nose back.
+        let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+        let off = h.sub(e)
+        let near = off.length()
+        let snout = smooth(0.20, 0.40, h.z)
+        let lie = vec(h.x * 1.5, 0.10 * (1.0 - snout), -1.0)
+        // Round the eye it parts and runs away from it; on the crown it turns up between the antlers.
+        lie = lie.lerp(off.scale(1.0 / std.f32.max(near, 0.001)).add(vec(0.0, 0.0, -0.45)), smooth(0.055, 0.028, near))
+        if h.y < -0.045 { lie = lie.add(vec(0.0, -0.35, 0.0)) }
+        let poll = smooth(0.10, 0.02, h.z) * smooth(0.02, 0.06, h.y)
+        let long = mix(mix(0.0165, 0.0060, snout), 0.034, poll) + 0.030 * smooth(0.10, -0.03, h.z) * smooth(-0.02, -0.09, h.y) + 0.010 * smooth(0.0, -0.06, h.y) * (1.0 - snout)
+        let rate: f32 = 1.0
+        // Bare: the wet nose, the lips' edge, the hollow of the eye.
+        if near < 0.0238 { rate = 0.0 }
+        let pad = deer_pad(h)
+        rate *= 1.0 - smooth(0.25, 0.6, pad)
+        if h.z > 0.36 && (h.y + 0.0605).abs() < 0.0035 { rate *= 0.2 }
+        let c = dark.scale(1.25).lerp(warm, 0.34 * smooth(-0.05, 0.02, h.y) * (0.4 + 0.6 * blotch))
+        // A dark blaze down the brow and nose; pale round the eyes, on the lip and chin; frost of age through it all.
+        c = c.lerp(dark.scale(0.70), smooth(0.040, 0.014, h.x.abs()) * smooth(-0.02, 0.01, h.y) * 0.8)
+        c = c.lerp(vec(0.100, 0.074, 0.050), 0.38 * smooth(0.050, 0.031, near) * (0.55 + 0.45 * smooth(0.0, -0.02, off.y)))
+        c = c.lerp(vec(0.012, 0.009, 0.007), 0.9 * smooth(0.0275, 0.0240, near))
+        c = c.lerp(vec(0.140, 0.116, 0.088), 0.60 * smooth(-0.045, -0.062, h.y) * smooth(0.26, 0.36, h.z))
+        c = c.lerp(vec(0.130, 0.112, 0.092), 0.30 * smooth(0.18, 0.40, h.z) * smooth(0.30, 0.75, fine))
+        return DeerCoat { rate: rate * mix(1.0, 1.5, snout), long: long * mix(0.8, 1.15, fine), wide: mix(0.00040, 0.00026, snout), lie: deer_unskull(lie), lift: mix(mix(0.26, 0.34, snout), 0.55, poll), tint: c, lock: mix(0.006, 0.010, poll) }
+    }
+    if p.y < 0.075 && n.y < 2.0 { return DeerCoat { rate: 0.0, long: 0.0, wide: 0.0, lie: vec(0.0, -1.0, 0.0), lift: 0.0, tint: dark, lock: 0.01 } }
+    let c = dark.lerp(warm, smooth(0.35, 0.75, blotch) * 0.55 + 0.25 * smooth(0.6, -0.2, n.y))
+    let lie = vec(0.0, -0.55 - 0.5 * smooth(1.15, 0.85, p.y), -1.0)
+    let long: f32 = 0.046
+    let wide: f32 = 0.00062
+    let lift: f32 = 0.11
+    let lock: f32 = 0.017
+    let rate: f32 = 1.0
+    // The back is darkest, the belly long and ragged, the rump pale.
+    c = c.lerp(dark.scale(0.70), smooth(1.22, 1.36, p.y) * smooth(0.55, 0.35, p.z.abs() * 0.6))
+    let belly = smooth(0.92, 0.80, p.y) * smooth(-0.55, -0.40, p.z) * smooth(0.60, 0.45, p.z)
+    long += 0.045 * belly
+    lie = lie.lerp(vec(0.0, -1.0, -0.75), belly)
+    let rump = smooth(-0.68, -0.80, p.z) * smooth(0.90, 1.00, p.y) * smooth(1.32, 1.24, p.y)
+    c = c.lerp(vec(0.120, 0.080, 0.046), 0.70 * rump)
+    lie = lie.lerp(vec(0.0, -1.0, -0.25), rump)
+    // The mane, from the jaw down to the breast: long, heavy and nearly black, with grey at the front.
+    let along = vec(0.0, 0.79, 0.61)
+    let up = p.sub(vec(0.0, 1.15, 0.44)).dot(along)
+    let front = p.sub(vec(0.0, 1.15, 0.44)).dot(vec(0.0, -0.61, 0.79))
+    let neck = smooth(-0.10, 0.10, up) * smooth(0.36, 0.44, p.z + 0.35 * std.f32.max(p.y - 1.35, 0.0) + 0.06)
+    let ruff = neck * smooth(-0.12, 0.10, front)
+    long = mix(long, 0.075, neck) + 0.085 * ruff * smooth(0.75, 0.30, up) + 0.030 * ruff
+    lie = lie.lerp(vec(sg * 0.10, -1.0, -0.42), neck)
+    lie = lie.lerp(vec(0.0, -1.0, 0.10), ruff)
+    lift = mix(lift, 0.34, neck)
+    lock = mix(lock, 0.026, neck)
+    wide = mix(wide, 0.00074, neck)
+    c = c.lerp(vec(0.036, 0.0225, 0.0145), 0.80 * neck).lerp(vec(0.150, 0.125, 0.100), 0.30 * ruff * smooth(0.45, 0.8, fine))
+    // Legs: short, dark, straight down.
+    let leg = smooth(0.80, 0.62, p.y) * (if p.z > 0.0 { 1.0 } else { smooth(0.74, 0.60, p.y) })
+    long = mix(long, 0.0165, leg)
+    lie = lie.lerp(vec(0.0, -1.0, -0.12), leg)
+    lift = mix(lift, 0.12, leg)
+    lock = mix(lock, 0.007, leg)
+    wide = mix(wide, 0.00048, leg)
+    rate = mix(rate, 1.6, leg)
+    c = c.lerp(vec(0.030, 0.0205, 0.0150).lerp(vec(0.085, 0.060, 0.040), 0.5 * smooth(0.0, -0.02, p.x * sg - 0.150)), leg * 0.8)
+    // Tufts over the hooves.
+    let tuft = smooth(0.125, 0.095, p.y)
+    long += 0.014 * tuft
+    if p.z < -0.86 && p.y > 1.02 { long = 0.075; lie = vec(0.0, -1.0, -0.25); lift = 0.30 }
+    DeerCoat { rate, long: long * mix(0.75, 1.20, fine), wide, lie, lift, tint: c.scale(mix(0.75, 1.30, deer_noise(p.scale(31.0), 5))), lock }
+}
+
+/// How much a place on the head belongs to the bare, wet nose.
+fn deer_pad(h: math.Vec3) -> f32 { smooth(0.398, 0.414, h.z + 0.12 * (h.y + 0.02)) * smooth(-0.052, -0.044, h.y) * smooth(0.046, 0.038, h.x.abs()) }
+
+fn deer_unskull(d: math.Vec3) -> math.Vec3 {
+    let c = std.f32.cos(DEER_NOSE)
+    let s = std.f32.sin(DEER_NOSE)
+    vec(d.x, d.y * c - d.z * s, d.z * c + d.y * s)
+}
+
+fn deer_byte(x: f32) -> f32 { std.f32.round(std.f32.sqrt(clamp01(x)) * 255.0) }
+fn deer_pack(c: math.Vec3) -> f32 { deer_byte(c.x) + 256.0 * deer_byte(c.y) + 65536.0 * deer_byte(c.z) }
+
+/// One hair in the table: root and length; the way it goes and its width; the skin's own way out and a random
+/// number; bones, shares, colour, and what it is (how far it hangs, plus 2 for moss, plus 4 for lashes).
+fn deer_hair(mut to: Vec<f32>, p: math.Vec3, go: math.Vec3, wide: f32, n: math.Vec3, r: f32, hold: DeerHold, tint: math.Vec3, kind: f32) {
+    let l = go.length()
+    let d = go.scale(1.0 / std.f32.max(l, 0.00001))
+    for x in [p.x, p.y, p.z, l, d.x, d.y, d.z, wide, n.x, n.y, n.z, r, (hold.bone[0] + hold.bone[1] * 64 + hold.bone[2] * 4096).to_f32(), std.f32.round(hold.share[0] * 255.0) + 256.0 * std.f32.round(hold.share[1] * 255.0), deer_pack(tint), kind] { to.push(x) }
+}
+
+/// Plants the coat over the grown skin, about `many` hairs, in random order, so that a share of them is still a whole coat.
+fn deer_plant(s: DeerShape, m: DeerMesh, from: u64, to: u64, many: f32, mut out: Vec<f32>) {
+    let want: Vec<f32> = []
+    let sum: f32 = 0.0
+    let t = from
+    while t < to {
+        let a = m.p[m.tri[t].to_u64() - 0]
+        let b = m.p[m.tri[t + 1].to_u64()]
+        let c = m.p[m.tri[t + 2].to_u64()]
+        let mid = a.add(b).add(c).scale(1.0 / 3.0)
+        sum += b.sub(a).cross(c.sub(a)).length() * 0.5 * deer_coat(mid, m.n[m.tri[t].to_u64()]).rate
+        want.push(sum)
+        t += 3
+    }
+    let step = sum / many
+    let k: u64 = 0
+    let i: u32 = 0
+    let seed = (from * 7 + 13).to_u32()
+    while k < want.len() {
+        let x = (i.to_f32() + rand(seed + i * 5)) * step
+        i += 1
+        while k < want.len() && want[k] < x { k += 1 }
+        if k >= want.len() { break }
+        let r = seed + i * 11
+        let u = rand(r)
+        let v = rand(r + 1)
+        if u + v > 1.0 { u = 1.0 - u; v = 1.0 - v }
+        let ia = m.tri[from + k * 3].to_u64()
+        let ib = m.tri[from + k * 3 + 1].to_u64()
+        let ic = m.tri[from + k * 3 + 2].to_u64()
+        let p = m.p[ia].scale(1.0 - u - v).add(m.p[ib].scale(u)).add(m.p[ic].scale(v))
+        let n = m.n[ia].scale(1.0 - u - v).add(m.n[ib].scale(u)).add(m.n[ic].scale(v)).normalize_or_zero()
+        let c = deer_coat(p, n)
+        let g = vec(rand(r + 2) - 0.5, rand(r + 3) - 0.5, rand(r + 4) - 0.5).scale(0.26)
+        let d = c.lie.add(g)
+        d = d.sub(n.scale(d.dot(n))).normalize_or_zero()
+        // Wet hairs draw together: each lock has a middle, and tips lean to it.
+        let cell = c.lock
+        let q = vec(std.f32.floor(p.x / cell + 0.35 * rand(7)), std.f32.floor(p.y / cell), std.f32.floor(p.z / cell))
+        let id = ((q.x + 300.0) * 7919.0 + (q.y + 300.0) * 104.0 + (q.z + 300.0) * 1301.0).to_u32()
+        let heart = vec(q.x + 0.2 + 0.6 * rand(id), q.y + 0.2 + 0.6 * rand(id + 1), q.z + 0.2 + 0.6 * rand(id + 2)).scale(cell)
+        let pull = heart.sub(p)
+        pull = pull.sub(n.scale(pull.dot(n)))
+        let long = c.long * mix(0.65, 1.15, rand(r + 5)) * mix(0.80, 1.20, rand(id + 3))
+        let go = d.scale(long).add(n.scale(long * c.lift * mix(0.6, 1.4, rand(id + 4)))).add(pull.scale(0.62 * smooth(0.0, cell * 2.4, long)))
+        let w = deer_hold(s, p)
+        deer_hair(mut out, p.sub(n.scale(0.0002)), go, c.wide * mix(0.7, 1.3, rand(r + 6)), n, rand(r + 7), w, c.tint.scale(mix(0.70, 1.35, rand(id + 5))), smooth(0.03, 0.12, long) * 0.95)
+    }
+}
+
+/// Moss along the back, thick where rain lies; and long pale lichen hanging from it here and there.
+fn deer_moss(s: DeerShape, m: DeerMesh, many: u32, mut out: Vec<f32>) {
+    let i: u32 = 0
+    let tries: u32 = 0
+    let n3 = (m.tri.len() / 3).to_f32()
+    while i < many && tries < many * 60 {
+        tries += 1
+        let t = (rand(tries * 3 + 90001) * n3).to_u64() * 3
+        let a = m.tri[t].to_u64()
+        let n = m.n[a]
+        let p = m.p[a]
+        if n.y < 0.42 || p.y < 1.08 || deer_skull(p).z > -0.05 { continue }
+        let u = rand(tries * 3 + 90002)
+        p = p.lerp(m.p[m.tri[t + 1].to_u64()], u).lerp(m.p[m.tri[t + 2].to_u64()], rand(tries * 3 + 90003) * (1.0 - u * 0.5))
+        // Patches with lobed edges, thickest over the withers and along the spine.
+        let patch = deer_noise(p.scale(9.0), 21) * 0.55 + deer_noise(p.scale(23.0), 22) * 0.30 + 0.24 * smooth(0.45, 0.95, n.y) + 0.12 * smooth(0.35, 0.0, (p.z - 0.30).abs()) - 0.10 * smooth(-0.35, -0.75, p.z) - 0.20 * smooth(1.45, 1.62, p.y)
+        if patch < 0.56 { continue }
+        i += 1
+        let deep = smooth(0.56, 0.78, patch)
+        let r = tries * 13 + 777
+        let g = vec(rand(r) - 0.5, rand(r + 1) - 0.5, rand(r + 2) - 0.5)
+        let cushion = deer_noise(p.scale(60.0), 23)
+        let long = mix(0.010, 0.030, deep) * mix(0.55, 1.25, cushion) * mix(0.7, 1.2, rand(r + 3))
+        let c = vec(0.018, 0.030, 0.007).lerp(vec(0.062, 0.082, 0.017), rand(r + 4) * 0.45 + 0.55 * cushion).lerp(vec(0.080, 0.062, 0.026), 0.45 * smooth(0.55, 0.8, deer_noise(p.scale(14.0), 24)))
+        deer_hair(mut out, p.sub(n.scale(0.001)).add(n.scale(0.012 * deep * rand(r + 5))), n.add(vec(0.0, 0.35, 0.0)).add(g.scale(1.5)).normalize_or_zero().scale(long), 0.00095 * mix(0.7, 1.3, rand(r + 6)), n, rand(r + 7), deer_hold(s, p), c, 2.0)
+    }
+}
+
+/// Eyelashes: long on the upper lid, short below.
+fn deer_lash(mut out: Vec<f32>) {
+    for s in 0..2u64 { for low in 0..2u64 { for i in 0..(if low == 0 { 90u32 } else { 46u32 }) {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let r = 40000 + i * 7 + s.to_u32() * 3001 + low.to_u32() * 991
+        let u = mix(0.10, 0.90, (i.to_f32() + rand(r)) / (if low == 0 { 90.0 } else { 46.0 }))
+        let p = deer_lid_edge(sg, low == 1, u)
+        let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+        let n = p.sub(e).normalize_or_zero()
+        let up = vec(0.0, if low == 0 { 0.30 } else { -0.55 }, 0.0)
+        let along = deer_lids(sg).scale((u - 0.45) * (if low == 0 { 0.9 } else { 0.6 }) + 0.25 * (rand(r + 2) - 0.5))
+        let go = n.add(up).add(along).normalize_or_zero().scale((if low == 0 { 0.0150 } else { 0.0062 }) * mix(0.65, 1.15, rand(r + 1)) * mix(0.55, 1.0, std.f32.sin(u * 3.14159)))
+        let at = deer_head0().transform_point3(p)
+        let one = DeerHold { bone: [B_LID + s + low * 2, 0, 0], share: [1.0, 0.0, 0.0] }
+        deer_hair(mut out, at, deer_unskull(go), 0.00027, deer_unskull(n), rand(r + 3), one, vec(0.010, 0.008, 0.007), 4.0)
+    } } }
+}
+
+/// The lids' own short hair, lying away from the edge.
+fn deer_lidhair(mut out: Vec<f32>) {
+    for s in 0..2u64 { for low in 0..2u64 { for i in 0..2600u32 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let r = 52000 + i * 9 + s.to_u32() * 40009 + low.to_u32() * 80021
+        let u = 0.5 - 0.5 * std.f32.cos(mix(0.04, 0.96, rand(r)) * 3.14159265)
+        let under = low == 1
+        let edge: f32 = if under { -0.62 } else { 0.70 }
+        let far: f32 = if under { -1.75 } else { 1.95 }
+        let v = rand(r + 1)
+        let a = mix(edge, far, v)
+        let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+        let p = deer_lid_at(sg, under, u, a, 1.056)
+        let n = p.sub(e).normalize_or_zero()
+        let go = deer_lid_at(sg, under, u, a + (if under { -0.12 } else { 0.12 }), 1.056).sub(p).normalize_or_zero()
+        let g = vec(rand(r + 2) - 0.5, rand(r + 3) - 0.5, rand(r + 4) - 0.5).scale(0.35)
+        let c = vec(0.014, 0.0105, 0.0085).lerp(vec(0.046, 0.030, 0.0185), smooth(0.10, 0.60, v) * mix(0.6, 1.2, rand(r + 5)))
+        let one = DeerHold { bone: [B_LID + s + low * 2, 0, 0], share: [1.0, 0.0, 0.0] }
+        deer_hair(mut out, deer_head0().transform_point3(p), deer_unskull(go.add(g).add(n.scale(0.24)).normalize_or_zero().scale(mix(0.0035, 0.0065, v) * mix(0.7, 1.2, rand(r + 6)))), 0.00026, deer_unskull(n), rand(r + 7), one, c, 0.0)
+    } } }
+}
+
+/// A point on the edge of an open lid, `u` from the front corner to the back one, in the head's own space.
+fn deer_lid_edge(sg: f32, low: bool, u: f32) -> math.Vec3 { deer_lid_at(sg, low, u, if low { -0.60 } else { 0.74 }, 1.060) }
+/// A point on the shell the lids are cut from: `a` is how far it is turned up from the line of sight.
+fn deer_lid_at(sg: f32, low: bool, u: f32, a: f32, r: f32) -> math.Vec3 {
+    let _ = low
+    let c = deer_lids(sg)
+    let g = deer_gaze(sg)
+    let w = c.cross(g).normalize_or_zero()
+    if w.y < 0.0 { w = w.neg() }
+    let th = u * 3.14159265
+    vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2]).add(c.scale(std.f32.cos(th)).add(g.scale(std.f32.cos(a)).add(w.scale(std.f32.sin(a))).scale(std.f32.sin(th))).scale(DEER_BALL * r))
+}
+
+// ---- Antlers ----
+
+/// A limb of an antler or a twig: its path and how thick it is along it.
+struct DeerBough { path: Vec<math.Vec3>, r: Vec<f32>, mossy: f32 }
+
+/// A bent path from `a` heading along `d`, `long`, turning toward `to` as it goes, with knots and small kinks in it.
+fn deer_bough(a: math.Vec3, d: math.Vec3, to: math.Vec3, long: f32, r0: f32, r1: f32, n: u64, rough: f32, seed: u32) -> DeerBough { deer_sweep(a, d, to, long, r0, r1, n, rough, seed, 1.35) }
+fn deer_sweep(a: math.Vec3, d: math.Vec3, to: math.Vec3, long: f32, r0: f32, r1: f32, n: u64, rough: f32, seed: u32, bend: f32) -> DeerBough {
+    let out = DeerBough { path: [], r: [], mossy: rand(seed + 5) }
+    let p = a
+    let v = d.normalize_or_zero()
+    let turn = to.normalize_or_zero()
+    let step = long / n.to_f32()
+    for i in 0..n + 1 {
+        let u = i.to_f32() / n.to_f32()
+        out.path.push(p)
+        let knot = 0.16 * rough * std.f32.exp(0.0 - std.f32.pow((std.f32.fract(u * 3.3 + rand(seed)) - 0.5) * 7.0, 2.0))
+        out.r.push(mix(r0, r1, std.f32.pow(u, 0.85)) * (1.0 + knot + 0.10 * rough * (rand(seed + i.to_u32() * 3) - 0.5)))
+        let g = vec(rand(seed + i.to_u32() * 7 + 1) - 0.5, rand(seed + i.to_u32() * 7 + 2) - 0.5, rand(seed + i.to_u32() * 7 + 3) - 0.5)
+        v = v.add(turn.sub(v).scale(bend / n.to_f32() * (0.5 + u))).add(g.scale(0.34 * rough)).normalize_or_zero()
+        p = p.add(v.scale(step))
+    }
+    out
+}
+fn deer_on(b: DeerBough, u: f32) -> math.Vec3 { let x = clamp01(u) * (b.path.len() - 1).to_f32() * 0.9999; let i = x.to_u64(); b.path[i].lerp(b.path[i + 1], x - i.to_f32()) }
+fn deer_way(b: DeerBough, u: f32) -> math.Vec3 { let x = clamp01(u) * (b.path.len() - 1).to_f32() * 0.9999; let i = x.to_u64(); b.path[i + 1].sub(b.path[i]).normalize_or_zero() }
+fn deer_thick(b: DeerBough, u: f32) -> f32 { let x = clamp01(u) * (b.r.len() - 1).to_f32() * 0.9999; let i = x.to_u64(); mix(b.r[i], b.r[i + 1], x - i.to_f32()) }
+
+/// Skins one limb. Points carry how far round and how far along they are, and how mossy the limb is.
+fn deer_bark(b: DeerBough, n: u32, mut v: Vec<f32>, mut t: Vec<u32>) {
+    let first = (v.len() / 8).to_u32()
+    let m = b.path.len()
+    let side = vec(0.0, 0.0, 1.0)
+    let run: f32 = 0.0
+    for i in 0..m {
+        let f = (if i + 1 < m { b.path[i + 1] } else { b.path[i] }).sub(if i > 0 { b.path[i - 1] } else { b.path[i] }).normalize_or_zero()
+        side = side.sub(f.scale(side.dot(f)))
+        if side.length() < 0.05 { side = f.cross(vec(1.0, 0.0, 0.0)) }
+        side = side.normalize_or_zero()
+        let up = f.cross(side)
+        if i > 0 { run += b.path[i].distance(b.path[i - 1]) }
+        for j in 0..n + 1 {
+            let a = j.to_f32() / n.to_f32() * TAU
+            let d = side.scale(std.f32.cos(a)).add(up.scale(std.f32.sin(a)))
+            let p = b.path[i].add(d.scale(b.r[i]))
+            for x in [p.x, p.y, p.z, d.x, d.y, d.z, run, b.mossy] { v.push(x) }
+        }
+    }
+    for i in 0..(m - 1).to_u32() { for j in 0..n { let k = first + i * (n + 1) + j; run_quad(mut t, k, k + 1, k + n + 2, k + n + 1) } }
+}
+
+/// A small leaf on its stalk at a place on a limb.
+fn deer_sprout(b: DeerBough, u: f32, seed: u32, big: f32, mut v: Vec<f32>, mut t: Vec<u32>, mut tips: Vec<math.Vec3>) {
+    let p = deer_on(b, u)
+    let f = deer_way(b, u)
+    let a = rand(seed) * TAU
+    let x = f.cross(vec(0.3, 0.2, 0.9)).normalize_or_zero()
+    let out = x.scale(std.f32.cos(a)).add(f.cross(x).scale(std.f32.sin(a)))
+    let d = out.add(f.scale(0.75)).add(vec(0.0, 0.15, 0.0)).normalize_or_zero()
+    let long = big * mix(0.6, 1.2, rand(seed + 1))
+    let root = p.add(d.scale(deer_thick(b, u) + long * 0.16))
+    run_leaf(mut v, mut t, root, d, vec(0.0, 1.0, 0.0).add(out.scale(0.4)).normalize_or_zero(), long, long * mix(0.26, 0.36, rand(seed + 2)), mix(0.5, 1.3, rand(seed + 3)), if rand(seed + 4) < 0.75 { 0 } else { 2 }, 7)
+    // The tip hangs lowest; that is where water gathers.
+    let n = v.len() / 8
+    let low = vec(0.0, 9.0, 0.0)
+    for i in n - 5..n { let q = vec(v[i * 8], v[i * 8 + 1], v[i * 8 + 2]); if q.y < low.y { low = q } }
+    if rand(seed + 6) < 0.5 { tips.push(low) }
+}
+
+fn deer_vec(sg: f32, x: f32, y: f32, z: f32) -> math.Vec3 { vec(sg * x, y, z) }
+
+/// Both antlers, in the head's own space: a heavy beam sweeping out, back and up, points along it, a crown of
+/// forks, and on all of them living twigs with leaves. Left and right are kin, not copies. Gives where water hangs.
+fn deer_horns() -> Vec<math.Vec3> needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let lv: Vec<f32> = []
+    let lt: Vec<u32> = []
+    let tips: Vec<math.Vec3> = []
+    for s in 0..2u64 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let seed: u32 = 500 + s.to_u32() * 911
+        let all: Vec<DeerBough> = []
+        // Coronet, then the beam in three reaches so that its curve can be drawn.
+        let root = deer_vec(sg, 0.0465, 0.108, 0.020)
+        all.push(DeerBough { path: [root.add(deer_vec(sg, 0.000, -0.012, 0.002)), root, root.add(deer_vec(sg, 0.003, 0.010, -0.002)), root.add(deer_vec(sg, 0.006, 0.022, -0.005))], r: [0.022, 0.041, 0.040, 0.030], mossy: 0.9 })
+        let one = deer_sweep(root.add(deer_vec(sg, 0.004, 0.010, -0.003)), deer_vec(sg, 0.42, 0.86, -0.40), deer_vec(sg, 0.98, 0.16, -0.42), 0.46, 0.0325, 0.0275, 13, 0.30, seed, 1.9)
+        let two = deer_sweep(deer_on(one, 1.0), deer_way(one, 1.0), deer_vec(sg, 0.10, 1.00, 0.10), 0.44, 0.0272, 0.0225, 13, 0.30, seed + 60, 2.0)
+        let three = deer_sweep(deer_on(two, 1.0), deer_way(two, 1.0), deer_vec(sg, -0.62, 0.72, 0.40), 0.38, 0.0222, 0.0110, 12, 0.35, seed + 120, 1.9)
+        // Brow, second and third points.
+        let tines: Vec<DeerBough> = [
+            deer_bough(deer_on(one, 0.10), deer_vec(sg, 0.30, 0.10, 0.95), deer_vec(sg, 0.10, 0.85, 0.55), 0.42 + 0.03 * rand(seed + 1), 0.0215, 0.0035, 11, 0.40, seed + 200),
+            deer_bough(deer_on(one, 0.42), deer_vec(sg, 0.65, 0.25, 0.75), deer_vec(sg, 0.35, 0.92, 0.30), 0.36 + 0.05 * rand(seed + 2), 0.0190, 0.0032, 10, 0.45, seed + 260),
+            deer_bough(deer_on(two, 0.12), deer_vec(sg, 0.75, 0.10, 0.62), deer_vec(sg, 0.45, 0.88, 0.20), 0.38 + 0.05 * rand(seed + 3), 0.0195, 0.0032, 10, 0.45, seed + 320),
+            deer_bough(deer_on(two, 0.62), deer_vec(sg, 0.80, 0.35, -0.30), deer_vec(sg, 0.50, 0.90, -0.10), 0.34 + 0.05 * rand(seed + 4), 0.0160, 0.0030, 9, 0.50, seed + 380),
+            // The crown.
+            deer_bough(deer_on(three, 0.08), deer_vec(sg, 0.60, 0.55, 0.65), deer_vec(sg, 0.20, 0.95, 0.35), 0.30, 0.0165, 0.0030, 10, 0.45, seed + 440),
+            deer_bough(deer_on(three, 0.34), deer_vec(sg, -0.55, 0.65, 0.35), deer_vec(sg, -0.30, 0.95, 0.15), 0.25, 0.0145, 0.0028, 9, 0.50, seed + 500),
+            deer_bough(deer_on(three, 0.62), deer_vec(sg, 0.55, 0.75, -0.25), deer_vec(sg, 0.25, 0.98, -0.10), 0.22, 0.0125, 0.0026, 8, 0.55, seed + 560),
+        ]
+        all.push(one)
+        all.push(two)
+        all.push(three)
+        for q in tines { all.push(q.clone()) }
+        // Twigs: they leave at a slant, crook, and fork once.
+        let big = all.len()
+        for i in 1..big {
+            let many: u32 = if i < 4 { 4 } else { 3 }
+            for k in 0..many {
+                let r = seed + 1000 + i.to_u32() * 97 + k * 31
+                if i == 1 && k < 2 { continue }
+                let u = mix(0.30, 0.97, (k.to_f32() + rand(r)) / many.to_f32())
+                let f = deer_way(all[i], u)
+                let a = rand(r + 1) * TAU
+                let x = f.cross(vec(0.2, 0.4, 0.9)).normalize_or_zero()
+                let out = x.scale(std.f32.cos(a)).add(f.cross(x).scale(std.f32.sin(a)))
+                let long = mix(0.07, 0.19, rand(r + 2))
+                let tw = deer_bough(deer_on(all[i], u), f.add(out.scale(1.1)), f.scale(0.4).add(out.scale(0.5)).add(vec(0.0, 0.75, 0.0)), long, std.f32.min(0.0062, deer_thick(all[i], u) * 0.6), 0.0013, 7, 1.0, r + 3)
+                all.push(tw.clone())
+                let fork = deer_bough(deer_on(tw, 0.45), deer_way(tw, 0.45).add(out.cross(f).scale(if k % 2 == 0 { 0.9 } else { -0.9 })), vec(0.0, 0.8, 0.0).add(out.scale(0.4)), long * 0.6, 0.0030, 0.0010, 5, 1.0, r + 9)
+                all.push(fork.clone())
+                for j in 0..4u32 { deer_sprout(tw, mix(0.35, 1.0, (j.to_f32() + rand(r + 40 + j)) / 4.0), r * 3 + j * 17, 0.036, mut lv, mut lt, mut tips) }
+                for j in 0..3u32 { deer_sprout(fork, mix(0.4, 1.0, (j.to_f32() + 0.9) / 3.0), r * 3 + 71 + j * 19, 0.030, mut lv, mut lt, mut tips) }
+            }
+        }
+        for i in 0..all.len() {
+            deer_bark(all[i], if i < 4 { 22 } else if i < big { 14 } else { 7 }, mut v, mut t)
+            // Water also hangs under the limbs themselves.
+            if i > 0 && i < big { for k in 0..3u32 { let u = mix(0.2, 1.0, rand(seed + i.to_u32() * 41 + k)); if deer_way(all[i], u).y.abs() < 0.85 { tips.push(deer_on(all[i], u).add(vec(0.0, -0.6 * deer_thick(all[i], u), 0.0))) } } }
+        }
+    }
+    run_soften(mut lv, lt, 0)
+    Gl.mesh(DEER_M_HORN, v, t)
+    Gl.mesh(DEER_M_LEAF, lv, lt)
+    tips
+}
+
+/// Beards of pale lichen that hang from the antlers.
+fn deer_lichen(tips: Vec<math.Vec3>, mut out: Vec<f32>) {
+    let h0 = deer_head0()
+    let one = DeerHold { bone: [B_HEAD, 0, 0], share: [1.0, 0.0, 0.0] }
+    for i in 0..tips.len() {
+        let r = 70000 + i.to_u32() * 37
+        if rand(r) > 0.10 { continue }
+        let long = mix(0.035, 0.115, rand(r + 1))
+        for k in 0..90u32 {
+            let g = vec(rand(r + k * 5 + 2) - 0.5, rand(r + k * 5 + 3) - 0.5, rand(r + k * 5 + 4) - 0.5)
+            let p = h0.transform_point3(tips[i].add(vec(g.x * 0.018, 0.006, g.z * 0.012)))
+            deer_hair(mut out, p, vec(g.x * 0.28, -1.0, g.z * 0.28).scale(long * mix(0.35, 1.0, rand(r + k * 5 + 5))), 0.00030, vec(g.x, 0.2, g.z + 0.01).normalize_or_zero(), rand(r + k * 5 + 6), one, vec(0.052, 0.062, 0.040).scale(mix(0.5, 1.2, rand(r + k))), 6.0)
+        }
+    }
+}
+
+/// An ear: a cupped leaf of skin about its root, on the left side, in the head's own space.
+fn deer_ear_at(u: f32, a: f32, inner: bool) -> math.Vec3 {
+    // `u` runs from the root to the tip, `a` round the cup from one edge to the other.
+    let long: f32 = 0.172
+    let wide = 0.044 * std.f32.pow(std.f32.max(std.f32.sin(std.f32.min(std.f32.pow(std.f32.max(u, 0.0), 0.62) * 0.93 + 0.07, 1.0) * 3.14159265), 0.0), 0.80) + 0.017 * smooth(0.18, 0.0, u) + 0.0015
+    let cup = mix(1.25, 0.62, smooth(0.0, 0.8, u))
+    let th = a * cup
+    let axis = vec(0.86, 0.46, -0.24).normalize_or_zero()
+    // It opens forward and a little out and down.
+    let face = vec(0.18, 0.10, 0.98)
+    face = face.sub(axis.scale(face.dot(axis))).normalize_or_zero()
+    let across = axis.cross(face)
+    let r = wide / std.f32.max(std.f32.sin(cup), 0.2)
+    let p = across.scale(r * std.f32.sin(th)).add(face.scale(r * (0.55 - std.f32.cos(th)) + 0.020 * u * u))
+    vec(0.082, 0.040, -0.034).add(axis.scale(long * u - 0.012)).add(p).add(face.scale(if inner { 0.0022 } else { -0.0012 }))
+}
+
+fn deer_ear_on(sg: f32, inner: bool, u: f32, a: f32) -> math.Vec3 { let q = deer_ear_at(u, a, inner); vec(q.x * sg, q.y, q.z) }
+/// Straight out of one side of an ear's skin.
+fn deer_ear_out(sg: f32, inner: bool, u: f32, a: f32) -> math.Vec3 {
+    let n = deer_ear_on(sg, inner, std.f32.min(u + 0.01, 1.0), a).sub(deer_ear_on(sg, inner, u - 0.01, a)).cross(deer_ear_on(sg, inner, u, a + 0.03).sub(deer_ear_on(sg, inner, u, a - 0.03))).normalize_or_zero()
+    n.scale(sg * (if inner { 1.0 } else { -1.0 }))
+}
+
+/// Both ears, inside and out, with their hair.
+fn deer_ears(mut m: DeerMesh, mut kind: Vec<f32>, mut holds: Vec<DeerHold>, mut hair: Vec<f32>) {
+    let h0 = deer_head0()
+    let nu: u32 = 26
+    let na: u32 = 16
+    for s in 0..2u64 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let one = DeerHold { bone: [B_EAR + s, 0, 0], share: [1.0, 0.0, 0.0] }
+        for side in 0..2u64 {
+            let inner = side == 0
+            let first = m.p.len().to_u32()
+            for i in 0..nu + 1 { for j in 0..na + 1 {
+                let u = 0.012 + 0.985 * i.to_f32() / nu.to_f32()
+                let a = j.to_f32() / na.to_f32() * 2.0 - 1.0
+                m.p.push(h0.transform_point3(deer_ear_on(sg, inner, u, a)))
+                m.n.push(deer_unskull(deer_ear_out(sg, inner, u, a)))
+                holds.push(one.clone())
+                kind.push(0.0)
+                kind.push(0.0)
+                kind.push(if inner { 1.0 } else { 0.25 })
+            } }
+            for i in 0..nu { for j in 0..na { let k = first + i * (na + 1) + j; run_quad(mut m.tri, k, k + 1, k + na + 2, k + na + 1) } }
+            for i in 0..(if inner { 2600u32 } else { 5200u32 }) {
+                let r = 300000 + i * 9 + side.to_u32() * 77777 + s.to_u32() * 155555
+                let u = 0.012 + 0.98 * std.f32.sqrt(rand(r)) * std.f32.sqrt(rand(r + 8))
+                if rand(r + 6) < 0.6 { u = 0.012 + 0.98 * rand(r) }
+                let a = rand(r + 1) * 2.0 - 1.0
+                if inner && rand(r + 7) < 0.7 { a = (if a < 0.0 { -1.0 } else { 1.0 }) * (1.0 - 0.45 * a * a) }
+                let p = deer_ear_on(sg, inner, u, a)
+                let n = deer_ear_out(sg, inner, u, a)
+                let f = deer_ear_on(sg, inner, std.f32.min(u + 0.02, 1.0), a).sub(p).normalize_or_zero()
+                let toward = deer_ear_on(sg, inner, u, a * 0.8).sub(p).normalize_or_zero()
+                let g = vec(rand(r + 2) - 0.5, rand(r + 3) - 0.5, rand(r + 4) - 0.5).scale(0.4)
+                let long = (if inner { 0.017 + 0.020 * smooth(0.7, 0.2, u) } else { 0.0115 }) * mix(0.6, 1.2, rand(r + 5))
+                let go = f.scale(if inner { 0.7 } else { 1.0 }).add(n.scale(if inner { 0.75 } else { 0.22 })).add(toward.scale(if inner { 0.55 } else { 0.0 })).add(g).normalize_or_zero().scale(long)
+                let edge = smooth(0.80, 0.98, a.abs())
+                let c = if inner { vec(0.260, 0.215, 0.165).lerp(vec(0.090, 0.066, 0.046), rand(r + 11)) } else { vec(0.050, 0.030, 0.018).lerp(vec(0.012, 0.009, 0.007), edge * 0.8 + 0.6 * smooth(0.85, 1.0, u)) }
+                deer_hair(mut hair, h0.transform_point3(p), deer_unskull(go), if inner { 0.00034 } else { 0.00042 }, deer_unskull(n), rand(r + 12), one, c, 0.0)
+            }
+        }
+    }
+}
+
+/// Skin and coat are carried by the same bones, given as three rows of numbers each.
+const DEER_BONE: str = r#"
+uniform vec4 uBoneV[96]; uniform vec4 uBeast;
+vec3 carry(int b,vec4 p){ return vec3(dot(uBoneV[b*3],p),dot(uBoneV[b*3+1],p),dot(uBoneV[b*3+2],p)); }
+vec3 carried(vec4 p,vec4 b,vec4 w){ return carry(int(b.x),p)*w.x+carry(int(b.y),p)*w.y+carry(int(b.z),p)*w.z; }
+// Ribs and belly fill with each breath.
+vec3 lungs(vec3 p){ float k=smoothstep(-.75,-.1,p.z)*(1.-smoothstep(.35,.62,p.z))*smoothstep(.62,.85,p.y); p.x*=1.+.050*uBeast.x*k; p.y-=.012*uBeast.x*k*(1.-smoothstep(.8,1.2,p.y)); return p; }
+"#
+
+const DEER_VS_SKIN: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aRest; layout(location=3) in vec4 aTag; layout(location=4) in vec4 aTag2; invariant gl_Position;
+uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn,rp,kd; out float cut;
+void main(){ wp=carried(vec4(lungs(aPos),1.),aTag,aTag2); wn=carried(vec4(aN,0.),aTag,aTag2); rp=aPos; kd=aRest; cut=dot(vec4(wp,1.),uClip); gl_Position=uProj*vec4(wp,1.); }
+"#
+
+/// What lies under the coat, and the bare places: a pebbled wet nose, horn hooves, the thin skin of the ears.
+const DEER_FS_SKIN: str = r#"
+in vec3 wp,wn,rp,kd; in float cut; out vec4 o;
+void main(){
+  vec3 N=normalize(wn+vec3(0.,1e-6,0.)),V=normalize(uEye-wp); float l=lodof(rp*8.); vec4 a=nz(rp*3.,l),b=nz(rp*17.,l+1.); vec3 c=vec3(.020,.0135,.0095)*(.6+.8*b.r),thru=vec3(0.); float ro=.62,h=0.,ao=.55,f0=.035;
+  float pad=smoothstep(.2,.6,kd.x),hoof=kd.y,ear=kd.z;
+  // The nose: cells of black leather with water in the seams between them.
+  float ce=nz(rp*vec3(38.,38.,30.),l+3.).g,cf=nz(rp*vec3(90.,90.,70.),l+4.).g; vec3 pc=mix(vec3(.011,.010,.010),vec3(.030,.025,.023),ce); c=mix(c,pc,pad); ro=mix(ro,.20+.14*(1.-ce),pad); h+=pad*((ce-.5)*.0016+(cf-.5)*.0007); ao=mix(ao,.95,pad); f0=mix(f0,.045,pad);
+  // Hooves: ringed horn, muddy.
+  float ring=.5+.5*sin(rp.y*900.+a.r*9.); vec3 hc=mix(vec3(.018,.014,.011),vec3(.060,.046,.034),ring*.5+.4*b.g); c=mix(c,hc,hoof); ro=mix(ro,.34,hoof); h+=hoof*ring*.0006; ao=mix(ao,.8,hoof);
+  c=mix(c,vec3(.105,.062,.046)*(.7+.5*a.r),step(.9,ear)); c=mix(c,vec3(.035,.022,.015),step(.1,ear)*step(ear,.5)); thru=ear*vec3(.21,.075,.035)*.8; ao=mix(ao,.85,min(ear*1.2,1.)); ro=mix(ro,.55,step(.1,ear));
+  N=bump(N,wp,h*1.6); float sh=shade(wp,N)*holes(wp); ao*=mix(.5,1.,clamp(.5+.5*N.y,0.,1.));
+  o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro)*(.3+.7*pad+.5*ear),wp),1.); if(cut<0.) discard;
+}
+"#
+
+/// One hair: a strip along a curve that leaves the skin at a slant and lies down again toward its tip.
+const DEER_VS_FUR: str = r#"
+invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime; out vec3 wp,tn,nn; out vec4 col; out vec2 q; out float cut;
+void main(){
+  int id=gl_InstanceID*int(uFurA.x)+int(uFurA.w); ivec2 at=ivec2((id%512)*4,id/512); vec4 a=texelFetch(uFur,at,0),b=texelFetch(uFur,at+ivec2(1,0),0),c=texelFetch(uFur,at+ivec2(2,0),0),d=texelFetch(uFur,at+ivec2(3,0),0);
+  vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.);
+  float s=float(gl_VertexID/2)/uFurA.y,side=float(gl_VertexID&1)*2.-1.; float moss=step(1.9,d.w)*step(d.w,3.9),free=d.w<1.?d.w:d.w>5.5?.9:0.;
+  vec3 root=carried(vec4(lungs(a.xyz),1.),bo,we); vec3 N=carried(vec4(c.xyz,0.),bo,we); float big=length(N); N/=max(big,1e-6); vec3 D=carried(vec4(b.xyz,0.),bo,we);
+  float L=a.w; vec3 up=N*max(dot(D,N),0.); vec3 flat_=D-up;
+  // Long wet hair hangs; all of it stirs a little.
+  vec3 pull=vec3(0.,-1.,0.)*big*.50*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*1.9+a.z*6.+a.y*3.),0.,cos(uTime*1.5+a.x*7.))*big*.045*free*(.3+c.w);
+  float k=d.w<1.?.72:0.; vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir);
+  float dist=distance(uEye,p),px=dist*uPx; vec3 V=(uEye-p)/max(dist,1e-4); t=normalize(t+1e-6); vec3 x=cross(t,V); float xl=length(x); x/=max(xl,1e-4);
+  float w=max(b.w*big*uFurA.z*(1.-.80*s*s),px*.62); wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; col=vec4(cc*cc,moss); cut=dot(vec4(p,1.),uClip);
+  gl_Position=uProj*vec4(p+x*side*w*.5,1.); if(dot(N,V)<-.38-.6*free||id>=int(uFurA.w)+int(uBeast.y)) gl_Position=vec4(2.,2.,2.,1.);
+}
+"#
+const DEER_FS_FUR: str = r#"
+in vec3 wp,tn,nn; in vec4 col; in vec2 q; in float cut; out vec4 o; uniform vec4 uBeast;
+void main(){
+  vec3 T=normalize(tn),N=normalize(nn),V=normalize(uEye-wp); float s=q.y,moss=col.a; vec3 c=col.rgb*mix(mix(.46,1.12,s),mix(.35,1.35,s),moss);
+  float deep=mix(.30,1.,smoothstep(0.,.55,s)); float sh=shade(wp,N)*holes(wp);
+  // Light on a hair turns with the hair; light on the coat turns with the body under it. Both are here.
+  float tl=dot(T,uKey),along=sqrt(max(1.-tl*tl,0.)),wrap=clamp((dot(N,uKey)+.30)/1.30,0.,1.); vec3 L=uKeyCol*sh;
+  vec3 r=L*c*(.10*along+.24*wrap)*deep; float sheen=1.-moss*.92;
+  vec3 H=normalize(uKey+V); float th=dot(T,H),g=max(1.-th*th,0.); float off=(fract(col.r*977.+s*.13)-.5)*.16; float th2=dot(normalize(T+N*(.10+off)),H),g2=max(1.-th2*th2,0.); r+=L*sheen*wrap*deep*(.050*pow(g2,70.)*vec3(1.,.97,.92)+c*.55*pow(g,14.));
+  // Light from behind comes through the tips.
+  float back=max(dot(-V,uKey),0.); r+=L*(c*.70+.006*sheen)*pow(back,3.)*smoothstep(.2,1.,s)*(.35+.65*(1.-abs(dot(N,V))));
+  vec3 up=normalize(cross(T,cross(vec3(0.,1.,0.),T))*.45+N+vec3(0.,1e-4,0.)); float ao=deep*mix(.42,1.,clamp(.5+.55*N.y,0.,1.)); r+=c*(around(up,ao)*1.25+uNear.y*vec3(.9,1.,.97)*ao*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.));
+  // Wet hair mirrors the sky a little.
+  vec3 R=reflect(-V,normalize(N+up*.4)); float nv=clamp(abs(dot(N,V)),0.,1.); r+=envM(vec3(R.x,abs(R.y),R.z),4.5)*sheen*ao*(.018+.10*pow(1.-nv,4.))*uBeast.z;
+  float tr=dot(T,uRim),rl=max(dot(N,uRim)+.25,0.); r+=uRimCol*rl*smoothstep(.15,1.,1.-nv)*deep*(c*.75*sqrt(max(1.-tr*tr,0.))+sheen*.020*pow(max(1.-pow(dot(T,normalize(uRim+V)),2.),0.),22.)+sheen*.006);
+  o=vec4(air(r,wp),1.); if(cut<0.) discard;
+}
+"#
+
+/// Antlers, their leaves and the lids, one solid piece each. `uKind`: 0 antler, 1 leaf, 2 lid.
+const DEER_VS_HORN: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt; invariant gl_Position;
+uniform mat4 uProj; uniform vec4 uClip,uKind; uniform float uTime; out vec3 wp,wn,lp; out vec2 mt; out float cut;
+void main(){ vec3 p=aPos; if(uKind.x>.5&&uKind.x<1.5){ float f=sin(uTime*2.3+aPos.x*31.+aPos.y*17.)+.6*sin(uTime*5.1+aPos.z*43.+aPos.y*29.); p+=aN*f*.0011*aMat.y+vec3(0.,-.0012,0.)*aMat.y*max(f,0.); } vec4 w=aAt*vec4(p,1.); wp=w.xyz; wn=mat3(aAt)*aN; lp=aPos; mt=aMat; cut=dot(w,uClip); gl_Position=uProj*w; }
+"#
+const DEER_FS_HORN: str = r#"
+in vec3 wp,wn,lp; in vec2 mt; in float cut; out vec4 o; uniform vec4 uKind;
+float grain(vec3 p,float l){ return nz(p*vec3(11.,2.6,11.),l+2.).g*.6+nz(p*vec3(31.,7.,31.),l+3.5).r*.4; }
+void main(){
+  vec3 N=normalize(wn+vec3(0.,1e-6,0.)),V=normalize(uEye-wp); float l=lodof(lp),px=max(length(dFdx(wp)),length(dFdy(wp))),near=clamp(1.3-px*260.,0.,1.); vec4 a=nz(lp*2.1+.3,l+1.),b=nz(lp*9.,l+3.2),d=nz(lp*27.+.1,l+4.6); vec3 c,thru=vec3(0.); float ro=.5,h=0.,ao=1.,f0=.04;
+  float v=abs(mt.x),ve=exp(-pow(v/.07,2.)),lat=down(.12,0.,abs(fract(mt.y*6.-v*2.2)-.5)); float g=grain(lp,l);
+  if(uKind.x<.5){
+    // Old horn that has turned to bark: long furrows, pearls low down, worn pale at the points, dark and wet between.
+    c=mix(vec3(.040,.029,.020),vec3(.165,.128,.086),smoothstep(.36,.66,g))*(.70+.6*a.r); c=mix(c,vec3(.20,.205,.155),smoothstep(.60,.74,a.g+.15*(d.g-.5))*.50);
+    float m=smoothstep(.44,.66,b.r*.35+a.b*.35+.42*max(wn.y/max(length(wn),1e-4),0.)+.22*mt.y-.02)*(1.-smoothstep(1.25,1.9,length(lp))); vec3 mo=mix(vec3(.026,.046,.008),vec3(.115,.155,.022),d.g); c=mix(c,mo,m*.92); h=(g-.5)*.0060*(1.-.7*m)+(d.r-.5)*.0014+m*(d.g-.4)*.0060; ro=mix(.42,.90,m); ao=mix(.55,1.,smoothstep(.30,.60,g)); thru=mo*m*.4;
+    float wet=smoothstep(.45,.62,a.r)*(1.-m); ro=mix(ro,.24,wet*.8); c*=mix(1.,.62,wet);
+  } else if(uKind.x<1.5){
+    c=mix(vec3(.040,.085,.018),vec3(.090,.125,.022),a.r)*(.8+.4*b.g)+vec3(.035,.05,.014)*(ve+.4*lat*near); thru=mix(vec3(.050,.105,.012),vec3(.105,.105,.012),smoothstep(.45,.65,a.g))*(1.-.5*lat*near-.6*ve); c=mix(c,vec3(.13,.075,.022),smoothstep(.62,.75,b.r)*.5*mt.y); ro=.26; h=((1.-ve)*.0008-lat*.0006)*near;
+  } else { c=mix(vec3(.046,.031,.020)*(.7+.6*b.g),vec3(.014,.011,.010),smoothstep(.62,.88,mt.y)); ro=mix(.55,.16,smoothstep(.80,.92,mt.y)); f0=.04; ao=.8; h=(b.r-.5)*.0009*(1.-smoothstep(.7,.85,mt.y)); }
+  if(uKind.x>.5&&dot(N,V)<0.) N=-N;
+  N=bump(N,wp,h*1.6); gloss=uKind.x>.5&&uKind.x<1.5?.55:1.; float sh=shade(wp,N)*holes(wp); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); float hot=max(r.r,max(r.g,r.b)); if(uKind.x>.5&&hot>.8) r*=(.8+(hot-.8)/(1.+(hot-.8)*1.4))/hot;
+  o=vec4(air(r,wp),1.); if(cut<0.) discard;
+}
+"#
+
+/// The eye: a deep brown well under a clear curved window that mirrors whoever stands before it.
+const DEER_FS_EYE: str = r#"
+in vec3 wp,wn,lp; in vec2 mt; in float cut; out vec4 o; uniform vec3 uGaze,uCorner; uniform vec4 uLens; uniform mat4 uSeenP; uniform sampler2D uSeen;
+void main(){
+  vec3 N=normalize(wn),V=normalize(uEye-wp),g=normalize(uGaze),x=normalize(uCorner-g*dot(uCorner,g)),y=cross(g,x); if(y.y<0.) y=-y; float side=1.;
+  // The window bulges over the iris.
+  float cg=dot(N,g); vec3 F=normalize(N+(N-g*cg)*.22*smoothstep(.45,.80,cg)); vec3 T=refract(-V,F,.75); vec3 q=N; float down_=max(-dot(T,g),.15); float tt=max(dot(q,g)-.62,0.)/down_; vec3 at=q+T*tt; vec2 e=vec2(dot(at,x),dot(at,y)); float r=length(e); float px=max(length(dFdx(e))+length(dFdy(e)),1e-4);
+  float an=atan(e.y,e.x); float l=0.; float fib=nz(vec3(an*1.9,r*.35,.2),l).r*.6+nz(vec3(an*5.7,r*.8,.7),l).g*.4; vec2 pu=e/vec2(.47,.235)/uLens.x; float hole=1.-smoothstep(.90-px*2.,1.06+px*2.,pow(pow(abs(pu.x),2.6)+pow(abs(pu.y),2.6),1./2.6));
+  vec3 iris=mix(vec3(.020,.0105,.0056),vec3(.070,.034,.0140),smoothstep(.25,.80,fib))*(1.1-.75*smoothstep(.55,.90,r)); iris=mix(iris,vec3(.0035,.0032,.0034),hole); vec3 white=vec3(.060,.040,.030); vec3 c=mix(iris,vec3(.008,.005,.004),smoothstep(.74,.84,r)); c=mix(c,white,smoothstep(.90,.99,r));
+  // Lids shade the top of it.
+  float lid=smoothstep(1.02,.30,dot(N,y)+.10); float sh=shade(wp,N)*holes(wp); vec3 inn=around(normalize(N+vec3(0.,.4,0.)),1.)*1.6+uKeyCol*sh*(.12+.55*max(dot(N,uKey),0.)+.9*pow(max(dot(-T,uKey)*.5+.5,0.),4.)*.2)+uNear.y*.7; vec3 col=c*inn*lid;
+  // The glow at the back of the well when light passes over it.
+  col+=vec3(.030,.026,.018)*hole*pow(max(dot(N,V),0.),6.)*uLens.z;
+  vec3 R=reflect(-V,F); vec4 s=uSeenP*vec4(R,0.); vec2 suv=s.xy/max(s.w,1e-3)*.5+.5; float in_=s.w>0.?smoothstep(0.,.06,min(min(suv.x,suv.y),min(1.-suv.x,1.-suv.y))):0.; vec3 seen=mix(envM(R,2.2),textureLod(uSeen,suv,0.).rgb*1.8,in_*uLens.y);
+  float nv=clamp(dot(F,V),.02,1.); float f=.035+.965*pow(1.-nv,5.); col+=seen*(f*.9+uLens.w)*lid; vec3 H=normalize(uKey+V); col+=uKeyCol*sh*min(ggx(max(dot(F,H),0.),.0022),180.)*.0048*lid; vec3 H2=normalize(uRim+V); col+=uRimCol*min(ggx(max(dot(F,H2),0.),.003),120.)*.0030*lid;
+  // The wet edge along the lower lid.
+  o=vec4(air(col,wp),1.); if(cut<0.) discard;
+}
+"#
+
+/// Water hanging from leaves and points: beads that swell, stretch, let go and fall.
+const DEER_VS_DROP: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt; invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn; out float cut;
+void main(){ vec4 w=aAt*vec4(aPos,1.); wp=w.xyz; wn=mat3(aAt)*aN; cut=dot(w,uClip); gl_Position=uProj*w; }
+"#
+const DEER_FS_DROP: str = r#"
+in vec3 wp,wn; in float cut; out vec4 o; void main(){ vec3 N=normalize(wn),V=normalize(uEye-wp); float nv=clamp(dot(N,V),0.,1.); vec3 T=refract(-V,N,.75); T.y=-abs(T.y)*.2+T.y*.8; vec3 c=envM(vec3(T.x,-T.y,T.z),1.8)*.95*(.35+.65*nv)+envM(reflect(-V,N),1.2)*fres(.03,max(nv,.15)); vec3 H=normalize(uKey+V); float sh=holes(wp); c+=uKeyCol*sh*(min(ggx(max(dot(N,H),0.),.05),40.)*.05+.9*pow(max(dot(T,uKey),0.),18.)); o=vec4(air(c,wp),1.); if(cut<0.) discard; }
+"#
+
+// ---- Drawing it ----
+
+/// What is kept about the stag once it has been grown: where water hangs, and how many hairs there are of each lot.
+const DEER_KEEP: u64 = 2700000
+
+/// Grown once, the first time a shot has the stag in it.
+fn deer_ready(mut own: [f32]) needs { Gl, Skin } {
+    program(DEER_P_SKIN, "$DEER_BONE$DEER_VS_SKIN", "$RUN_LIGHT$DEER_FS_SKIN")
+    program(DEER_P_DEPTH, "$DEER_BONE$DEER_VS_SKIN", RUN_FS_DEPTH)
+    program(DEER_P_FUR, "$DEER_BONE$DEER_VS_FUR", "$RUN_LIGHT$DEER_FS_FUR")
+    program(DEER_P_HORN, DEER_VS_HORN, "$RUN_LIGHT$DEER_FS_HORN")
+    program(DEER_P_HORNDEPTH, DEER_VS_HORN, RUN_FS_DEPTH)
+    program(DEER_P_EYE, DEER_VS_HORN, "$RUN_LIGHT$DEER_FS_EYE")
+    program(DEER_P_DROP, DEER_VS_DROP, "$RUN_LIGHT$DEER_FS_DROP")
+    let s = deer_shape()
+    let m = DeerMesh { p: [], n: [], tri: [] }
+    deer_grow(s, vec(0.0, -0.01, -1.04), vec(0.31, 1.93, 1.10), 0.0145, false, mut m)
+    let coarse = m.tri.len()
+    deer_grow(s, vec(0.0, 1.36, 0.80), vec(0.125, 1.93, 1.42), 0.0046, true, mut m)
+    let fine = m.tri.len()
+    let kind: Vec<f32> = []
+    let holds: Vec<DeerHold> = []
+    for i in 0..m.p.len() {
+        let h = deer_skull(m.p[i])
+        kind.push(if h.z > 0.36 { deer_pad(h) } else { 0.0 })
+        kind.push(smooth(0.070, 0.060, m.p[i].y))
+        kind.push(0.0)
+        holds.push(deer_hold(s, m.p[i]))
+    }
+    // The coat: body first, then the head, moss and lashes. Each lot is in no order, so a far view may draw fewer.
+    let hair: Vec<f32> = []
+    deer_plant(s, m, 0, coarse, 150000.0, mut hair)
+    own[DEER_KEEP] = (hair.len() / 16).to_f32()
+    deer_plant(s, m, coarse, fine, 120000.0, mut hair)
+    let body = m.tri.len()
+    let moss_mesh = DeerMesh { p: m.p.clone(), n: m.n.clone(), tri: m.tri[0..coarse].to_vec() }
+    let _ = body
+    deer_ears(mut m, mut kind, mut holds, mut hair)
+    deer_lidhair(mut hair)
+    deer_lash(mut hair)
+    let tips = deer_horns()
+    deer_lichen(tips, mut hair)
+    own[DEER_KEEP + 1] = (hair.len() / 16).to_f32()
+    deer_moss(s, moss_mesh, 42000, mut hair)
+    own[DEER_KEEP + 2] = (hair.len() / 16).to_f32()
+    let rows = hair.len() / (DEER_ROW * 16) + 1
+    while hair.len() < rows * DEER_ROW * 16 { hair.push(0.0) }
+    Skin.table(DEER_T_FUR, (DEER_ROW * 4).to_u32(), rows.to_u32(), hair)
+    let fixed: Vec<f32> = []
+    let flow: Vec<f32> = []
+    for i in 0..m.p.len() {
+        for x in [kind[i * 3], kind[i * 3 + 1], kind[i * 3 + 2], holds[i].bone[0].to_f32(), holds[i].bone[1].to_f32(), holds[i].bone[2].to_f32(), 0.0, holds[i].share[0], holds[i].share[1], holds[i].share[2], 0.0] { fixed.push(x) }
+        for x in [m.p[i].x, m.p[i].y, m.p[i].z, m.n[i].x, m.n[i].y, m.n[i].z] { flow.push(x) }
+    }
+    Skin.body(DEER_S_BODY, fixed, m.tri)
+    Skin.flow(DEER_S_BODY, flow)
+    // Lids: pieces of a shell, thick at the edge.
+    for q in 0..4u64 {
+        let sg: f32 = if q % 2 == 0 { 1.0 } else { -1.0 }
+        let low = q >= 2
+        let v: Vec<f32> = []
+        let t: Vec<u32> = []
+        let e = vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])
+        for i in 0..15u32 { for j in 0..33u32 {
+            let u = j.to_f32() / 32.0
+            let k = i.to_f32() / 14.0
+            let edge: f32 = if low { -0.50 } else { 0.64 }
+            let far: f32 = if low { -1.9 } else { 2.2 }
+            // The edge rounds over onto the eye.
+            let a = mix(far, edge, clamp01(k / 0.80)) + (if low { 0.05 } else { -0.05 }) * std.f32.sin(clamp01((k - 0.80) / 0.20) * 3.14159)
+            let r = mix(1.060, 1.010, smooth(0.80, 1.0, k)) + 0.018 * std.f32.sin(clamp01((k - 0.55) / 0.35) * 3.14159)
+            let p = deer_lid_at(sg, low, u, a, r)
+            let n = p.sub(e).normalize_or_zero()
+            for x in [p.x, p.y, p.z, n.x, n.y, n.z, 0.0, k] { v.push(x) }
+        } }
+        for i in 0..14u32 { for j in 0..32u32 { let k = i * 33 + j; run_quad(mut t, k, k + 1, k + 34, k + 33) } }
+        Gl.mesh(DEER_M_LID + q.to_u32(), v, t)
+    }
+    frog_ball_mesh(DEER_M_EYE, 40, 64)
+    frog_ball_mesh(DEER_M_DROP, 10, 14)
+    let n: u64 = 0
+    for p in tips { if n < 420 { set3at(mut own, DEER_KEEP + 16 + n * 3, p); n += 1 } }
+    own[DEER_KEEP + 3] = n.to_f32()
+}
+
+fn deer_rows(b: Vec<math.Mat4>) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for m in b { for x in [m.x_axis.x, m.y_axis.x, m.z_axis.x, m.w_axis.x, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.w_axis.y, m.x_axis.z, m.y_axis.z, m.z_axis.z, m.w_axis.z] { out.push(x) } }
+    out
+}
+
+/// Beads of water on the antlers at one instant.
+fn deer_beads(d: DeerMood, b: Vec<math.Mat4>, own: [f32]) -> Vec<f32> {
+    let list: Vec<f32> = []
+    let skull = b[B_HEAD].mul(deer_head0())
+    for i in 0..own[DEER_KEEP + 3].to_u64() {
+        let r = i.to_u32() * 7 + 31
+        let every = 2.6 + 6.0 * rand(r)
+        let u = std.f32.fract(d.time / every + rand(r + 1)) * every
+        let wait = every - 0.85
+        let grow = if rand(r + 3) < 0.07 { 0.45 + 0.55 * smooth(0.0, wait, u) } else { 0.75 + 0.25 * rand(r + 4) }
+        // Most only cling and shine; now and then one lets go.
+        let fall = if rand(r + 3) < 0.07 { std.f32.max(u - wait, 0.0) } else { 0.0 }
+        let size = (0.0024 + 0.0024 * rand(r + 2)) * DEER_BIG * grow
+        let from = skull.transform_point3(get3(own, DEER_KEEP + 16 + i * 3))
+        let p = from.add(vec(0.0, 0.0 - size * (0.9 + 0.5 * grow) - 4.9 * fall * fall, 0.0))
+        let long = 1.0 + 0.30 * grow * smooth(0.0, 0.05, 0.05 - fall) + std.f32.min(fall * 9.0, 4.0) * 0.35
+        place(mut list, math.Mat4.from_translation(p).mul(math.Mat4.from_scale(vec(size, size * long, size))))
+        // The next one is already gathering where the last let go.
+        if fall > 0.0 { let small = size * 0.45 * smooth(0.0, 0.5, fall); place(mut list, math.Mat4.from_translation(from.add(vec(0.0, 0.0 - small, 0.0))).mul(math.Mat4.from_scale(math.Vec3.splat(small + 0.0001)))) }
+    }
+    list
+}
+
+/// Its shape in the strong light's map.
+fn deer_shade(light: math.Mat4, d: DeerMood, b: Vec<math.Mat4>) needs { Gl, Skin } {
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let skull = floats(b[B_HEAD].mul(deer_head0()))
+    Gl.use_program(DEER_P_DEPTH)
+    set_mat("uProj", light)
+    set("uClip", open)
+    set("uBoneV", deer_rows(b))
+    set("uBeast", [d.breath, 0.0, 0.0, 0.0])
+    Skin.show(DEER_S_BODY)
+    Gl.use_program(DEER_P_HORNDEPTH)
+    set_mat("uProj", light)
+    set("uClip", open)
+    set1("uTime", d.time)
+    set("uKind", [0.0, 0.0, 0.0, 0.0])
+    Gl.draw(DEER_M_HORN, skull)
+    set("uKind", [1.0, 0.0, 0.0, 0.0])
+    Gl.draw(DEER_M_LEAF, skull)
+}
+
+/// How it is drawn: what share of its coat, how wide each hair, how sharply the eye mirrors `seen`.
+struct DeerLook { share: f32 = 1.0, wide: f32 = 1.0, mirror: f32 = 0.0, seen: u32 = 0, from: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)), pupil: f32 = 1.0 }
+
+fn deer_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, d: DeerMood, b: Vec<math.Mat4>, k: DeerLook, own: [f32]) needs { Gl, Skin } {
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let head0 = deer_head0()
+    let skull = b[B_HEAD].mul(head0)
+    let rows = deer_rows(b)
+    Gl.use_program(DEER_P_SKIN)
+    run_shine(m, c, light, jit, open)
+    set("uBoneV", rows)
+    set("uBeast", [d.breath, 0.0, 0.0, 0.0])
+    Skin.show(DEER_S_BODY)
+    Gl.use_program(DEER_P_FUR)
+    run_shine(m, c, light, jit, open)
+    set("uBoneV", rows)
+    set1("uPx", c.px)
+    tex("uFur", 3, DEER_T_FUR)
+    // Body, then head and ears and all that is fine, then moss. Fewer hairs are drawn wider.
+    let ends: [f32; 4] = [0.0, own[DEER_KEEP], own[DEER_KEEP + 1], own[DEER_KEEP + 2]]
+    for lot in 0..3u64 {
+        let skip = std.f32.max(std.f32.floor(1.0 / k.share + 0.01), 1.0)
+        let count = ends[lot + 1] - ends[lot]
+        let steps: f32 = if lot == 0 { 5.0 } else { 4.0 }
+        set("uBeast", [d.breath, count, 1.0, 0.0])
+        set("uFurA", [skip, steps, k.wide * std.f32.sqrt(skip), ends[lot]])
+        Skin.strands((count / skip).to_u32(), (steps.to_u32() + 1) * 2)
+    }
+    Gl.use_program(DEER_P_HORN)
+    run_shine(m, c, light, jit, open)
+    set("uKind", [0.0, 0.0, 0.0, 0.0])
+    Gl.draw(DEER_M_HORN, floats(skull))
+    set("uKind", [1.0, 0.0, 0.0, 0.0])
+    Gl.draw(DEER_M_LEAF, floats(skull))
+    set("uKind", [2.0, 0.0, 0.0, 0.0])
+    for q in 0..4u64 { Gl.draw(DEER_M_LID + q.to_u32(), floats(b[B_LID + q].mul(head0))) }
+    Gl.use_program(DEER_P_EYE)
+    run_shine(m, c, light, jit, open)
+    tex("uSeen", 3, if k.seen == 0 { RUN_R_ENV } else { k.seen })
+    set_mat("uSeenP", k.from)
+    set("uLens", [k.pupil, k.mirror, 0.35, if k.mirror > 0.0 { 0.10 } else { 0.03 }])
+    for s in 0..2u64 {
+        let sg: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let corner = deer_lids(sg)
+        let g = deer_gaze(sg)
+        let up = corner.cross(g)
+        let look = g.add(corner.scale(d.look[0])).add(up.scale(sg * d.look[1])).normalize_or_zero()
+        set3("uGaze", skull.transform_vector3(look).normalize_or_zero())
+        set3("uCorner", skull.transform_vector3(corner).normalize_or_zero())
+        Gl.draw(DEER_M_EYE, floats(skull.mul(math.Mat4.from_translation(vec(sg * DEER_EYE[0], DEER_EYE[1], DEER_EYE[2]))).mul(math.Mat4.from_scale(math.Vec3.splat(DEER_BALL)))))
+    }
+    Gl.use_program(DEER_P_DROP)
+    run_shine(m, c, light, jit, open)
+    Gl.draw(DEER_M_DROP, deer_beads(d, b, own))
+}

@@ -65,8 +65,8 @@ pub fn city_way(shot: u32, who: u32, t: f32) -> CityWay {
         },
         307 => {
             let z = 24.0 + 25.0 * t
-            let x = -1.7 + 3.2 * city_go(0.0, 1.0, 0.25, 0.95, t) - 3.35 * city_go(0.0, 1.0, 1.35, 2.05, t) - 3.3 * city_go(0.0, 1.0, 3.05, 3.75, t) + 3.3 * city_go(0.0, 1.0, 4.6, 5.4, t)
-            if who == 0 { CityWay { x, z } } else if who == 1 { CityWay { x: -1.6 + 0.2 * std.f32.sin(t * 2.0), z: z - 21.0 + 18.2 * smooth(2.3, 3.75, t) - 9.0 * smooth_sum(3.8, 4.4, t) } } else { CityWay { x: -1.8, z: z - 34.0 } }
+            let x = -1.7 + 3.2 * city_go(0.0, 1.0, 0.25, 0.95, t) - 3.35 * city_go(0.0, 1.0, 1.35, 2.05, t) - 3.3 * city_go(0.0, 1.0, 3.05, 3.80, t)
+            if who == 0 { CityWay { x, z } } else if who == 1 { CityWay { x: -1.6 + 0.2 * std.f32.sin(t * 2.0), z: z - 21.0 + 18.6 * smooth(3.0, 4.5, t) - 11.0 * smooth_sum(4.5, 5.0, t) } } else { CityWay { x: -1.8, z: z - 34.0 } }
         },
         308 => {
             let z = 40.0 + 24.0 * t
@@ -76,9 +76,9 @@ pub fn city_way(shot: u32, who: u32, t: f32) -> CityWay {
         309 => {
             // The red car first and tidy; then the police: one close in, one far too fast and wide.
             let (d, x, zc, r, slide): (f32, f32, f32, f32, f32) = match who {
-                0 => (-15.0 + 14.0 * t, -2.2, 112.2, 13.0, 0.42),
-                1 => (-15.0 + 13.0 * (t - 1.35), -2.6, 112.8, 13.0, 0.56),
-                _ => (-15.0 + 14.4 * (t - 2.25), -3.6, 115.2, 14.6, 0.86),
+                0 => (-15.0 + 14.0 * t, -2.2, 112.2, 13.0, 0.62),
+                1 => (-15.0 + 13.0 * (t - 1.35), -2.6, 112.6, 13.0, 0.70),
+                _ => (-15.0 + 14.4 * (t - 2.25), -3.6, 113.8, 14.6, 0.92),
             }
             let (px, pz, k) = city_left(d, x, zc, r)
             let e = d / r
@@ -160,7 +160,7 @@ pub fn city_way(shot: u32, who: u32, t: f32) -> CityWay {
 fn city_others(shot: u32, who: u32, t: f32) -> CityWay {
     let i = (who - 10).to_u64()
     if shot == 307 {
-        let row: [[f32; 3]; 7] = [[-1.7, 41.0, 10.5], [1.75, 104.0, -11.0], [-5.15, 61.0, 8.5], [-1.6, 79.5, 9.5], [5.1, 150.0, -12.0], [1.8, 178.0, -12.0], [-5.1, 150.0, 9.0]]
+        let row: [[f32; 3]; 7] = [[-1.7, 41.0, 10.5], [1.75, 104.0, -11.0], [-5.15, 61.0, 8.5], [-1.6, 106.0, 9.5], [5.1, 150.0, -12.0], [1.8, 178.0, -12.0], [-5.1, 150.0, 9.0]]
         let q = row[i % 7]
         return CityWay { x: q[0], z: q[1] + q[2] * t }
     }
@@ -178,11 +178,11 @@ fn city_others(shot: u32, who: u32, t: f32) -> CityWay {
     CityWay { x: street + (if up { 0.0 - lane } else { lane }), z }
 }
 
-/// A shot's own clock: the leap over the river runs at a third of its speed from the moment the wheels leave the road.
+/// A shot's own clock: the leap over the river runs at a fifth of its speed from the moment the wheels leave the road.
 fn city_clock(shot: u32, t: f32) -> f32 {
     if shot != 315 { return t }
     // Seconds from take-off.
-    t - 1.05 - 0.70 * smooth_sum(0.95, 1.35, t)
+    t - 1.05 - 0.80 * smooth_sum(0.95, 1.35, t)
 }
 
 // ---- The shots ----
@@ -228,7 +228,7 @@ fn city_seated_case() -> math.Mat4 { math.Mat4.from_translation(vec(-0.36, 0.548
 fn city_toss(rest: math.Vec3, hit: f32, t: f32, seed: u32) -> (math.Vec3, math.Mat3) {
     if t < hit { return (rest, math.Mat3.from_rotation_y(rand(seed) * 0.8 - 0.4)) }
     let e = t - hit
-    let side: f32 = if rest.x >= -0.35 { 1.0 } else { -1.0 }
+    let side: f32 = if rand(seed + 9) < 0.5 + 0.35 * std.f32.clamp(rest.x + 0.6, -1.0, 1.0) { 1.0 } else { -1.0 }
     let v = vec(side * (0.8 + 2.6 * rand(seed + 1)), 2.6 + 3.8 * rand(seed + 2), 9.0 + 7.5 * rand(seed + 3))
     // Up and over, one bounce, then it slides and lies.
     let down_ = (v.y + std.f32.sqrt(v.y * v.y + 19.6 * std.f32.max(rest.y - 0.17, 0.0))) / 9.8
@@ -347,8 +347,8 @@ fn city_above(mut s: CityScene, shot: u32, t: f32) {
         let up = smooth(0.1, 1.0, k)
         city_look(mut s, vec(5.0 - 3.0 * k, 47.0 + 36.0 * up, 28.0 + 118.0 * k), vec(-6.0 - 3.0 * k, 27.0 - 3.0 * up, 190.0 + 172.0 * k), 40.0)
         s.level = CITY_WATER
-        s.dusk = vec(0.115, 0.158, 0.270)
-        s.walls = [13.0, 21.0, 0.16 + 0.42 * smooth(0.4, 6.6, t), 0.5 + 0.9 * smooth(0.6, 4.6, t)]
+        s.dusk = vec(0.165, 0.215, 0.345)
+        s.walls = [13.0, 21.0, 0.24 + 0.60 * smooth(0.4, 6.2, t), 0.6 + 1.3 * smooth(0.6, 4.6, t)]
         s.lit_to = 10.0 + 104.0 * smooth_sum(0.5, 1.5, t)
         s.air = [0.0016, 60.0, 1.3, 0.8]
         s.key = vec(0.25, 0.42, 0.87).normalize_or_zero()
@@ -412,9 +412,9 @@ fn city_inside(mut s: CityScene, shot: u32, t: f32) {
         },
         303 => {
             // From the far side of the dashboard: the case close, his face behind it. We look at the case with him, then at him.
-            eye = vec(-0.60 + 0.035 * t, 1.085 + 0.02 * smooth(0.6, 2.0, t), 0.60 - 0.02 * t)
-            aim = vec(mix(-0.20, 0.00, smooth(0.6, 1.9, t)), mix(0.76, 1.035, smooth(0.6, 1.9, t)), -0.15)
-            s.fov = 45.0
+            eye = vec(-0.42 + 0.030 * t, 1.10 + 0.02 * smooth(0.6, 2.0, t), 0.62 - 0.02 * t)
+            aim = vec(mix(-0.22, 0.19, smooth(0.6, 1.9, t)), mix(0.76, 1.085, smooth(0.6, 1.9, t)), -0.15)
+            s.fov = mix(45.0, 33.0, smooth(0.6, 2.2, t))
             s.focus = mix(0.72, 1.17, smooth(0.45, 1.15, t))
             s.lens = 0.011
             s.key = vec(-0.50, 0.30, 0.80).normalize_or_zero()
@@ -449,9 +449,9 @@ fn city_inside(mut s: CityScene, shot: u32, t: f32) {
         },
         308 => {
             // On the dashboard, looking back at him; the police are in the rear window. Lamps pass over.
-            eye = vec(-0.20 + 0.025 * drift(t * 2.0, 1.0), 1.085 + 0.012 * drift(t * 3.1, 2.0), 0.78)
-            aim = vec(0.165, 0.985, -0.30)
-            s.fov = 43.0
+            eye = vec(-0.10 + 0.025 * drift(t * 2.0, 1.0), 1.085 + 0.012 * drift(t * 3.1, 2.0), 0.78)
+            aim = vec(0.235, 1.075, -0.30)
+            s.fov = 33.0
             s.focus = 0.98
             s.lens = 0.010
             city_passing(mut s, head, 3.2)
@@ -683,15 +683,19 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
             s.tilt = 0.0 - 0.9 * (city_way(shot, 0, t + 0.1).x - 2.0 * r.x + city_way(shot, 0, t - 0.1).x)
             s.focus = 4.2
             s.lens = 0.004
+            s.shine = 0.55
             city_shake(mut s, 1.2, 2.0)
         },
         309 => {
-            // The far corner, close to the ground, in the way of the water they throw.
+            // Round the corner, close to the ground, on the outside: each of them comes at us sideways, in the way of the water.
             let k = smooth(0.0, 4.9, t)
             let p1 = city_way(shot, 1, t)
             let p2 = city_way(shot, 2, t)
             let a = vec(r.x, 0.5, r.z).lerp(vec(p1.x, 0.6, p1.z), smooth(0.95, 1.75, t)).lerp(vec(p2.x, 0.7, p2.z), smooth(2.45, 3.05, t))
-            city_look(mut s, vec(1.9 + 0.7 * k, 0.40, 121.6), vec(std.f32.clamp(a.x, -4.0, 17.0), 0.80, std.f32.max(a.z, 96.0)), 34.0)
+            let eye = vec(11.6 - 0.5 * k, 0.46, 117.3)
+            let to = vec(std.f32.clamp(a.x, -4.0, 17.5), 0.74, std.f32.max(a.z, 92.0))
+            city_look(mut s, eye, to, mix(48.0, 27.0, smooth(4.5, 15.0, eye.distance(to))))
+            s.empty = 9.0
             s.focus = std.f32.clamp(s.eye.distance(a), 5.0, 14.0)
             s.lens = 0.022
             s.key_at = vec(2.0, 0.6, 111.0)
@@ -701,7 +705,7 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
         310 => {
             // From ahead of him, letting him come, until he is beside us and the blue fills the tiles behind.
             let k = smooth(0.2, 5.6, t)
-            city_look(mut s, vec(mix(3.35, 3.05, k), mix(0.62, 0.95, k), hero.z + mix(9.0, 1.4, k)), vec(hero.x + mix(0.1, -0.2, k), 0.78, hero.z + mix(0.3, -1.6, k)), mix(27.0, 45.0, k))
+            city_look(mut s, vec(mix(3.2, 2.35, k), mix(0.55, 0.80, k), hero.z + mix(8.2, 1.9, k)), vec(hero.x + mix(0.1, 0.0, k), 0.72, hero.z + mix(-0.6, -2.0, k)), mix(27.0, 44.0, k))
             s.focus = s.eye.distance(vec(hero.x, 0.7, hero.z + 1.0))
             s.lens = 0.007
             s.key_col = vec(0.0, 0.0, 0.0)
@@ -728,7 +732,7 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
         313 => {
             // Over the roofs, straight down on it: one red, then two blue, then the third out of the side street.
             let k = smooth(0.0, 6.0, t)
-            city_look(mut s, vec(5.0 - 5.0 * k, 62.0 - 10.0 * k, hero.z - 19.0 + 4.0 * k), vec(hero.x * 0.35 + 0.3, 0.0, hero.z - 2.0 + 3.0 * k), 30.0)
+            city_look(mut s, vec(5.0 - 5.0 * k, 62.0 - 10.0 * k, hero.z - 19.0 + 4.0 * k), vec(hero.x * 0.35 + 0.3, 0.0, hero.z - 2.0 + 3.0 * k), 26.0)
             s.tilt = 0.10 - 0.16 * k
             s.focus = 48.0
             s.key_wide = 34.0
@@ -736,6 +740,8 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
             s.rain = 4000.0
             s.air = [0.0012, 40.0, 1.6, 0.8]
             s.echo = 0.8
+            s.dusk = vec(0.080, 0.130, 0.240)
+            s.walls = [13.0, 21.0, 0.70, 1.5]
             s.key_col = vec(0.16, 0.24, 0.42)
         },
         315 => {
@@ -744,7 +750,7 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
             let u = r.z - 325.0
             let mid = 325.0 + larger_f(u * mix(0.50, 0.84, smooth(-2.0, 20.0, u)), -9.5)
             let top = smooth(-0.8, 0.62, t)
-            city_look(mut s, vec(22.5 - 2.7 * top, 1.4 + 1.1 * top, mid + 0.6), vec(-0.4, mix(3.2, 4.55, top) - 0.9 * smooth(0.95, 1.6, t), mid), 22.5 - 4.4 * top)
+            city_look(mut s, vec(22.5 - 2.7 * top, 4.5 - 1.9 * smooth(-0.6, 0.35, t) + 4.6 * smooth(0.45, 1.25, t), mid + 0.6), vec(-0.4, mix(3.2, 4.55, top) - 0.5 * smooth(0.6, 1.25, t), mid), 22.5 - 4.4 * top)
             s.focus = s.eye.distance(hero)
             s.lens = 0.030
             s.level = CITY_WATER
@@ -754,8 +760,8 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
             for i in 0..3u32 { let f = city_flash(t, 0.37 * (i + 1).to_f32()); let e = 0.25 + f[0] + f[1]; city_beam(mut s, vec(-5.5 + 1.6 * i.to_f32(), 9.0, 298.0), vec(0.14, -0.02, 1.0).normalize_or_zero(), vec(0.06, 0.28, 1.0).scale(1900.0 * e), 70.0, 0.5, 0.80) }
             s.echo = 1.2
             // The bridge is lit from its piers; it catches the car from below as it crosses.
-            city_beam(mut s, vec(15.0, -3.4, 306.0), vec(-0.86, 0.42, 0.28).normalize_or_zero(), vec(1.0, 0.80, 0.58).scale(900.0), 60.0, 0.4, 0.55)
-            city_beam(mut s, vec(15.0, -3.4, 344.0), vec(-0.86, 0.42, -0.28).normalize_or_zero(), vec(1.0, 0.80, 0.58).scale(900.0), 60.0, 0.4, 0.55)
+            city_beam(mut s, vec(15.0, -3.4, 306.0), vec(-0.86, 0.42, 0.28).normalize_or_zero(), vec(1.0, 0.80, 0.58).scale(480.0), 60.0, 0.4, 0.55)
+            city_beam(mut s, vec(15.0, -3.4, 344.0), vec(-0.86, 0.42, -0.28).normalize_or_zero(), vec(1.0, 0.80, 0.58).scale(480.0), 60.0, 0.4, 0.55)
             s.key_wide = 12.0
             s.key_at = hero
             s.walls = [0.0, 0.0, 0.66, 1.3]
@@ -795,13 +801,15 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
     }
     if shot == 312 {
         // Towers of boxes and crates in the way.
-        for i in 0..64u32 {
+        for i in 0..56u32 {
             let pile = i / 8
             let z = -15.0 + 5.2 * pile.to_f32() + 0.9 * (rand(pile + 11) - 0.5)
-            let side: f32 = if pile % 2 == 0 { 0.62 } else { -0.95 }
+            // They stand along the side he has to take, so that we see him come. One low box lies on our own.
+            let side: f32 = if pile % 2 == 0 { -0.78 } else { -1.15 }
             let row = (i % 8) / 3
             let at = vec(side + 0.60 * ((i % 8 % 3).to_f32() - 1.0) + (if row == 2 { 0.3 } else { 0.0 }), 0.17 + 0.335 * row.to_f32(), z + 0.24 * (rand(i + 90) - 0.5))
-            let hit = city_when(shot, z - 1.95) + 0.03 * rand(i + 41)
+            if i % 8 == 7 && pile % 2 == 1 { at = vec(0.72, 0.17, z + 1.4) }
+            let hit = city_when(shot, at.z - 1.85) + 0.03 * rand(i + 41)
             let (p, m) = city_toss(at, hit, t, i * 13 + 400)
             let crate_ = i % 3 == 1
             let size = 0.9 + 0.2 * rand(i + 77)
@@ -825,8 +833,8 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
     if shot == 309 {
         // The last of them takes the news-stand with it.
         for i in 0..7u32 {
-            let at = vec(8.9 + 0.62 * (i % 3).to_f32(), 0.31 + 0.36 * (i / 3).to_f32(), 117.4 + 0.5 * (i % 2).to_f32())
-            let hit = 4.02 + 0.03 * rand(i)
+            let at = vec(9.9 + 0.62 * (i % 3).to_f32(), 0.31 + 0.36 * (i / 3).to_f32(), 116.1 + 0.4 * (i % 2).to_f32())
+            let hit = 4.10 + 0.03 * rand(i)
             let e = std.f32.max(t - hit, 0.0)
             let v = vec(5.5 + 4.0 * rand(i + 3), 2.0 + 3.0 * rand(i + 4), 1.0 + 3.0 * rand(i + 5))
             let p = at.add(vec(v.x * e, v.y * e - 4.9 * e * e, v.z * e))
@@ -838,7 +846,7 @@ fn city_chase(mut s: CityScene, shot: u32, t: f32) {
     for i in 0..s.cars.len() {
         let c = s.cars[i]
         city_car_lamps(c, mut s)
-        if c.who < 10 && (shot != 317 || c.who != 0) && shot != 312 { city_spray(shot, c, t, if shot == 310 { 0.35 } else if shot == 313 { 1.2 } else { 1.0 }, mut s) }
+        if c.who < 10 && (shot != 317 || c.who != 0) && shot != 312 { city_spray(shot, c, t, if shot == 310 { 0.35 } else if shot == 307 { 0.6 } else if shot == 313 { 1.2 } else { 1.0 }, mut s) }
         if c.who >= 10 && c.who < 30 && (c.pose.z - s.eye.z).abs() < 60.0 { city_spray(shot, c, t, 0.45, mut s) }
         if shot == 309 { let f = city_forward(c.pose.yaw); city_smoke(mut s, vec(c.pose.x, 0.12, c.pose.z).sub(f.scale(1.45)), vec(0.0, 0.2, 0.0), t, city_corner_from(c.who), city_corner_from(c.who) + 1.5, 0.35, c.who * 300) }
     }
@@ -1324,7 +1332,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         Gl.use_program(CITY_P_RAIN)
         city_shine(t, f, -1.0, true, 0.0)
         set3("uAim", a.aim)
-        set("uFall", [s.rain, s.slant, long, if s.inside { 1.8 } else { 0.35 }])
+        set("uFall", [s.rain, s.slant, long, if s.inside { 1.8 } else { 1.0 }])
         set("uFall2", [15.0, 9.0, v.px, s.shine * 0.9])
         // The camera's own way, unless it turns: then only what it travels.
         set3("uDrift", b.eye.sub(a.eye).scale(1.0 / long))

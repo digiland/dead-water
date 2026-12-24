@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./make.sh cast | film | sound | effects | frames [workers] | video
+# ./make.sh cast | film | sound | effects | frames [workers] | video | trailers [workers]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 export BLOOD_CC=${BLOOD_CC:-clang-20} BLOOD_WASM_LD=${BLOOD_WASM_LD:-$(command -v wasm-ld-20 || true)}
@@ -47,5 +47,12 @@ video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundt
   ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i "$sound" -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
+trailers) # The five trailers one after another, frames and video. ONLY="city bells" makes just those. A trailer that fails does not stop the others.
+  failed=
+  for c in ${ONLY:-city desert savannah bells stag}; do
+    echo "== $c"
+    if CUT=$c bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
+  done
+  [ -z "$failed" ] || { echo "not finished:$failed (run the same command again, finished frames are kept)"; exit 1; } ;;
 *) sed -n 2p "$0"; exit 2 ;;
 esac

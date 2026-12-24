@@ -1,0 +1,364 @@
+namespace wood
+
+// Bodies and clothes of the other people: bent by their bones on the page's side, so that a street full of them costs
+// little. `web/folk.bin` holds one body each, laid out like `runner.bin` without a head.
+
+const FOLK_P_BODY: u32 = 2010
+const FOLK_P_BODYDEPTH: u32 = 2011
+const FOLK_P_FARHEAD: u32 = 2012
+const FOLK_P_FARDEPTH: u32 = 2013
+const FOLK_S_BODY: u32 = 2020
+const FOLK_S_FAR: u32 = 2040
+const FOLK_T_BONES: u32 = 3040
+/// One row of the table of bones for each person now, and as many for a moment ago.
+const FOLK_MOST: u64 = 32
+
+/// How one body's materials look: colour and pattern, second colour and roughness, for each of the twelve.
+struct Dyes { a: [f32; 48], b: [f32; 48], cut: [f32; 4] }
+
+// Patterns.
+const PLAIN: f32 = 0.0
+const STRIPED: f32 = 1.0
+const TWILL: f32 = 2.0
+const PRINT: f32 = 3.0
+const HIDE: f32 = 4.0
+const KNIT: f32 = 5.0
+const LINEN: f32 = 6.0
+const STEEL: f32 = 7.0
+const SHELL: f32 = 8.0
+const RIB: f32 = 9.0
+
+fn dye(mut d: Dyes, m: u64, a: [f32; 4], b: [f32; 4]) { for i in 0..4u64 { d.a[m * 4 + i] = a[i]; d.b[m * 4 + i] = b[i] } }
+
+/// The clothes of body `who`. `change` other than nothing gives the same cut in other colours, for a crowd.
+fn dyes_of(who: u64, change: u32) -> Dyes {
+    let d = Dyes { a: [0.0; 48], b: [0.0; 48], cut: [0.0, 0.0, 0.0, 0.0] }
+    for m in 0..12u64 { dye(mut d, m, [0.3, 0.3, 0.3, PLAIN], [0.2, 0.2, 0.2, 0.85]) }
+    dye(mut d, 3, [0.055, 0.030, 0.017, HIDE], [0.13, 0.080, 0.045, 0.50])
+    dye(mut d, 4, [0.020, 0.018, 0.016, PLAIN], [0.0, 0.0, 0.0, 0.75])
+    dye(mut d, 5, [0.070, 0.050, 0.032, PLAIN], [0.0, 0.0, 0.0, 0.80])
+    dye(mut d, 6, [0.040, 0.022, 0.013, HIDE], [0.12, 0.070, 0.040, 0.50])
+    dye(mut d, 10, [0.20, 0.18, 0.14, STEEL], [0.0, 0.0, 0.0, 0.42])
+    match who {
+        // `cut`: buttons down the front (1) or a zip (2) or nothing, pockets, dust.
+        2 => {
+            dye(mut d, 1, [0.040, 0.046, 0.052, SHELL], [0.015, 0.017, 0.020, 0.62])
+            dye(mut d, 2, [0.034, 0.046, 0.074, TWILL], [0.11, 0.13, 0.17, 0.88])
+            dye(mut d, 11, [0.300, 0.295, 0.285, KNIT], [0.0, 0.0, 0.0, 0.92])
+            d.cut = [2.0, 0.0, 0.0, 0.0]
+        },
+        3 | 4 => {
+            let k: f32 = if who == 3 { 0.92 } else { 1.05 }
+            dye(mut d, 1, [0.330 * k, 0.250 * k, 0.155 * k, TWILL], [0.44, 0.34, 0.22, 0.92])
+            dye(mut d, 2, [0.225 * k, 0.168 * k, 0.102 * k, TWILL], [0.44, 0.34, 0.22, 0.92])
+            dye(mut d, 3, [0.085, 0.045, 0.024, HIDE], [0.20, 0.120, 0.070, 0.74])
+            dye(mut d, 4, [0.075, 0.055, 0.038, PLAIN], [0.0, 0.0, 0.0, 0.85])
+            dye(mut d, 5, [0.190, 0.135, 0.085, PLAIN], [0.0, 0.0, 0.0, 0.85])
+            dye(mut d, 6, [0.090, 0.074, 0.046, TWILL], [0.0, 0.0, 0.0, 0.80])
+            dye(mut d, 9, [0.120, 0.100, 0.060, TWILL], [0.19, 0.155, 0.10, 0.92])
+            dye(mut d, 10, [0.045, 0.040, 0.033, STEEL], [0.0, 0.0, 0.0, 0.50])
+            dye(mut d, 11, [0.260, 0.215, 0.150, KNIT], [0.0, 0.0, 0.0, 0.92])
+            d.cut = [1.0, 1.0, 0.14, 0.0]
+        },
+        5 => {
+            dye(mut d, 1, [0.460, 0.435, 0.385, PLAIN], [0.52, 0.42, 0.30, 0.90])
+            dye(mut d, 7, [0.460, 0.435, 0.385, PLAIN], [0.52, 0.42, 0.30, 0.90])
+            dye(mut d, 2, [0.040, 0.044, 0.052, TWILL], [0.09, 0.09, 0.09, 0.90])
+            dye(mut d, 11, [0.150, 0.200, 0.235, PLAIN], [0.150, 0.200, 0.235, 0.90])
+            d.cut = [4.0, 0.0, 0.26, 0.0]
+        },
+        6 => {
+            dye(mut d, 1, [0.500, 0.480, 0.430, STRIPED], [0.110, 0.190, 0.330, 0.90])
+            dye(mut d, 2, [0.092, 0.070, 0.050, TWILL], [0.15, 0.12, 0.085, 0.92])
+            d.cut = [1.0, 1.0, 0.18, 0.0]
+        },
+        7 => {
+            dye(mut d, 1, [0.640, 0.330, 0.045, KNIT], [0.040, 0.150, 0.170, 0.92])
+            dye(mut d, 2, [0.042, 0.060, 0.098, TWILL], [0.10, 0.12, 0.16, 0.92])
+            dye(mut d, 3, [0.110, 0.060, 0.032, HIDE], [0.20, 0.13, 0.08, 0.62])
+            d.cut = [0.0, 0.0, 0.18, 1.0]
+        },
+        8 => {
+            dye(mut d, 1, [0.020, 0.105, 0.130, PRINT], [0.620, 0.150, 0.022, 0.86])
+            dye(mut d, 7, [0.020, 0.105, 0.130, PRINT], [0.620, 0.150, 0.022, 0.86])
+            dye(mut d, 6, [0.780, 0.480, 0.095, LINEN], [0.0, 0.0, 0.0, 0.85])
+            dye(mut d, 3, [0.150, 0.075, 0.035, HIDE], [0.22, 0.13, 0.07, 0.55])
+        },
+        9 => {
+            dye(mut d, 1, [0.130, 0.190, 0.115, PLAIN], [0.20, 0.25, 0.17, 0.92])
+            dye(mut d, 2, [0.060, 0.056, 0.054, TWILL], [0.11, 0.10, 0.09, 0.92])
+            dye(mut d, 8, [0.440, 0.350, 0.225, LINEN], [0.25, 0.16, 0.09, 0.92])
+            d.cut = [1.0, 0.0, 0.25, 0.0]
+        },
+        10 => {
+            dye(mut d, 1, [0.185, 0.014, 0.016, LINEN], [0.09, 0.006, 0.008, 0.88])
+            dye(mut d, 2, [0.100, 0.010, 0.012, LINEN], [0.05, 0.005, 0.006, 0.88])
+            dye(mut d, 6, [0.014, 0.012, 0.013, LINEN], [0.0, 0.0, 0.0, 0.80])
+            dye(mut d, 3, [0.022, 0.018, 0.017, PLAIN], [0.05, 0.04, 0.035, 0.80])
+            dye(mut d, 11, [0.500, 0.470, 0.420, LINEN], [0.0, 0.0, 0.0, 0.90])
+            d.cut = [3.0, 0.0, 0.10, 0.0]
+        },
+        11 => {
+            dye(mut d, 1, [0.430, 0.390, 0.315, LINEN], [0.34, 0.29, 0.22, 0.93])
+            dye(mut d, 7, [0.430, 0.390, 0.315, LINEN], [0.34, 0.29, 0.22, 0.93])
+            dye(mut d, 2, [0.300, 0.270, 0.215, LINEN], [0.24, 0.20, 0.15, 0.93])
+            dye(mut d, 6, [0.125, 0.092, 0.064, LINEN], [0.0, 0.0, 0.0, 0.90])
+            dye(mut d, 11, [0.580, 0.560, 0.510, LINEN], [0.0, 0.0, 0.0, 0.92])
+            dye(mut d, 3, [0.110, 0.075, 0.045, PLAIN], [0.16, 0.12, 0.08, 0.88])
+            d.cut = [3.0, 0.0, 0.10, 0.0]
+        },
+        13 => {
+            dye(mut d, 1, [0.120, 0.128, 0.068, RIB], [0.18, 0.18, 0.11, 0.92])
+            dye(mut d, 2, [0.092, 0.058, 0.036, TWILL], [0.16, 0.11, 0.072, 0.90])
+            dye(mut d, 3, [0.098, 0.052, 0.027, HIDE], [0.21, 0.125, 0.070, 0.62])
+            dye(mut d, 4, [0.030, 0.024, 0.020, PLAIN], [0.0, 0.0, 0.0, 0.85])
+            dye(mut d, 5, [0.120, 0.085, 0.052, PLAIN], [0.0, 0.0, 0.0, 0.85])
+            dye(mut d, 6, [0.072, 0.037, 0.019, HIDE], [0.19, 0.11, 0.060, 0.55])
+            dye(mut d, 8, [0.230, 0.060, 0.034, PLAIN], [0.30, 0.10, 0.06, 0.93])
+            dye(mut d, 11, [0.360, 0.330, 0.270, KNIT], [0.0, 0.0, 0.0, 0.95])
+            d.cut = [0.0, 2.0, 0.12, 0.0]
+        },
+        _ => {
+            dye(mut d, 1, [0.024, 0.033, 0.062, TWILL], [0.05, 0.06, 0.09, 0.82])
+            dye(mut d, 2, [0.015, 0.018, 0.030, TWILL], [0.04, 0.045, 0.06, 0.85])
+            dye(mut d, 3, [0.016, 0.014, 0.013, HIDE], [0.04, 0.036, 0.032, 0.34])
+            dye(mut d, 6, [0.012, 0.011, 0.010, HIDE], [0.04, 0.036, 0.032, 0.40])
+            dye(mut d, 11, [0.030, 0.034, 0.050, KNIT], [0.0, 0.0, 0.0, 0.92])
+            d.cut = [1.0, 1.0, 0.0, 0.0]
+        },
+    }
+    if change > 0 {
+        // Turn the colours about, and make them a little lighter or darker.
+        let r = change.wrapping_mul(97u32).wrapping_add(13u32)
+        let tops: [(f32, f32, f32); 8] = [(0.42, 0.40, 0.36), (0.30, 0.075, 0.050), (0.055, 0.115, 0.170), (0.50, 0.34, 0.12), (0.095, 0.150, 0.085), (0.23, 0.115, 0.17), (0.060, 0.055, 0.052), (0.33, 0.21, 0.13)]
+        let downs: [(f32, f32, f32); 5] = [(0.040, 0.050, 0.075), (0.100, 0.080, 0.058), (0.035, 0.033, 0.032), (0.150, 0.130, 0.100), (0.060, 0.070, 0.055)]
+        let k = tops[(rand(r) * 7.99).to_u64()]
+        let j = downs[(rand(r + 1) * 4.99).to_u64()]
+        for m in [1u64, 7] { if d.a[m * 4 + 3] != PRINT { for i in 0..3u64 { d.a[m * 4 + i] = [k.0, k.1, k.2][i] } } else { for i in 0..3u64 { d.a[m * 4 + i] = [k.0, k.1, k.2][i] * 0.6; d.b[m * 4 + i] = [k.2, k.0, k.1][i] + 0.15 } } }
+        for i in 0..3u64 { d.a[8 + i] = [j.0, j.1, j.2][i] }
+    }
+    d
+}
+
+/// Where one body's numbers are in the file, from and to.
+fn folk_span(folk: [f32], who: u64) -> [u64; 2] { let i = who - 2; [folk[1 + i].to_u64(), folk[2 + i].to_u64()] }
+
+/// Brings a body to the page: once as it was sewn, and once with near points run together, for the distance.
+fn folk_body_ready(folk: [f32], who: u64) needs { Skin } {
+    let at = folk_span(folk, who)
+    let d = folk[at[0]..at[1]]
+    let nv = d[0].to_u64()
+    let nq = d[1].to_u64()
+    let q0 = run_quads_at(d)
+    // Smooth normals, across seams of the same material too.
+    let n: Vec<math.Vec3> = Vec.filled(nv, vec(0.0, 0.0, 0.0))
+    for f in 0..nq {
+        let q: [u64; 4] = [d[q0 + f * 4].to_u64(), d[q0 + f * 4 + 1].to_u64(), d[q0 + f * 4 + 2].to_u64(), d[q0 + f * 4 + 3].to_u64()]
+        let m = get3(d, RUN_POINTS + q[2] * 8).sub(get3(d, RUN_POINTS + q[0] * 8)).cross(get3(d, RUN_POINTS + q[3] * 8).sub(get3(d, RUN_POINTS + q[1] * 8)))
+        for i in q { n[i] = n[i].add(m) }
+    }
+    let flow: Vec<f32> = []
+    let fixed: Vec<f32> = []
+    for i in 0..nv {
+        let o = RUN_POINTS + i * 8
+        let m = n[i].normalize_or_zero()
+        for x in [d[o], d[o + 1], d[o + 2], m.x, m.y, m.z] { flow.push(x) }
+        folk_tags(mut fixed, d, o)
+    }
+    let tri: Vec<u32> = []
+    for f in 0..nq { let k = q0 + f * 4; run_quad(mut tri, d[k].to_u32(), d[k + 1].to_u32(), d[k + 2].to_u32(), d[k + 3].to_u32()) }
+    Skin.body(FOLK_S_BODY + who.to_u32(), fixed, tri)
+    Skin.flow(FOLK_S_BODY + who.to_u32(), flow)
+
+    // Points of the same stuff on the same limb that share a cube two centimetres wide become one.
+    let cube: f32 = 0.022
+    let slots: u64 = 65536
+    let first: Vec<u32> = Vec.filled(slots, 0)
+    let key: Vec<u32> = []
+    let next: Vec<u32> = []
+    let whom: Vec<u32> = []
+    let sum: Vec<f32> = []
+    for i in 0..nv {
+        let o = RUN_POINTS + i * 8
+        let b = d[o + 3].to_u32() % 64
+        let limb: u32 = if b < 8 { 0 } else { if b < 20 { 1 + (b - 8) / 6 } else { if b < 28 { 3 + (b - 20) / 4 } else { if b >= 33 && b < 61 { 1 + (b - 33) / 14 } else { 5 } } } }
+        if limb == 5 { limb = if b == 29 || b == 31 { 1 } else { 2 }; if b >= 31 { limb += 2 } }
+        let mat = std.f32.floor(d[o + 5]).to_u32()
+        let k = ((d[o] / cube + 64.0).to_u32().wrapping_mul(73856093u32)) ^ ((d[o + 1] / cube + 8.0).to_u32().wrapping_mul(19349663u32)) ^ ((d[o + 2] / cube + 64.0).to_u32().wrapping_mul(83492791u32)) ^ (mat * 8 + limb).wrapping_mul(2654435761u32)
+        let s = (k ^ (k >> 15u32)).to_u64() % slots
+        let c = first[s]
+        while c > 0 && key[c.to_u64() - 1] != k { c = next[c.to_u64() - 1] }
+        if c == 0 {
+            key.push(k)
+            next.push(first[s])
+            c = key.len().to_u32()
+            first[s] = c
+            for _ in 0..7u64 { sum.push(0.0) }
+            folk_tags(mut sum, d, o)
+        }
+        whom.push(c - 1)
+        let e = (c.to_u64() - 1) * 18
+        for j in 0..3u64 { sum[e + j] = sum[e + j] + d[o + j] }
+        sum[e + 3] = sum[e + 3] + n[i].x
+        sum[e + 4] = sum[e + 4] + n[i].y
+        sum[e + 5] = sum[e + 5] + n[i].z
+        sum[e + 6] = sum[e + 6] + 1.0
+    }
+    let far: Vec<f32> = []
+    let tags: Vec<f32> = []
+    for c in 0..key.len() {
+        let e = c * 18
+        let m = get3(sum, e + 3).normalize_or_zero()
+        for x in [sum[e] / sum[e + 6], sum[e + 1] / sum[e + 6], sum[e + 2] / sum[e + 6], m.x, m.y, m.z] { far.push(x) }
+        for j in 0..11u64 { tags.push(sum[e + 7 + j]) }
+    }
+    let few: Vec<u32> = []
+    for f in 0..tri.len() / 3 {
+        let a = whom[tri[f * 3].to_u64()]
+        let b = whom[tri[f * 3 + 1].to_u64()]
+        let c = whom[tri[f * 3 + 2].to_u64()]
+        if a != b && b != c && a != c { few.push(a); few.push(b); few.push(c) }
+    }
+    Skin.body(FOLK_S_FAR + who.to_u32(), tags, few)
+    Skin.flow(FOLK_S_FAR + who.to_u32(), far)
+}
+
+/// What stays with a point: what it is made of, where it is on its garment, and which bones carry it.
+fn folk_tags(mut to: Vec<f32>, d: [f32], o: u64) {
+    for x in [d[o + 5], d[o + 6], d[o + 7]] { to.push(x) }
+    let b = d[o + 3].to_u32()
+    for x in [b % 64, b / 64 % 64, b / 4096 % 64, b / 262144] { to.push(x.to_f32()) }
+    let w = d[o + 4].to_u32()
+    let w0 = (w % 256).to_f32() / 255.0
+    let w1 = (w / 256 % 256).to_f32() / 255.0
+    let w2 = (w / 65536).to_f32() / 255.0
+    // Rounding can make a whole a little more than one, which would push the point a finger's breadth away.
+    let all = std.f32.max(w0 + w1 + w2, 1.0)
+    for x in [w0 / all, w1 / all, w2 / all, std.f32.max(1.0 - w0 - w1 - w2, 0.0)] { to.push(x) }
+}
+
+fn folk_body_programs() needs { Gl } {
+    program(FOLK_P_BODY, VS_FOLK_BODY, "$FOLK_LIGHT$FS_FOLK_BODY")
+    program(FOLK_P_BODYDEPTH, VS_FOLK_BODY, FS_SHADE)
+    program(FOLK_P_FARHEAD, VS_FOLK_FAR, "$FOLK_LIGHT$FS_FOLK_FAR")
+    program(FOLK_P_FARDEPTH, VS_FOLK_HAT, FS_SHADE)
+}
+
+/// Bends a body. `uRow`: this person's row in the table, the clock, a number of their own. Loose cloth trails a moment behind and gives to the wind.
+const VS_FOLK_BODY: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aTag; layout(location=3) in vec4 aBone; layout(location=4) in vec4 aHold;
+invariant gl_Position; uniform mat4 uProj; uniform sampler2D uBones; uniform vec4 uRow,uWind,uFoldV[30],uSeatV[2]; out vec3 wp,wn,rp,rn; out vec3 tg;
+void hold(int row,out vec4 a,out vec4 b,out vec4 c){ a=b=c=vec4(0.); for(int i=0;i<4;i++){ int k=int(aBone[i]+.5)*3; float w=aHold[i]; a+=w*texelFetch(uBones,ivec2(k,row),0); b+=w*texelFetch(uBones,ivec2(k+1,row),0); c+=w*texelFetch(uBones,ivec2(k+2,row),0); } }
+// Where a limb folds on itself flesh meets flesh and goes flat. Knees, elbows and hips, each: the joint and how far it is bent; the plane between
+// the two parts; the inside of the bend and, for a hip, how deep a thigh is; then the joint and the way to the upper part as the body was made.
+vec3 folds(vec3 q){
+  for(int s=0;s<3;s++){ int k=(s*2+(aPos.x>0.?0:1))*5; vec4 J=uFoldV[k],n=uFoldV[k+1],b=uFoldV[k+2],r=uFoldV[k+3],a=uFoldV[k+4]; if(J.w<=0.) continue;
+    vec3 e=aPos-r.xyz; float near=1.-smoothstep(r.w*.7,r.w,length(e)); if(near<=0.) continue; float up=dot(e,a.xyz);
+    vec3 d=q-J.xyz; float in_=smoothstep(0.,.035,dot(d,b.xyz))*near*J.w,h=dot(d,n.xyz); float want=up>0.?max(h,.002):min(h,-.002); q+=n.xyz*(want-h)*in_; }
+  // What sits, or squats, is no deeper than the thigh it rests on.
+  int w=aPos.x>0.?0:1,k=(4+w)*5; vec4 J=uFoldV[k],up=uSeatV[w]; float lim=uFoldV[k+2].w,h=-dot(q-J.xyz,up.xyz); if(J.w>0.&&h>lim) q+=up.xyz*(h-lim)*.80*J.w*smoothstep(up.w+.10,up.w+.20,aPos.y)*(1.-smoothstep(uFoldV[k+3].y+.10,uFoldV[k+3].y+.26,aPos.y));
+  // A skirt or a coat is carried by the legs under it.
+  if(floor(aTag.x+.001)==7.) for(int s=0;s<2;s++){ vec3 A=uFoldV[20+s*5].xyz,B=uFoldV[s*5].xyz,ab=B-A; float t=clamp(dot(q-A,ab)/max(dot(ab,ab),1e-4),.0,1.),R=uFoldV[22+s*5].w*mix(1.30,1.26,t)+.012*fract(aTag.x); vec3 d=q-A-ab*t; float l=length(d); if(l<R&&l>1e-4){ vec3 o=normalize(d/l+normalize(wn+1e-6)*.6); q+=o*(R-l)*smoothstep(0.,.25,t); } }
+  return q;
+}
+void main(){
+  float loose=fract(aTag.x),mat=floor(aTag.x+.001); vec4 a,b,c; int row=int(uRow.x+.5); hold(row,a,b,c); vec4 p=vec4(aPos,1.); vec3 q=vec3(dot(a,p),dot(b,p),dot(c,p)); wn=vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN));
+  if(loose>.12){ vec4 d,e,f; hold(row+32,d,e,f); vec3 z=vec3(dot(d,p),dot(e,p),dot(f,p)); q=mix(q,z,min(loose*.85,.8)); float k=loose*loose; float ph=uRow.y*5.3+uRow.z; float w=.62+.38*sin(ph+aPos.y*7.+aTag.z*2.3)+.18*sin(ph*2.3+aPos.y*13.-aTag.z*4.); q+=uWind.xyz*k*w; q+=normalize(wn+1e-6)*length(uWind.xyz)*k*.35*sin(ph*1.7+aPos.y*15.+aTag.z*5.); }
+  q=folds(q); wp=q; rp=aPos; rn=aN; tg=vec3(mat+min(loose,.9),aTag.yz); gl_Position=uProj*vec4(q,1.);
+}
+"#
+
+/// Cloth, leather, skin and the rest. `uDyeAV` colour and pattern, `uDyeBV` second colour and roughness, by material. `uCutF`: front closing, pockets, dust, a stripe across the chest.
+/// `uBend`: how far elbows and knees are bent, left and right. `uMarks`: where the shoulder, elbow, belt and knee are on this body. `uTone`: skin.
+const FS_FOLK_BODY: str = r#"
+in vec3 wp,wn,rp,rn,tg; out vec4 o; uniform vec4 uDyeAV[12],uDyeBV[12],uCutF,uBend,uMarks,uTone,uEdgeV[1]; uniform float uEnvGain,uRow4;
+float wt(float x,float w){ return exp(-x*x/(w*w)); }
+float crest(float x){ float s=.5+.5*sin(x); return s*s*1.4-.4; }
+float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
+float stitch(float d,float s,float px){ float w=max(.0011,px*.6); return exp(-d*d/(w*w))*min(1.,.0022/w)*mix(.5,smoothstep(-.3,.3,sin(s*560.)),1.-smoothstep(.0024,.0042,px)); }
+void main(){
+  vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N; int m=int(floor(tg.x+.001)); float u=tg.y,a=tg.z; vec3 q=rp; bool left=rp.x>0.;
+  float px=length(dFdx(rp))+length(dFdy(rp)),near=clamp(1.6-px*700.,0.,1.),mid=clamp(1.5-px*160.,0.,1.); vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3),n3=noise(q*23.+.7);
+  vec4 A=uDyeAV[m],B=uDyeBV[m]; vec3 c=A.rgb; float ro=B.a,f0=.032,h=0.,ao=1.,thin=0.,fuzz=.30,k=A.a,sew=0.; bool arm=u>10.&&m==1; float U=arm?u-20.:u;
+  // The way the cloth lies on this part of the body, for threads and prints.
+  vec2 t=arm?vec2(a*.055,U*.1):vec2(a*.17,q.y); if(m==2) t=vec2(a*.085,q.y); if(m==7) t=vec2(a*(.17+.012*u),q.y); if(m==9||m==11) t=q.xy; if(m==8) t=vec2(a*.17,q.y);
+  if(m==0){
+    // Bare skin: creases at the knuckles, paler palms, darker knees and elbows.
+    c=uTone.rgb; float deep=1.-smoothstep(.16,.30,c.r); c*=.92+.14*n1.r; c*=1.+(n3.r-.5)*.10; float hand=step(0.,u)*smoothstep(1.9,2.4,u*.1/max(uMarks.y,.1)); float kk=wt(a-1.,.35)+wt(a-2.,.28); float palm=smoothstep(.25,.75,-rn.y)*step(1.6,u); c=mix(c,mix(c*1.04,vec3(.36,.20,.135),deep*.62),palm); c*=mix(vec3(1.),vec3(1.05,.86,.80),kk*.4*step(0.,u)*(1.-deep)); c*=1.-.16*kk*deep*(1.-palm)*step(1.5,u);
+    float knee=wt((q.y-uMarks.w)*10.,.7)*step(u,-5.)*smoothstep(.0,.6,rn.z); c*=1.-.18*knee; ro=mix(.68,.62,deep)+(n2.r-.5)*.14+(n3.g-.5)*.10; f0=.027; h=(n3.r-.5)*.0007*near+(n2.r-.5)*.0012-.0005*kk*(.5+.5*sin(a*80.))*near; thin=.6; fuzz=0.;
+    if(uCutF.y>1.5&&u>0.){ float g=smoothstep(uEdgeV[0].x-.42,uEdgeV[0].x-.42+max(px*10.,.01),u)*(1.-smoothstep(1.02,1.02+max(px*20.,.02),a)); float edge=max(wt(u-uEdgeV[0].x+.40,.035),wt(a-1.0,.05)); c=mix(c,uDyeAV[3].rgb*(.7+.6*n2.r)*(1.-.35*edge),g); ro=mix(ro,.72,g); h+=g*((n3.b-.5)*.0009*near+.0010); } }
+  else if(k==4.){ // Hide: grain, rubbed edges.
+    c*=.65+.6*n1.r; h=(n3.b-.5)*.0010*near+(n2.b-.5)*.0010; float rub=smoothstep(.55,.75,n2.g*.6+n3.g*.4); c=mix(c,B.rgb,rub*.45); ro+=.10*(n2.r-.5); f0=.042; fuzz=0.; if(m==3) ao*=mix(.6,1.,smoothstep(.0,.05,q.y)); }
+  else if(k==7.){ c*=.8+.4*n2.r; f0=.28; ro+=.1*(n3.r-.5); fuzz=0.; }
+  else {
+    // The weave.
+    float w=1.; if(k==2.) w=.5+.5*sin((t.x+t.y)*2600.); else if(k==5.) w=.5+.5*sin(t.x*2600.)*sin(t.y*1700.+3.*abs(fract(t.x*414.)-.5)); else w=.5+.5*sin(t.x*2400.)*sin(t.y*2400.); c*=mix(1.,.80+.34*w,near*.8); h+=w*.00018*near;
+    if(k==6.){ float s1=noise(vec3(t.x*1.2,t.y*22.,.3)).r,s2=noise(vec3(t.x*22.,t.y*1.2,.7)).r; c*=.80+.22*s1+.20*s2; h+=(s1+s2-1.)*.0010*mid; }
+    if(k==2.) c=mix(c,B.rgb,.10*n2.g); if(k==8.){ f0=.045; fuzz=.15; c*=.85+.3*n2.r; }
+    if(k==1.){ float s=abs(fract(t.x*(arm?36.:34.))-.5)*2.; float e=clamp(px*34.,.03,.9); c=mix(c,B.rgb,(1.-smoothstep(.10-e*.4,.10+e*.4+.02,s))*mix(.40,.13,clamp(e*1.4,0.,1.))); }
+    if(k==9.){ float rb=.5+.5*sin(t.x*(m==1?1.:1.)*1180.); float rn_=clamp(1.7-px*560.,0.,1.); c*=mix(1.,.74+.36*rb,rn_); h+=rb*.0006*rn_; }
+    if(k==3.){ // A bold print: rows of leaves and discs that meet all round.
+      vec2 g=vec2(a*24./6.2831853*(arm?.42:1.),(arm?U*.1:q.y)*15.5); float row=floor(g.y); g.x+=.5*mod(row,2.); vec2 f=fract(g)-.5; float ed=clamp(px*15.,.02,.4); float r=length(f*vec2(1.,1.05)); float disc=1.-smoothstep(.30-ed,.30+ed,r),ring=1.-smoothstep(.055-ed*.4,.055+ed*.6,abs(r-.375)); float th=atan(f.y,f.x+1e-6); float petal=1.-smoothstep(-ed,ed,r-.24*abs(cos(th*3.))-.02); vec2 f2=fract(g+.5)-.5; float lz=1.-smoothstep(.13-ed,.13+ed,abs(f2.x)*1.3+abs(f2.y));
+      vec3 gold=vec3(.80,.52,.11); c=mix(c,B.rgb,disc); c=mix(c,gold,ring); c=mix(c,gold,petal*disc); c=mix(c,A.rgb*1.6,(1.-smoothstep(.05,.05+ed,r))*disc); c=mix(c,gold*.9,lz); if(m==7){ float b=q.y-uMarks.z+.0; c=mix(c,B.rgb,0.*b); } }
+    c*=.90+.20*n1.r; h+=(relief(vec3(q.x*1.5,q.y*.7,q.z*1.5)*1.1+.2)-.5)*.0030*mid+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*2.3)-.5)*.0014*mid;
+    float w1=n1.r-.5,some=smoothstep(.25,.65,n2.g),v=0.; float az=atan(q.x,q.z+.01);
+    // Creases only where something bends or holds the cloth: elbow, armpit, knee, groin, and a few above a belt.
+    if(m==1&&arm){ float b=left?uBend.x:uBend.y; float in_=.5+.5*cos(a-1.2); v+=crest(U*6.5+w1*3.+sin(a)*1.1)*exp(-U*U*.9)*(.10+1.0*b*in_); }
+    else if(m==1){ float ax=abs(q.x); vec2 d=vec2(ax-uMarks.x*.88,q.y-uMarks.y+.075); float r=length(d),th=atan(d.y,-d.x+1e-6); v+=.55*crest(th*3.4+w1*2.+uRow4)*smoothstep(.015,.05,r)*down(.13,.04,r); if(uEdgeV[0].y>uMarks.z-.03) v+=.45*crest(az*13.+w1*4.+uRow4)*smoothstep(0.,.12,U)*down(.55,.12,U)*some; }
+    else if(m==2){ float b=left?uBend.z:uBend.w; float hip_=uMarks.z-.09; v+=crest(U*5.0+w1*3.+cos(a)*1.2)*exp(-U*U*.7)*(.08+1.0*b*(.5-.5*cos(a))); v+=.45*crest((q.y-hip_)*40.+2.2*sin(a)+w1*3.)*exp(-pow((q.y-hip_)*14.,2.))*smoothstep(-.1,.7,cos(a)); }
+    h+=v*.0034; ao*=mix(.86,1.,smoothstep(-.35,.25,v)); c*=.97+.06*v;
+    // Making: the front closing, seams, pockets.
+    float front=step(.02,q.z);
+    if(m==1&&!arm){ float x=q.x;
+      if(uCutF.x>.5&&uCutF.x<1.5){ float on=front*step(q.y,uMarks.y+.06); h+=wt(x,.016)*.0011*on*mid; sew=max(sew,stitch(abs(x)-.0125,q.y,px)*on); float yb=(q.y-uMarks.z-.02)*12.2,fb=(fract(yb)-.5)/12.2; float rb=length(vec2(x,fb)); float bt=(1.-smoothstep(.0050,.0050+px,rb))*on*step(-1.2,yb); c=mix(c,vec3(.30,.26,.20)*mix(vec3(1.),c*2.2,.5),bt*.85); h+=.0018*bt*near; }
+      else if(uCutF.x>1.5&&uCutF.x<2.5){ float z=1.-smoothstep(.0035,.0035+px,abs(x)); c=mix(c,vec3(.16,.155,.145)*(.7+.5*step(.5,fract(q.y*260.))*near),z*front); h-=.0025*wt(abs(x)-.008,.003)*front*mid; float rib=down(-.35,-.42,u); c*=mix(1.,.62+.3*step(.5,fract(a*24.)),rib*mid); h+=rib*.0016*sin(a*150.)*mid; ro+=.25*rib; }
+      else if(uCutF.x>3.5){ // A coat worn open at the throat over a shirt: broad lapels with a notch, one button below them.
+        float yb=q.y-uMarks.z-.09,vw=max(yb,0.)*.30,ax=abs(x),e=ax-vw; float in_=(1.-smoothstep(-.001-px,.001,e))*front*step(0.,yb); c=mix(c,uDyeBV[11].rgb*(.9+.2*n1.r)*(1.-.55*wt(e,.014)),in_); float lw=.012+.075*smoothstep(0.,.26,yb)*(1.-.35*smoothstep(.27,.29,yb)); float le=e-lw; float lap=step(0.,e)*front*step(0.,yb); h+=.0022*lap*(1.-smoothstep(-.001,.001,le))*mid; c*=1.-.40*wt(le,.0018+px*.5)*lap*mid; sew=max(sew,stitch(le+.006,q.y,px)*lap); c*=1.-.35*wt(x-.012,.0016+px*.4)*front*step(yb,0.)*mid;
+        for(int i=0;i<2;i++){ float rb=length(vec2(x+.006,yb+.030+.105*float(i))); c=mix(c,vec3(.10,.085,.065),(1.-smoothstep(.0075,.0075+px,rb))*front*.9); } }
+      else if(uCutF.x>2.5){ // Crossed fronts, left over right.
+        float e=x-(q.y-uMarks.z)*.40+.02; float on=front*smoothstep(-.05,.02,q.y-uMarks.z); h+=.0035*smoothstep(-.002,.002,e)*on*mid; c*=1.-.35*wt(e+.003,.006)*on; float bandw=smoothstep(.0,.004,e)*(1.-smoothstep(.030,.034,e))*on; c=mix(c,B.rgb,bandw*.8); }
+      if(uCutF.y>.5&&uCutF.y<1.5){ vec2 b=vec2(abs(x)-uMarks.x*.52,q.y-uMarks.y+.075); vec2 e=abs(b)-vec2(.052,.060); float r=max(e.x,e.y); float on=front*(uCutF.y>1.5?1.:step(0.,uTone.a+x*0.)); h+=.0011*(1.-smoothstep(-.001,.001,r))*on*mid; c*=1.-.28*wt(r,.0016+px*.4)*on*mid; sew=max(sew,stitch(r+.004,(b.x+b.y),px)*on*step(r,.0)); float fl=b.y-.030-.012*abs(b.x)/.05; c*=1.-.30*wt(fl,.0016+px*.4)*step(r,0.)*on*mid; }
+      if(uCutF.w>.5){ float y=(q.y-uMarks.y+.095); float bn=1.-smoothstep(.028,.028+px,abs(y)); c=mix(c,B.rgb*(.8+.4*n1.r),bn); c=mix(c,vec3(.66,.60,.48),(1.-smoothstep(.005,.005+px,abs(abs(y)-.040)))); }
+      float side_=(abs(az)-1.62)*.14; c*=1.-.25*exp(-side_*side_/(4e-6+px*px*.25))*mid; float set=abs(q.x)-uMarks.x*.95; c*=1.-.14*exp(-set*set/(4e-6+px*px*.25))*step(1.6,u)*mid; }
+    // Hems: turned up and sewn, a little paler where they rub.
+    float he=9.; if(m==1) he=arm?(uEdgeV[0].x-U)*.1:(uEdgeV[0].y<uMarks.z-.03?q.y-uEdgeV[0].y:9.); if(m==2&&uEdgeV[0].z>.03) he=q.y-uEdgeV[0].z; if(m==7) he=q.y-uEdgeV[0].w; if(he<.2){ float hw=m==1&&arm&&uCutF.w<.5?.018:.022; h+=(1.-smoothstep(hw-.001,hw+.001,he))*.0010*mid; sew=max(sew,stitch(he-hw+.003,(arm?a*.05:a*.15)+q.y*.0,px)); c*=1.-.22*wt(he-hw-.001,.0012+px*.5)*mid; c=mix(c,c*1.18+.012,wt(he,.004)*.6*mid); }
+    float worn=smoothstep(.45,.8,n2.b)*(m==2?smoothstep(.10,.0,abs(U)*.1)*smoothstep(0.,.8,cos(a)):m==1&&arm?exp(-U*U*2.)*.8:smoothstep(uMarks.y-.05,uMarks.y+.03,q.y)*.5); c=mix(c,c*1.22+.012,clamp(worn,0.,1.)*.6);
+    if(m==2&&k!=6.){ // Trousers: slanted front pockets and a fly; behind, a yoke, the seam down the middle of the seat, two patch pockets; a waistband.
+      float w=max(uMarks.z*.105,.06),lw=.0014+px*.4,y=q.y-uMarks.z,bk=step(q.z,0.),fr=1.-bk; float pk=abs(q.x)-w*.95+(y+.10)*.45,on=fr*step(-.155,y)*step(y,-.02); c*=1.-.35*wt(pk,lw)*on*mid; h+=.0010*smoothstep(-.001,.001,-pk)*on*mid; sew=max(sew,stitch(pk+.005,q.y,px)*on);
+      float fly=fr*step(-.17,y); c*=1.-.35*wt(q.x-.003,lw)*fly*mid; sew=max(sew,stitch(q.x-.030,q.y,px)*fly*step(-.13,y));
+      c*=1.-.28*wt(q.x,lw)*bk*step(-.27,y)*mid; h-=.0010*wt(q.x,.003)*bk*step(-.27,y)*mid; sew=max(sew,stitch(abs(q.x)-.005,q.y,px)*bk*step(-.27,y)); float yk=y+.062-.28*(w*1.6-abs(q.x)*1.)*.0+.030*(1.-abs(q.x)/(w*1.7)); c*=1.-.28*wt(yk,lw)*bk*mid; sew=max(sew,stitch(yk+.005,q.x,px)*bk);
+      vec2 bp=vec2(abs(q.x)-w*.80,y+.150); vec2 be=abs(bp)-vec2(w*.55,.062-.10*max(-bp.y-.03,0.)*0.); float br=max(max(be.x,be.y),(abs(bp.x)*.35-bp.y-.070)); h+=.0012*(1.-smoothstep(-.001,.001,br))*bk*mid; c*=1.-.32*wt(br,lw)*bk*mid; sew=max(sew,stitch(br+.004,bp.x+bp.y,px)*step(br,0.)*bk); c*=1.-.30*wt(y+.020,lw)*mid; }
+    if(m==2){ float s=sin(a)-1.; c*=1.-.28*wt(s,.004)*mid; sew=max(sew,.7*stitch((a-1.571)*.075+.006,q.y,px)); }
+    if(m==7&&uCutF.x>3.5){ vec2 bp=vec2(abs(a)-.86,(u-1.35)*.1); vec2 be=abs(bp*vec2(.17,1.))-vec2(.075,.080); float br=max(be.x,be.y),lw=.0015+px*.4; h+=.0014*(1.-smoothstep(-.001,.001,br))*mid; c*=1.-.32*wt(br,lw)*mid; sew=max(sew,stitch(br+.005,bp.x*.17+bp.y,px)*step(br,0.)); float vent=abs(a)-3.1416; c*=1.-.45*wt(vent*.17,.0018+px*.5)*step(1.6,u); }
+    if(m==9){ h+=(relief(q*2.7)-.5)*.004*mid; }
+    if(m==8){ float st=smoothstep(.55,.80,noise(q*3.1+.4).g)*down(uMarks.z+.10,uMarks.z-.35,-q.y+2.*uMarks.z); c=mix(c,B.rgb,st*.45); }
+  }
+  // Dust, thickest low down and on what faces up.
+  float dust=uCutF.z*(.55+.45*smoothstep(.2,.8,n1.g))*clamp(.35+1.1*(1.-smoothstep(.0,.75,q.y))+.25*rn.y,0.,1.); if(m!=0) c=mix(c,vec3(.36,.265,.165),clamp(dust,0.,.72));
+  c=mix(c,c*.55+vec3(.10,.09,.07),clamp(sew,0.,1.)*.5*float(m!=0)); N=bump(N,wp,h);
+  float nv=clamp(dot(N,V),.04,1.),al=max(ro*ro,.03),sh=dapple(wp+N*.012); vec3 r=vec3(0.);
+  // A person shades their own inner sides from the sky.
+  ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.)); if(m==2||(m==0&&u<-5.&&q.y<uMarks.z)) ao*=mix(1.,mix(.50,1.,smoothstep(.0,.07,abs(q.x)+abs(q.z)*.35)),1.-smoothstep(-.30,-.23,q.y-uMarks.z)); if(m==3||m==4) ao*=.8;
+  for(int i=0;i<2;i++){ vec3 L=normalize(i==0?uKey:uRim+vec3(1e-5)),Lc=i==0?uKeyCol:uRimCol; float raw=dot(N,L),nl=max(raw,0.),s=i==0?sh:1.; vec3 H=normalize(L+V); float sp=ggx(max(dot(N,H),0.),al)*smithv(max(nl,.02),nv,al)*fres(f0,max(dot(V,H),0.)); vec3 dif=c/PI*nl; if(m==0){ float wr=max((raw+.35)/1.35,0.); dif=c/PI*mix(vec3(nl),vec3(wr*wr),vec3(.75,.42,.30)); sp*=1.1; } r+=Lc*s*(dif+sp*nl); r+=Lc*s*c*fuzz*.045*pow(1.-nv,3.)*smoothstep(-.4,.4,raw); }
+  vec3 E=envM(N,6.5)*.62+envM(normalize(N+vec3(0.,.9,0.)),6.5)*.38; r+=c*E*ao*uEnvGain; r+=envM(reflect(-V,N),1.+ro*6.)*fres(f0,nv)*ao*(1.-ro*.55)*uEnvGain; r+=c*envM(normalize(N+V*.3),6.)*fuzz*.30*pow(1.-nv,2.5)*ao;
+  o=vec4(air(r,length(uEye-wp)),1.);
+}
+"#
+
+/// A head from a distance: one shape with its colours painted on its points. `aMat.x` packs the colour, which is undone here, at the point:
+/// part way between two packed numbers lies some third colour that has nothing to do with either.
+const VS_FOLK_FAR: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aMat; layout(location=4) in mat4 aAt;
+invariant gl_Position; uniform mat4 uProj; out vec3 wp,wn,lp,tint; out float grown;
+void main(){ vec4 w=aAt*vec4(aPos,1.); wp=w.xyz; wn=mat3(aAt[0].xyz,aAt[1].xyz,aAt[2].xyz)*aN; lp=aPos; float k=floor(aMat.x+.5); vec3 g=vec3(mod(k,256.),mod(floor(k/256.),256.),floor(k/65536.))/255.; tint=g*g; grown=aMat.y; gl_Position=uProj*w; }
+"#
+const FS_FOLK_FAR: str = r#"
+in vec3 wp,wn,lp,tint; in float grown; out vec4 o; uniform float uEnvGain;
+void main(){
+  vec3 N=normalize(wn),V=normalize(uEye-wp); if(!gl_FrontFacing) N=-N; vec3 c=tint; float hair=smoothstep(.70,.95,grown); float ro=mix(.50,.72,hair); if(hair>.5) c*=.75+.5*noise(lp*3.).r;
+  float nv=clamp(dot(N,V),.05,1.),al=ro*ro,sh=dapple(wp+N*.012); vec3 r=vec3(0.); float ao=mix(.55,1.,clamp(.55+.6*N.y,0.,1.))*mix(.6,1.,smoothstep(-1.35,-.9,lp.y));
+  for(int i=0;i<2;i++){ vec3 L=normalize(i==0?uKey:uRim+vec3(1e-5)),Lc=i==0?uKeyCol:uRimCol; float raw=dot(N,L),nl=max(raw,0.),s=i==0?sh:1.; vec3 H=normalize(L+V); float sp=ggx(max(dot(N,H),0.),al)*smithv(max(nl,.02),nv,al)*fres(.030,max(dot(V,H),0.))*(1.-.6*hair); float wr=max((raw+.35)/1.35,0.); r+=Lc*s*(c/PI*mix(vec3(nl),vec3(wr*wr),vec3(.75,.42,.30)*(1.-hair))+sp*nl*1.3); }
+  vec3 E=envM(N,6.5)*.62+envM(normalize(N+vec3(0.,.9,0.)),6.5)*.38; r+=c*E*ao*uEnvGain; r+=envM(reflect(-V,N),4.5)*fres(.03,nv)*ao*.6*uEnvGain;
+  o=vec4(air(r,length(uEye-wp)),1.);
+}
+"#

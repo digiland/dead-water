@@ -1,0 +1,411 @@
+namespace wood
+
+// The rescue crew's plane: a four-engined freighter of our own design. Nose along +z, up +y, its left wing along +x;
+// metres. The hold's floor is at y = -1.32 and the ramp hangs from its end at z = -6.
+
+pub const DES_FLOOR: f32 = -1.32
+pub const DES_HINGE: f32 = -6.0
+/// Where the wheels touch, below the middle of the plane.
+pub const DES_WHEELS: f32 = -2.86
+/// Share of the way round, either side of straight down, that the ramp fills.
+const DES_GAP: f32 = 0.70
+
+const DES_M_SKIN: u32 = 2200
+const DES_M_RAMP: u32 = 2201
+const DES_M_AFT: u32 = 2202
+const DES_M_SHUT: u32 = 2211
+const DES_M_LEGS: u32 = 2203
+const DES_M_WHEEL: u32 = 2204
+const DES_M_DISC: u32 = 2205
+const DES_M_HOLD: u32 = 2206
+const DES_M_SEATS: u32 = 2207
+const DES_M_STRAP: u32 = 2208
+const DES_M_DECK: u32 = 2209
+const DES_M_PHOTO: u32 = 2210
+
+// What things are made of, as the shader knows them.
+const DES_PAINT: f32 = 1.0
+const DES_GLASS: f32 = 2.0
+const DES_TYRE: f32 = 3.0
+const DES_METAL: f32 = 4.0
+const DES_LINING: f32 = 5.0
+const DES_PLATE: f32 = 6.0
+const DES_WEB: f32 = 7.0
+const DES_ROPE: f32 = 8.0
+const DES_LAMP: f32 = 9.0
+const DES_CRATE: f32 = 10.0
+const DES_PANEL: f32 = 11.0
+const DES_DARK: f32 = 12.0
+
+/// Stations along the body: place, middle height, half width, up, down.
+const DES_BODY: [f32; 85] = [
+    -16.3, 1.62, 0.05, 0.05, 0.05,
+    -15.9, 1.60, 0.30, 0.30, 0.25,
+    -14.6, 1.42, 0.72, 0.60, 0.52,
+    -12.6, 0.98, 1.27, 1.00, 0.93,
+    -10.2, 0.52, 1.74, 1.44, 1.32,
+    -8.0, 0.16, 2.00, 1.78, 1.70,
+    -6.0, 0.0, 2.10, 1.95, 1.78,
+    -3.0, 0.0, 2.10, 1.95, 1.78,
+    3.0, 0.0, 2.10, 1.95, 1.78,
+    8.0, 0.0, 2.10, 1.95, 1.78,
+    9.8, 0.0, 2.05, 1.94, 1.76,
+    11.2, -0.08, 1.88, 1.74, 1.64,
+    12.4, -0.30, 1.56, 1.12, 1.36,
+    13.4, -0.50, 1.18, 0.76, 1.06,
+    14.2, -0.66, 0.74, 0.46, 0.70,
+    14.6, -0.74, 0.36, 0.24, 0.34,
+    14.75, -0.76, 0.02, 0.02, 0.02,
+]
+fn des_station(i: u64, k: u64) -> f32 { DES_BODY[i * 5 + k] }
+
+/// The body's section at z: middle height, half width, up, down.
+pub fn des_body(z: f32) -> [f32; 4] {
+    let n: u64 = 17
+    let i: u64 = 0
+    while i + 2 < n && z > des_station(i + 1, 0) { i += 1 }
+    let z0 = des_station(i, 0)
+    let z1 = des_station(i + 1, 0)
+    let w = z1 - z0
+    let u = clamp01((z - z0) / w)
+    let out: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    for k in 0..4u64 {
+        let a = des_station(i, k + 1)
+        let b = des_station(i + 1, k + 1)
+        let q = (b - a) / w
+        let sa = q
+        let sb = q
+        if i > 0 { let p = (a - des_station(i - 1, k + 1)) / (z0 - des_station(i - 1, 0)); sa = if p * q <= 0.0 { 0.0 } else { 2.0 * p * q / (p + q) } }
+        if i + 2 < n { let p = (des_station(i + 2, k + 1) - b) / (des_station(i + 2, 0) - z1); sb = if p * q <= 0.0 { 0.0 } else { 2.0 * p * q / (p + q) } }
+        let u2 = u * u
+        let u3 = u2 * u
+        out[k] = a * (2.0 * u3 - 3.0 * u2 + 1.0) + sa * w * (u3 - 2.0 * u2 + u) + b * (3.0 * u2 - 2.0 * u3) + sb * w * (u3 - u2)
+    }
+    out
+}
+/// A point on the body's skin, or `inset` metres inside it. a runs once round from straight up, by way of +x.
+pub fn des_hull(z: f32, a: f32, inset: f32) -> math.Vec3 {
+    let b = des_body(z)
+    let s = std.f32.sin(a)
+    let c = std.f32.cos(a)
+    let e: f32 = 0.82
+    let hw = std.f32.max(b[1] - inset, 0.01)
+    let hh = std.f32.max((if c > 0.0 { b[2] } else { b[3] }) - inset, 0.01)
+    let px = std.f32.pow(s.abs() + 1e-7, e) * hw * (if s < 0.0 { -1.0 } else { 1.0 })
+    let py = std.f32.pow(c.abs() + 1e-7, e) * hh * (if c < 0.0 { -1.0 } else { 1.0 })
+    vec(px, b[0] + py, z)
+}
+
+fn des_foil(x: f32) -> f32 { 0.75 * (0.2969 * std.f32.sqrt(std.f32.max(x, 0.0)) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x) }
+fn des_tip(u: f32, at: f32) -> f32 { if u <= at { return 1.0 }; let k = (u - at) / (1.0 - at); std.f32.sqrt(std.f32.max(1.0 - k * k, 0.0)) }
+
+/// A wing from its root to its tip, each given by its front edge and its chord.
+fn des_wing(mut m: DesMesh, root: math.Vec3, tip: math.Vec3, c0: f32, c1: f32, knee: f32, thick: f32, tag: f32, nu: u32) {
+    let up = vec(0.0, 1.0, 0.0)
+    des_sheet(mut m, nu, 36, DES_PAINT, tag, root.lerp(tip, 0.5).sub(vec(0.0, 90.0, 0.0)), { u, v => {
+        let w = des_tip(u, 0.975)
+        let k = std.f32.max(u - knee, 0.0) / (1.0 - knee)
+        let c = mix(c0, c1, k) * mix(0.88, 1.0, w)
+        let x = (1.0 - std.f32.cos((v - 0.5).abs() * TAU)) * 0.5
+        let side: f32 = if v < 0.5 { 1.0 } else { -0.70 }
+        root.lerp(tip, u).add(up.scale(des_foil(x) * c * thick * side * w)).sub(vec(0.0, 0.0, x * c))
+    } }, { _, _ => true })
+}
+
+fn des_ends(u: f32) -> f32 { let s = u - 0.5; 0.5 + s * (0.72 + 1.12 * s * s) }
+/// Turns a sheet built from `from` on to face the other way.
+fn des_inward(mut m: DesMesh, from: u64) { let i = from; while i < m.v.len() { m.v[i + 3] = 0.0 - m.v[i + 3]; m.v[i + 4] = 0.0 - m.v[i + 4]; m.v[i + 5] = 0.0 - m.v[i + 5]; i += 8 } }
+
+fn des_build_skin() needs { Gl } {
+    let m = des_mesh()
+    des_sheet(mut m, 160, 90, DES_PAINT, 0.0, vec(0.0, 0.0, -0.5), { u, v => des_hull(mix(-16.3, 14.75, des_ends(u)), v * TAU, 0.0) }, { u, v => {
+        let z = mix(-16.3, 14.75, des_ends(u))
+        !(z < DES_HINGE && z > -12.6 && (v * TAU - 3.14159265).abs() < DES_GAP)
+    } })
+    // The hump that carries the wing, and the long blisters that hold the wheels.
+    des_blister(mut m, vec(0.0, 1.74, 2.1), vec(1.75, 0.66, 3.9))
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        des_blister(mut m, vec(1.92 * g, -1.22, 0.7), vec(0.62, 0.66, 3.9))
+        des_wing(mut m, vec(0.6 * g, 2.12, 3.95), vec(20.3 * g, 2.62, 3.05), 3.75, 1.75, 0.46, 1.0, 1.0, 44)
+        des_wing(mut m, vec(0.1 * g, 2.35, -12.6), vec(7.1 * g, 2.55, -13.7), 2.9, 1.5, 0.0, 0.8, 3.0, 22)
+        for k in 0..2u32 {
+            let x = (if k == 0 { 5.25 } else { 10.35 }) * g
+            let y = des_engine(k)
+            des_turned(mut m, vec(x, y, 0.0), [(7.62, 0.0), (7.60, 0.05), (7.50, 0.13), (7.30, 0.225), (7.05, 0.29), (6.98, 0.30), (6.97, 0.46), (6.90, 0.535), (6.70, 0.585), (6.2, 0.640), (5.2, 0.665), (3.9, 0.63), (2.6, 0.52), (1.3, 0.34), (0.3, 0.17), (-0.1, 0.06), (-0.15, 0.0)], 32, DES_PAINT, 2.0)
+            // The scoop under each engine, and its exhaust.
+            des_ball(mut m, vec(x, y - 0.48, 5.75), vec(0.30, 0.32, 1.25), 14, DES_PAINT, 2.0)
+            des_line(mut m, vec(x, y - 0.56, 6.86), vec(x, y - 0.56, 6.5), 0.17, 14, DES_DARK, 0.0)
+            des_line(mut m, vec(x + 0.42 * g, y + 0.02, 3.4), vec(x + 0.60 * g, y - 0.05, 2.7), 0.12, 12, DES_METAL, 0.35)
+        }
+        // Flap hinges under the wing.
+        for k in 0..6u32 { let x = (2.6 + k.to_f32() * 1.85) * g; des_ball(mut m, vec(x, 1.98 + (x.abs() - 0.6) * 0.0254, 0.35), vec(0.055, 0.12, 0.62), 8, DES_PAINT, 1.0) }
+    }
+    // The fin, with a long root running into the back.
+    des_sheet(mut m, 28, 32, DES_PAINT, 3.0, vec(-50.0, 4.0, -14.0), { u, v => {
+        let h = u * 6.6
+        let w = des_tip(u, 0.96)
+        let front = mix(-9.6, -14.0, u) + 2.6 * std.f32.exp(0.0 - h * 1.9)
+        let back = mix(-15.9, -16.6, u)
+        let x = (1.0 - std.f32.cos((v - 0.5).abs() * TAU)) * 0.5
+        vec(des_foil(x) * mix(4.6, 2.3, u) * 0.85 * w * (if v < 0.5 { 1.0 } else { -1.0 }), 1.55 + h, mix(front, back, x))
+    } }, { _, _ => true })
+    // Aerials, a probe, a beacon.
+    des_line(mut m, vec(0.0, 1.9, 7.4), vec(0.0, 2.45, 7.0), 0.03, 6, DES_METAL, 0.6)
+    des_line(mut m, vec(0.0, 2.45, 7.0), vec(0.0, 7.9, -14.6), 0.012, 5, DES_DARK, 0.0)
+    des_line(mut m, vec(0.55, -1.0, 13.7), vec(0.62, -1.05, 15.1), 0.022, 6, DES_METAL, 0.7)
+    des_line(mut m, vec(0.0, -1.76, 5.5), vec(0.0, -2.05, 5.3), 0.03, 6, DES_METAL, 0.6)
+    des_ball(mut m, vec(0.0, 1.98, 6.2), vec(0.10, 0.09, 0.14), 8, DES_LAMP, 1.0)
+    Gl.mesh(DES_M_SKIN, m.v, m.t)
+}
+/// A long smooth swelling on the body, without the part of it that would show inside.
+fn des_blister(mut m: DesMesh, c: math.Vec3, r: math.Vec3) {
+    des_sheet(mut m, 44, 60, DES_PAINT, 0.0, c, { u, v => { let a = u * 3.14159265; let b = v * TAU; vec(c.x + r.x * std.f32.sin(a) * std.f32.cos(b), c.y + r.y * std.f32.sin(a) * std.f32.sin(b), c.z + r.z * std.f32.cos(a)) } }, { u, v => {
+        let a = u * 3.14159265
+        let b = v * TAU
+        let x = c.x + r.x * std.f32.sin(a) * std.f32.cos(b)
+        let y = c.y + r.y * std.f32.sin(a) * std.f32.sin(b)
+        let s = des_body(c.z + r.z * std.f32.cos(a))
+        let hh = if y > s[0] { s[2] } else { s[3] }
+        std.f32.pow(x.abs() / std.f32.max(s[1] - 0.09, 0.05), 2.44) + std.f32.pow((y - s[0]).abs() / std.f32.max(hh - 0.09, 0.05), 2.44) > 1.0
+    } })
+}
+/// The height of an engine's middle: 0 the inner one, 1 the outer.
+fn des_engine(k: u32) -> f32 { 2.12 + ((if k == 0 { 5.25 } else { 10.35 }) - 0.6) * 0.0254 - 0.34 }
+
+fn des_build_ramp() needs { Gl } {
+    // Lying along -z from its hinge; its deck is y = 0.
+    let m = des_mesh()
+    des_sheet(mut m, 14, 10, DES_PAINT, 4.0, vec(0.0, 2.0, -2.0), { u, v => vec((v * 2.0 - 1.0) * mix(1.42, 1.12, u), -0.10 - 0.20 * (1.0 - std.f32.pow((v * 2.0 - 1.0).abs(), 3.0)) * (1.0 - 0.5 * u), 0.0 - u * 4.2) }, { _, _ => true })
+    des_sheet(mut m, 14, 6, DES_PLATE, 0.0, vec(0.0, -3.0, -2.0), { u, v => vec((v * 2.0 - 1.0) * mix(1.42, 1.12, u), 0.0, 0.0 - u * 4.2) }, { _, _ => true })
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        des_box_at(mut m, des_at(vec(1.28 * g, -0.02, -2.1)).mul(des_turn(0.0, 0.0714 * g, 0.0)), vec(0.05, 0.09, 2.1), DES_METAL, 0.45)
+        des_box(mut m, vec(0.72 * g, 0.02, -2.1), vec(0.05, 0.03, 2.05), DES_METAL, 0.5)
+    }
+    des_box(mut m, vec(0.0, -0.04, -4.2), vec(1.12, 0.06, 0.03), DES_METAL, 0.4)
+    Gl.mesh(DES_M_RAMP, m.v, m.t)
+    // The door behind it, which folds up under the tail.
+    let d = des_mesh()
+    des_sheet(mut d, 8, 10, DES_PAINT, 4.0, vec(0.0, 2.0, -2.0), { u, v => vec((v * 2.0 - 1.0) * mix(1.12, 0.72, u), -0.05 - 0.12 * (1.0 - std.f32.pow((v * 2.0 - 1.0).abs(), 3.0)), 0.0 - u * 2.45) }, { _, _ => true })
+    des_sheet(mut d, 8, 4, DES_LINING, 0.5, vec(0.0, -3.0, -2.0), { u, v => vec((v * 2.0 - 1.0) * mix(1.12, 0.72, u), 0.0, 0.0 - u * 2.45) }, { _, _ => true })
+    Gl.mesh(DES_M_AFT, d.v, d.t)
+    // What the hold is closed with from within while both are shut.
+    let e = des_mesh()
+    des_sheet(mut e, 30, 12, DES_LINING, 0.5, vec(0.0, -9.0, -9.0), { u, v => des_hull(mix(-12.6, DES_HINGE + 0.1, u), 3.14159265 + (v * 2.0 - 1.0) * (DES_GAP + 0.06), 0.13) }, { _, _ => true })
+    for k in 0..5u32 { let z = -7.0 - 1.2 * k.to_f32(); let path: Vec<math.Vec3> = []; for j in 0..13u32 { path.push(des_hull(z, 3.14159265 + (j.to_f32() / 6.0 - 1.0) * DES_GAP, 0.15)) }; des_rod(mut e, path, 0.040, 0.040, 8, DES_METAL, 0.42) }
+    Gl.mesh(DES_M_SHUT, e.v, e.t)
+}
+
+fn des_build_wheels() needs { Gl } {
+    let m = des_mesh()
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        for k in 0..2u32 {
+            let z = if k == 0 { 1.75 } else { 0.10 }
+            des_line(mut m, vec(1.90 * g, -1.2, z), vec(1.90 * g, -2.20, z), 0.10, 12, DES_METAL, 0.75)
+            des_line(mut m, vec(1.90 * g, -2.20, z), vec(2.30 * g, -2.20, z), 0.07, 10, DES_METAL, 0.5)
+            des_line(mut m, vec(1.90 * g, -1.7, z), vec(1.86 * g, -1.5, z - 0.75), 0.045, 8, DES_METAL, 0.5)
+        }
+        // Doors hanging beside the wheels.
+        des_box_at(mut m, des_at(vec(1.52 * g, -1.95, 0.95)).mul(des_turn(0.0, 0.0, 0.16 * g)), vec(0.02, 0.26, 1.35), DES_PAINT, 4.0)
+        des_box_at(mut m, des_at(vec(0.45 * g, -1.88, 10.4)).mul(des_turn(0.0, 0.0, 0.10 * g)), vec(0.02, 0.24, 0.85), DES_PAINT, 4.0)
+    }
+    des_line(mut m, vec(0.0, -1.3, 10.6), vec(0.0, -2.36, 10.45), 0.085, 12, DES_METAL, 0.75)
+    des_line(mut m, vec(-0.34, -2.36, 10.45), vec(0.34, -2.36, 10.45), 0.05, 8, DES_METAL, 0.5)
+    des_line(mut m, vec(0.0, -1.9, 10.5), vec(0.0, -1.5, 9.6), 0.045, 8, DES_METAL, 0.5)
+    des_box(mut m, vec(0.0, -2.02, 10.62), vec(0.16, 0.10, 0.05), DES_LAMP, 2.0)
+    Gl.mesh(DES_M_LEGS, m.v, m.t)
+    // One wheel, a metre in radius, turning about x.
+    let w = des_mesh()
+    let steps: u32 = 44
+    for side in 0..2u32 {
+        let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let rings: [(f32, f32, f32); 9] = [(0.0, 1.0, 3.0), (0.16, 0.995, 3.0), (0.25, 0.95, 3.0), (0.29, 0.86, 3.0), (0.28, 0.70, 3.0), (0.23, 0.60, 3.0), (0.20, 0.56, 4.0), (0.10, 0.44, 4.0), (0.13, 0.0, 4.0)]
+        let first = (w.v.len() / 8).to_u32()
+        for (x, r, mat) in rings {
+            for j in 0..steps + 1 {
+                let a = j.to_f32() / steps.to_f32() * TAU
+                let level = 1.0 - smooth(0.80, 0.99, r)
+                des_corner(mut w, vec(x * g, std.f32.cos(a) * r, std.f32.sin(a) * r), vec((0.05 + level) * g, std.f32.cos(a) * (1.0 - level), std.f32.sin(a) * (1.0 - level)).normalize_or_zero(), mat, 0.55)
+            }
+        }
+        for i in 0..8u32 { for j in 0..steps { let q = first + i * (steps + 1) + j; des_face(mut w, q, q + steps + 1, q + steps + 2, q + 1) } }
+        for k in 0..6u32 { let a = k.to_f32() / 6.0 * TAU; des_ball(mut w, vec(0.13 * g, std.f32.cos(a) * 0.30, std.f32.sin(a) * 0.30), vec(0.04, 0.05, 0.05), 5, DES_METAL, 0.8) }
+    }
+    Gl.mesh(DES_M_WHEEL, w.v, w.t)
+}
+
+/// How far round from straight up the hold's wall meets a height.
+fn des_round(y: f32) -> f32 { let a: f32 = 1.6; while a < 3.1 && des_hull(0.0, a, 0.17).y > y { a += 0.01 }; a }
+fn des_strap(mut m: DesMesh, a: math.Vec3, b: math.Vec3, side: math.Vec3) { des_sheet(mut m, 1, 1, DES_WEB, 1.0, a.scale(1.4), { u, v => a.lerp(b, u).add(side.scale(v * 2.0 - 1.0)) }, { _, _ => true }) }
+
+fn des_build_hold() needs { Gl } {
+    let m = des_mesh()
+    let low = des_round(DES_FLOOR)
+    // The quilted lining, open underneath behind the hinge. Its faces look in.
+    des_sheet(mut m, 72, 60, DES_LINING, 0.0, vec(0.0, 0.0, -2.0), { u, v => des_hull(mix(-12.6, 8.4, u), v * TAU, 0.17) }, { u, v => (v * TAU - 3.14159265).abs() > (if mix(-12.6, 8.4, u) < DES_HINGE { DES_GAP } else { 0.6 }) })
+    des_inward(mut m, 0)
+    // Ribs, and rods along the length.
+    for k in 0..26u32 {
+        let z = -11.4 + k.to_f32() * 0.78
+        let last = if z < DES_HINGE { 3.14159265 - DES_GAP } else { low }
+        let path: Vec<math.Vec3> = []
+        for j in 0..41u32 { path.push(des_hull(z, mix(0.0 - last, last, j.to_f32() / 40.0), 0.185)) }
+        des_rod(mut m, path, 0.042, 0.042, 8, DES_METAL, 0.42)
+    }
+    for k in 0..8u32 {
+        let a = (0.34 + (k / 2u32).to_f32() * 0.42) * (if k % 2 == 0 { 1.0 } else { -1.0 })
+        let path: Vec<math.Vec3> = []
+        for j in 0..29u32 { path.push(des_hull(mix(-11.8, 8.2, j.to_f32() / 28.0), a, 0.20)) }
+        des_rod(mut m, path, 0.020, 0.020, 6, DES_METAL, 0.40)
+    }
+    // Ducts and bundles of wire under the roof, and the cables the jump lines run on.
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let duct: Vec<math.Vec3> = []
+        let wire: Vec<math.Vec3> = []
+        for j in 0..25u32 { let z = mix(-7.5, 8.2, j.to_f32() / 24.0); duct.push(vec(0.42 * g, 1.56 + 0.01 * des_sin(z * 5.0), z)); wire.push(vec(1.12 * g + 0.012 * des_sin(z * 3.1), 1.33 - 0.018 * des_sin(z * 8.05).abs(), z)) }
+        des_rod(mut m, duct, 0.105, 0.105, 12, DES_METAL, 0.55)
+        des_rod(mut m, wire, 0.026, 0.026, 6, DES_DARK, 0.0)
+        des_line(mut m, vec(0.78 * g, 1.22, -6.6), vec(0.78 * g, 1.22, 7.6), 0.011, 6, DES_METAL, 0.9)
+        for k in 0..5u32 { let z = -6.6 + k.to_f32() * 3.55; des_line(mut m, vec(0.78 * g, 1.22, z), vec(0.80 * g, 1.72, z), 0.022, 6, DES_METAL, 0.6) }
+        // Lamps: small white ones along the roof, and the jump lights beside the ramp, red over green.
+        for k in 0..4u32 { let z = -4.2 + k.to_f32() * 3.6; des_box(mut m, vec(0.62 * g, 1.60, z), vec(0.05, 0.035, 0.24), DES_LAMP, 3.0) }
+        des_box(mut m, vec(1.60 * g, 0.86, -5.72), vec(0.10, 0.17, 0.10), DES_DARK, 0.3)
+        des_ball(mut m, vec(1.50 * g, 0.94, -5.72), vec(0.055, 0.055, 0.055), 8, DES_LAMP, 4.0)
+        des_ball(mut m, vec(1.50 * g, 0.78, -5.72), vec(0.055, 0.055, 0.055), 8, DES_LAMP, 5.0)
+        // The arms that lower the ramp.
+        des_line(mut m, vec(1.46 * g, 0.55, -7.0), vec(1.38 * g, -1.0, -6.7), 0.05, 10, DES_METAL, 0.8)
+    }
+    // Floor, with rails; the wall at the front and its door.
+    des_sheet(mut m, 40, 8, DES_PLATE, 0.0, vec(0.0, -9.0, 0.0), { u, v => vec((v * 2.0 - 1.0) * 1.86, DES_FLOOR, mix(DES_HINGE, 8.35, u)) }, { _, _ => true })
+    for k in 0..4u32 { des_box(mut m, vec(-0.93 + k.to_f32() * 0.62, DES_FLOOR + 0.012, 1.1), vec(0.030, 0.014, 7.1), DES_METAL, 0.55) }
+    des_sheet(mut m, 20, 40, DES_LINING, 0.7, vec(0.0, 0.0, 12.0), { u, v => { let p = des_hull(8.3, v * TAU, 0.17); vec(p.x * u, p.y * u, 8.3) } }, { _, _ => true })
+    // The end of the tail, behind the doors.
+    des_sheet(mut m, 12, 40, DES_LINING, 0.7, vec(0.0, 0.3, -30.0), { u, v => { let c = des_body(-12.4)[0]; let p = des_hull(-12.4, v * TAU, 0.15); vec(p.x * u, c + (p.y - c) * u, -12.4) } }, { _, _ => true })
+    des_box(mut m, vec(0.0, -0.36, 8.26), vec(0.46, 0.94, 0.03), DES_METAL, 0.30)
+    des_box(mut m, vec(0.0, -0.36, 8.22), vec(0.38, 0.86, 0.02), DES_DARK, 0.2)
+    // Boxes of water and medicine, under a net.
+    for k in 0..5u32 {
+        let q: [f32; 6] = match k { 0 => [-0.46, 0.42, 6.9, 0.42, 0.42, 0.55], 1 => [0.46, 0.38, 6.95, 0.42, 0.38, 0.52], 2 => [-0.30, 1.16, 6.95, 0.52, 0.30, 0.48], 3 => [0.50, 0.98, 6.9, 0.27, 0.22, 0.45], _ => [0.0, 0.24, 5.95, 0.80, 0.24, 0.30] }
+        des_box_at(mut m, des_at(vec(q[0], DES_FLOOR + q[1], q[2])).mul(des_turn(0.0, (rand(k + 3) - 0.5) * 0.10, 0.0)), vec(q[3], q[4], q[5]), DES_CRATE, rand(k + 8))
+    }
+    for k in 0..15u32 {
+        // Cords go up the front, over the top and down behind.
+        let x = -0.95 + k.to_f32() * 0.1357
+        let path: Vec<math.Vec3> = [vec(x * 1.02, DES_FLOOR + 0.03, 5.60), vec(x, DES_FLOOR + 0.50, 5.63), vec(x * 0.95, DES_FLOOR + 0.62, 6.0), vec(x * 0.9, DES_FLOOR + 1.0, 6.38), vec(x * 0.85, DES_FLOOR + 1.49, 6.45), vec(x * 0.85, DES_FLOOR + 1.50, 7.45), vec(x, DES_FLOOR + 0.03, 7.6)]
+        des_rod(mut m, path, 0.010, 0.010, 5, DES_ROPE, 0.0)
+        if k < 9 {
+            let h = 0.10 + k.to_f32() * 0.165
+            let z = if h < 0.52 { 5.62 } else { mix(6.0, 6.44, clamp01((h - 0.62) / 0.5)) }
+            des_line(mut m, vec(-0.93, DES_FLOOR + h, z), vec(0.93, DES_FLOOR + h, z), 0.010, 5, DES_ROPE, 0.0)
+        }
+    }
+    Gl.mesh(DES_M_HOLD, m.v, m.t)
+    // Benches down both sides: a rail, legs, a sling to sit on and a lattice of webbing to lean on.
+    let b = des_mesh()
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        des_line(mut b, vec(1.14 * g, -0.88, -5.2), vec(1.14 * g, -0.88, 5.3), 0.020, 8, DES_METAL, 0.8)
+        des_line(mut b, vec(1.80 * g, 0.12, -5.2), vec(1.80 * g, 0.12, 5.3), 0.018, 8, DES_METAL, 0.8)
+        for k in 0..9u32 { let z = -5.2 + k.to_f32() * 1.3125; des_line(mut b, vec(1.14 * g, -0.88, z), vec(1.16 * g, DES_FLOOR, z), 0.016, 6, DES_METAL, 0.8); des_line(mut b, vec(1.14 * g, -0.89, z), vec(1.86 * g, -0.86, z), 0.014, 6, DES_METAL, 0.8) }
+        des_sheet(mut b, 150, 8, DES_WEB, 0.0, vec(1.4 * g, -9.0, 0.0), { u, v => vec((1.13 + v * 0.62) * g, -0.862 - 0.065 * std.f32.sin(u * 53.407).abs() * std.f32.sin(v * 3.14159265), mix(-5.2, 5.3, u)) }, { _, _ => true })
+        for k in 0..54u32 { let z = -5.12 + k.to_f32() * 0.194; des_strap(mut b, vec(1.74 * g, -0.84, z), vec(1.785 * g, 0.12, z), vec(0.0, 0.0, 0.024)) }
+        for k in 0..4u32 { let h = -0.66 + k.to_f32() * 0.205; let x = (1.748 + k.to_f32() * 0.009) * g; des_strap(mut b, vec(x, h, -5.2), vec(x, h, 5.3), vec(0.0, 0.024, 0.0)) }
+    }
+    Gl.mesh(DES_M_SEATS, b.v, b.t)
+    // One hanging strap with its hook, a metre long, hung from its top.
+    let r = des_mesh()
+    des_sheet(mut r, 14, 2, DES_WEB, 1.0, vec(0.0, 0.0, -5.0), { u, v => vec((v - 0.5) * 0.036, 0.0 - u, 0.012 * std.f32.sin(u * 5.0)) }, { _, _ => true })
+    des_box(mut r, vec(0.0, 0.0, 0.0), vec(0.026, 0.040, 0.014), DES_METAL, 0.9)
+    des_box(mut r, vec(0.0, -1.02, 0.0), vec(0.024, 0.045, 0.012), DES_METAL, 0.9)
+    Gl.mesh(DES_M_STRAP, r.v, r.t)
+}
+
+/// A point on the windscreen's surface: how far round from straight ahead, and its height.
+fn des_pane(a: f32, y: f32) -> math.Vec3 {
+    let k = (y - 0.40) / 1.0
+    vec(std.f32.sin(a) * mix(1.72, 1.42, k), y, mix(12.92, 11.72, k) - (1.0 - std.f32.cos(a)) * mix(2.6, 1.9, k))
+}
+
+/// The cockpit: the frames of its windows, the shelf of instruments, two seats and the switches overhead.
+fn des_build_deck() needs { Gl } {
+    let m = des_mesh()
+    // The shell, open where the windows are.
+    des_sheet(mut m, 60, 72, DES_LINING, 1.0, vec(0.0, 0.0, 11.0), { u, v => des_hull(mix(8.45, 13.9, u), v * TAU, 0.10) }, { u, v => {
+        let p = des_hull(mix(8.45, 13.9, u), v * TAU, 0.10)
+        !(p.z > 10.30 && p.y > 0.05)
+    } })
+    des_inward(mut m, 0)
+    // Between the shell and the panes: the roof forward to the head rail, the sides up to the sill.
+    let from = m.v.len()
+    des_sheet(mut m, 14, 40, DES_LINING, 1.0, vec(0.0, 0.3, 10.6), { u, v => { let a = (v * 2.0 - 1.0) * 1.50; let p = des_pane(a, 1.41); let q = des_hull(10.25, a * 0.60, 0.10); q.lerp(p, u).add(vec(0.0, 0.10 * std.f32.sin(u * 3.14159265), 0.0)) } }, { _, _ => true })
+    des_sheet(mut m, 10, 60, DES_LINING, 1.0, vec(0.0, 0.3, 10.6), { u, v => { let a = (v * 2.0 - 1.0) * 1.62; let p = des_pane(a, 0.41); vec(p.x * (1.0 + 0.02 * u), 0.41 - 1.35 * u, p.z) } }, { _, _ => true })
+    des_inward(mut m, from)
+    // Posts between the panes, a sill and a head rail.
+    for k in 0..7u32 {
+        let a = -1.32 + k.to_f32() * 0.44
+        let lo = des_pane(a, 0.40)
+        let hi = des_pane(a, 1.40)
+        let path: Vec<math.Vec3> = [lo, lo.lerp(hi, 0.5), hi]
+        des_rod(mut m, path, 0.045, 0.045, 8, DES_METAL, 0.16)
+    }
+    let sill: Vec<math.Vec3> = []
+    let head: Vec<math.Vec3> = []
+    for k in 0..33u32 { let a = -1.44 + k.to_f32() * 0.09; sill.push(des_pane(a, 0.41)); head.push(des_pane(a, 1.37)) }
+    des_rod(mut m, sill, 0.055, 0.055, 8, DES_METAL, 0.16)
+    des_rod(mut m, head, 0.060, 0.060, 8, DES_METAL, 0.16)
+    // The shelf over the instruments, their panel, and the console between the seats.
+    des_sheet(mut m, 24, 10, DES_DARK, 0.45, vec(0.0, -5.0, 11.9), { u, v => { let x = (u * 2.0 - 1.0) * 1.34; vec(x, 0.36 - 0.05 * v * v - 0.03 * (x * x), 11.55 + v * 0.85 - 0.16 * x * x) } }, { _, _ => true })
+    des_box(mut m, vec(0.0, 0.33, 11.56), vec(1.20, 0.030, 0.04), DES_DARK, 0.6)
+    des_sheet(mut m, 30, 12, DES_PANEL, 0.0, vec(0.0, 0.0, 16.0), { u, v => vec((1.0 - u * 2.0) * 1.30, 0.31 - v * 0.66, 11.68 - v * 0.16) }, { _, _ => true })
+    des_sheet(mut m, 10, 16, DES_PANEL, 1.0, vec(0.0, -9.0, 10.8), { u, v => vec((0.5 - u) * 0.50, -0.30 - 0.12 * v, 11.45 - v * 1.35) }, { _, _ => true })
+    des_box(mut m, vec(0.0, -0.80, 10.8), vec(0.25, 0.36, 0.68), DES_DARK, 0.35)
+    for k in 0..4u32 { let x = -0.135 + k.to_f32() * 0.09; des_line(mut m, vec(x, -0.36, 11.05), vec(x, -0.17, 11.12), 0.010, 6, DES_METAL, 0.7); des_ball(mut m, vec(x, -0.16, 11.12), vec(0.030, 0.026, 0.026), 8, DES_DARK, 0.7) }
+    // Overhead: a slanted panel of switches.
+    des_sheet(mut m, 20, 12, DES_PANEL, 2.0, vec(0.0, 5.0, 11.0), { u, v => vec((u - 0.5) * 0.95, 1.46 + 0.12 * v, 11.35 - v * 1.15) }, { _, _ => true })
+    des_box_at(mut m, des_at(vec(0.0, 1.575, 10.77)).mul(des_turn(0.104, 0.0, 0.0)), vec(0.50, 0.05, 0.60), DES_DARK, 0.35)
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        // Seats, with their backs to us, and the horns the pilots hold.
+        des_box_at(mut m, des_at(vec(0.72 * g, -0.10, 10.12)).mul(des_turn(-0.10, 0.0, 0.0)), vec(0.22, 0.36, 0.045), DES_WEB, 2.0)
+        des_ball(mut m, vec(0.72 * g, 0.42, 10.05), vec(0.125, 0.085, 0.050), 12, DES_WEB, 2.0)
+        for e in 0..2u32 { let k: f32 = if e == 0 { 0.06 } else { -0.06 }; des_line(mut m, vec(0.72 * g + k, 0.22, 10.07), vec(0.72 * g + k, 0.38, 10.05), 0.009, 6, DES_METAL, 0.8) }
+        des_ball(mut m, vec(0.72 * g, 0.25, 10.09), vec(0.215, 0.06, 0.048), 12, DES_WEB, 2.0)
+        des_box(mut m, vec(0.72 * g, -0.52, 10.42), vec(0.26, 0.06, 0.28), DES_WEB, 2.0)
+        for e in 0..2u32 { let k: f32 = if e == 0 { 1.0 } else { -1.0 }; des_line(mut m, vec((0.72 + 0.29 * k) * g, -0.20, 10.10), vec((0.72 + 0.29 * k) * g, -0.18, 10.50), 0.032, 8, DES_DARK, 0.4) }
+        des_box(mut m, vec(0.72 * g, -0.86, 10.35), vec(0.10, 0.30, 0.20), DES_METAL, 0.3)
+        des_line(mut m, vec(0.72 * g, -1.1, 11.25), vec(0.72 * g, -0.16, 11.12), 0.030, 10, DES_DARK, 0.5)
+        let horn: Vec<math.Vec3> = [vec((0.72 - 0.19) * g, 0.02, 11.02), vec((0.72 - 0.18) * g, -0.12, 11.06), vec(0.72 * g, -0.15, 11.10), vec((0.72 + 0.18) * g, -0.12, 11.06), vec((0.72 + 0.19) * g, 0.02, 11.02)]
+        des_rod(mut m, horn, 0.018, 0.018, 8, DES_DARK, 0.6)
+    }
+    des_sheet(mut m, 4, 4, DES_PLATE, 0.0, vec(0.0, -9.0, 10.0), { u, v => vec((v * 2.0 - 1.0) * 1.8, -1.12, mix(8.4, 12.0, u)) }, { _, _ => true })
+    Gl.mesh(DES_M_DECK, m.v, m.t)
+}
+
+/// The photograph's own size in metres, across and up.
+pub const DES_PHOTO_SIZE: [f32; 2] = [0.09, 0.13]
+
+fn des_build_bits() needs { Gl } {
+    // The blur of a propeller: a flat round, a metre in radius.
+    let m = des_mesh()
+    des_sheet(mut m, 6, 48, 30.0, 0.0, vec(0.0, 0.0, -5.0), { u, v => vec(std.f32.cos(v * TAU) * (0.02 + 0.98 * u), std.f32.sin(v * TAU) * (0.02 + 0.98 * u), 0.0) }, { _, _ => true })
+    Gl.mesh(DES_M_DISC, m.v, m.t)
+    // A photograph: the picture faces +z, its blank back -z.
+    let p = des_mesh()
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        des_sheet(mut p, 14, 20, 13.0, s.to_f32(), vec(0.0, 0.0, 0.0 - g), { u, v => vec((u - 0.5) * DES_PHOTO_SIZE[0], (v - 0.5) * DES_PHOTO_SIZE[1], 0.0002 * g + 0.004 * (u - 0.5) * (u - 0.5) * 4.0 + 0.003 * v * v) }, { _, _ => true })
+    }
+    Gl.mesh(DES_M_PHOTO, p.v, p.t)
+}
+
+pub fn des_plane_ready() needs { Gl } {
+    des_build_skin()
+    des_build_ramp()
+    des_build_wheels()
+    des_build_hold()
+    des_build_deck()
+    des_build_bits()
+}

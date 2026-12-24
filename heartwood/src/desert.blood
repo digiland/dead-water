@@ -1,14 +1,417 @@
 namespace wood
 
+// SANDLIGHT. A rescue crew flies into a storm of sand to bring forty people home. Shots 400 to 420.
+// Everything here is a function of the shot and its time; metres and seconds, +y up, the wind along +x.
+
+const DES_P_LAND: u32 = 2200
+const DES_P_CAST: u32 = 2201
+const DES_P_SOLID: u32 = 2202
+const DES_P_DISC: u32 = 2203
+const DES_P_SHAFT: u32 = 2204
+const DES_P_LAST: u32 = 2205
+const DES_P_WALL: u32 = 2206
+const DES_P_GRAIN: u32 = 2207
+const DES_P_PUFF: u32 = 2208
+const DES_T_PUFFS: u32 = 2230
+const DES_R_SHADE: u32 = 3040
+const DES_R_SCENE: u32 = 3041
+const DES_R_AIR: u32 = 3042
+
+/// The plane at one moment: where, how far its ramp is down in degrees, whether the wheels are out, how fast the
+/// propellers turn (turns a second), how far the wheels have rolled in metres.
+pub struct DesCraft { on: bool = false, at: math.Mat4 = math.Mat4.IDENTITY, ramp: f32 = -14.0, wheels: bool = false, spin: f32 = 16.5, rolled: f32 = 0.0, deck: bool = false, hold: bool = false }
+
+/// Everything a shot decides, before any of it is drawn.
+pub struct DesTake {
+    eye: math.Vec3 = math.Vec3.new(0.0, 100.0, 0.0)
+    aim: math.Vec3 = math.Vec3.new(0.0, 90.0, -100.0)
+    tilt: f32 = 0.0
+    fov: f32 = 36.0
+    /// Lens opening in metres, and how far off things are sharp.
+    lens: f32 = 0.0
+    focus: f32 = 50.0
+    near: f32 = 0.25
+    /// The key light: toward the sun, its colour. Skylight from above, from the horizon, and the glow round the sun.
+    sun: math.Vec3 = math.Vec3.new(-0.6, 0.18, -0.78)
+    sun_col: math.Vec3 = math.Vec3.new(9.0, 5.3, 2.5)
+    zen: math.Vec3 = math.Vec3.new(0.16, 0.31, 0.60)
+    hor: math.Vec3 = math.Vec3.new(0.95, 0.66, 0.46)
+    glow: math.Vec3 = math.Vec3.new(2.5, 1.30, 0.52)
+    haze: math.Vec3 = math.Vec3.new(0.50, 0.44, 0.46)
+    /// Light coming up off the ground, and the colour of sand in the air.
+    ground: math.Vec3 = math.Vec3.new(0.46, 0.26, 0.13)
+    /// How fast the horizon fades upward, size of the glow, high cloud, dusk on the side away from the sun.
+    sky: [f32; 4] = [6.0, 26.0, 0.9, 0.8]
+    /// Thickness of the haze, how high it reaches, sun in it, height it lies on.
+    air: [f32; 4] = [0.00016, 260.0, 1.0, 0.0]
+    /// Blown sand in the air: thickness, height, speed, how far off its sheets still move.
+    dust: [f32; 4] = [0.0, 0.0, 14.0, 60.0]
+    /// Height of the great dunes, of the middling ones, and which part of the desert this is.
+    dune: [f32; 4] = [92.0, 6.5, 0.0, 0.0]
+    /// A levelled place: middle, radius, height; and its length against its width, and which way it lies.
+    flat: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    flat_b: [f32; 4] = [0.0, 1.0, 0.0, 0.0]
+    /// Wind speed, sand creeping on the ground, sand off the crests.
+    wind: [f32; 4] = [11.0, 0.6, 1.0, 0.0]
+    storm: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    storm_b: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    bolt: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    /// Where the key light's shadows are looked after: middle and reach.
+    lit: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    reach: f32 = 26.0
+    /// Skylight's strength, far mesas, trodden earth.
+    part: [f32; 4] = [1.0, 1.0, 0.0, 0.03]
+    craft: DesCraft = DesCraft {}
+    /// The eye is inside the hold (1), or in the cellar (2), or in the cockpit (3).
+    place: u32 = 0
+    /// Light from the ramp's mouth: colour and strength; sun through the round windows.
+    mouth: math.Vec3 = math.Vec3.new(1.6, 1.5, 1.4)
+    open: f32 = 0.0
+    ports: f32 = 1.0
+    dim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// How bright: the round windows, the cabin's lamps, the jump light (red above 0, green below), beacon and landing light.
+    gleam: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    /// Up to eight lamps: place and size, colour, direction and width.
+    lamps: Vec<f32> = []
+    /// Light seen in dusty air: thickness, balls round lamps, how far.
+    shaft: [f32; 4] = [0.0, 0.0, 30.0, 0.0]
+    /// Shade where things meet: reach, strength, how far off.
+    ao: [f32; 4] = [1.1, 0.9, 160.0, 0.0]
+    /// What the dark parts lean toward, and how soon.
+    /// Grains flying past the lens: how many, how far about it, how plain, how big; and which way in metres a second.
+    grain: [f32; 4] = [0.0, 14.0, 0.5, 0.004]
+    gust: math.Vec3 = math.Vec3.new(17.0, 0.4, 0.0)
+    /// The village stands here.
+    town: bool = false
+    tint: [f32; 4] = [0.93, 0.965, 1.12, 1.0]
+    /// Soft edges of the sun's shadows, haze indoors.
+    soft: f32 = 1.6
+    inner: f32 = 0.004
+    exposure: f32 = 0.62
+    fade: f32 = 1.0
+    card: f32 = 0.0
+}
+
+pub struct DesCam { eye: math.Vec3, f: math.Vec3, r: math.Vec3, u: math.Vec3, vp: math.Mat4, wide: f32, high: f32, px: f32 }
+
+/// Toward a point in the sky: turned from -z toward +x, and up.
+pub fn des_to(az: f32, el: f32) -> math.Vec3 { vec(std.f32.sin(az) * std.f32.cos(el), std.f32.sin(el), 0.0 - std.f32.cos(az) * std.f32.cos(el)) }
+/// Slow unevenness, never repeating.
+pub fn des_drift(t: f32, k: f32) -> f32 { std.f32.sin(t * 0.83 + k * 2.1) * 0.5 + std.f32.sin(t * 1.71 + k * 4.7) * 0.28 + std.f32.sin(t * 3.13 + k * 1.3) * 0.12 }
+
+pub fn des_floor(m: DesTake, x: f32, z: f32) -> f32 { des_land(m.dune, m.flat, m.flat_b, x, z) }
+
+/// The camera for one exposure, moved about in the lens opening and by part of a pixel.
+fn des_camera(m: DesTake, x: Expose) -> DesCam {
+    let s = x.sub.to_f32()
+    let ang = s * 2.399963 + 0.7
+    let off = m.lens * std.f32.sqrt((s + 0.5) / x.subs.to_f32())
+    let f = m.aim.sub(m.eye).normalize_or_zero()
+    let r0 = f.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+    let u0 = r0.cross(f)
+    let r = r0.scale(std.f32.cos(m.tilt)).add(u0.scale(std.f32.sin(m.tilt)))
+    let u = r.cross(f)
+    let eye = m.eye.add(r.scale(std.f32.cos(ang) * off)).add(u.scale(std.f32.sin(ang) * off))
+    let aspect = x.w.to_f32() / x.h.to_f32()
+    let high = std.f32.tan(m.fov * DEG * 0.5)
+    // One distance stays put while the eye moves.
+    let g = m.eye.add(f.scale(m.focus)).sub(eye).normalize_or_zero()
+    let gr = g.cross(u).normalize_or_zero()
+    let gu = gr.cross(g)
+    let jx = tent(std.f32.fract(0.5 + s * 0.754877)) * 0.8 / x.w.to_f32()
+    let jy = tent(std.f32.fract(0.5 + s * 0.569840)) * 0.8 / x.h.to_f32()
+    let d = g.add(gr.scale(jx * 2.0 * high * aspect)).add(gu.scale(jy * 2.0 * high)).normalize_or_zero()
+    let dr = d.cross(u).normalize_or_zero()
+    let du = dr.cross(d)
+    let vp = math.Mat4.perspective_rh_no(m.fov * DEG, aspect, m.near, 30000.0).mul(math.Mat4.look_to_rh(eye, d, du))
+    DesCam { eye, f: d, r: dr, u: du, vp, wide: high * aspect, high, px: 2.0 * high / x.h.to_f32() }
+}
+
+/// The key light's own view, for shadows. Its edges are softened by moving it a little each exposure.
+fn des_sunview(m: DesTake, x: Expose) -> math.Mat4 {
+    let a = x.sub.to_f32() * 2.399963
+    let e = 0.0046 * std.f32.sqrt(std.f32.fract(x.sub.to_f32() * 0.618034 + 0.2))
+    let d = m.sun.add(vec(std.f32.cos(a), 0.0, std.f32.sin(a)).scale(e)).normalize_or_zero()
+    let up = if d.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+    math.Mat4.orthographic_rh_no(0.0 - m.reach, m.reach, 0.0 - m.reach, m.reach, 0.0, m.reach * 4.0).mul(math.Mat4.look_to_rh(m.lit.add(d.scale(m.reach * 2.0)), d.neg(), up))
+}
+
+/// What every surface needs to know.
+fn des_shine(m: DesTake, c: DesCam, light: math.Mat4, x: Expose) needs { Gl } {
+    set3("uEye", c.eye)
+    set3("uCF", c.f)
+    set3("uCR", c.r.scale(c.wide))
+    set3("uCU", c.u.scale(c.high))
+    set3("uSun", m.sun)
+    set3("uSunC", m.sun_col)
+    set3("uZen", m.zen)
+    set3("uHor", m.hor)
+    set3("uGlow", m.glow)
+    set3("uHaze", m.haze)
+    set3("uGround", m.ground)
+    set("uSkyA", m.sky)
+    set("uAir", m.air)
+    set("uDust", m.dust)
+    set("uDune", m.dune)
+    set("uFlat", m.flat)
+    set("uFlatB", m.flat_b)
+    set("uWindA", m.wind)
+    set("uStorm", m.storm)
+    set("uStormB", m.storm_b)
+    set("uBolt", m.bolt)
+    set("uKeyP", [0.0, m.inner, m.soft, m.soft])
+    set("uLens", [m.near, 30000.0, c.wide, c.high])
+    set("uAo", m.ao)
+    set("uTint", m.tint)
+    set("uShaft", m.shaft)
+    let back = match m.craft.at.try_inverse() { .Some(b) => b, .None => math.Mat4.IDENTITY }
+    set_mat("uRoomM", back)
+    set3("uRoomC", m.mouth)
+    set3("uDim", m.dim)
+    set("uGleam", m.gleam)
+    let lamps: Vec<f32> = m.lamps.clone()
+    while lamps.len() < 96 { lamps.push(0.0) }
+    set("uLampV", lamps)
+    des_indoors(m, m.place == 1)
+    set("uPart", m.part)
+    set("uSize", [x.w.to_f32(), x.h.to_f32()])
+    set1("uTime", x.t)
+    set1("uJit", (x.sub + x.frame * 7u32 % 64u32).to_f32())
+    set1("uPx", c.px)
+    set_mat("uProj", c.vp)
+    set_mat("uShadeM", light)
+    tex("uNoise", 0, T_NOISE)
+    tex("uShade", 1, DES_R_SHADE + DEPTH)
+}
+
+/// Whether what is drawn next stands inside the plane.
+fn des_indoors(m: DesTake, yes: bool) needs { Gl } {
+    // The ramp's mouth opens as it falls: shut at -14 degrees, wide at 10.
+    set("uRoomA", [if yes { 1.0 } else { 0.0 }, m.open, smooth(-14.0, 6.0, m.craft.ramp), if m.place == 1 { m.ports } else { -1.0 }])
+}
+
+/// Things to draw: a mesh, whether it stands inside the plane, whether it throws a shadow, its colour, its places.
+pub struct DesThing { mesh: u32, inside: bool = false, casts: bool = true, wear: math.Vec3 = math.Vec3.new(0.3, 0.3, 0.3), at: Vec<f32> }
+fn des_one(mesh: u32, at: math.Mat4) -> DesThing { let v: Vec<f32> = []; place(mut v, at); DesThing { mesh, at: v } }
+
+/// A plane at p, heading (from -z toward +x), climbing and banking to the right, in radians.
+pub fn des_fly(p: math.Vec3, heading: f32, climb: f32, bank: f32) -> math.Mat4 {
+    math.Mat4.from_mat3_translation(math.Mat3.from_rotation_y(3.14159265 - heading).mul(math.Mat3.from_rotation_x(0.0 - climb)).mul(math.Mat3.from_rotation_z(bank)), p)
+}
+pub fn des_ramp(c: DesCraft) -> math.Mat4 { c.at.mul(des_at(vec(0.0, DES_FLOOR - 0.02, DES_HINGE))).mul(math.Mat4.from_rotation_x(0.0 - c.ramp * DEG)) }
+
+fn des_craft_things(m: DesTake, mut all: Vec<DesThing>) {
+    let c = m.craft
+    let inside = m.place == 1
+    if !c.on { return }
+    if !inside && m.place != 3 { all.push(des_one(DES_M_SKIN, c.at)) }
+    if c.hold {
+        let h = des_one(DES_M_HOLD, c.at)
+        h.inside = true
+        h.casts = false
+        all.push(h)
+        let s = des_one(DES_M_SEATS, c.at)
+        s.inside = true
+        s.casts = inside
+        all.push(s)
+    }
+    if c.deck { all.push(des_one(DES_M_DECK, c.at)) }
+    if m.place == 3 { return }
+    let r = des_one(DES_M_RAMP, des_ramp(c))
+    r.inside = inside
+    all.push(r)
+    if inside && c.ramp < -13.6 { let s = des_one(DES_M_SHUT, c.at); s.inside = true; all.push(s) }
+    // The aft door lies along the tail when shut, and swings up under the roof as the ramp goes down.
+    let k = smooth(-13.0, -2.0, c.ramp)
+    let a = des_one(DES_M_AFT, c.at.mul(des_at(vec(0.0, mix(-0.62, 1.02, k), mix(-10.2, -9.6, k)))).mul(math.Mat4.from_rotation_x(mix(18.0, 6.0, k) * DEG)))
+    a.inside = inside
+    all.push(a)
+    if c.wheels {
+        all.push(des_one(DES_M_LEGS, c.at))
+        let v: Vec<f32> = []
+        for s in 0..2u32 {
+            let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+            for z in [1.75f32, 0.10] { place(mut v, c.at.mul(des_at(vec(2.30 * g, -2.20, z))).mul(math.Mat4.from_rotation_x(c.rolled / 0.66 + z)).mul(math.Mat4.from_scale(vec(0.66, 0.66, 0.66)))) }
+            place(mut v, c.at.mul(des_at(vec(0.34 * g, -2.36, 10.45))).mul(math.Mat4.from_rotation_x(c.rolled / 0.50 + 1.0)).mul(math.Mat4.from_scale(vec(0.50, 0.50, 0.50))))
+        }
+        all.push(DesThing { mesh: DES_M_WHEEL, at: v })
+    }
+}
+
+fn des_ready() needs { Gl, Skin } {
+    program(DES_P_LAND, VS_FULL, "$DES_COMMON$DES_LAND$DES_SKY$DES_FS_LAND")
+    program(DES_P_WALL, VS_FULL, "#define STORM\n$DES_COMMON$DES_LAND$DES_SKY$DES_WALL$DES_FS_LAND")
+    program(DES_P_CAST, DES_VS_CAST, DES_FS_CAST)
+    program(DES_P_SOLID, DES_VS_SOLID, "$DES_COMMON$DES_SKY$DES_ROOM$DES_MATS$DES_FS_TOWN$DES_FS_SOLID")
+    program(DES_P_DISC, DES_VS_SOLID, "$DES_COMMON$DES_FS_DISC")
+    program(DES_P_SHAFT, VS_FULL, "$DES_COMMON$DES_ROOM$DES_FS_SHAFT")
+    program(DES_P_LAST, VS_FULL, "$DES_COMMON$DES_FS_LAST")
+    Gl.target(DES_R_SHADE, 3072, 3072, SHADOW)
+    des_plane_ready()
+    des_town_ready()
+    des_people_ready()
+    program(DES_P_GRAIN, DES_VS_GRAIN, DES_FS_GRAIN)
+    program(DES_P_PUFF, DES_VS_PUFF, "$DES_COMMON$DES_FS_PUFF")
+}
+
+/// Everything solid in a shot.
+fn des_things(m: DesTake, shot: u32, t: f32) -> Vec<DesThing> {
+    let all: Vec<DesThing> = []
+    des_craft_things(m, mut all)
+    if m.town {
+        all.push(des_one(DES_M_TOWN, math.Mat4.IDENTITY))
+        let gust = std.f32.sin(t * 2.1) * 0.5 + std.f32.sin(t * 5.3 + 1.0) * 0.3
+        for i in 0..6u64 {
+            let p = des_palm(i)
+            // The crown is thrown the way the wind goes, whichever way the palm was planted.
+            all.push(des_one(DES_M_FROND, math.Mat4.from_translation(p.transform_point3(vec(0.9, 7.0, 0.0))).mul(des_turn(0.05 * gust, 0.12 * std.f32.sin(t * 1.3 + i.to_f32()), -0.10 - 0.05 * gust))))
+        }
+        all.push(des_one(DES_M_DOOR, des_doorway().mul(math.Mat4.from_rotation_y(0.0 - des_door(t)))))
+        let w = des_window()
+        let lamp = w.mul(math.Mat4.from_translation(vec(0.05, -0.475, 0.0)))
+        all.push(des_one(DES_M_LANTERN, lamp.mul(math.Mat4.from_scale(math.Vec3.splat(1.5)))))
+        all.push(des_flame(lamp.transform_point3(vec(0.0, 0.10, 0.0)), 0.075, t, 3.0))
+        let swing = std.f32.sin(t * 2.0) * 0.16 + 0.10
+        all.push(des_one(DES_M_BUCKET, math.Mat4.from_translation(vec(0.65, DES_TOWN_AT[3] + 2.28, -28.45)).mul(math.Mat4.from_rotation_z(swing)).mul(math.Mat4.from_translation(vec(0.0, -1.15, 0.0))).mul(math.Mat4.from_rotation_x(-1.5707963))))
+    }
+    if m.place == 2 {
+        all.push(des_one(DES_M_CELLAR, math.Mat4.IDENTITY))
+        let k: f32 = 0.0
+        for q in des_candles() { all.push(des_flame(q, 0.042, t, k)); k += 1.7 }
+    }
+    des_figures(des_cast(shot, t), mut all)
+    des_extras(m, shot, t, mut all)
+    all
+}
+
+/// A flame that leans and stretches, its foot at p.
+fn des_flame(p: math.Vec3, tall: f32, t: f32, seed: f32) -> DesThing {
+    let a = 0.10 * des_drift(t * 3.1, seed) + 0.04 * std.f32.sin(t * 17.0 + seed * 9.0)
+    let k = tall * (1.0 + 0.13 * des_drift(t * 4.3, seed + 5.0))
+    let f = des_one(DES_M_FLAME, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_z(a)).mul(math.Mat4.from_rotation_x(-1.5707963 + 0.7 * a)).mul(math.Mat4.from_scale(vec(tall, tall, k))))
+    f.casts = false
+    f
+}
+/// How far the loose door stands open, in radians: the wind takes it, and lets it knock against its post.
+pub fn des_door(t: f32) -> f32 {
+    let u = std.f32.fract((t + 0.55) / 2.7)
+    let swing = if u < 0.52 { 1.28 * std.f32.sin(u / 0.52 * 1.5707963) } else { if u < 0.80 { 1.28 * std.f32.cos((u - 0.52) / 0.28 * 1.5707963) } else { 0.15 * std.f32.sin((u - 0.80) / 0.20 * 3.14159265) } }
+    0.06 + swing
+}
+
 /// Draws one exposure of a desert shot into `R_SCENE`.
 pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
-    let _ = q; let _ = bin; let _ = topo; let _ = mem; let _ = own
-    Gl.clear(0.10 + 0.05 * std.f32.sin(x.t), 0.08, 0.06, 1.0)
+    let _ = q; let _ = bin; let _ = topo; let _ = mem
+    if x.shot == 419 { return }
+    if own[0] != 1.0 { own[0] = 1.0; des_ready() }
+    if own[1] != x.w.to_f32() || own[2] != x.h.to_f32() {
+        own[1] = x.w.to_f32()
+        own[2] = x.h.to_f32()
+        Gl.target(DES_R_SCENE, x.w, x.h, COLOR_DEPTH)
+        Gl.target(DES_R_AIR, larger(x.w / 2, 2), larger(x.h / 2, 2), COLOR)
+    }
+    let m = des_take(x.shot, x.t)
+    let c = des_camera(m, x)
+    let light = des_sunview(m, x)
+    let all = des_things(m, x.shot, x.t)
+    Gl.bind(DES_R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(DES_P_CAST)
+    set_mat("uProj", light)
+    for a in all { if a.casts && a.at.len() > 0 { Gl.draw(a.mesh, a.at) } }
+    Gl.bind(DES_R_SCENE)
+    Gl.clear(0.0, 0.0, 0.0, 1.0)
+    if m.place != 2 {
+        let land = if m.storm[3] > 0.5 { DES_P_WALL } else { DES_P_LAND }
+        Gl.use_program(land)
+        des_shine(m, c, light, x)
+        set("uBlobV", des_blobs(m, x.shot, x.t))
+        Gl.fill()
+    }
+    Gl.use_program(DES_P_SOLID)
+    des_shine(m, c, light, x)
+    if m.place == 3 { set("uPart", [m.part[0] * 0.30, m.part[1], m.part[2], m.part[3]]) }
+    for a in all {
+        if a.at.len() == 0 { continue }
+        des_indoors(m, a.inside)
+        set3("uWear", a.wear)
+        Gl.draw(a.mesh, a.at)
+    }
+    // Light in the air.
+    Gl.bind(DES_R_AIR)
+    Gl.state(0, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 1.0)
+    if m.shaft[0] > 0.0 || m.shaft[1] > 0.0 {
+        Gl.use_program(DES_P_SHAFT)
+        des_shine(m, c, light, x)
+        tex("uDep", 2, DES_R_SCENE + DEPTH)
+        Gl.fill()
+    }
+    // What can be seen through.
+    Gl.bind(DES_R_SCENE)
+    if m.craft.on && m.craft.spin > 0.0 {
+        Gl.state(2, OVER)
+        Gl.use_program(DES_P_DISC)
+        des_shine(m, c, light, x)
+        for k in 0..4u32 {
+            let g: f32 = if k < 2 { 1.0 } else { -1.0 }
+            let e = k % 2u32
+            set("uSpin", [std.f32.fract(x.t * m.craft.spin * g + k.to_f32() * 0.17) * TAU * g, m.craft.spin * x.span * TAU, 2.05, 0.0])
+            Gl.draw(DES_M_DISC, floats(m.craft.at.mul(des_at(vec((if e == 0 { 5.25 } else { 10.35 }) * g, des_engine(e), 7.14))).mul(math.Mat4.from_scale(vec(2.05, 2.05, 2.05)))))
+        }
+    }
+    let puffs = des_puffs(m, x.shot, x.t)
+    let many = puffs.len() / 5
+    if many > 0 {
+        // Farthest first.
+        let order: Vec<u64> = []
+        for i in 0..many { order.push(i) }
+        let far: Vec<f32> = []
+        for i in 0..many { far.push(get3(puffs, i * 5).sub(c.eye).dot(c.f)) }
+        order.sort_by { a, b => if far[a] > far[b] { std.Ordering.Less } else { if far[a] < far[b] { std.Ordering.Greater } else { std.Ordering.Equal } } }
+        let grid: Vec<f32> = Vec.filled(256 * 2 * 4, 0.0)
+        let n: u64 = 0
+        for i in order {
+            if n >= 256 { continue }
+            for q in 0..4u64 { grid[n * 4 + q] = puffs[i * 5 + q] }
+            grid[1024 + n * 4] = puffs[i * 5 + 4]
+            grid[1024 + n * 4 + 1] = rand(i.to_u32() + 11)
+            n += 1
+        }
+        Skin.table(DES_T_PUFFS, 256, 2, grid)
+        Gl.state(2, OVER)
+        Gl.use_program(DES_P_PUFF)
+        des_shine(m, c, light, x)
+        tex("uPuffs", 5, DES_T_PUFFS)
+        Gl.points(n.to_u32())
+    }
+    if m.grain[0] > 0.0 {
+        Gl.state(2, OVER)
+        Gl.use_program(DES_P_GRAIN)
+        des_shine(m, c, light, x)
+        set("uGrain", [m.grain[1], m.grain[2], m.grain[3], 0.0])
+        set("uSmear", [m.gust.x, m.gust.y, m.gust.z, std.f32.max(x.span, 0.0001)])
+        set3("uTone", m.ground.scale(0.9).add(m.sun_col.scale(0.03)))
+        Gl.points(m.grain[0].to_u32())
+    }
+    Gl.bind(R_SCENE)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(DES_P_LAST)
+    des_shine(m, c, light, x)
+    tex("uTex", 3, DES_R_SCENE)
+    tex("uDep", 2, DES_R_SCENE + DEPTH)
+    tex("uAirT", 4, DES_R_AIR)
+    Gl.fill()
 }
 
 /// How its frames are developed: exposure, fade, title.
 pub fn desert_take(shot: u32, t: f32) -> Take {
     let m = Take {}
+    if shot % 100 == 19 { m.fade = 0.0; return m }
+    let d = des_take(shot, t)
+    m.exposure = d.exposure
+    m.fade = d.fade
     if shot % 100 == 20 { m.card = smooth(0.3, 0.9, t) }
     m
 }

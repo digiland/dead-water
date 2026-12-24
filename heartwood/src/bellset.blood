@@ -1,0 +1,502 @@
+namespace wood
+
+// The places of NINE BELLS: a temple of our own on a mountain that is nowhere. One courtyard with a bell house in the middle
+// of its far side and long halls to either hand, a training terrace, posts in a pond, and the roofs at night. Everything
+// is built once from bevelled boxes, turned shapes and tiled roofs, and coloured by where it is.
+
+const BELL_P_SKY: u32 = 2400
+const BELL_P_ENV: u32 = 2401
+const BELL_P_SET: u32 = 2402
+const BELL_P_STONE: u32 = 2403
+const BELL_P_WATER: u32 = 2404
+const BELL_P_MIST: u32 = 2405
+const BELL_P_RAIN: u32 = 2406
+const BELL_P_SUIT: u32 = 2407
+const BELL_P_DEPTH: u32 = 2408
+const BELL_P_HEAD: u32 = 2409
+const BELL_P_SPLASH: u32 = 2410
+const BELL_P_LEAF: u32 = 2412
+
+const BELL_M_COURT: u32 = 2400
+const BELL_M_FLOOR: u32 = 2401
+const BELL_M_BELL: u32 = 2402
+const BELL_M_LANTERN: u32 = 2403
+const BELL_M_POST: u32 = 2404
+const BELL_M_YARD: u32 = 2405
+const BELL_M_ROOFS: u32 = 2406
+const BELL_M_BALL: u32 = 2407
+const BELL_M_POND: u32 = 2408
+const BELL_M_HOUSE: u32 = 2409
+const BELL_M_PINE: u32 = 2410
+const BELL_M_STAKE: u32 = 2411
+const BELL_M_HEAD: u32 = 2412
+const BELL_M_ROCK: u32 = 2413
+const BELL_M_GATE: u32 = 2414
+const BELL_M_TILE: u32 = 2415
+
+const BELL_R_ENV: u32 = 3400
+const BELL_R_SHADE: u32 = 3420
+const BELL_R_MIRROR: u32 = 3440
+
+// What things are made of. A point's first tag; its second says which way the grain runs and which piece it is.
+const OF_STONE: f32 = 0.0
+const OF_TIMBER: f32 = 1.0
+const OF_PLASTER: f32 = 2.0
+const OF_TILE: f32 = 3.0
+const OF_BRONZE: f32 = 4.0
+const OF_PAPER: f32 = 5.0
+const OF_ROPE: f32 = 6.0
+const OF_NEEDLE: f32 = 7.0
+
+struct Works { v: Vec<f32>, t: Vec<u32> }
+fn works() -> Works { Works { v: [], t: [] } }
+fn tag_of(axis: u32, id: f32) -> f32 { axis.to_f32() + std.f32.clamp(id, 0.0, 0.995) }
+fn still_turn() -> math.Mat3 { math.Mat3.from_rotation_y(0.0) }
+
+/// Corners of a box's face along one axis and one side, by the signs of the other two.
+fn box_corner(base: u32, f: u32, u: u32, v: u32) -> u32 { base + f * 4 + (if v == 0 { u } else { 3 - u }) }
+
+/// A box with softened edges. `b` turns it.
+fn put_box(mut w: Works, at: math.Vec3, half: math.Vec3, b: math.Mat3, mat: f32, tag: f32, soft: f32) {
+    let e = std.f32.min(soft, std.f32.min(half.x, std.f32.min(half.y, half.z)) * 0.45)
+    let base = (w.v.len() / 8).to_u32()
+    for f in 0..6u32 {
+        let a = f / 2
+        let s: f32 = if f % 2 == 0 { 1.0 } else { -1.0 }
+        for k in 0..4u32 {
+            let u: f32 = if k == 1 || k == 2 { 1.0 } else { -1.0 }
+            let v: f32 = if k >= 2 { 1.0 } else { -1.0 }
+            let p = if a == 0 { vec(s * half.x, u * (half.y - e), v * (half.z - e)) } else if a == 1 { vec(u * (half.x - e), s * half.y, v * (half.z - e)) } else { vec(u * (half.x - e), v * (half.y - e), s * half.z) }
+            let n = if a == 0 { vec(s, 0.0, 0.0) } else if a == 1 { vec(0.0, s, 0.0) } else { vec(0.0, 0.0, s) }
+            let _ = run_point(mut w.v, at.add(b.mul_vec3(p)), b.mul_vec3(n), mat, tag)
+        }
+        run_quad(mut w.t, base + f * 4, base + f * 4 + 1, base + f * 4 + 2, base + f * 4 + 3)
+    }
+    // The bevels run between the faces and take their light from both.
+    for s in 0..2u32 { for r in 0..2u32 {
+        let p = 1 - s
+        let q = 1 - r
+        run_quad(mut w.t, box_corner(base, s, q, 0), box_corner(base, s, q, 1), box_corner(base, 2 + r, p, 1), box_corner(base, 2 + r, p, 0))
+        run_quad(mut w.t, box_corner(base, s, 0, q), box_corner(base, s, 1, q), box_corner(base, 4 + r, p, 1), box_corner(base, 4 + r, p, 0))
+        run_quad(mut w.t, box_corner(base, 2 + s, 0, q), box_corner(base, 2 + s, 1, q), box_corner(base, 4 + r, 1, p), box_corner(base, 4 + r, 0, p))
+    } }
+}
+fn put_plain(mut w: Works, at: math.Vec3, half: math.Vec3, mat: f32, tag: f32) { put_box(mut w, at, half, still_turn(), mat, tag, 0.018) }
+
+/// A turned shape: rings of (height, radius) about the y axis at `at`.
+fn put_turned(mut w: Works, at: math.Vec3, rings: Vec<f32>, round: u32, mat: f32, tag: f32) {
+    let n = (rings.len() / 2).to_u32()
+    let base = (w.v.len() / 8).to_u32()
+    for i in 0..n {
+        let y = rings[i.to_u64() * 2]
+        let r = rings[i.to_u64() * 2 + 1]
+        let a = if i > 0 { (i - 1).to_u64() } else { 0 }
+        let b = if i + 1 < n { (i + 1).to_u64() } else { (n - 1).to_u64() }
+        let dy = rings[b * 2] - rings[a * 2]
+        let dr = rings[b * 2 + 1] - rings[a * 2 + 1]
+        let up: f32 = if rings[1] == rings[1] && dy < 0.0 { -1.0 } else { 1.0 }
+        for j in 0..round + 1 {
+            let g = j.to_f32() / round.to_f32() * TAU
+            let o = vec(std.f32.cos(g), 0.0, std.f32.sin(g))
+            let _ = run_point(mut w.v, at.add(o.scale(r)).add(vec(0.0, y, 0.0)), o.scale(dy * up).add(vec(0.0, 0.0 - dr * up, 0.0)).normalize_or_zero(), mat, tag)
+        }
+    }
+    for i in 0..n - 1 { for j in 0..round { let k = base + i * (round + 1) + j; run_quad(mut w.t, k, k + 1, k + round + 2, k + round + 1) } }
+}
+
+/// One slope of a tiled roof, from the ridge at `a`..`b` down to the eave, which is `out` metres away along `down` and `fall`
+/// metres lower. It sags like a slack rope, turns up towards both ends by `lift`, and is laid with rows of hollow and round tiles.
+struct Slope { a: math.Vec3, b: math.Vec3, down: math.Vec3, out: f32, fall: f32, lift: f32, flare: f32 }
+fn slope_at(s: Slope, u: f32, v: f32) -> math.Vec3 {
+    let end = std.f32.max((2.0 * u - 1.0).abs() - 0.45, 0.0) / 0.55
+    let along = s.b.sub(s.a)
+    let dir = along.scale(1.0 / std.f32.max(along.length(), 0.001))
+    s.a.add(along.scale(u)).add(dir.scale((2.0 * u - 1.0) * s.flare * v)).add(s.down.scale(s.out * v)).add(vec(0.0, s.lift * end * end * v * v - s.fall * (v + 0.34 * v * (1.0 - v)), 0.0))
+}
+fn put_slope(mut w: Works, s: Slope, pitch: f32, fine: u32) {
+    let rolls = std.f32.max(std.f32.floor(s.a.distance(s.b) / pitch), 1.0).to_u32()
+    let across = rolls * fine
+    let courses = std.f32.max(std.f32.floor(s.out / 0.34), 2.0).to_u32()
+    let rows = courses * 3
+    let base = (w.v.len() / 8).to_u32()
+    for j in 0..rows + 1 {
+        // Three points to a course: its upper end under the last one, just below that, and its lip.
+        let part = j % 3
+        let v = if j == rows { 1.0 } else { ((j / 3).to_f32() + (if part == 0 { 0.0 } else if part == 1 { 0.03 } else { 0.96 })) / courses.to_f32() }
+        let step: f32 = if part == 1 { 0.0 } else { 0.022 }
+        for i in 0..across + 1 {
+            let u = i.to_f32() / across.to_f32()
+            let e = (std.f32.fract(u * rolls.to_f32() + 0.0001) - 0.5).abs() * 2.0
+            // A round tile over each joint, a shallow trough between.
+            let k = e / 0.42
+            let roll = if e < 0.42 { 0.062 * std.f32.sqrt(std.f32.max(1.0 - k * k, 0.0)) } else { 0.0 - 0.020 * std.f32.sin((e - 0.42) / 0.58 * 1.5708) }
+            let p = slope_at(s, u, v)
+            let n = slope_at(s, std.f32.min(u + 0.01, 1.0), v).sub(slope_at(s, std.f32.max(u - 0.01, 0.0), v)).cross(slope_at(s, u, std.f32.min(v + 0.02, 1.0)).sub(slope_at(s, u, std.f32.max(v - 0.02, 0.0)))).normalize_or_zero()
+            if n.y < 0.0 { n = n.neg() }
+            let id = rand((std.f32.floor(u * rolls.to_f32() * 2.0 + 0.5)).to_u32() * 131 + j / 3 * 7 + base)
+            let shut: f32 = if e < 0.42 { 1.0 } else { 0.42 + 0.3 * (1.0 - e) }
+            let _ = run_point(mut w.v, p.add(n.scale(roll + step)), n.scale(shut), OF_TILE, tag_of(0, id))
+        }
+    }
+    let first = w.t.len()
+    for j in 0..rows { for i in 0..across { let k = base + j * (across + 1) + i; run_quad(mut w.t, k, k + 1, k + across + 2, k + across + 1) } }
+    let own = w.t[first..w.t.len()].to_vec()
+    put_smooth(mut w.v, own, base.to_u64())
+}
+/// Works out normals again from the shape itself, keeping their lengths, which say how much sky gets in.
+fn put_smooth(mut v: Vec<f32>, t: [u32], from: u64) {
+    let n = v.len() / 8 - from
+    let sum: Vec<math.Vec3> = Vec.filled(n, vec(0.0, 0.0, 0.0))
+    let i: u64 = 0
+    while i + 2 < t.len() {
+        let a = t[i].to_u64()
+        let b = t[i + 1].to_u64()
+        let c = t[i + 2].to_u64()
+        let p = vec(v[a * 8], v[a * 8 + 1], v[a * 8 + 2])
+        let m = vec(v[b * 8], v[b * 8 + 1], v[b * 8 + 2]).sub(p).cross(vec(v[c * 8], v[c * 8 + 1], v[c * 8 + 2]).sub(p))
+        for k in [a, b, c] { sum[k - from] = sum[k - from].add(m) }
+        i += 3
+    }
+    for k in 0..n {
+        let o = (k + from) * 8
+        let old = vec(v[o + 3], v[o + 4], v[o + 5])
+        let m = sum[k].normalize_or_zero()
+        if m.dot(old) < 0.0 { m = m.neg() }
+        m = m.scale(old.length())
+        v[o + 3] = m.x
+        v[o + 4] = m.y
+        v[o + 5] = m.z
+    }
+}
+
+/// A straight round piece.
+fn put_rod(mut w: Works, a: math.Vec3, b: math.Vec3, r: f32, round: u32, mat: f32, tag: f32) {
+    let z = b.sub(a).normalize_or_zero()
+    let x = z.cross(if z.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }).normalize_or_zero()
+    let y = z.cross(x)
+    let base = (w.v.len() / 8).to_u32()
+    for e in 0..2u32 { for j in 0..round + 1 {
+        let g = j.to_f32() / round.to_f32() * TAU
+        let o = x.scale(std.f32.cos(g)).add(y.scale(std.f32.sin(g)))
+        let from = if e == 0 { a } else { b }
+        let _ = run_point(mut w.v, from.add(o.scale(r)), o, mat, tag)
+    } }
+    for j in 0..round { run_quad(mut w.t, base + j, base + j + 1, base + round + 2 + j, base + round + 1 + j) }
+    for e in 0..2u32 {
+        let k = run_point(mut w.v, if e == 0 { a } else { b }, if e == 0 { z.neg() } else { z }, mat, tag)
+        for j in 0..round { let q = base + e * (round + 1) + j; for i in [k, q, q + 1] { w.t.push(i) } }
+    }
+}
+/// A square one.
+fn put_beam(mut w: Works, a: math.Vec3, b: math.Vec3, hw: f32, hh: f32, tag: f32) { put_bar(mut w, a, b, hw, hh, OF_TIMBER, tag) }
+fn put_bar(mut w: Works, a: math.Vec3, b: math.Vec3, hw: f32, hh: f32, mat: f32, tag: f32) {
+    let z = b.sub(a)
+    let l = z.length()
+    z = z.normalize_or_zero()
+    let x = vec(0.0, 1.0, 0.0).cross(z).normalize_or_zero()
+    if x.dot(x) < 0.5 { x = vec(1.0, 0.0, 0.0) }
+    put_box(mut w, a.lerp(b, 0.5), vec(hw, hh, l * 0.5), math.Mat3.from_cols(x, z.cross(x), z), mat, tag, 0.010)
+}
+/// A round column on a stone, swelling a little.
+fn put_column(mut w: Works, x: f32, z: f32, y0: f32, y1: f32, r: f32, id: f32) {
+    put_turned(mut w, vec(x, y0, z), [0.0, r * 1.75, 0.10, r * 1.70, 0.16, r * 1.35, 0.17, r * 1.05], 20, OF_STONE, tag_of(1, id))
+    let rings: Vec<f32> = []
+    for i in 0..9u32 { let u = i.to_f32() / 8.0; rings.push(0.16 + (y1 - y0 - 0.16) * u); rings.push(r * (1.0 + 0.05 * std.f32.sin(u * 2.6) - 0.13 * u)) }
+    put_turned(mut w, vec(x, y0, z), rings, 20, OF_TIMBER, tag_of(1, id))
+}
+fn put_ball(mut w: Works, c: math.Vec3, r: math.Vec3, mat: f32, tag: f32) {
+    let base = (w.v.len() / 8).to_u32()
+    for i in 0..9u32 { for j in 0..15u32 {
+        let e = i.to_f32() / 8.0 * 3.14159265
+        let g = j.to_f32() / 14.0 * TAU
+        let o = vec(std.f32.sin(e) * std.f32.cos(g), std.f32.cos(e), std.f32.sin(e) * std.f32.sin(g))
+        let _ = run_point(mut w.v, c.add(vec(o.x * r.x, o.y * r.y, o.z * r.z)), vec(o.x / r.x, o.y / r.y, o.z / r.z).normalize_or_zero(), mat, tag)
+    } }
+    for i in 0..8u32 { for j in 0..14u32 { let k = base + i * 15 + j; run_quad(mut w.t, k, k + 1, k + 16, k + 15) } }
+}
+
+/// A roof with a ridge from `a` to `b`, falling to both sides, with its ridge course, eave boards and rafters.
+fn put_roof(mut w: Works, a: math.Vec3, b: math.Vec3, out: f32, fall: f32, lift: f32, flare: f32, fine: u32) {
+    let dir = b.sub(a).normalize_or_zero()
+    let side = vec(0.0 - dir.z, 0.0, dir.x)
+    let far = a.distance(b)
+    for g in [1.0f32, -1.0] {
+        let s = Slope { a, b, down: side.scale(g), out, fall, lift, flare }
+        put_slope(mut w, s, 0.27, fine)
+        if out > 1.0 {
+            let n = (far / 0.55).to_u32()
+            for i in 0..n + 1 {
+                let u = i.to_f32() / n.to_f32()
+                put_beam(mut w, slope_at(s, u, 0.45).add(vec(0.0, -0.13, 0.0)), slope_at(s, u, 0.985).add(vec(0.0, -0.13, 0.0)), 0.045, 0.055, tag_of(2, rand(i * 3 + 5)))
+            }
+        }
+        for i in 0..24u32 { put_beam(mut w, slope_at(s, i.to_f32() / 24.0, 1.0).add(vec(0.0, -0.055, 0.0)), slope_at(s, (i + 1).to_f32() / 24.0, 1.0).add(vec(0.0, -0.055, 0.0)), 0.030, 0.050, tag_of(2, 0.4)) }
+        // The gables are closed with boards.
+        if out > 1.0 { for e in 0..2u32 { for i in 0..8u32 { let u: f32 = if e == 0 { 0.012 } else { 0.988 }; put_beam(mut w, slope_at(s, u, i.to_f32() / 8.0).add(vec(0.0, -0.10, 0.0)), slope_at(s, u, (i + 1).to_f32() / 8.0).add(vec(0.0, -0.10, 0.0)), 0.035, 0.12, tag_of(2, 0.25)) } } }
+    }
+    // The ridge: courses of flat tile under a round one.
+    let yaw = math.Mat3.from_rotation_y(1.5707963 - std.f32.atan2(dir.z, dir.x) - 1.5707963)
+    let n = (far / 0.5).to_u32() + 1
+    let part = far / n.to_f32()
+    let thin: f32 = if out > 1.0 { 1.0 } else { 0.55 }
+    for i in 0..n {
+        let u = (i.to_f32() + 0.5) / n.to_f32()
+        for k in 0..3u32 { put_box(mut w, a.lerp(b, u).add(vec(0.0, (0.10 + 0.075 * k.to_f32()) * thin, 0.0)), vec(part * 0.5 + 0.002, 0.033 * thin, (0.19 - 0.025 * k.to_f32()) * thin), yaw, OF_TILE, tag_of(0, rand(i * 7 + k)), 0.012) }
+        put_rod(mut w, a.lerp(b, i.to_f32() / n.to_f32()).add(vec(0.0, 0.325 * thin, 0.0)), a.lerp(b, (i + 1).to_f32() / n.to_f32()).add(vec(0.0, 0.325 * thin, 0.0)), 0.10 * thin, 12, OF_TILE, tag_of(0, rand(i + 91)))
+    }
+    if out > 1.0 { for p in [a, b] {
+        let o = p.sub(a.lerp(b, 0.5)).normalize_or_zero()
+        put_box(mut w, p.add(vec(0.0, 0.30, 0.0)).add(o.scale(0.05)), vec(0.10, 0.34, 0.24), yaw, OF_TILE, tag_of(0, 0.7), 0.05)
+        put_ball(mut w, p.add(vec(0.0, 0.70, 0.0)).add(o.scale(0.08)), vec(0.13, 0.17, 0.13), OF_TILE, tag_of(0, 0.9))
+    } }
+}
+
+/// The bell: its wall, bands and bosses. It hangs from its own origin.
+fn bell_mesh() needs { Gl } {
+    let w = works()
+    let shape: [f32; 42] = [0.0, 0.05, -0.02, 0.42, -0.06, 0.58, -0.14, 0.665, -0.26, 0.705, -0.40, 0.725, -0.45, 0.732, -0.46, 0.752, -0.52, 0.754, -0.53, 0.738, -1.10, 0.765, -1.42, 0.785, -1.43, 0.808, -1.52, 0.812, -1.53, 0.796, -1.80, 0.822, -2.02, 0.858, -2.12, 0.900, -2.18, 0.925, -2.225, 0.915, -2.235, 0.860]
+    let rings: Vec<f32> = []
+    for x in shape { rings.push(x) }
+    put_turned(mut w, vec(0.0, 0.0, 0.0), rings, 72, OF_BRONZE, tag_of(1, 0.0))
+    put_turned(mut w, vec(0.0, 0.0, 0.0), [-2.235, 0.86, -1.9, 0.76, -0.6, 0.66, -0.2, 0.40], 40, OF_BRONZE, tag_of(1, 0.0))
+    // Upright bands, and rows of small bosses between them: nine to a panel.
+    for k in 0..4u32 {
+        let g = k.to_f32() * TAU / 4.0
+        put_box(mut w, vec(std.f32.cos(g) * 0.772, -0.98, std.f32.sin(g) * 0.772), vec(0.012, 0.44, 0.055), math.Mat3.from_rotation_y(0.0 - g), OF_BRONZE, tag_of(1, 0.05), 0.006)
+        for i in 0..3u32 { for j in 0..3u32 {
+            let a = g + TAU / 8.0 + (i.to_f32() - 1.0) * 0.30
+            put_ball(mut w, vec(std.f32.cos(a) * 0.750, -0.66 - 0.13 * j.to_f32(), std.f32.sin(a) * 0.750), vec(0.034, 0.034, 0.034), OF_BRONZE, tag_of(1, 0.25))
+        } }
+    }
+    // Where the beam strikes, a worn round boss.
+    for g in [0.0f32, 3.14159265] { put_ball(mut w, vec(std.f32.cos(g) * 0.775, -1.63, 0.0), vec(0.045, 0.15, 0.15), OF_BRONZE, tag_of(1, 0.95)) }
+    for i in 0..10u32 {
+        let a = i.to_f32() / 10.0 * 3.14159265
+        let b = (i + 1).to_f32() / 10.0 * 3.14159265
+        put_rod(mut w, vec(std.f32.cos(a) * 0.17, std.f32.sin(a) * 0.24, 0.0), vec(std.f32.cos(b) * 0.17, std.f32.sin(b) * 0.24, 0.0), 0.055, 10, OF_BRONZE, tag_of(1, 0.1))
+    }
+    Gl.mesh(BELL_M_BELL, w.v, w.t)
+}
+
+/// Where the great bell hangs in the courtyard, the five lanterns that go out, left to right, and the one beside the bell that does not.
+fn bell_hook() -> math.Vec3 { vec(0.0, 5.10, -16.0) }
+fn bell_lantern(i: u32) -> math.Vec3 { match i { 0 => vec(-17.6, 3.05, -11.9), 1 => vec(-9.4, 3.05, -11.9), 2 => vec(-2.35, 3.85, -13.0), 3 => vec(9.4, 3.05, -11.9), 5 => vec(2.35, 3.85, -13.0), _ => vec(17.6, 3.05, -11.9) } }
+
+/// A bell house, standing on `at`.
+fn put_bell_house(mut w: Works, at: math.Vec3, steps: bool) {
+    put_plain(mut w, at.add(vec(0.0, 0.60, 0.0)), vec(4.4, 0.60, 3.9), OF_STONE, tag_of(0, 0.5))
+    for i in 0..8u32 { for s in [-1.0f32, 1.0] { put_plain(mut w, at.add(vec(-3.98 + 1.137 * i.to_f32(), 1.24, s * 3.55)), vec(0.565, 0.06, 0.50), OF_STONE, tag_of(0, rand(i + 31))) } }
+    if steps {
+        for i in 0..6u32 { for k in 0..4u32 { put_plain(mut w, at.add(vec(-1.65 + 1.10 * k.to_f32(), 0.10 + 0.20 * i.to_f32(), 5.65 - 0.34 * i.to_f32())), vec(0.545, 0.10, 0.20), OF_STONE, tag_of(0, rand(i * 5 + k))) } }
+        for s in [-1.0f32, 1.0] { put_bar(mut w, at.add(vec(s * 2.42, 0.20, 5.95)), at.add(vec(s * 2.42, 1.42, 3.9)), 0.18, 0.16, OF_STONE, tag_of(0, 0.6)) }
+    }
+    for x in [-3.3f32, 3.3] { for z in [2.7f32, -2.7] { put_column(mut w, at.x + x, at.z + z, at.y + 1.30, at.y + 5.6, 0.24, rand((x * 7.0 + 40.0 + z).to_u32())) } }
+    for z in [2.7f32, -2.7] { put_beam(mut w, at.add(vec(-4.1, 5.15, z)), at.add(vec(4.1, 5.15, z)), 0.11, 0.16, tag_of(2, 0.3)); put_beam(mut w, at.add(vec(-3.9, 4.55, z)), at.add(vec(3.9, 4.55, z)), 0.07, 0.11, tag_of(2, 0.6)) }
+    for x in [-3.3f32, 3.3] { put_beam(mut w, at.add(vec(x, 5.35, -3.5)), at.add(vec(x, 5.35, 3.5)), 0.11, 0.16, tag_of(2, 0.5)) }
+    // The beam the bell hangs from.
+    put_beam(mut w, at.add(vec(-3.9, 5.62, 0.0)), at.add(vec(3.9, 5.62, 0.0)), 0.17, 0.21, tag_of(2, 0.15))
+    put_rod(mut w, at.add(vec(0.0, 5.62, 0.0)), at.add(vec(0.0, 5.26, 0.0)), 0.05, 10, OF_BRONZE, tag_of(1, 0.3))
+    put_roof(mut w, at.add(vec(-3.6, 8.15, 0.0)), at.add(vec(3.6, 8.15, 0.0)), 5.0, 2.75, 0.85, 1.3, 7)
+}
+
+/// A long low hall with a gallery in front, from `x0`, 27 metres long; `z` is the line of its columns.
+fn put_hall(mut w: Works, x0: f32, z: f32) {
+    let x1 = x0 + 27.0
+    let mid = (x0 + x1) * 0.5
+    put_plain(mut w, vec(mid, 0.25, z - 4.5), vec(13.6, 0.25, 5.2), OF_STONE, tag_of(0, 0.4))
+    for i in 0..27u32 { put_plain(mut w, vec(x0 + 0.5 + i.to_f32(), 0.545, z - 1.2), vec(0.49, 0.045, 1.75), OF_TIMBER, tag_of(2, rand(i + 70))) }
+    for i in 0..8u32 {
+        let x = x0 + 0.6 + i.to_f32() * 3.685
+        put_column(mut w, x, z, 0.50, 4.05, 0.165, rand(i * 3 + 200))
+        put_plain(mut w, vec(x, 2.3, z - 2.9), vec(0.13, 1.8, 0.13), OF_TIMBER, tag_of(1, rand(i + 11)))
+        if i == 7 { continue }
+        let c = x + 1.8425
+        put_plain(mut w, vec(c, 1.05, z - 2.95), vec(1.72, 0.48, 0.05), OF_TIMBER, tag_of(0, rand(i * 9 + 4)))
+        put_plain(mut w, vec(c, 2.55, z - 3.0), vec(1.72, 0.98, 0.03), OF_PLASTER, tag_of(0, rand(i * 9 + 5)))
+        for k in 0..11u32 { put_plain(mut w, vec(c - 1.55 + 0.31 * k.to_f32(), 2.55, z - 2.92), vec(0.020, 0.98, 0.022), OF_TIMBER, tag_of(1, rand(i * 13 + k))) }
+        for k in 0..5u32 { put_plain(mut w, vec(c, 1.75 + 0.40 * k.to_f32(), z - 2.92), vec(1.72, 0.018, 0.020), OF_TIMBER, tag_of(0, rand(i * 17 + k))) }
+        put_plain(mut w, vec(c, 1.18, z), vec(1.70, 0.045, 0.040), OF_TIMBER, tag_of(0, 0.7))
+        put_plain(mut w, vec(c, 0.88, z), vec(1.70, 0.030, 0.030), OF_TIMBER, tag_of(0, 0.5))
+    }
+    put_beam(mut w, vec(x0 - 0.3, 4.05, z), vec(x1 + 0.3, 4.05, z), 0.10, 0.15, tag_of(2, 0.35))
+    put_beam(mut w, vec(x0 - 0.3, 3.62, z), vec(x1 + 0.3, 3.62, z), 0.055, 0.08, tag_of(2, 0.75))
+    put_plain(mut w, vec(mid, 3.75, z - 3.0), vec(13.5, 0.28, 0.08), OF_TIMBER, tag_of(0, 0.2))
+    put_roof(mut w, vec(x0 + 0.4, 7.3, z - 4.5), vec(x1 - 0.4, 7.3, z - 4.5), 5.9, 3.15, 0.55, 0.9, 5)
+}
+
+/// The courtyard: bell house, halls, walls, gate.
+fn court_mesh() needs { Gl } {
+    let w = works()
+    put_bell_house(mut w, vec(0.0, 0.0, -16.0), true)
+    put_hall(mut w, -34.0, -12.5)
+    put_hall(mut w, 7.0, -12.5)
+    for s in [-1.0f32, 1.0] {
+        put_plain(mut w, vec(s * 35.0, 1.3, 0.0), vec(0.25, 1.3, 13.0), OF_PLASTER, tag_of(0, 0.5))
+        put_roof(mut w, vec(s * 35.0, 3.05, -12.0), vec(s * 35.0, 3.05, 13.0), 0.62, 0.36, 0.0, 0.0, 6)
+    }
+    Gl.mesh(BELL_M_COURT, w.v, w.t)
+}
+/// The wall with the gate, opposite the bell. It stands behind most lenses, and is left out when one looks from there.
+fn gate_mesh() needs { Gl } {
+    let w = works()
+    for s in [-1.0f32, 1.0] {
+        put_plain(mut w, vec(s * 19.5, 1.3, 13.0), vec(15.5, 1.3, 0.25), OF_PLASTER, tag_of(0, 0.2))
+        put_roof(mut w, vec(s * 19.5 - 15.5, 3.05, 13.0), vec(s * 19.5 + 15.5, 3.05, 13.0), 0.62, 0.36, 0.0, 0.0, 6)
+        put_column(mut w, s * 3.4, 13.0, 0.0, 5.2, 0.24, 0.3)
+    }
+    put_beam(mut w, vec(-4.6, 4.9, 13.0), vec(4.6, 4.9, 13.0), 0.14, 0.18, tag_of(2, 0.3))
+    put_beam(mut w, vec(-4.0, 4.2, 13.0), vec(4.0, 4.2, 13.0), 0.10, 0.12, tag_of(2, 0.6))
+    put_roof(mut w, vec(-4.6, 6.5, 13.0), vec(4.6, 6.5, 13.0), 2.0, 1.15, 0.45, 0.6, 6)
+    Gl.mesh(BELL_M_GATE, w.v, w.t)
+}
+/// One loose roof tile: a shallow gutter of fired clay.
+fn tile_mesh() needs { Gl } {
+    let w = works()
+    for i in 0..5u32 {
+        let a = (i.to_f32() - 2.0) * 0.30
+        put_box(mut w, vec(std.f32.sin(a) * 0.13, 0.13 - std.f32.cos(a) * 0.13, 0.0), vec(0.022, 0.007, 0.125), math.Mat3.from_rotation_z(a), OF_TILE, tag_of(2, 0.6), 0.003)
+    }
+    Gl.mesh(BELL_M_TILE, w.v, w.t)
+}
+
+/// A flat floor; everything about it is worked out where it is looked at.
+fn bell_floor_mesh() needs { Gl } {
+    let w = works()
+    let up = vec(0.0, 1.0, 0.0)
+    for p in [vec(-90.0, 0.0, -90.0), vec(-90.0, 0.0, 90.0), vec(90.0, 0.0, 90.0), vec(90.0, 0.0, -90.0)] { let _ = run_point(mut w.v, p, up, 0.0, 0.0) }
+    run_quad(mut w.t, 0, 1, 2, 3)
+    Gl.mesh(BELL_M_FLOOR, w.v, w.t)
+}
+
+/// A lantern of paper on hoops, hanging from its own origin.
+fn bell_lantern_mesh() needs { Gl } {
+    let w = works()
+    let rings: Vec<f32> = []
+    for i in 0..41u32 {
+        let u = i.to_f32() / 40.0
+        rings.push(-0.30 + 0.60 * u)
+        rings.push(0.215 * std.f32.pow(std.f32.max(std.f32.sin(0.42 + u * 2.30), 0.0), 0.62) + 0.006 * std.f32.cos(u * 10.0 * TAU))
+    }
+    let y = vec(0.0, 0.0, 0.0)
+    put_turned(mut w, y, rings, 32, OF_PAPER, tag_of(1, 0.5))
+    put_turned(mut w, y, [0.285, 0.12, 0.30, 0.135, 0.355, 0.12, 0.36, 0.02], 24, OF_TIMBER, tag_of(1, 0.1))
+    put_turned(mut w, y, [-0.35, 0.02, -0.345, 0.12, -0.30, 0.135, -0.285, 0.12], 24, OF_TIMBER, tag_of(1, 0.1))
+    put_rod(mut w, vec(0.0, 0.35, 0.0), vec(0.0, 0.62, 0.0), 0.008, 6, OF_ROPE, tag_of(1, 0.3))
+    put_rod(mut w, vec(0.0, -0.34, 0.0), vec(0.0, -0.56, 0.0), 0.018, 8, OF_ROPE, tag_of(1, 0.6))
+    Gl.mesh(BELL_M_LANTERN, w.v, w.t)
+}
+fn bell_ball_mesh() needs { Gl } {
+    let w = works()
+    put_ball(mut w, vec(0.0, 0.0, 0.0), vec(1.0, 1.0, 1.0), OF_STONE, 0.0)
+    Gl.mesh(BELL_M_BALL, w.v, w.t)
+}
+/// A bell house by itself, with the beam that strikes the bell apart from it.
+fn bell_house_mesh() needs { Gl } {
+    let w = works()
+    put_bell_house(mut w, vec(0.0, 0.0, 0.0), true)
+    // Rubble that the frost has brought down round the plinth.
+    for i in 0..64u32 {
+        let a = rand(i * 7 + 1) * TAU
+        let out = 0.15 + 1.9 * rand(i * 7 + 2) * rand(i * 7 + 3)
+        let e = std.f32.max(std.f32.cos(a).abs() / 4.4, std.f32.sin(a).abs() / 3.9)
+        let x = std.f32.cos(a) * (1.0 / e + out)
+        let z = std.f32.sin(a) * (1.0 / e + out)
+        if z > 3.6 && x.abs() < 2.9 { continue }
+        let r = 0.07 + 0.30 * rand(i * 7 + 4) * rand(i * 7 + 5)
+        put_box(mut w, vec(x, r * 0.35 + bell_crag(x, z), z), vec(r * 1.3, r * 0.75, r), math.Mat3.from_rotation_y(rand(i * 7 + 6) * 6.0).mul(math.Mat3.from_rotation_x(0.6 * (rand(i * 7 + 2) - 0.5))), OF_STONE, tag_of(0, rand(i + 300)), r * 0.35)
+    }
+    Gl.mesh(BELL_M_HOUSE, w.v, w.t)
+    let b = works()
+    // Hung on two ropes from its own origin, 1.63 below the bell's.
+    put_rod(mut b, vec(-0.95, 0.0, 0.0), vec(0.95, 0.0, 0.0), 0.105, 18, OF_TIMBER, tag_of(0, 0.8))
+    for x in [-0.88f32, -0.55, 0.55] { put_rod(mut b, vec(x - 0.03, 0.0, 0.0), vec(x + 0.03, 0.0, 0.0), 0.115, 18, OF_ROPE, tag_of(0, 0.4)) }
+    for x in [-0.55f32, 0.55] { put_rod(mut b, vec(x, 0.0, 0.0), vec(x, 1.85, 0.0), 0.018, 8, OF_ROPE, tag_of(1, 0.4)) }
+    Gl.mesh(BELL_M_POST, b.v, b.t)
+}
+/// An old pine: a trunk that leans and turns, and flat pads of needles on its boughs.
+fn bell_pine_mesh() needs { Gl } {
+    let w = works()
+    let at = vec(0.0, -0.3, 0.0)
+    let spine: Vec<math.Vec3> = [at]
+    for i in 0..12u32 {
+        let k = i.to_f32()
+        at = at.add(vec(0.22 * std.f32.sin(k * 0.8 + 0.4) + 0.05, 0.62, 0.16 * std.f32.cos(k * 1.1)))
+        spine.push(at)
+    }
+    for i in 0..12u64 { put_rod(mut w, spine[i], spine[i + 1].lerp(spine[i], -0.05), 0.21 - 0.015 * i.to_f32(), 10, OF_TIMBER, tag_of(1, 0.3)) }
+    for i in 0..15u32 {
+        let k = i.to_f32()
+        let from = spine[(4 + i / 2).to_u64()]
+        let g = k * 2.4 + 0.6
+        let long = 2.5 * (1.0 - k / 19.0) * (0.7 + 0.5 * rand(i + 5))
+        let end = from.add(vec(std.f32.cos(g) * long, 0.25 + 0.25 * rand(i + 9), std.f32.sin(g) * long))
+        put_rod(mut w, from, end, 0.055, 6, OF_TIMBER, tag_of(1, 0.4))
+        for q in 0..90u32 {
+            // Tufts of needles, thickest in the middle of a pad.
+            let e = i * 97 + q * 3
+            let r = std.f32.sqrt(rand(e)) * (0.55 + long * 0.32)
+            let a = rand(e + 1) * TAU
+            let c = end.lerp(from, 0.25).add(vec(std.f32.cos(a) * r, 0.05 + 0.24 * rand(e + 2) * (1.2 - r), std.f32.sin(a) * r))
+            let base = (w.v.len() / 8).to_u32()
+            for s in 0..5u32 {
+                let h = rand(e * 5 + s) * TAU
+                let dir = vec(std.f32.cos(h), 0.35 + 0.6 * rand(e * 7 + s), std.f32.sin(h)).scale(0.17 + 0.10 * rand(e + s))
+                let wide = vec(0.0 - std.f32.sin(h), 0.0, std.f32.cos(h)).scale(0.030)
+                let n = vec(std.f32.cos(a) * r * 0.5, 0.8, std.f32.sin(a) * r * 0.5).normalize_or_zero().scale(0.55 + 0.45 * rand(e + 2))
+                let _ = run_point(mut w.v, c.add(wide), n, OF_NEEDLE, 0.5)
+                let _ = run_point(mut w.v, c.sub(wide), n, OF_NEEDLE, 0.5)
+                let _ = run_point(mut w.v, c.add(dir), n, OF_NEEDLE, 0.5)
+                for z in 0..3u32 { w.t.push(base + s * 3 + z) }
+            }
+        }
+    }
+    Gl.mesh(BELL_M_PINE, w.v, w.t)
+}
+/// The stand-ins' head, in the skull's own space, metres: a smooth face with a brow, a nose, a mouth and a chin, and no more. The hair is drawn on it.
+fn bell_head_mesh() needs { Gl } {
+    let n: u32 = 72
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for i in 0..n + 1 { for j in 0..n + 1 {
+        let e = i.to_f32() / n.to_f32() * 3.14159265
+        let g = j.to_f32() / n.to_f32() * TAU
+        let o = vec(std.f32.sin(e) * std.f32.sin(g), std.f32.cos(e), std.f32.sin(e) * std.f32.cos(g))
+        let p = vec(o.x * 0.074, o.y * 0.112, o.z * 0.092)
+        let low = smooth(0.01, -0.095, p.y)
+        p = vec(p.x * (1.0 - 0.34 * low), p.y, if p.z > 0.0 { p.z * (1.0 - 0.10 * low) } else { p.z * (1.0 - 0.42 * low) })
+        let f = smooth(0.02, 0.06, p.z)
+        let x = p.x.abs()
+        let push = 0.0055 * bell_hill(x, p.y, 0.020, 0.030, 0.020, 0.008) - 0.0085 * bell_hill(x, p.y, 0.029, 0.012, 0.013, 0.009) + 0.0055 * bell_hill(x, p.y, 0.041, -0.014, 0.016, 0.014)
+        push += 0.0165 * bell_hill(x, p.y, 0.0, -0.022, 0.0085, 0.012) + 0.0090 * bell_hill(x, p.y, 0.0, 0.000, 0.0070, 0.018) + 0.0045 * bell_hill(x, p.y, 0.0, -0.053, 0.017, 0.008) + 0.0060 * bell_hill(x, p.y, 0.0, -0.085, 0.015, 0.012) - 0.0030 * bell_hill(x, p.y, 0.0, -0.066, 0.015, 0.005)
+        p.z += push * f
+        // Ears.
+        if p.z.abs() < 0.03 { p.x += (if p.x > 0.0 { 1.0 } else { -1.0 }) * 0.010 * bell_hill(p.z, p.y, -0.006, 0.000, 0.011, 0.022) }
+        let _ = run_point(mut v, p, o, 0.0, 0.0)
+    } }
+    for i in 0..n { for j in 0..n { let k = i * (n + 1) + j; run_quad(mut t, k, k + 1, k + n + 2, k + n + 1) } }
+    put_smooth(mut v, t, 0)
+    Gl.mesh(BELL_M_HEAD, v, t)
+}
+fn bell_hill(x: f32, y: f32, a: f32, b: f32, w: f32, h: f32) -> f32 { std.f32.exp(0.0 - ((x - a) / w) * ((x - a) / w) - ((y - b) / h) * ((y - b) / h)) }
+/// The top of a crag, 60 metres across: level in the middle, then broken rock going down into the mist.
+fn bell_crag(x: f32, z: f32) -> f32 {
+    let a = std.f32.atan2(z, x)
+    let r = std.f32.sqrt(x * x + z * z)
+    let edge = 8.2 + 1.5 * std.f32.sin(a * 2.0 + 0.7) + 0.9 * std.f32.sin(a * 5.0 + 2.0) + 0.5 * std.f32.sin(a * 11.0)
+    let over = std.f32.max(r - edge, 0.0)
+    // It goes down in steps, as rock splits.
+    let step = over * 0.9 + 0.55 * std.f32.sin(over * 2.1 + 1.6 * std.f32.sin(a * 6.0 + x * 0.3)) * smooth(0.0, 1.5, over)
+    0.0 - 0.06 - step * (1.0 + 0.35 * std.f32.sin(a * 7.0 + 1.0) + 0.2 * std.f32.sin(a * 17.0)) + smooth(0.0, 2.0, over) * (0.45 * std.f32.sin(x * 1.3 + z * 0.7) + 0.35 * std.f32.sin(z * 1.9 - x * 0.8) + 0.18 * std.f32.sin(x * 4.1 + z * 3.3)) + 0.05 * std.f32.sin(x * 1.1) * std.f32.sin(z * 0.9)
+}
+fn bell_rock_mesh() needs { Gl } {
+    let w = works()
+    let n: u32 = 150
+    for i in 0..n + 1 { for j in 0..n + 1 {
+        let x = (i.to_f32() / n.to_f32() - 0.5) * 60.0
+        let z = (j.to_f32() / n.to_f32() - 0.5) * 60.0
+        let _ = run_point(mut w.v, vec(x, bell_crag(x, z), z), vec(0.0, 1.0, 0.0), OF_STONE, tag_of(0, 0.45))
+    } }
+    for i in 0..n { for j in 0..n { let k = i * (n + 1) + j; run_quad(mut w.t, k, k + 1, k + n + 2, k + n + 1) } }
+    put_smooth(mut w.v, w.t, 0)
+    Gl.mesh(BELL_M_ROCK, w.v, w.t)
+}

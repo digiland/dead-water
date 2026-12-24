@@ -1,0 +1,485 @@
+namespace wood
+
+// The village: mud-brick houses round a square with a well, a cellar under one of them, and the parachutes.
+
+pub const DES_M_TOWN: u32 = 2220
+const DES_M_DOOR: u32 = 2221
+const DES_M_CELLAR: u32 = 2222
+const DES_M_FROND: u32 = 2223
+const DES_M_CHUTE: u32 = 2224
+const DES_M_LANTERN: u32 = 2225
+const DES_M_BUCKET: u32 = 2226
+const DES_M_FLAME: u32 = 2227
+
+const DES_CANOPY: f32 = 14.0
+const DES_MUD: f32 = 20.0
+const DES_WOOD: f32 = 21.0
+const DES_CLOTH: f32 = 22.0
+const DES_STONE: f32 = 23.0
+const DES_CLAY: f32 = 24.0
+const DES_PALM: f32 = 25.0
+const DES_FIRE: f32 = 26.0
+const DES_BLANKET: f32 = 27.0
+const DES_EARTH: f32 = 28.0
+const DES_DRIFT: f32 = 29.0
+
+/// The ground the village stands on: middle, reach, height.
+pub const DES_TOWN_AT: [f32; 4] = [0.0, 0.0, 62.0, 9.0]
+
+/// A hole in a wall: which side (0 +x, 1 +z, 2 -x, 3 -z), metres from the side's middle, half width, sill, head, what fills it (0 a shut door, 1 nothing, 2 shutters, 3 a lattice).
+struct DesHole { side: u32, x: f32, w: f32, lo: f32, hi: f32, kind: u32 }
+
+/// Smooth lumps, in -1 to 1, that never line up.
+fn des_lump(x: f32, y: f32, z: f32) -> f32 { (waves(x + 200.0, y + 200.0, z + 200.0, 61, 5) + 0.5 * waves(x * 2.3 + 200.0, y * 2.3 + 200.0, z * 2.3 + 200.0, 61, 6)) / 0.75 - 1.0 }
+
+/// The middle of a hole on the outside of a wall, the way out of it, and the way along.
+fn des_hole_at(at: math.Mat4, hx: f32, hz: f32, h: DesHole) -> (math.Vec3, math.Vec3, math.Vec3) {
+    let out = match h.side { 0 => vec(1.0, 0.0, 0.0), 1 => vec(0.0, 0.0, 1.0), 2 => vec(-1.0, 0.0, 0.0), _ => vec(0.0, 0.0, -1.0) }
+    let along = vec(out.z, 0.0, 0.0 - out.x)
+    let reach = if h.side % 2 == 0 { hx } else { hz }
+    let mid = out.scale(reach - 0.045 * (h.lo + h.hi) * 0.5).add(along.scale(h.x)).add(vec(0.0, (h.lo + h.hi) * 0.5, 0.0))
+    (at.transform_point3(mid), at.transform_vector3(out), at.transform_vector3(along))
+}
+
+/// One house: walls that lean in and round over at the top, worn by wind and water, with its holes, beams and roof.
+fn des_house(mut m: DesMesh, at: math.Mat4, hx: f32, hz: f32, high: f32, seed: u32, holes: Vec<DesHole>) {
+    let r: f32 = 0.22
+    let cell: f32 = 0.14
+    // Once round the foot of the wall: place, way out, which side, metres from the side's middle.
+    let ring: Vec<(math.Vec3, math.Vec3, u32, f32)> = []
+    for side in 0..4u32 {
+        let out = match side { 0 => vec(1.0, 0.0, 0.0), 1 => vec(0.0, 0.0, 1.0), 2 => vec(-1.0, 0.0, 0.0), _ => vec(0.0, 0.0, -1.0) }
+        let along = vec(out.z, 0.0, 0.0 - out.x)
+        let reach = if side % 2 == 0 { hx } else { hz }
+        let half = (if side % 2 == 0 { hz } else { hx }) - r
+        let n = (half * 2.0 / cell + 0.5).to_u32()
+        for i in 0..n + 1 { let x = 0.0 - half + half * 2.0 * i.to_f32() / n.to_f32(); ring.push((out.scale(reach).sub(along.scale(x)), out, side, 0.0 - x)) }
+        for i in 1..4u32 {
+            let a = i.to_f32() / 4.0 * 1.5707963
+            let o = out.scale(std.f32.cos(a)).sub(along.scale(std.f32.sin(a)))
+            ring.push((out.scale(reach - r).sub(along.scale(half)).add(o.scale(r)), o, 9, 0.0))
+        }
+    }
+    let around = ring.len()
+    let rows = (high / cell + 0.5).to_u64()
+    let all = rows + 6
+    let step = high / rows.to_f32()
+    let ps: Vec<math.Vec3> = []
+    let sd = seed.to_f32() * 7.31
+    for i in 0..all {
+        for j in 0..around {
+            let (p, o, _, _) = ring[j]
+            let topple = 0.16 * des_lump(p.x * 0.55 + sd, 3.0, p.z * 0.55) + 0.05 * des_lump(p.x * 2.1 + sd, 9.0, p.z * 2.1)
+            let y = std.f32.min(i.to_f32(), rows.to_f32()) * step
+            let inset = 0.045 * y
+            if i > rows {
+                let k = i - rows
+                inset += if k == 1 { 0.07 } else { if k == 2 { 0.20 } else { 0.32 } }
+                y += match k { 1 => 0.05, 2 => 0.06, 3 => -0.02, 4 => -0.30, _ => -0.62 }
+            }
+            y += topple * smooth(0.55, 1.0, y / high)
+            let q = p.sub(o.scale(inset))
+            let bump = 0.055 * des_lump(q.x * 0.8 + sd, y * 0.8, q.z * 0.8) + 0.022 * des_lump(q.x * 3.1 + sd, y * 2.6, q.z * 3.1)
+            // Splashed and scoured at the foot.
+            let foot = 0.05 * (1.0 - smooth(0.0, 0.5, y)) * (0.5 + des_lump(p.x * 1.1 + sd, 5.0, p.z * 1.1))
+            ps.push(vec(q.x, 0.0, q.z).add(o.scale(bump + foot)).add(vec(0.0, if i == 0 { -0.6 } else { y }, 0.0)))
+        }
+    }
+    let first = (m.v.len() / 8).to_u32()
+    let tag = rand(seed) * 0.9 + 0.05
+    for i in 0..all {
+        for j in 0..around {
+            let a = ps[(if i + 1 < all { i + 1 } else { i }) * around + j].sub(ps[(if i > 0 { i - 1 } else { 0 }) * around + j])
+            let b = ps[i * around + (j + 1) % around].sub(ps[i * around + (j + around - 1) % around])
+            let (_, o, _, _) = ring[j]
+            let n = b.cross(a).normalize_or_zero()
+            if i < rows && n.dot(o) < 0.0 || i >= rows && i < rows + 3 && n.dot(o.add(vec(0.0, 1.0, 0.0))) < 0.0 || i >= rows + 3 && n.dot(o) > 0.0 { n = n.neg() }
+            des_corner(mut m, at.transform_point3(ps[i * around + j]), at.transform_vector3(n), DES_MUD, tag)
+        }
+    }
+    for i in 0..all - 1 {
+        for j in 0..around {
+            let (_, _, side, x) = ring[j]
+            let (_, _, s2, x2) = ring[(j + 1) % around]
+            let y = (i.to_f32() + 0.5) * step
+            let open = false
+            if side == s2 { for h in holes { if h.side == side && ((x + x2) * 0.5 - h.x).abs() < h.w && y > h.lo && y < h.hi { open = true } } }
+            if open { continue }
+            let q = first + (i * around + j).to_u32()
+            let k = first + (i * around + (j + 1) % around).to_u32()
+            des_face(mut m, q, k, k + around.to_u32(), q + around.to_u32())
+        }
+    }
+    // The roof, and the ends of the beams that hold it.
+    let roof = high - 0.60
+    des_sheet(mut m, 6, 6, DES_EARTH, 0.4, at.transform_point3(vec(0.0, -9.0, 0.0)), { u, v => at.transform_point3(vec((u * 2.0 - 1.0) * (hx - 0.3), roof + 0.05 * des_lump(u * 5.0 + sd, 1.0, v * 5.0), (v * 2.0 - 1.0) * (hz - 0.3))) }, { _, _ => true })
+    let beams = (hz * 2.0 / 0.85).to_u32()
+    for i in 0..beams {
+        let z = (i.to_f32() + 0.5) / beams.to_f32() * hz * 2.0 - hz
+        for s in 0..2u32 {
+            if rand(seed * 31 + i * 2 + s) < 0.12 { continue }
+            let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+            let y = roof - 0.18 + 0.05 * (rand(seed + i * 5 + s) - 0.5)
+            des_line(mut m, at.transform_point3(vec((hx - 0.6) * g, y, z)), at.transform_point3(vec((hx + 0.14 + 0.26 * rand(seed * 3 + i * 7 + s)) * g, y + 0.02, z + 0.04 * (rand(i + 9) - 0.5))), 0.062 + 0.018 * rand(i + seed), 9, DES_WOOD, rand(i + seed * 5))
+        }
+    }
+    for h in holes {
+        let (c, o, a) = des_hole_at(at, hx, hz, h)
+        let hh = (h.hi - h.lo) * 0.5
+        let w = h.w + 0.05
+        let deep: f32 = 0.34
+        let base = math.Mat4.from_mat3_translation(math.Mat3.from_cols(a, vec(0.0, 1.0, 0.0), o), c)
+        // The thickness of the wall, seen in the hole.
+        for s in 0..2u32 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; des_box_at(mut m, base.mul(des_at(vec((w + 0.10) * g, 0.0, 0.0 - deep * 0.5))), vec(0.13, hh + 0.12, deep * 0.5), DES_MUD, tag) }
+        des_box_at(mut m, base.mul(des_at(vec(0.0, hh + 0.09, -0.02 - deep * 0.5))), vec(w + 0.30, 0.09, deep * 0.5 + 0.03), DES_WOOD, 0.3)
+        if h.lo > 0.3 { des_box_at(mut m, base.mul(des_at(vec(0.0, 0.0 - hh - 0.07, 0.02 - deep * 0.5))), vec(w + 0.12, 0.08, deep * 0.5 + 0.03), DES_MUD, tag) }
+        des_box_at(mut m, base.mul(des_at(vec(0.0, 0.0, 0.0 - deep - (if h.kind == 1 { 1.6 } else { 0.5 })))), vec(w + 0.9, hh + 0.4, 0.02), DES_DARK, 0.02)
+        if h.kind == 0 { des_plank(mut m, base.mul(des_at(vec(0.0, 0.0, 0.0 - deep + 0.04))), w - 0.02, hh, seed) }
+        if h.kind == 2 {
+            for s in 0..2u32 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let wide_open = (0.1 + 2.5 * rand(seed * 9 + s + h.side)) * g
+                des_plank(mut m, base.mul(des_at(vec(w * g, 0.0, 0.0))).mul(math.Mat4.from_rotation_y(wide_open)).mul(des_at(vec(0.0 - w * 0.5 * g, 0.0, 0.0))), w * 0.5 - 0.01, hh, seed + s)
+            }
+        }
+        if h.kind >= 2 {
+            for i in 0..5u32 { let x = (i.to_f32() - 2.0) * w * 0.40; des_line(mut m, base.transform_point3(vec(x, 0.0 - hh, -0.16)), base.transform_point3(vec(x, hh, -0.16)), 0.017, 6, DES_WOOD, 0.5) }
+            for i in 0..3u32 { let y = (i.to_f32() - 1.0) * hh * 0.62; des_line(mut m, base.transform_point3(vec(0.0 - w, y, -0.145)), base.transform_point3(vec(w, y, -0.145)), 0.017, 6, DES_WOOD, 0.5) }
+        }
+    }
+}
+/// Boards nailed to two bars: a door or a shutter, w and h from its middle.
+fn des_plank(mut m: DesMesh, at: math.Mat4, w: f32, h: f32, seed: u32) {
+    let n = larger((w * 2.0 / 0.17 + 0.5).to_u32(), 2)
+    let each = w * 2.0 / n.to_f32()
+    for i in 0..n {
+        let x = 0.0 - w + (i.to_f32() + 0.5) * each
+        let cut = 0.025 * rand(seed * 13 + i)
+        des_box_at(mut m, at.mul(des_at(vec(x, 0.0 - cut * 0.5, 0.004 * (rand(seed + i * 3) - 0.5)))), vec(each * 0.5 - 0.004, h - cut, 0.020), DES_WOOD, rand(seed * 7 + i))
+    }
+    for s in 0..2u32 { des_box_at(mut m, at.mul(des_at(vec(0.0, h * (if s == 0 { 0.62 } else { -0.62 }), 0.034))), vec(w - 0.02, 0.055, 0.016), DES_WOOD, 0.85) }
+}
+
+/// Where the houses stand: x, z, half sizes, height, turned.
+const DES_HOUSES: [f32; 84] = [
+    -8.2, -7.0, 4.0, 4.6, 4.0, 0.04,
+    8.4, -5.5, 3.6, 4.2, 3.5, -0.05,
+    -9.6, -18.5, 4.4, 4.8, 6.0, 0.10,
+    9.6, -16.6, 4.2, 4.6, 4.6, 0.03,
+    -11.5, -33.0, 4.6, 5.0, 4.2, -0.12,
+    12.6, -30.0, 4.4, 5.4, 5.4, 0.10,
+    -1.5, -45.0, 7.0, 4.0, 4.8, 0.06,
+    -14.0, -48.0, 4.0, 4.0, 3.6, 0.3,
+    13.5, -46.0, 4.6, 4.6, 7.6, -0.1,
+    -21.0, -24.0, 4.0, 5.0, 3.8, 0.1,
+    21.0, -20.0, 4.0, 4.0, 3.4, -0.2,
+    9.0, 8.5, 3.8, 4.6, 3.9, 0.02,
+    -10.0, 7.5, 3.8, 4.4, 3.4, -0.06,
+    20.0, -36.0, 3.6, 4.0, 4.0, 0.2,
+]
+pub fn des_house_at(i: u64) -> math.Mat4 { let k = i * 6; des_at(vec(DES_TOWN_AT[0] + DES_HOUSES[k], DES_TOWN_AT[3] - 0.1, DES_TOWN_AT[1] + DES_HOUSES[k + 1])).mul(math.Mat4.from_rotation_y(DES_HOUSES[k + 5])) }
+
+/// The doorway that has lost its latch, on the first house: the foot of its hinge, x across the opening, z out to the street.
+pub fn des_doorway() -> math.Mat4 {
+    let (c, o, a) = des_hole_at(des_house_at(0), DES_HOUSES[2], DES_HOUSES[3], DesHole { side: 0, x: 1.0, w: 0.56, lo: 0.0, hi: 2.05, kind: 1 })
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(a, vec(0.0, 1.0, 0.0), o), c.sub(a.scale(0.53)).sub(vec(0.0, 0.99, 0.0)).sub(o.scale(0.04)))
+}
+/// The window with the lantern, on the second house: its middle, z out to the street.
+pub fn des_window() -> math.Mat4 {
+    let (c, o, a) = des_hole_at(des_house_at(1), DES_HOUSES[8], DES_HOUSES[9], DesHole { side: 2, x: -0.4, w: 0.42, lo: 1.15, hi: 2.10, kind: 3 })
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(a, vec(0.0, 1.0, 0.0), o), c)
+}
+
+fn des_town_mesh() needs { Gl } {
+    let m = des_mesh()
+    let y0 = DES_TOWN_AT[3]
+    for i in 0..14u64 {
+        let k = i * 6
+        let hx = DES_HOUSES[k + 2]
+        let hz = DES_HOUSES[k + 3]
+        let high = DES_HOUSES[k + 4]
+        let s = i.to_u32()
+        let holes: Vec<DesHole> = []
+        // The side that faces the street has the door.
+        let face: u32 = if DES_HOUSES[k] < -3.0 { 0 } else { if DES_HOUSES[k] > 3.0 { 2 } else { 1 } }
+        if i == 0 {
+            holes.push(DesHole { side: 0, x: 1.0, w: 0.56, lo: 0.0, hi: 2.05, kind: 1 })
+            holes.push(DesHole { side: 0, x: -2.1, w: 0.36, lo: 1.35, hi: 2.15, kind: 2 })
+        } else {
+            if i == 1 {
+                holes.push(DesHole { side: 2, x: -0.4, w: 0.42, lo: 1.15, hi: 2.10, kind: 3 })
+                holes.push(DesHole { side: 2, x: 2.2, w: 0.56, lo: 0.0, hi: 2.0, kind: 0 })
+            } else {
+                let x = (rand(s + 40) - 0.5) * hz * 0.8
+                holes.push(DesHole { side: face, x, w: 0.55, lo: 0.0, hi: 2.0, kind: 0 })
+                holes.push(DesHole { side: face, x: if x > 0.0 { x - 2.2 } else { x + 2.2 }, w: 0.33, lo: 1.4, hi: 2.15, kind: 2 })
+                if high > 4.5 { for q in 0..3u32 { holes.push(DesHole { side: face, x: (q.to_f32() - 1.0) * hz * 0.52, w: 0.30, lo: high - 2.2, hi: high - 1.35, kind: if q == 1 { 3 } else { 2 } }) } }
+            }
+        }
+        // And small high windows toward the near end of the street.
+        holes.push(DesHole { side: 1, x: (rand(s + 60) - 0.5) * hx, w: 0.28, lo: 1.7, hi: 2.35, kind: 3 })
+        if high > 4.5 { holes.push(DesHole { side: 1, x: -0.9, w: 0.30, lo: high - 2.1, hi: high - 1.3, kind: 2 }) }
+        let at = des_house_at(i)
+        des_house(mut m, at, hx, hz, high, s + 3, holes)
+        // Sand banked against the walls the wind finds.
+        for d in 0..3u32 {
+            let long = hz * (0.35 + 0.4 * rand(s * 5 + d))
+            let side: f32 = if d == 0 { -1.0 } else { 1.0 }
+            let c = vec(hx * side, 0.0, (rand(s * 3 + d + 80) - 0.5) * hz * 1.4)
+            let tall = 0.35 + 0.55 * rand(s + d * 11)
+            des_sheet(mut m, 12, 18, DES_DRIFT, 0.0, at.transform_point3(c.sub(vec(0.0, 30.0, 0.0))), { u, v => {
+                let q = v * 2.0 - 1.0
+                let k = std.f32.exp(0.0 - q * q * 3.4)
+                at.transform_point3(c.add(vec((u * (0.5 + tall * 2.1 * k) - 0.25) * side, tall * k * (1.0 - u) * (1.0 - u * 0.4) - 0.05, q * long * 1.5)))
+            } }, { _, _ => true })
+        }
+    }
+    // Steps up the side of the third house.
+    let h2 = des_house_at(2)
+    for i in 0..15u32 { let q = i.to_f32(); des_box_at(mut m, h2.mul(des_at(vec(4.75, 0.085 * q, 4.4 - q * 0.30))), vec(0.62, 0.085 * q + 0.10, 0.16), DES_MUD, 0.4) }
+    // The well: a ring of stones, two forked posts, a bar and a rope.
+    let w = vec(0.6, y0, -28.5)
+    for r in 0..4u32 { for i in 0..14u32 {
+        let a = (i.to_f32() + 0.5 * (r % 2u32).to_f32()) / 14.0 * TAU
+        let j = r * 14 + i
+        des_box_at(mut m, des_at(w.add(vec(std.f32.cos(a) * 1.02, 0.12 + r.to_f32() * 0.20, std.f32.sin(a) * 1.02))).mul(math.Mat4.from_rotation_y(0.0 - a + 0.1 * (rand(j) - 0.5))), vec(0.17 + 0.03 * rand(j + 3), 0.105, 0.225 + 0.02 * rand(j + 7)), DES_STONE, rand(j + 5))
+    } }
+    for s in 0..2u32 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; des_line(mut m, w.add(vec(1.15 * g, -0.2, 0.0)), w.add(vec(1.02 * g, 2.35, 0.05)), 0.075, 9, DES_WOOD, 0.3); des_line(mut m, w.add(vec(1.04 * g, 2.0, 0.05)), w.add(vec(1.22 * g, 2.45, 0.0)), 0.045, 7, DES_WOOD, 0.4) }
+    des_line(mut m, w.add(vec(-1.35, 2.30, 0.05)), w.add(vec(1.35, 2.33, 0.05)), 0.06, 9, DES_WOOD, 0.2)
+    // Jars by the doors, and a ladder.
+    for i in 0..16u32 {
+        let x = (if i % 2 == 0 { -3.7 } else { 4.3 }) + 0.7 * (rand(i + 100) - 0.5)
+        if i == 5 || i == 6 || i == 11 { continue }
+        des_jar(mut m, vec(x, y0 - 0.02, -2.0 - 2.4 * i.to_f32() + rand(i + 120)), 0.7 + 0.6 * rand(i + 140), rand(i + 160))
+    }
+    let lad = des_house_at(3)
+    for s in 0..2u32 { let g: f32 = if s == 0 { 0.22 } else { -0.22 }; des_line(mut m, lad.transform_point3(vec(-5.15, 0.0, 1.6 + g)), lad.transform_point3(vec(-4.1, 4.9, 1.6 + g)), 0.032, 7, DES_WOOD, 0.6) }
+    for i in 0..14u32 { let u = 0.06 + i.to_f32() * 0.066; let a = vec(mix(-5.15, -4.1, u), 4.9 * u, 0.0); des_line(mut m, lad.transform_point3(a.add(vec(0.0, 0.0, 1.38))), lad.transform_point3(a.add(vec(0.0, 0.0, 1.82))), 0.020, 6, DES_WOOD, 0.7) }
+    // What the wind leaves lying: stones by the walls, sticks, straw, a broken jar.
+    for i in 0..150u32 {
+        let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let near = rand(i + 700)
+        let p = vec(side * mix(4.4, 0.4, near * near) + 0.4, y0 + 0.01, 3.0 - 34.0 * rand(i + 900))
+        let s = 0.018 + 0.055 * rand(i + 1100) * rand(i + 1300)
+        if i % 9 == 4 { let a = rand(i + 1500) * 6.0; let l = 0.10 + 0.35 * rand(i + 1600); des_line(mut m, p, p.add(vec(std.f32.cos(a) * l, 0.03, std.f32.sin(a) * l)), 0.007, 5, DES_WOOD, 0.8) } else { des_ball(mut m, p, vec(s * 1.3, s * 0.7, s), 4, DES_STONE, rand(i + 1700)) }
+    }
+    for i in 0..7u32 { let a = i.to_f32() * 0.9; des_sheet(mut m, 4, 5, DES_CLAY, 0.4, vec(2.35, y0 + 0.4, -5.1), { u, v => { let b = a + (v - 0.5) * 0.7; let r = 0.16 + 0.10 * rand(i + 40); vec(2.35 + std.f32.cos(a) * r + 0.10 * std.f32.cos(b), y0 + 0.012 + 0.05 * u * rand(i + 20) + 0.02 * u, -5.1 + std.f32.sin(a) * r + 0.12 * (u - 0.5) + 0.10 * std.f32.sin(b)) } }, { u, v => u + v * 0.6 < 1.3 }) }
+    // Awnings: poles, ropes and cloth that sags between them.
+    for i in 1..5u32 {
+        let left = i % 2 == 0
+        let x0: f32 = if left { -4.3 } else { 4.9 }
+        let z = -3.6 - i.to_f32() * 6.4
+        let g: f32 = if left { 1.0 } else { -1.0 }
+        let wide = 2.6 + 0.6 * rand(i + 200)
+        let deep = 2.1 + 0.4 * rand(i + 210)
+        des_sheet(mut m, 18, 22, DES_CLOTH, rand(i + 220), vec(x0, y0 - 40.0, z), { u, v => {
+            let q = v * 2.0 - 1.0
+            vec(x0 + g * (u * deep - 0.25), y0 + 2.75 - 0.42 * u - 0.24 * std.f32.sin(u * 3.14159) * (1.0 - 0.5 * q * q) - 0.13 * (1.0 - q * q) * u - 0.05 * u * std.f32.sin(v * 19.0), z + q * wide * 0.5)
+        } }, { _, _ => true })
+        for s in 0..2u32 {
+            let e: f32 = if s == 0 { 1.0 } else { -1.0 }
+            des_line(mut m, vec(x0 + g * (deep - 0.2), y0 - 0.1, z + e * wide * 0.49), vec(x0 + g * (deep - 0.25), y0 + 2.36, z + e * wide * 0.49), 0.038, 8, DES_WOOD, 0.4)
+            des_line(mut m, vec(x0 + g * (deep - 0.25), y0 + 2.34, z + e * wide * 0.49), vec(x0 + g * (deep + 0.8), y0, z + e * wide * 0.66), 0.009, 5, DES_ROPE, 0.0)
+        }
+    }
+    // Lines between the roofs, with cloths left out to dry.
+    for i in 0..2u32 {
+        let z = -11.4 - i.to_f32() * 12.6
+        let path: Vec<math.Vec3> = []
+        for j in 0..17u32 { let u = j.to_f32() / 16.0; path.push(vec(mix(-4.9, 5.4, u), y0 + 3.55 - 1.5 * u * (1.0 - u), z + 0.4 * u)) }
+        des_rod(mut m, path, 0.010, 0.010, 5, DES_ROPE, 0.0)
+        for j in 0..4u32 {
+            let u = 0.18 + 0.19 * j.to_f32() + 0.04 * rand(j + i * 9)
+            let x = mix(-4.9, 5.4, u)
+            let top = y0 + 3.55 - 1.5 * u * (1.0 - u)
+            let wide = 0.55 + 0.45 * rand(j + 30 + i)
+            let long = 0.7 + 0.5 * rand(j + 50 + i)
+            des_sheet(mut m, 14, 12, DES_CLOTH, rand(j * 3 + i + 230), vec(x, top - 0.4, z - 60.0), { a, b => vec(x + (b - 0.5) * wide, top - a * long, z + 0.4 * u + 0.05 * a * std.f32.sin(b * 9.0 + j.to_f32())) }, { _, _ => true })
+        }
+    }
+    // Date palms, their trunks still ringed with old leaf stumps.
+    for i in 0..6u64 {
+        let p = des_palm(i)
+        let path: Vec<math.Vec3> = []
+        for j in 0..19u32 { let u = j.to_f32() / 18.0; path.push(p.transform_point3(vec(0.9 * u * u, u * 7.0, 0.0))) }
+        des_rod(mut m, path, 0.20, 0.13, 12, DES_WOOD, 1.5)
+    }
+    Gl.mesh(DES_M_TOWN, m.v, m.t)
+}
+const DES_PALMS: [f32; 18] = [5.6, -24.5, 0.6, -5.8, -27.0, 2.6, 7.2, -37.5, -0.8, -17.0, -13.0, 2.2, 17.0, -9.0, 0.3, -16.0, 1.5, 3.4]
+/// A palm's foot; its trunk bows along x to its crown at (0.9, 7, 0).
+pub fn des_palm(i: u64) -> math.Mat4 { des_at(vec(DES_PALMS[i * 3], DES_TOWN_AT[3] - 0.15, DES_PALMS[i * 3 + 1])).mul(math.Mat4.from_rotation_y(DES_PALMS[i * 3 + 2])).mul(math.Mat4.from_scale(math.Vec3.splat(0.85 + 0.3 * rand(i.to_u32() + 300)))) }
+
+fn des_jar(mut m: DesMesh, p: math.Vec3, s: f32, tag: f32) {
+    let rings: [(f32, f32); 11] = [(0.0, 0.0), (0.0, 0.12), (0.06, 0.17), (0.22, 0.235), (0.38, 0.225), (0.50, 0.15), (0.55, 0.095), (0.61, 0.095), (0.64, 0.125), (0.65, 0.10), (0.50, 0.08)]
+    let first = (m.v.len() / 8).to_u32()
+    for i in 0..11u64 {
+        let (y, r) = rings[i]
+        let (ya, ra) = rings[if i > 0 { i - 1 } else { 0 }]
+        let (yb, rb) = rings[if i < 10 { i + 1 } else { 10 }]
+        for j in 0..19u32 { let a = j.to_f32() / 18.0 * TAU; let c = std.f32.cos(a); let e = std.f32.sin(a); des_corner(mut m, p.add(vec(c * r, y, e * r).scale(s)), vec(c * (yb - ya), ra - rb, e * (yb - ya)).normalize_or_zero(), DES_CLAY, tag) }
+    }
+    for i in 0..10u32 { for j in 0..18u32 { let q = first + i * 19 + j; des_face(mut m, q, q + 19, q + 20, q + 1) } }
+}
+
+fn des_town_bits() needs { Gl } {
+    // The door that moves: its hinge at x = 0, its sill at y = 0.
+    let d = des_mesh()
+    des_plank(mut d, des_at(vec(0.53, 0.99, 0.0)), 0.53, 0.97, 17)
+    let ring: Vec<math.Vec3> = [vec(0.92, 1.02, 0.03), vec(0.94, 1.02, 0.075), vec(0.94, 0.86, 0.075), vec(0.92, 0.86, 0.03)]
+    des_rod(mut d, ring, 0.010, 0.010, 6, DES_METAL, 0.35)
+    Gl.mesh(DES_M_DOOR, d.v, d.t)
+    // A palm's crown: arched leaves, each a spine with narrow blades, thrown over to +x by the wind.
+    let f = des_mesh()
+    for i in 0..30u32 {
+        let az = i.to_f32() * 2.399963
+        let el = 1.25 - 1.75 * (i.to_f32() / 29.0)
+        let dir = vec(std.f32.cos(az) * std.f32.cos(el) + 0.35, std.f32.sin(el), std.f32.sin(az) * std.f32.cos(el)).normalize_or_zero()
+        let long = 2.3 + 0.7 * rand(i + 400)
+        let side = dir.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+        let old = if i > 24 { 1.0 } else { rand(i + 420) * 0.5 }
+        for j in 0..26u32 {
+            let u = (j.to_f32() + 0.5) / 26.0
+            let p = dir.scale(long * u).add(vec(0.55 * u * u, 0.0 - 1.35 * u * u, 0.0))
+            let t = dir.scale(long).add(vec(1.1 * u, 0.0 - 2.7 * u, 0.0)).normalize_or_zero()
+            let nn = side.cross(t).normalize_or_zero()
+            let blade = 0.52 * std.f32.sqrt(std.f32.max(std.f32.sin(3.14159 * (0.08 + 0.90 * u)), 0.0)) * (0.8 + 0.4 * rand(j + i * 31))
+            for s in 0..2u32 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let tip = p.add(side.scale(g * blade * 0.80)).add(t.scale(blade * 0.75)).add(vec(0.10, -0.22 * blade, 0.0))
+                let k = t.scale(0.030)
+                let a = des_corner(mut f, p.sub(k), nn, DES_PALM, old)
+                des_corner(mut f, p.add(k), nn, DES_PALM, old)
+                des_corner(mut f, tip, nn.add(side.scale(g * 0.3)).normalize_or_zero(), DES_PALM, old)
+                for q in [a, a + 1, a + 2] { f.t.push(q) }
+            }
+        }
+        let path: Vec<math.Vec3> = []
+        for j in 0..7u32 { let u = j.to_f32() / 6.0; path.push(dir.scale(long * u).add(vec(0.55 * u * u, 0.0 - 1.35 * u * u, 0.0))) }
+        des_rod(mut f, path, 0.030, 0.006, 5, DES_PALM, 0.7)
+    }
+    des_ball(mut f, vec(0.0, -0.05, 0.0), vec(0.22, 0.30, 0.22), 8, DES_WOOD, 1.5)
+    Gl.mesh(DES_M_FROND, f.v, f.t)
+    // A lantern, a hand high: base, four thin posts, a lid and a ring. Its flame stands at y = 0.07.
+    let l = des_mesh()
+    des_box(mut l, vec(0.0, 0.012, 0.0), vec(0.062, 0.012, 0.062), DES_METAL, 0.22)
+    des_box(mut l, vec(0.0, 0.190, 0.0), vec(0.062, 0.008, 0.062), DES_METAL, 0.22)
+    for s in 0..4u32 { let x: f32 = if s % 2 == 0 { 0.054 } else { -0.054 }; let z: f32 = if s < 2 { 0.054 } else { -0.054 }; des_line(mut l, vec(x, 0.02, z), vec(x, 0.19, z), 0.0045, 6, DES_METAL, 0.25) }
+    des_ball(mut l, vec(0.0, 0.200, 0.0), vec(0.046, 0.035, 0.046), 8, DES_METAL, 0.25)
+    let loop_: Vec<math.Vec3> = [vec(-0.03, 0.225, 0.0), vec(-0.025, 0.262, 0.0), vec(0.0, 0.278, 0.0), vec(0.025, 0.262, 0.0), vec(0.03, 0.225, 0.0)]
+    des_rod(mut l, loop_, 0.0035, 0.0035, 6, DES_METAL, 0.3)
+    des_line(mut l, vec(0.0, 0.02, 0.0), vec(0.0, 0.060, 0.0), 0.016, 10, DES_CLAY, 2.0)
+    Gl.mesh(DES_M_LANTERN, l.v, l.t)
+    // A flame a unit long, along z.
+    let c = des_mesh()
+    let rings: Vec<(f32, f32)> = []
+    for i in 0..13u32 { let u = i.to_f32() / 12.0; rings.push((u, 0.27 * std.f32.pow(std.f32.sin(3.14159 * std.f32.pow(u, 0.62)).abs(), 0.9) * (1.0 - 0.35 * u) + 0.002)) }
+    des_turned(mut c, vec(0.0, 0.0, 0.0), rings, 12, DES_FIRE, 0.0)
+    Gl.mesh(DES_M_FLAME, c.v, c.t)
+    let b = des_mesh()
+    des_turned(mut b, vec(0.0, 0.0, 0.0), [(0.30, 0.17), (0.30, 0.155), (0.0, 0.125), (0.0, 0.0)], 14, DES_WOOD, 0.5)
+    Gl.mesh(DES_M_BUCKET, b.v, b.t)
+    // A parachute: twenty-four gores bellied by the air, a vent at the top, lines down to two risers. The jumper hangs at the origin.
+    let p = des_mesh()
+    let gores: u32 = 24
+    des_sheet(mut p, 22, gores * 6, DES_CANOPY, 0.0, vec(0.0, 4.6, 0.0), { u, v => {
+        let a = v * TAU
+        let e = 0.07 + u * 1.60
+        let puff = std.f32.sin(v * 75.398224).abs()
+        let r = 4.25 * std.f32.sin(e) * (0.955 + 0.075 * puff * smooth(0.0, 0.5, u))
+        vec(std.f32.cos(a) * r, 6.55 + 2.75 * std.f32.cos(e) - 0.10 * u + 0.30 * smooth(0.80, 1.0, u) * puff, std.f32.sin(a) * r)
+    } }, { _, _ => true })
+    for i in 0..gores {
+        let a = i.to_f32() / gores.to_f32() * TAU
+        let side: f32 = if std.f32.cos(a) > 0.0 { 0.20 } else { -0.20 }
+        des_line(mut p, vec(std.f32.cos(a) * 4.05, 6.42, std.f32.sin(a) * 4.05), vec(side, 1.02, 0.03 * std.f32.sin(a)), 0.010, 4, DES_ROPE, 0.0)
+    }
+    for s in 0..2u32 { let g: f32 = if s == 0 { 0.20 } else { -0.20 }; des_line(mut p, vec(g, 1.05, 0.0), vec(g * 0.9, 0.45, 0.0), 0.018, 6, DES_WEB, 1.0) }
+    Gl.mesh(DES_M_CHUTE, p.v, p.t)
+}
+
+/// The cellar: a low room of mud brick, five metres by six, under a ceiling of poles. The stair comes down at +z.
+/// The floor is y = 0; the doctor's place is near (0, 0, -1.2).
+fn des_cellar_mesh() needs { Gl } {
+    let m = des_mesh()
+    // Four walls that bulge and lean, seen from within; the stair's opening is in the +z one.
+    let hx: f32 = 2.6
+    let hz: f32 = 3.0
+    for side in 0..4u32 {
+        let out = match side { 0 => vec(1.0, 0.0, 0.0), 1 => vec(0.0, 0.0, 1.0), 2 => vec(-1.0, 0.0, 0.0), _ => vec(0.0, 0.0, -1.0) }
+        let along = vec(out.z, 0.0, 0.0 - out.x)
+        let reach = if side % 2 == 0 { hx } else { hz }
+        let half = if side % 2 == 0 { hz } else { hx }
+        let start = m.v.len()
+        des_sheet(mut m, 30, 60, DES_MUD, 0.30, vec(0.0, 1.0, 0.0), { u, v => {
+            let p = out.scale(reach).add(along.scale((v * 2.0 - 1.0) * (half + 0.05)))
+            let y = u * 2.45
+            p.add(out.scale(0.07 * des_lump(p.x * 0.8 + 3.0, y * 0.9, p.z * 0.8 + 8.0) + 0.02 * des_lump(p.x * 3.1, y * 3.0, p.z * 3.1) - 0.10 * u * u)).add(vec(0.0, y - 0.05, 0.0))
+        } }, { u, v => !(side == 1 && ((v * 2.0 - 1.0) * half - 1.3).abs() < 0.55 && u < 0.84) })
+        des_inward(mut m, start)
+    }
+    des_sheet(mut m, 40, 40, DES_EARTH, 0.0, vec(0.0, -9.0, 0.0), { u, v => vec((u * 2.0 - 1.0) * 2.8, 0.03 * des_lump(u * 6.0, 1.0, v * 6.0), (v * 2.0 - 1.0) * 3.2) }, { _, _ => true })
+    des_sheet(mut m, 6, 6, DES_EARTH, 0.8, vec(0.0, 9.0, 0.0), { u, v => vec((u * 2.0 - 1.0) * 2.8, 2.36, (v * 2.0 - 1.0) * 3.2) }, { _, _ => true })
+    for i in 0..9u32 { let z = -2.8 + i.to_f32() * 0.70; des_line(mut m, vec(-2.8, 2.25 + 0.04 * (rand(i) - 0.5), z), vec(2.8, 2.25 + 0.05 * (rand(i + 4) - 0.5), z + 0.1 * (rand(i + 8) - 0.5)), 0.075 + 0.02 * rand(i + 2), 10, DES_WOOD, rand(i + 30)) }
+    // The stair, climbing away into what is left of the day.
+    for i in 0..9u32 { let q = i.to_f32(); des_box(mut m, vec(1.3, 0.11 * q, 3.15 + 0.27 * q), vec(0.62, 0.11 * q + 0.11, 0.15), DES_MUD, 0.3) }
+    for s in 0..2u32 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; des_box(mut m, vec(1.3 + 0.75 * g, 1.6, 4.5), vec(0.13, 2.0, 1.45), DES_MUD, 0.3) }
+    // Shelves with jars, sacks, blankets on the floor, a medicine box for a table.
+    des_box(mut m, vec(-2.34, 1.25, -1.0), vec(0.16, 0.022, 1.0), DES_WOOD, 0.2)
+    des_box(mut m, vec(-2.34, 0.78, -1.0), vec(0.16, 0.022, 1.0), DES_WOOD, 0.25)
+    for i in 0..9u32 { des_jar(mut m, vec(-2.34 + 0.05 * (rand(i) - 0.5), if i < 5 { 1.27 } else { 0.80 }, -1.82 + (i % 5u32).to_f32() * 0.40 + 0.08 * rand(i + 3)), 0.40 + 0.18 * rand(i + 6), rand(i + 50)) }
+    for i in 0..4u32 { des_jar(mut m, vec(2.15 + 0.1 * rand(i), 0.0, -2.5 + i.to_f32() * 0.55), 0.9 + 0.35 * rand(i + 16), rand(i + 70)) }
+    for i in 0..5u32 { des_ball(mut m, vec(-2.2 + 0.25 * rand(i + 5), 0.20 + (i / 3u32).to_f32() * 0.30, 0.6 + (i % 3u32).to_f32() * 0.52), vec(0.24, 0.21, 0.32), 12, DES_BLANKET, 0.9) }
+    des_box_at(mut m, des_at(vec(-0.60, 0.36, -0.76)).mul(math.Mat4.from_rotation_y(0.3)), vec(0.26, 0.36, 0.20), DES_WOOD, 0.45)
+    for i in 0..5u32 {
+        let c = vec(-1.5 + 0.75 * i.to_f32(), 0.035, -1.9 + 0.9 * rand(i + 90))
+        let a = rand(i + 95) * 1.2 - 0.6
+        des_sheet(mut m, 16, 22, DES_BLANKET, rand(i + 99), c.sub(vec(0.0, 40.0, 0.0)), { u, v => {
+            let x = (u - 0.5) * 0.85
+            let z = (v - 0.5) * 1.65
+            c.add(vec(x * std.f32.cos(a) + z * std.f32.sin(a), 0.018 + 0.030 * des_lump(x * 4.0 + i.to_f32() * 9.0, 0.0, z * 4.0).abs(), z * std.f32.cos(a) - x * std.f32.sin(a)))
+        } }, { _, _ => true })
+    }
+    // Candle ends on the box, on the shelf and on a jar.
+    for q in des_candles() { des_line(mut m, q.sub(vec(0.0, 0.10, 0.0)), q.sub(vec(0.0, 0.006, 0.0)), 0.019, 12, DES_CLAY, 2.0) }
+    Gl.mesh(DES_M_CELLAR, m.v, m.t)
+}
+/// The feet of the candles' flames in the cellar.
+pub fn des_candles() -> [math.Vec3; 4] { [vec(-0.68, 0.84, -0.70), vec(-0.50, 0.805, -0.82), vec(-2.30, 0.92, -0.20), vec(1.95, 0.80, -2.6)] }
+
+pub fn des_town_ready() needs { Gl } {
+    des_town_mesh()
+    des_town_bits()
+    des_cellar_mesh()
+}
+
+/// Mud, wood, cloth, stone, clay, leaves, flame.
+const DES_FS_TOWN: str = r#"
+vec3 bumpBy(vec3 p,float s,float k){ vec3 q=p*s*.25; float a=nz(q).r,e=.0875; return vec3(nz(q+vec3(e,0.,0.)).r-a,nz(q+vec3(0.,e,0.)).r-a,nz(q+vec3(0.,0.,e)).r-a)*k; }
+void town(inout Mat m,vec3 q,vec3 nq,mat3 tb,float t){
+  float k=vT.x,tag=vT.y; vec3 p=vP;
+  if(k<14.5){ // The canopy: thin cloth, the sun behind it, seams between the gores.
+    float a=atan(q.z,q.x)/6.2831853*24.,g=floor(a),f=abs(fract(a)-.5); float r=length(q.xz); m.al=mod(g+24.,4.)<1.?vec3(.56,.15,.035):vec3(.66,.62,.54); m.al*=1.-.30*smoothstep(.47,.5,f); m.al*=1.-.35*line(r-.35,.95,.02); m.al*=.86+.28*fbm(q*.35); m.sub=1.35; m.ro=.75; m.n=normalize(m.n+tb*vec3(-q.z,0.,q.x)/max(r,.1)*(fract(a)-.5)*.25); }
+  else if(k<20.5){
+    float n=fbm(p*.13),n2=fbm(p*.61+.2),fr=exp(-sq(foot/.05)),f2=exp(-sq(foot/.25)); vec3 c=mix(vec3(.43,.285,.170),vec3(.56,.395,.25),n*1.1)*(.80+.34*n2); c=mix(c,c*vec3(1.06,.93,.84),tag);
+    m.n=normalize(m.n-bumpBy(p,2.2,1.0)*f2-bumpBy(p,9.,1.1)*fr); 
+    // Lifts of the wall, each a day's work; brick where the plaster has gone.
+    float lift=line(p.y+.10*n2,.58,.012); c*=1.-.20*lift; float gone=smoothstep(.655,.69,nz(p*.105+.4).r*.72+nz(p*.47).r*.30+.05*mask(1.3,.0,p.y-uFlat.w)); float al=abs(nq.x)>.6?p.z:p.x; float row=floor(p.y/.125); vec2 b=vec2(al/.36+.5*mod(row,2.),p.y/.125),bf=abs(fract(b)-.5); float mort=max(smoothstep(.455,.490,bf.x),smoothstep(.40,.47,bf.y)); vec3 bc=mix(vec3(.40,.235,.135),vec3(.50,.32,.195),h1(vec2(floor(b.x),row)))*(1.-.45*mort*f2); c=mix(c,bc,gone*.92*step(abs(nq.y),.7)); c*=1.-.45*smoothstep(.05,.5,gone)*mask(.95,.5,gone);
+    float cr=abs(nz(p*vec3(.21,.13,.21)+nz(p*.9).r*.05).r-.5); c*=1.-.55*mask(.010,.002,cr)*f2*(1.-gone); float straw=smoothstep(.70,.80,nz(p*vec3(7.,21.,7.)).g)*fr; c=mix(c,vec3(.62,.50,.30),straw*.35);
+    // Long stains under the roof line, sand thrown against the foot.
+    float drip=smoothstep(.50,.72,nz(vec3(al*.55,p.y*.035,tag)).r)*smoothstep(.0,.9,nz(vec3(al*2.1,.3,.2)).r); c*=1.-.32*drip*step(abs(nq.y),.7); c=mix(c,vec3(.56,.355,.195),mask(.75,.0,p.y-uFlat.w+.4*(n2-.5))*.65*uPart.z); m.al=c; m.ro=.95; }
+  else if(k<21.5){ float lg=nz(vec3(q.x*2.4+tag*5.,q.y*.45,q.z*2.4)).r,fi=nz(vec3(q.x*14.,q.y*1.4+tag,q.z*14.)).g; m.al=mix(vec3(.17,.105,.060),vec3(.34,.245,.16),clamp(lg*.8+.35*tag,0.,1.))*(.62+.6*fi); m.ro=.85; if(tag>1.4){ float ring=line(p.y+.04*nz(q*2.).r,.14,.02); m.al=vec3(.25,.175,.115)*(.7+.5*fi)*(1.-.55*ring); } m.al=mix(m.al,vec3(.40,.275,.165),.25*uPart.z); }
+  else if(k<22.5){ vec3 c=tag<.25?vec3(.50,.13,.05):tag<.5?vec3(.10,.22,.25):tag<.75?vec3(.60,.52,.38):vec3(.55,.33,.08); float st=step(.5,fract(q.z*2.2+tag)); if(abs(nq.z)>.7) st=step(.72,fract(q.y*4.+tag)); c=mix(c,vec3(.62,.55,.43),st*.8*step(.3,fract(tag*7.))); c*=.72+.42*fbm(q*.7); m.al=mix(c,vec3(.50,.37,.24),.32); m.ro=.95; m.sub=.9; float w=sin(q.z*7.+uTime*9.+q.x*3.)*.5+sin(q.x*9.-uTime*12.)*.4; m.n=normalize(m.n+vec3(w,0.,w)*.10*uWindA.w); }
+  else if(k<23.5){ m.al=mix(vec3(.36,.29,.225),vec3(.50,.42,.33),tag)*(.65+.6*fbm(q*1.6)); m.n=normalize(m.n-bumpBy(p,4.,2.2)); m.ro=.9; }
+  else if(k<24.5){ if(tag>1.5){ m.al=vec3(.72,.62,.46); m.sub=.6; m.ro=.4; m.glow=vec3(1.,.45,.12)*uGleam.y*.35; } else { m.al=mix(vec3(.38,.155,.075),vec3(.50,.27,.15),tag)*(.7+.5*fbm(q*1.4)); m.al*=1.-.3*line(q.y,.19,.012); m.ro=.7; } }
+  else if(k<25.5){ m.al=mix(vec3(.115,.135,.045),vec3(.34,.25,.12),tag)*(.7+.6*nz(q*3.).r); m.al=mix(m.al,vec3(.40,.30,.18),.25*uPart.z); m.ro=.6; m.sub=1.; }
+  else if(k<26.5){ m.al=vec3(0.); m.ro=1.; float h=q.z,co=pow(abs(dot(m.n,normalize(uEye-vP))),1.4); vec3 f=mix(vec3(.12,.17,.38),mix(vec3(26.,11.,2.6),vec3(16.,4.6,.7),smoothstep(.45,1.,h)),smoothstep(.04,.28,h)); m.glow=f*(.25+.75*co)*uGleam.y; }
+  else if(k<27.5){ vec3 c=tag<.3?vec3(.38,.10,.055):tag<.55?vec3(.12,.17,.21):tag<.8?vec3(.42,.33,.21):vec3(.36,.29,.19); float s=step(.6,fract((q.z*.8+q.x*.4)*6.)); c=mix(c,vec3(.56,.47,.33),s*.45*step(tag,.85)); m.al=c*(.65+.6*fbm(q*2.3)); m.n=normalize(m.n-bumpBy(p,14.,1.4)*exp(-sq(foot/.02))); m.ro=.95; }
+  else if(k<28.5){ float n=fbm(p*.5); m.al=mix(vec3(.30,.20,.12),vec3(.46,.32,.20),n)*(.72+.5*fbm(p*1.9+.3)); m.n=normalize(m.n-bumpBy(p,6.,1.3)*exp(-sq(foot/.05))); m.ro=.95; }
+  else if(k<29.5){ float n=nz(p*.4).r; m.al=mix(vec3(.50,.285,.135),vec3(.62,.385,.20),n); float wv=nz(vec3(p.xz*.16,.7)).r; float s1=sin((dot(p.xz,vec2(.985,.174))/.34+wv*3.)*6.2832); m.n=normalize(m.n-vec3(.985,0.,.174)*s1*.16*exp(-sq(foot/.10))); m.ro=.95; }
+  // People: cloth, skin, and hard things, in the colour they were given.
+  else if(k<40.5){ m.al=uWear*(.9+.2*fbm(q*.6)); m.ro=.9; m.sub=.15; }
+  else if(k<41.5){ m.al=uWear*(.9+.2*fbm(q*2.)); m.ro=.55; m.sub=.4; }
+  else { m.al=uWear*(.8+.3*fbm(q*1.5)); m.ro=.38; }
+}
+"#

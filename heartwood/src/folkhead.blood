@@ -1,0 +1,680 @@
+namespace wood
+
+// Drawing the other people's heads: up close with everything they have, or from a distance as one small painted shape.
+
+const FOLK_P_NEAR: u32 = 2014
+const FOLK_P_SOAK: u32 = 2000
+const FOLK_P_SKIN: u32 = 2001
+const FOLK_P_EYE: u32 = 2002
+const FOLK_P_FUR: u32 = 2003
+const FOLK_P_HAT: u32 = 2004
+const FOLK_P_HATDEPTH: u32 = 2005
+const FOLK_P_SKY: u32 = 2006
+const FOLK_P_FAR: u32 = 2009
+const FOLK_S_HEAD: u32 = 2000
+const FOLK_M_HAT: u32 = 2100
+const FOLK_M_FAR: u32 = 2300
+const FOLK_R_SKY: u32 = 3000
+const FOLK_R_CAST: u32 = 3020
+const FOLK_CAST: u32 = 2048
+
+// What is worn on the head.
+pub const BARE: u32 = 0
+pub const WRAP: u32 = 1
+pub const HELMET: u32 = 2
+pub const CAP: u32 = 3
+pub const PEAKED: u32 = 4
+/// Not worn but grown: the knot of tied hair.
+const KNOT: u32 = 5
+
+/// The light and air of the place people stand in. Any world can fill this in.
+pub struct FolkLight {
+    /// Towards the strong light, and what it brings to a surface facing it.
+    key: math.Vec3 = math.Vec3.new(-0.55, 0.62, 0.56)
+    key_col: math.Vec3 = math.Vec3.new(7.5, 6.6, 5.2)
+    /// A second light, usually from behind. Black leaves it out.
+    rim: math.Vec3 = math.Vec3.new(0.75, 0.35, -0.56)
+    rim_col: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// The sky overhead, the sky at the horizon, and the lit ground.
+    sky: math.Vec3 = math.Vec3.new(0.35, 0.50, 0.80)
+    haze: math.Vec3 = math.Vec3.new(0.70, 0.72, 0.70)
+    ground: math.Vec3 = math.Vec3.new(0.30, 0.24, 0.17)
+    /// How strongly all of that lights the shaded side.
+    fill: f32 = 1.0
+    /// Air: how thick for each metre, how many metres off it starts, the most it hides; and its colour.
+    air: [f32; 3] = [0.0, 0.0, 1.0]
+    air_col: math.Vec3 = math.Vec3.new(0.7, 0.72, 0.7)
+    /// The world's own shadow map, if it has one: the number of its depth texture (the target's number plus `DEPTH`, a
+    /// plain one, not a comparing one), what takes a place in the world to it, how many metres deep it is, and how many metres
+    /// behind counts as shaded.
+    shade: u32 = 0
+    shade_m: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0))
+    shade_deep: f32 = 100.0
+    shade_gap: f32 = 0.04
+    /// How far the strong light is moved round towards the lens for faces, which flatters them.
+    kind: f32 = 0.22
+}
+
+/// What the page keeps for all people at once.
+fn folk_face_programs() needs { Gl } {
+    program(FOLK_P_SOAK, VS_BODY, "$FOLK_LIGHT$SKIN$FOLK_PAINT$FS_SKINLIGHT")
+    program(FOLK_P_SKIN, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", "$FOLK_LIGHT$SKIN$FOLK_PAINT$OPENED$FS_SKIN$FS_FOLK_NECK")
+    program(FOLK_P_NEAR, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", FS_FOLK_NECKSHADE)
+    program(FOLK_P_EYE, VS_EYE, "$FOLK_LIGHT$OPENED$FS_EYE$CLOSED_EYE")
+    program(FOLK_P_FUR, "$FEWER$VS_FUR", "$FOLK_LIGHT$HAIRLIGHT$OPENED$FS_FUR$CLOSED")
+    program(FOLK_P_HAT, VS_FOLK_HAT, "$FOLK_LIGHT$OPENED$FS_FOLK_HAT$CLOSED")
+    program(FOLK_P_HATDEPTH, VS_FOLK_HAT, FS_SHADE)
+    program(FOLK_P_SKY, VS_FULL, FS_FOLK_SKY)
+}
+
+/// Pours the light of the place into the picture of the sky that skin, eyes and cloth look up.
+fn folk_sky(l: FolkLight) needs { Gl } {
+    Gl.state(0, OPAQUE)
+    Gl.bind(FOLK_R_SKY)
+    Gl.use_program(FOLK_P_SKY)
+    set("uUp", [l.sky.x, l.sky.y, l.sky.z, 0.0])
+    set("uHaze", [l.haze.x, l.haze.y, l.haze.z, 0.0])
+    set("uGround", [l.ground.x, l.ground.y, l.ground.z, 1.0])
+    set3("uKey", l.key)
+    set3("uKeyCol", l.key_col)
+    Gl.fill()
+    Gl.mips(FOLK_R_SKY)
+}
+
+/// Where shadows come from outside the head or body being drawn.
+struct FolkCast { on: bool, m: math.Mat4, deep: f32 }
+
+/// The light, brought into the space of `to`, whose units are `unit` metres long.
+fn folk_shine(l: FolkLight, c: FolkCast, to: math.Mat4, unit: f32, gap: f32) needs { Gl } {
+    tex("uEnv", 0, FOLK_R_SKY)
+    let t = to.mul(math.Mat4.from_scale(math.Vec3.splat(1.0 / unit)))
+    set_mat("uTurn", t)
+    set("uAir", [l.air[0], l.air[1], l.air[2], unit])
+    set("uAirCol", [l.air_col.x, l.air_col.y, l.air_col.z, 1.0])
+    set("uCastA", [if c.on { 1.0 } else { 0.0 }, if l.shade > 0 { 1.0 } else { 0.0 }, gap / c.deep, std.f32.max(gap, l.shade_gap) / std.f32.max(l.shade_deep, 0.1)])
+    set_mat("uCastM", c.m.mul(to))
+    set_mat("uWorldM", l.shade_m.mul(to))
+    tex("uCast", 4, FOLK_R_CAST + DEPTH)
+    tex("uWorld", 5, if l.shade > 0 { l.shade } else { FOLK_R_CAST + DEPTH })
+}
+
+fn folk_person(m: Take, t: f32) needs { Gl } {
+    let a = m.act
+    let k = look_of(a.who)
+    set("uTone", k.tone)
+    set("uAge", [k.age[0], k.age[1], 9.0, a.who.to_f32()])
+    set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet - 0.3) * 0.9)])
+    let f = a.face
+    set("uFaceA", [
+        clamp01((f[BROW_L] + f[BROW_R] + f[GRIEF_L] + f[GRIEF_R]) * 0.4), clamp01((f[FROWN_L] + f[FROWN_R]) * 0.5 + (f[GRIEF_L] + f[GRIEF_R]) * 0.22),
+        clamp01((f[SLIT_L] + f[SLIT_R]) * 0.6), clamp01(f[SMILE]),
+    ])
+    set("uFaceB", [clamp01((f[GRIEF_L] + f[GRIEF_R]) * 0.5), 0.0, 0.0, clamp01(f[OPEN] * 5.0 + f[PART] * 0.9 + f[SMILE] * 0.25)])
+    set("uTone2", [0.315, 0.10 + 0.22 * k.age[0], if a.who == DOCTOR { 0.95 } else { 0.55 * k.age[0] }, 0.0])
+    set("uRoot", [k.root[0], k.root[1], k.root[2], 0.0])
+    set("uMud", [match k.cut { 1 => 0.60, 2 => 0.93, _ => if a.who == MASTER { 0.35 } else { 0.90 } }, 0.0, 0.0, 0.0])
+    set("uLook", [1.0, k.age[2], k.age[3], if a.who == MASTER { 0.25 } else { 1.0 }])
+    set("uLine", k.line)
+    set("uCut2", [k.crown, k.beard[2], k.beard[3], 0.0])
+    set("uLip", k.lip)
+}
+
+/// One pass over a person's short hair.
+fn folk_fibres(m: Take, mem: [f32], px: f32, sky: Sky, eye: math.Vec3, t: f32, jit: f32, vp: math.Mat4, lit_: bool, l: FolkLight, c: FolkCast, neck: math.Mat4, near: bool, covered: bool) needs { Gl, Skin } {
+    let a = m.act
+    let k = look_of(a.who)
+    Gl.use_program(if lit_ { FOLK_P_FUR } else { P_FURDEPTH })
+    shine(m, sky, eye, t, jit)
+    if lit_ { folk_shine(l, c, neck, 0.1, 0.30) }
+    set_mat("uProj", vp)
+    set1("uPx", px)
+    tex("uFur", 3, T_FUR)
+    for kind in 0..5u64 {
+        let count = mem[note(a.who, kind) + 1].to_u32()
+        if count == 0 { continue }
+        // A day's stubble is a shade on the skin until the lens is close.
+        if kind == BEARD && k.beard[1] < 0.035 && k.cut != CUT_COIL && 2.4 / (eye.length() * px) < 700.0 { continue }
+        let curl = k.cut == CUT_COIL && (kind == CROP || (kind == BEARD && k.beard[1] > 0.03))
+        let steps: f32 = if curl { 13.0 } else { if kind == CROP { 8.0 } else { 6.0 } }
+        let grey: f32 = if kind == LASH { 0.0 } else { if kind == BROW { k.grey * 0.6 } else { k.grey } }
+        set("uFurA", [steps, if curl { if kind == BEARD { 0.0105 } else { 0.0165 } } else { 0.0 }, if curl { 15.0 } else { 0.0 }, mem[note(a.who, kind)]])
+        set("uHair", if kind == LASH { [0.010, 0.007, 0.006, 0.42] } else { k.hair })
+        set1("uCurl", if kind == BEARD { 1.0 } else { 0.0 })
+        set("uFurB", [grey, 1.0, clamp01(a.wet), 0.0])
+        // Coils are dense already; what lies under a hat needs no company.
+        let kids: u32 = if near && (kind == BROW || kind == BEARD || kind == CROP) && !(covered && kind == CROP) { if curl { 2 } else { 3 } } else { 1 }
+        set1("uKids", kids.to_f32())
+        Skin.strands(count * kids, (steps.to_u32() + 1) * 2)
+    }
+}
+
+/// Carries a hat with the head: the head's own space, turned about the neck.
+fn folk_tilt(a: Act) -> math.Mat4 {
+    let o = turn(a, vec(0.0, 0.0, 0.0), 1.0)
+    math.Mat4.from_cols(swing(a, vec(1.0, 0.0, 0.0), 1.0).extend(0.0), swing(a, vec(0.0, 1.0, 0.0), 1.0).extend(0.0), swing(a, vec(0.0, 0.0, 1.0), 1.0).extend(0.0), o.extend(1.0))
+}
+
+/// Every piece worn or tied on this head.
+fn folk_pieces(who: u64, hat: u32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    if hat != BARE { out.push(hat) }
+    if look_of(who).cut == CUT_TIED && hat == BARE { out.push(KNOT) }
+    out
+}
+
+fn folk_hat_paint(who: u64, piece: u32) needs { Gl } {
+    let k = look_of(who)
+    if piece == KNOT {
+        set("uHat", [1.0, 0.0, 0.42, 0.0])
+        set("uHatA", [k.hair[0] * 1.5, k.hair[1] * 1.5, k.hair[2] * 1.5, 0.0])
+        return
+    }
+    if piece == WRAP {
+        set("uHat", [0.0, 0.0, 0.82, 1.6])
+        set("uHatA", [0.620, 0.150, 0.022, 0.0])
+        set("uHatB", [0.020, 0.105, 0.130, 0.0])
+        set("uHatC", [0.800, 0.520, 0.110, 0.0])
+        return
+    }
+    set("uHat", [2.0, 0.0, if piece == PEAKED { 0.62 } else { 0.86 }, if piece == HELMET { 9.0 } else { 0.46 }])
+    set("uHatA", if piece == PEAKED { [0.016, 0.022, 0.042, 0.0] } else { [0.170, 0.140, 0.085, 0.0] })
+    set("uHatB", [0.0, 0.0, 0.0, 0.0])
+    set("uHatC", [0.0, 0.0, 0.0, 0.0])
+}
+
+/// The set of a face when nothing is asked of it: eyes properly open, and brows and mouth each person's own.
+fn rested(a: Act) -> Act {
+    let r = a.clone()
+    // Not while the eyes are shutting.
+    let open = 1.0 - clamp01(std.f32.max(a.face[SHUT_L], a.face[SHUT_R]) * 1.4)
+    let wide: f32 = match a.who { 13 => 0.06, 8 => 0.16, 7 => 0.14, 3 => 0.10, 2 | 4 | 12 => 0.14, _ => 0.18 }
+    r.face[WIDE_L] = r.face[WIDE_L] + wide * open
+    r.face[WIDE_R] = r.face[WIDE_R] + wide * open
+    let own: Vec<(u64, f32)> = match a.who {
+        2 => [(FROWN_L, 0.14), (FROWN_R, 0.10), (BROW_R, 0.12), (SMILE_L, 0.06)],
+        3 => [(FROWN_L, 0.30), (FROWN_R, 0.30), (PRESS, 0.22), (SLIT_L, 0.12), (SLIT_R, 0.16)],
+        4 => [(BROW_L, 0.26), (BROW_R, 0.22), (PART, 0.10), (GRIEF_L, 0.10), (GRIEF_R, 0.10)],
+        5 => [(GRIEF_L, 0.24), (GRIEF_R, 0.20), (SAD, 0.10), (PRESS, 0.08)],
+        6 => [(BROW_L, 0.08), (GRIEF_L, 0.08), (SMILE, 0.09), (CHEEK_L, 0.06), (CHEEK_R, 0.06)],
+        7 => [(BROW_L, 0.24), (BROW_R, 0.24), (SMILE, 0.13), (PART, 0.05), (CHEEK_L, 0.10), (CHEEK_R, 0.10)],
+        8 => [(BROW_R, 0.20), (BROW_L, 0.06), (SMILE_L, 0.18), (SMILE_R, 0.10), (PRESS, 0.06)],
+        9 => [(BROW_L, 0.20), (BROW_R, 0.12), (SMILE, 0.14), (SLIT_L, 0.18), (SLIT_R, 0.18), (CHEEK_L, 0.18), (CHEEK_R, 0.18)],
+        10 => [(FROWN_L, 0.22), (FROWN_R, 0.22), (TENSE, 0.12), (PRESS, 0.10)],
+        11 => [(GRIEF_L, 0.10), (BROW_L, 0.16), (BROW_R, 0.10), (SLIT_L, 0.22), (SLIT_R, 0.22), (SAD, 0.06)],
+        12 => [(FROWN_L, 0.18), (PRESS, 0.26), (CHIN, 0.12)],
+        _ => [(BROW_L, 0.05), (BROW_R, 0.12), (SMILE, 0.07), (FROWN_L, 0.05)],
+    }
+    for (m, k) in own { r.face[m] = r.face[m] + k * (if m >= SLIT_L && m <= SLIT_R { open } else { 1.0 }) }
+    r
+}
+
+/// One close-up head, drawn into the picture where its body carries it, behind whatever is already nearer. Everything is
+/// worked out in the head's own space: ten centimetres to a unit, the eyes at the middle.
+fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: math.Mat4, l: FolkLight, cast_: FolkCast, c: RunCam, x: Expose, jit: f32, bare: [f32; 4]) needs { Gl, Skin } {
+    let a = rested(a)
+    let b = read_book(bin)
+    let back = neck.try_inverse() ?? neck
+    let mid = neck.transform_point3(vec(0.0, 0.0, 0.0))
+    let light = Take {
+        act: a.clone(), key: back.transform_vector3(l.key.normalize_or_zero().add(c.eye.sub(mid).normalize_or_zero().scale(l.kind))).normalize_or_zero(), key_col: l.key_col, rim: back.transform_vector3(l.rim).normalize_or_zero(), rim_col: l.rim_col, fill: l.fill,
+    }
+    let eye = back.transform_point3(c.eye)
+    let vp = c.vp.mul(neck)
+    let sky = lights(light, x.sub)
+    let n1 = net(topo, FINE)
+    pose(bin, b, a, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, a, mut mem)
+    Skin.flow(FOLK_S_HEAD, mem[FLOW..FLOW + n1.nv * 6])
+    let _ = groom(bin, topo, b, a, mut mem)
+    Skin.table(T_FUR, FUR_ROW.to_u32() * 3, (FUR_MAX / FUR_ROW + 1).to_u32(), mem[FUR..FUR + (FUR_MAX / FUR_ROW + 1) * FUR_ROW * 12])
+    let tilt = floats(folk_tilt(a))
+    let worn = folk_pieces(a.who, hat)
+    let base = FOLK_M_HAT + a.who.to_u32() * 8
+    // How large it is in the picture decides how much hair is worth drawing.
+    let near = 2.4 / (eye.length() * c.px) > 420.0
+    let crop = mem[note(a.who, CROP) + 1].to_u32()
+
+    // What the head shades of itself.
+    Gl.bind(R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    for i in 0..10u32 {
+        let half = SHADE / 2
+        let q = SHADE / 4
+        if i < 2 { Skin.part(i * half, 0, half, half) } else { Skin.part((i - 2) % 4 * q, half + (i - 2) / 4 * q, q, q) }
+        Gl.use_program(P_SHADE)
+        set("uCut", bare)
+        set_mat("uProj", sky.m[i.to_u64()])
+        set1("uPuff", 0.0)
+        if i < 2 { Skin.show(FOLK_S_HEAD) } else { Skin.show_lean(FOLK_S_HEAD) }
+        if worn.len() > 0 {
+            Gl.use_program(FOLK_P_HATDEPTH)
+            set_mat("uProj", sky.m[i.to_u64()])
+            for p in worn { Gl.draw(base + p, tilt) }
+        }
+        if hat == BARE && crop > 0 {
+            Gl.use_program(P_FURSHADE)
+            set_mat("uProj", sky.m[i.to_u64()])
+            set3("uEye", vec(0.0, 0.0, 60.0))
+            set1("uPx", 0.0)
+            set1("uKids", 1.0)
+            tex("uFur", 3, T_FUR)
+            set("uFurA", [4.0, 0.0, 0.0, mem[note(a.who, CROP)]])
+            Skin.strands(crop, 10)
+        }
+    }
+
+    // Light arriving at the skin.
+    Gl.bind(R_SOAK)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(P_SHADE)
+    set("uCut", bare)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(FOLK_S_HEAD)
+    Gl.use_program(FOLK_P_SOAK)
+    shine(light, sky, eye, x.t, jit)
+    folk_shine(l, cast_, neck, 0.1, 0.30)
+    folk_person(light, x.t)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(FOLK_S_HEAD)
+
+    // Into the picture: first only how near everything is, then its colour.
+    Gl.bind(R_SCENE)
+    if worn.len() > 0 {
+        Gl.use_program(FOLK_P_HAT)
+        shine(light, sky, eye, x.t, jit)
+        folk_shine(l, cast_, neck, 0.1, 0.30)
+        set_mat("uProj", vp)
+        for p in worn { folk_hat_paint(a.who, p); Gl.draw(base + p, tilt) }
+    }
+    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]
+    Gl.use_program(FOLK_P_NEAR)
+    set1("uJit", jit)
+    set("uBust", bust)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(FOLK_S_HEAD)
+    folk_fibres(light, mem, c.px, sky, eye, x.t, jit, vp, false, l, cast_, neck, near, hat != BARE)
+    Gl.state(3, OPAQUE)
+    Gl.use_program(FOLK_P_SKIN)
+    shine(light, sky, eye, x.t, jit)
+    folk_shine(l, cast_, neck, 0.1, 0.30)
+    folk_person(light, x.t)
+    set("uBust", bust)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    tex("uSoak", 3, R_SOAK)
+    set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
+    set("uSize", [x.w.to_f32(), x.h.to_f32()])
+    set1("uScale", 1.0 / c.px)
+    set3("uEyeL", turn(a, globe(bin, b, a.who, 0).c, 1.0))
+    set3("uEyeR", turn(a, globe(bin, b, a.who, 1).c, 1.0))
+    set1("uBall", globe(bin, b, a.who, 0).r)
+    Skin.show(FOLK_S_HEAD)
+    Gl.state(1, OPAQUE)
+    Gl.use_program(FOLK_P_EYE)
+    shine(light, sky, eye, x.t, jit)
+    folk_shine(l, cast_, neck, 0.1, 0.30)
+    set_mat("uProj", vp)
+    let k = look_of(a.who)
+    set("uIris", k.iris)
+    set("uIris2", k.iris2)
+    set1("uPupil", a.pupil)
+    set1("uRed", a.red + 0.12 + 0.35 * k.age[0])
+    set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
+    for side in 0..2u64 {
+        let g = globe(bin, b, a.who, side)
+        let z = swing(a, gaze(a, side), 1.0)
+        let sx = swing(a, vec(0.0, 1.0, 0.0), 1.0).cross(z).normalize_or_zero()
+        let sy = z.cross(sx)
+        Gl.draw(M_EYE, floats(math.Mat4.from_cols(sx.scale(g.r).extend(0.0), sy.scale(g.r).extend(0.0), z.scale(g.r).extend(0.0), turn(a, g.c, 1.0).extend(1.0))))
+    }
+    Gl.state(3, OPAQUE)
+    folk_fibres(light, mem, c.px, sky, eye, x.t, jit, vp, true, l, cast_, neck, near, hat != BARE)
+    Gl.state(1, OPAQUE)
+}
+
+// ---- Hats, wraps and knots ----
+
+const SKULL_A: u64 = 48
+const SKULL_E: u64 = 28
+fn skull_mid() -> math.Vec3 { vec(0.0, 0.10, -0.62) }
+
+/// How far a person's head reaches from its middle in every direction, ears left out, a little smoothed.
+fn skull_of(bin: [f32], b: Book, topo: [u32], who: u64) -> Vec<f32> {
+    let g: Vec<f32> = Vec.filled(SKULL_A * SKULL_E, 0.0)
+    let at = person_at(b, who)
+    for f in 0..b.counts[0] {
+        for k in 0..4u64 {
+            let v = topo[net(topo, LEAN).q + f * 4 + k].to_u64()
+            if bin[b.maps + 2 * b.verts + v] > 0.25 { continue }
+            let w = topo[net(topo, LEAN).q + f * 4 + (k + 1) % 4].to_u64()
+            for j in 0..3u64 {
+                let d = get3(bin, at + v * 3).lerp(get3(bin, at + w * 3), j.to_f32() / 3.0).sub(skull_mid())
+                let r = d.length()
+                if d.y / r < -0.75 { continue }
+                let e = ((std.f32.asin(d.y / r) + 1.0) / 2.5708 * SKULL_E.to_f32()).to_u64()
+                let az = ((std.f32.atan2(d.x, d.z) + 3.14159265) / TAU * SKULL_A.to_f32()).to_u64() % SKULL_A
+                if e < SKULL_E { let i = e * SKULL_A + az; g[i] = std.f32.max(g[i], r) }
+            }
+        }
+    }
+    for step in 0..14u64 {
+        let o = g.clone()
+        for e in 0..SKULL_E { for az in 0..SKULL_A {
+            let i = e * SKULL_A + az
+            if o[i] > 0.0 && step >= 10 && step < 12 { continue }
+            let sum: f32 = 0.0
+            let n: f32 = 0.0
+            for q in [e * SKULL_A + (az + 1) % SKULL_A, e * SKULL_A + (az + SKULL_A - 1) % SKULL_A, (if e > 0 { e - 1 } else { e }) * SKULL_A + az, (if e + 1 < SKULL_E { e + 1 } else { e }) * SKULL_A + az] { if o[q] > 0.0 { sum += o[q]; n += 1.0 } }
+            if n <= 0.0 { continue }
+            if o[i] <= 0.0 { g[i] = sum / n } else if step >= 12 { g[i] = std.f32.max(o[i], mix(o[i], sum / n, 0.5)) }
+        } }
+    }
+    g
+}
+
+fn skull_at(g: Vec<f32>, d: math.Vec3) -> f32 {
+    let e = std.f32.clamp((std.f32.asin(std.f32.clamp(d.y, -1.0, 1.0)) + 1.0) / 2.5708 * SKULL_E.to_f32() - 0.5, 0.0, (SKULL_E - 1).to_f32() - 0.001)
+    let a = (std.f32.atan2(d.x, d.z) + 3.14159265) / TAU * SKULL_A.to_f32() - 0.5 + SKULL_A.to_f32()
+    let e0 = e.to_u64()
+    let a0 = a.to_u64()
+    let fe = e - e0.to_f32()
+    let fa = a - a0.to_f32()
+    let r0 = e0 * SKULL_A
+    let r1 = r0 + SKULL_A
+    let a1 = (a0 + 1) % SKULL_A
+    let a2 = a0 % SKULL_A
+    // At the crown every direction is the same place.
+    let top: f32 = 0.0
+    for j in 0..SKULL_A { top += g[(SKULL_E - 1) * SKULL_A + j] / SKULL_A.to_f32() }
+    mix(mix(mix(g[r0 + a2], g[r0 + a1], fa), mix(g[r1 + a2], g[r1 + a1], fa), fe), top, smooth(0.94, 0.995, d.y))
+}
+
+/// A shell over the head: `high(az)` is how low its edge comes, `out(d, k)` how far it stands off the head, with `k` running from the edge (0) to the crown (1).
+fn folk_shell(mut v: Vec<f32>, mut t: Vec<u32>, g: Vec<f32>, kind: u32, axis: math.Vec3) {
+    let c = skull_mid()
+    let around: u32 = 96
+    let rows: u32 = 44
+    let z = vec(0.0, 0.0, 1.0)
+    let e1 = z.sub(axis.scale(z.dot(axis))).normalize_or_zero()
+    let e2 = axis.cross(e1)
+    let first = (v.len() / 8).to_u32()
+    let at: Vec<math.Vec3> = []
+    let mat: Vec<(f32, f32)> = []
+    for i in 0..rows + 1 {
+        for j in 0..around + 1 {
+            let ph = j.to_f32() / around.to_f32() * TAU
+            let side = e1.scale(std.f32.cos(ph)).add(e2.scale(std.f32.sin(ph)))
+            let low = folk_edge(kind, std.f32.cos(ph), std.f32.sin(ph).abs())
+            // The last three rows turn in under the edge.
+            let body = std.f32.min(i.to_f32() / (rows - 3).to_f32(), 1.0)
+            let in_ = if i > rows - 3 { (i - (rows - 3)).to_f32() } else { 0.0 }
+            let th = 0.015 + (low - 0.015) * body
+            let d = axis.scale(std.f32.cos(th)).add(side.scale(std.f32.sin(th)))
+            let k = 1.0 - body
+            let r = skull_at(g, d) + folk_off(kind, d, k, ph, th) - in_ * (if kind == HELMET { 0.045 } else { 0.022 })
+            at.push(c.add(d.scale(r)).add(axis.scale(in_ * (if kind == HELMET { 0.02 } else { 0.012 }))))
+            mat.push((ph, if kind == CAP || kind == PEAKED { c.add(d.scale(r)).x } else { th }))
+        }
+    }
+    let n: Vec<math.Vec3> = Vec.filled(at.len(), vec(0.0, 0.0, 0.0))
+    // One column more than there are places round it, so that a pattern can meet itself.
+    let wide = around + 1
+    for i in 0..rows { for j in 0..around {
+        let a = i * wide + j
+        let q: [u32; 4] = [a, a + wide, a + wide + 1, a + 1]
+        for s in [q[0], q[1], q[2], q[0], q[2], q[3]] { t.push(first + s) }
+        let m = at[q[2].to_u64()].sub(at[q[0].to_u64()]).cross(at[q[3].to_u64()].sub(at[q[1].to_u64()]))
+        for s in q { n[s.to_u64()] = n[s.to_u64()].add(m) }
+    } }
+    for i in 0..rows + 1 {
+        let a = (i * wide).to_u64()
+        let z = (i * wide + around).to_u64()
+        let m = n[a].add(n[z])
+        n[a] = m
+        n[z] = m
+    }
+    for i in 0..at.len() {
+        let m = if i < wide.to_u64() { axis } else { n[i].normalize_or_zero() }
+        let p = at[i]
+        for q in [p.x, p.y, p.z, m.x, m.y, m.z, mat[i].0, mat[i].1] { v.push(q) }
+    }
+}
+
+/// How far down from its axis a hat comes: `f` is 1 at the front and -1 behind, `s` 1 at the sides.
+fn folk_edge(kind: u32, f: f32, s: f32) -> f32 {
+    if kind == WRAP { return 1.60 + 0.10 * std.f32.max(f, 0.0) - 0.02 * std.f32.max(0.0 - f, 0.0) - 0.03 * s }
+    if kind == HELMET { return mix(mix(1.24, 1.92, smooth(0.62, -0.15, f)), 1.86, smooth(-0.55, -0.95, f)) }
+    mix(1.30, 1.72, smooth(0.8, -0.9, f))
+}
+
+fn folk_off(kind: u32, d: math.Vec3, k: f32, ph: f32, th: f32) -> f32 {
+    if kind == WRAP {
+        // Cloth wound round and round, higher towards the back, each turn lying over the last.
+        let turn_ = th * 4.6 + 0.55 * std.f32.sin(ph + 0.6) + 0.18 * std.f32.sin(ph * 3.0 + th * 2.0)
+        let f = std.f32.fract(turn_)
+        let fold = 0.060 * std.f32.sqrt(f) * smooth(1.0, 0.86, f)
+        return 0.070 + fold + 0.33 * std.f32.exp(0.0 - th * th * 1.25) + 0.05 * smooth(0.0, 0.5, k) + 0.016 * std.f32.sin(ph * 7.0 + th * 9.0) * smooth(0.0, 0.3, k)
+    }
+    if kind == HELMET { return 0.175 + 0.045 * smooth(0.10, 0.0, k) + 0.02 * std.f32.sin(ph * 2.0) * std.f32.sin(th * 3.0) }
+    // A cap: a band, and a crown that stands up a little from it.
+    let band = smooth(0.30, 0.24, k)
+    if kind == PEAKED { return 0.075 + 0.17 * smooth(0.24, 0.36, k) * smooth(0.95, 0.45, k) + 0.05 * smooth(0.5, 0.9, k) }
+    0.080 + 0.050 * (1.0 - band) * smooth(1.0, 0.6, k) + 0.012 * std.f32.sin(ph * 9.0) * (1.0 - band)
+}
+
+struct Ball { c: math.Vec3, x: math.Vec3, y: math.Vec3, z: math.Vec3, ridge: f32, turns: f32 }
+fn ball_at(s: Ball, i: u32, j: u32) -> math.Vec3 {
+    let a = i.to_f32() / 26.0 * 3.14159
+    let h = j.to_f32() / 48.0 * TAU
+    let w = 1.0 + s.ridge * std.f32.sin(h * 5.0 + a * s.turns) * std.f32.sin(a)
+    s.c.add(s.x.scale(std.f32.sin(a) * std.f32.cos(h) * w)).add(s.y.scale(std.f32.sin(a) * std.f32.sin(h) * w)).add(s.z.scale(std.f32.cos(a)))
+}
+
+/// Adds a ball stretched to `size` with its poles along z, wound with ridges.
+fn folk_ball(mut v: Vec<f32>, mut t: Vec<u32>, c: math.Vec3, x: math.Vec3, y: math.Vec3, z: math.Vec3, ridge: f32, turns: f32) {
+    let first = (v.len() / 8).to_u32()
+    let rows: u32 = 26
+    let around: u32 = 48
+    let s = Ball { c, x, y, z, ridge, turns }
+    let left = x.cross(y).dot(z) < 0.0
+    for i in 0..rows + 1 { for j in 0..around + 1 {
+        let p = ball_at(s, i, j)
+        let lo = if i > 0 { i - 1 } else { 0 }
+        let hi = if i < rows { i + 1 } else { rows }
+        let n = ball_at(s, hi, j).sub(ball_at(s, lo, j)).cross(ball_at(s, i, j + 1).sub(ball_at(s, i, if j > 0 { j - 1 } else { around - 1 }))).normalize_or_zero()
+        if n.length() < 0.5 { n = p.sub(c).normalize_or_zero() }
+        if n.dot(p.sub(c)) < 0.0 { n = n.neg() }
+        for q in [p.x, p.y, p.z, n.x, n.y, n.z, j.to_f32() / around.to_f32() * TAU + i.to_f32() / rows.to_f32() * turns * 0.2, i.to_f32() / rows.to_f32() * 1.6] { v.push(q) }
+        if i < rows && j < around { let k = first + i * (around + 1) + j; for q in (if left { [k, k + 1, k + around + 1, k + 1, k + around + 2, k + around + 1] } else { [k, k + around + 1, k + 1, k + 1, k + around + 1, k + around + 2] }) { t.push(q) } }
+    } }
+}
+
+/// A strand of hair along a path, a little flattened.
+fn folk_strand(mut v: Vec<f32>, mut t: Vec<u32>, pts: Vec<math.Vec3>, rad: Vec<f32>) {
+    let first = (v.len() / 8).to_u32()
+    let n: u32 = 18
+    let far: f32 = 0.0
+    for i in 0..pts.len() {
+        let a = pts[if i > 0 { i - 1 } else { 0 }]
+        let b = pts[if i + 1 < pts.len() { i + 1 } else { i }]
+        let d = b.sub(a).normalize_or_zero()
+        far += b.distance(a) * 0.5
+        let x = vec(1.0, 0.0, 0.0).sub(d.scale(d.x)).normalize_or_zero()
+        let z = d.cross(x)
+        for j in 0..n + 1 {
+            let q = j.to_f32() / n.to_f32() * TAU
+            let m = x.scale(std.f32.cos(q)).add(z.scale(std.f32.sin(q)))
+            let p = pts[i].add(m.scale(rad[i]))
+            for e in [p.x, p.y, p.z, m.x, m.y, m.z, far * 3.0, q / TAU * 1.3] { v.push(e) }
+            if i > 0 && j < n { let k = first + (i.to_u32() - 1) * (n + 1) + j; for e in [k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1] { t.push(e) } }
+        }
+    }
+}
+
+/// The peak of a cap: a curved tongue over the brow.
+fn folk_peak(mut v: Vec<f32>, mut t: Vec<u32>, g: Vec<f32>, long: f32, y0: f32, drop: f32) {
+    let n: u32 = 28
+    let rows: u32 = 7
+    for face in 0..2u32 {
+        let low = face.to_f32() * 0.030
+        let base = (v.len() / 8).to_u32()
+        for i in 0..rows + 1 { for j in 0..n + 1 {
+            let u = j.to_f32() / n.to_f32() * 2.0 - 1.0
+            let d = vec(std.f32.sin(u * 1.10), 0.42, std.f32.cos(u * 1.10)).normalize_or_zero()
+            let root = skull_mid().add(d.scale(skull_at(g, d) + 0.06))
+            let out = long * std.f32.sqrt(std.f32.max(1.0 - u * u, 0.0)) * i.to_f32() / rows.to_f32()
+            let p = vec(root.x, y0 - 0.16 * u * u - drop * out - 0.12 * out * out - low, root.z + out)
+            let nrm = vec(p.x * 0.25, 1.0, 0.25).normalize_or_zero().scale(if face == 0 { 1.0 } else { -1.0 })
+            for q in [p.x, p.y, p.z, nrm.x, nrm.y, nrm.z, 0.0, 2.0] { v.push(q) }
+            if i < rows && j < n { let k = base + i * (n + 1) + j; for q in [k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2] { t.push(q) } }
+        } }
+    }
+}
+
+fn folk_hats(bin: [f32], b: Book, topo: [u32], who: u64) needs { Gl } {
+    let g = skull_of(bin, b, topo, who)
+    for kind in [WRAP, HELMET, CAP, PEAKED, KNOT] {
+        let v: Vec<f32> = []
+        let t: Vec<u32> = []
+        folk_hat(mut v, mut t, g, who, kind)
+        if v.len() > 0 { Gl.mesh(FOLK_M_HAT + who.to_u32() * 8 + kind, v, t) }
+    }
+}
+
+fn folk_hat(mut v: Vec<f32>, mut t: Vec<u32>, g: Vec<f32>, who: u64, kind: u32) {
+    if kind == KNOT {
+        if look_of(who).cut != CUT_TIED { return }
+        let k = knot_of(who)
+        let out = k.sub(skull_mid()).normalize_or_zero()
+        let x = vec(1.0, 0.0, 0.0)
+        let y = out.cross(x).normalize_or_zero()
+        let c = skull_mid().add(out.scale(skull_at(g, out) + (if who == RIVAL { 0.16 } else { 0.12 })))
+        if who == EXPLORER {
+            // A plait of three strands from the back of the head down between the shoulder blades, tied near its end.
+            folk_ball(mut v, mut t, c.add(out.scale(-0.07)), x.scale(0.20), y.scale(0.20), out.scale(0.15), 0.04, 5.0)
+            for k in 0..3u32 {
+                let pts: Vec<math.Vec3> = []
+                let rad: Vec<f32> = []
+                for i in 0..121u32 {
+                    let q = i.to_f32() / 120.0
+                    let a = q * 21.0 + k.to_f32() * 2.0943951
+                    let thin = mix(1.0, 0.62, q) * smooth(-0.12, 0.06, q)
+                    let end = smooth(0.90, 0.915, q)
+                    let wide = mix(0.074 * thin, 0.012 + 0.10 * smooth(0.92, 0.97, q) * smooth(1.06, 0.97, q), end)
+                    pts.push(c.add(vec(wide * std.f32.sin(a), 0.02 - 2.36 * q, -0.02 - 0.12 * q - 0.05 * std.f32.sin(q * 3.1) + 0.55 * wide * std.f32.sin(a * 2.0))))
+                    rad.push(mix(0.074 * thin, 0.030 * smooth(1.01, 0.96, q) + 0.004, end))
+                }
+                folk_strand(mut v, mut t, pts, rad)
+            }
+            let tie = c.add(vec(0.0, 0.02 - 2.36 * 0.905, -0.02 - 0.12 * 0.905 - 0.017))
+            folk_ball(mut v, mut t, tie, x.scale(0.062), vec(0.0, 0.040, 0.0), vec(0.0, 0.0, 0.056), 0.03, 2.0)
+            return
+        }
+        if who == RIVAL { folk_ball(mut v, mut t, c, x.scale(0.24), y.scale(0.24), out.scale(0.22), 0.05, 7.0) } else { folk_ball(mut v, mut t, c, x.scale(0.34), y.scale(0.27), out.scale(0.20), 0.06, 6.0) }
+        return
+    }
+    folk_shell(mut v, mut t, g, kind, if kind == WRAP { vec(0.0, 0.80, -0.60) } else { if kind == HELMET { vec(0.0, 0.985, -0.17) } else { vec(0.0, 0.97, -0.24) } })
+    if kind == HELMET {
+        // It is worn over a band and a pad, so it is a good deal larger than the head.
+        for i in 0..v.len() / 8 { v[i * 8] = v[i * 8] * 1.07; v[i * 8 + 1] = 0.25 + (v[i * 8 + 1] - 0.25) * 1.06; v[i * 8 + 2] = -0.60 + (v[i * 8 + 2] + 0.60) * 1.07 }
+    }
+    if kind == WRAP {
+        // The ends are tied over the brow.
+        let d = vec(0.10, 0.80, 0.60).normalize_or_zero()
+        let c = skull_mid().add(d.scale(skull_at(g, d) + 0.15))
+        folk_ball(mut v, mut t, c, vec(0.0, 0.17, -0.08), d.scale(0.13), vec(0.26, 0.03, 0.0), 0.10, 9.0)
+        folk_ball(mut v, mut t, c.add(vec(0.24, 0.10, -0.06)), vec(-0.06, 0.12, 0.0), d.scale(0.09), vec(0.16, 0.10, -0.03), 0.12, 6.0)
+        folk_ball(mut v, mut t, c.add(vec(-0.25, 0.07, -0.05)), vec(0.05, 0.12, 0.0), d.scale(0.09), vec(-0.17, 0.08, -0.03), 0.12, 6.0)
+    }
+    if kind == CAP { folk_peak(mut v, mut t, g, 0.62, 0.60, 0.30) }
+    if kind == PEAKED { folk_peak(mut v, mut t, g, 0.50, 0.58, 0.62) }
+}
+
+// ---- The head from a distance ----
+
+/// A colour as one number, eight bits each, their square roots.
+fn folk_pack(c: math.Vec3) -> f32 {
+    let r = std.f32.round(std.f32.sqrt(clamp01(c.x)) * 255.0)
+    let g = std.f32.round(std.f32.sqrt(clamp01(c.y)) * 255.0)
+    let b = std.f32.round(std.f32.sqrt(clamp01(c.z)) * 255.0)
+    r + 256.0 * g + 65536.0 * b
+}
+
+/// One person's head and hat as a single small shape with the colours painted on.
+fn folk_far_head(bin: [f32], b: Book, topo: [u32], who: u64, hat: u32) needs { Gl } {
+    let k = look_of(who)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let at = person_at(b, who)
+    let mean = person_at(b, 0)
+    let _ = mean
+    let tone = vec(k.tone[0], k.tone[1], k.tone[2])
+    let root = vec(k.root[0], k.root[1], k.root[2])
+    let hair = vec(k.hair[0], k.hair[1], k.hair[2]).scale(1.25).lerp(vec(0.33, 0.32, 0.31), k.grey * 0.75)
+    let deep = smooth(0.30, 0.16, tone.x)
+    let g = topo[net(topo, LEAN).q..]
+    let new: Vec<u32> = Vec.filled(b.verts, 0)
+    let from: Vec<u64> = []
+    for f in 0..b.counts[0] {
+        let low = true
+        for c in 0..4u64 { let p = get3(bin, at + g[f * 4 + c].to_u64() * 3); if p.y > -2.0 + 1.1 * smooth(-0.1, -1.1, p.z) { low = false } }
+        if low { continue }
+        let q: [u32; 4] = [0, 0, 0, 0]
+        for c in 0..4u64 { let i = g[f * 4 + c].to_u64(); if new[i] == 0 { from.push(i); new[i] = from.len().to_u32() }; q[c] = new[i] - 1 }
+        run_quad(mut t, q[0], q[1], q[2], q[3])
+    }
+    let n: Vec<math.Vec3> = Vec.filled(from.len(), vec(0.0, 0.0, 0.0))
+    for f in 0..t.len() / 3 {
+        let i: [u64; 3] = [t[f * 3].to_u64(), t[f * 3 + 1].to_u64(), t[f * 3 + 2].to_u64()]
+        let m = get3(bin, at + from[i[1]] * 3).sub(get3(bin, at + from[i[0]] * 3)).cross(get3(bin, at + from[i[2]] * 3).sub(get3(bin, at + from[i[0]] * 3)))
+        for j in i { n[j] = n[j].add(m) }
+    }
+    for j in 0..from.len() {
+        let i = from[j]
+        let p = get3(bin, at + i * 3)
+        let m = n[j].normalize_or_zero()
+        let lips = bin[b.maps + i]
+        let ears = bin[b.maps + 2 * b.verts + i]
+        let c = tone
+        let ax = p.x.abs()
+        c = c.lerp(vec(k.lip[0], k.lip[1], k.lip[2]), smooth(0.3, 0.7, lips) * k.lip[3])
+        // Sockets, and the brows over them.
+        c = c.scale(1.0 - 0.25 * smooth(0.26, 0.10, std.f32.sqrt((ax - 0.315) * (ax - 0.315) + p.y * p.y)) * smooth(-0.6, 0.0, p.z))
+        let u = along_brow(ax)
+        if u > -0.05 && u < 1.05 && p.z > -0.15 { c = c.lerp(root.lerp(hair, 0.5), smooth(0.085, 0.035, (p.y - arch(u)).abs()) * mix(0.45, 0.85, k.age[1])) }
+        if k.beard[2] > 0.0 { let chin = mix(1.0, smooth(0.40, 0.26, ax + 0.10 * smooth(-0.9, -0.5, p.y)), k.beard[3]); c = c.lerp(if k.beard[1] > 0.1 { hair } else { root }, clamp01(bearded(p) * std.f32.max(k.beard[2], if k.beard[1] > 0.1 { 0.95 } else { 0.0 }) * chin * (1.0 - lips))) }
+        let grown = if hat == HELMET || hat == PEAKED || hat == CAP || hat == WRAP { smooth(0.0, 0.10, above_line(p, k)) * 0.8 } else { smooth(-0.01, 0.10, above_line(p, k)) }
+        grown = grown * smooth(k.crown + 0.16, k.crown - 0.10, p.y + 0.10 * p.z) * (1.0 - smooth(0.25, 0.4, ears))
+        c = c.lerp(hair, grown * (if k.cut == CUT_BUZZ { 0.70 } else { 0.95 }))
+        let top = smooth(0.2, 0.9, p.y)
+        let thick: f32 = match k.cut { 0 => mix(0.06, 0.17, top), 1 => 0.04, 2 => mix(0.06, 0.10, top), _ => 0.07 }
+        if hat != BARE { thick = 0.02 }
+        let o = p.add(m.scale(thick * grown))
+        if k.beard[1] > 0.1 { let long = smooth(-0.62, -1.0, p.y) * smooth(0.45, 0.2, ax) * smooth(-0.5, 0.0, p.z); o = o.add(vec(0.0, -0.22 * long, 0.10 * long)) }
+        for x in [o.x, o.y, o.z, m.x, m.y, m.z, folk_pack(c), grown] { v.push(x) }
+    }
+    for side in 0..2u64 {
+        let e = globe(bin, b, who, side)
+        let first = v.len() / 8
+        folk_ball(mut v, mut t, e.c, vec(e.r, 0.0, 0.0), vec(0.0, e.r, 0.0), vec(0.0, 0.0, e.r), 0.0, 0.0)
+        for i in first..v.len() / 8 { let z = v[i * 8 + 5]; v[i * 8 + 6] = folk_pack(if z > 0.88 { vec(0.018, 0.012, 0.010) } else { vec(0.36, 0.34, 0.33) }); v[i * 8 + 7] = 0.0 }
+    }
+    let shell = skull_of(bin, b, topo, who)
+    for piece in folk_pieces(who, hat) {
+        let first = v.len() / 8
+        folk_hat(mut v, mut t, shell, who, piece)
+        let c = if piece == KNOT { hair } else { if piece == WRAP { vec(0.45, 0.135, 0.035) } else { if piece == PEAKED { vec(0.016, 0.022, 0.042) } else { vec(0.330, 0.250, 0.155) } } }
+        for i in first..v.len() / 8 {
+            let d = c
+            if piece == WRAP { let w = std.f32.fract(v[i * 8 + 7] * 1.6 + 0.35 * std.f32.sin(v[i * 8 + 6])); if w > 0.86 || w < 0.10 { d = vec(0.020, 0.105, 0.130) } else if (w - 0.5).abs() < 0.10 { d = vec(0.70, 0.45, 0.10) } }
+            v[i * 8 + 6] = folk_pack(d)
+            v[i * 8 + 7] = 0.75
+        }
+    }
+    Gl.mesh(FOLK_M_FAR + who.to_u32() * 8 + hat, v, t)
+}

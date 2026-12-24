@@ -115,7 +115,7 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                 if at >= FUR_MAX { break }
                 let s = seed.wrapping_mul(31u32).wrapping_add((i * 9 + 1).to_u32())
                 let r: [f32; 6] = [rand(s), rand(s + 1u32), rand(s + 2u32), rand(s + 3u32), rand(s + 4u32), rand(s + 5u32)]
-                let o = SEEDS + (who * FUR_MAX + at) * SEED
+                let o = seeds(who) + at * SEED
                 mem[o] = f.to_f32()
                 mem[o + 1] = r[0]
                 mem[o + 2] = r[1]
@@ -198,6 +198,9 @@ fn write_fibre(mut mem: [f32], o: u64, root: math.Vec3, len: f32, dir: math.Vec3
     mem[o + 11] = r
 }
 
+/// How many lashes a person has: women and children more, men fewer.
+fn lashes(who: u64) -> f32 { match who { 0 => 1.0, 5 => 0.85, 7 => 0.36, 8 => 0.80, 13 => 0.75, 10 => 0.90, 1 => 0.62, _ => 0.50 } }
+
 /// Stands every short fibre on the moving face, then sets the lashes along the lids. Returns how
 /// many fibres there are.
 pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
@@ -206,7 +209,7 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
     let laid = clamp01(a.wet)
     for kind in 0..4u64 { total += mem[note(a.who, kind) + 1].to_u64() }
     for i in 0..total {
-        let s = SEEDS + (a.who * FUR_MAX + i) * SEED
+        let s = seeds(a.who) + i * SEED
         let f = mem[s].to_u64()
         let u = mem[s + 1]
         let v = mem[s + 2]
@@ -247,7 +250,7 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
             let fan = out / 0.135
             if fan < -0.93 { continue }
             let upper = mid.y > -0.012 - 0.022 * fan
-            let many = r0.distance(r1) * (if upper { 190.0 } else { 62.0 }) * (if a.who == 0 { 1.0 } else { 0.62 })
+            let many = r0.distance(r1) * (if upper { 190.0 } else { 62.0 }) * lashes(a.who)
             let seed = ((side * 64 + i) * 997).to_u32()
             let n_ = (many + rand(seed)).to_u64()
             for j in 0..n_ {
@@ -261,8 +264,8 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
                 let across = swing(a, vec(wide * 0.60 + (rand(s + 2u32) - 0.5) * 0.26, up * (if upper { 0.10 } else { 0.45 }), 0.75), 1.0)
                 let dir = away.normalize_or_zero().scale(0.55).add(across).normalize_or_zero()
                 let bend = swing(a, vec(wide * 0.14, up * (if upper { 0.66 } else { 0.25 }), 0.0), 1.0)
-                let size = (if upper { 0.088 } else { 0.036 }) * (0.50 + 0.60 * rand(s + 3u32)) * (0.62 + 0.38 * smooth(-1.0, 0.5, fan)) * (if a.who == 0 { 1.0 } else { 0.72 })
-                write_fibre(mut mem, FUR + at * 12, root, size, dir, if upper { 0.0040 } else { 0.0024 }, bend, 0.5 + rand(s + 4u32) * 0.5)
+                let size = (if upper { 0.088 } else { 0.036 }) * (0.50 + 0.60 * rand(s + 3u32)) * (0.62 + 0.38 * smooth(-1.0, 0.5, fan)) * (if a.who < 2 { if a.who == 0 { 1.0 } else { 0.72 } } else { mix(0.20, 0.86, lashes(a.who)) })
+                write_fibre(mut mem, FUR + at * 12, root, size, dir, (if upper { 0.0040 } else { 0.0024 }) * (if a.who < 2 { 1.0 } else { 0.78 }), bend, 0.5 + rand(s + 4u32) * 0.5)
                 at += 1
             }
         }

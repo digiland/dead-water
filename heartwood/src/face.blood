@@ -27,7 +27,7 @@ pub fn read_book(bin: [f32]) -> Book {
     let lids = rest + verts * 3
     let right = lids + 1 + bin[lids].to_u64()
     let people = right + 1 + bin[right].to_u64()
-    Book { verts, moves: bin[1].to_u64(), counts, faces: 7, maps, rest, lids, people, flex: people + 2 * (verts * 3 + 8) }
+    Book { verts, moves: bin[1].to_u64(), counts, faces: 7, maps, rest, lids, people, flex: people + (2 + bin[6].to_u64()) * (verts * 3 + 8) }
 }
 
 /// Where one person's shape starts. Their eyes follow it: centre and radius, left then right.

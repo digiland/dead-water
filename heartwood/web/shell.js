@@ -103,7 +103,7 @@ export async function open(canvas, wasm, people, extra = []) {
   };
   ex = (await WebAssembly.instantiate(wasm, { env })).instance.exports; mem = ex.memory; ex.__wasm_call_ctors?.();
   const room = n => { const p = ex.blood_alloc(n * 4, 16) >>> 0; f32(p, n).fill(0); return [p, n]; };
-  const bin = room(people.byteLength / 4), topo = room(1200000), work = room(7000000), all = [...bin, ...topo, ...work];
+  const bin = room(people.byteLength / 4), topo = room(1200000), work = room(14900000), all = [...bin, ...topo, ...work];
   f32(...bin).set(new Float32Array(people));
   ex.wood_start(...all);
   // Each outdoor scene has its own data file, if it needs one, and six million numbers to work in.
@@ -114,13 +114,19 @@ export async function open(canvas, wasm, people, extra = []) {
   let nin; const ninja = () => nin ??= [extra[2], null, extra[5], extra[6]].flatMap(b => { if (!b) return room(5700000); const data = room(b.byteLength / 4); f32(...data).set(new Float32Array(b)); return data; });
   // Each trailer has numbers of its own to work in, and may draw people from any of the files.
   const worlds = {}, files = {}, file = k => files[k] ??= (() => { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); return data; })();
-  const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6)].flat();
+  const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6), file(7)].flat();
+  // The hunters' trailer goes back to places the first film has been: which shot, and which moment of it falls at `t`.
+  // The frogs move at their real speed, and the boot goes in at the first second.
+  const ease = x => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
+  const again = { 700: [20, t => t], 708: [11, t => 2.5 * t - 4.6], 710: [21, t => t + 1], 711: [31, t => t], 712: [32, t => t - .25 * ease(t)], 713: [33, t => t + .12] };
+  // Three more keep the first film's places, with new acting: 706 the two walking, 709 and 714 her face.
+  const face = shot => shot === 709 || shot === 714;
   const film = {
     gl, errors, ex, all, skip, scenes, f32,
     resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
     length, pick,
-    sub(shot, t, frame, i, n) { if (shot >= 300) ex.wood_world(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...world(shot / 100 | 0)); else if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { if (i === 0 && shot < 9) ex.wood_plate(shot, t, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },
-    develop(shot, t, frame) { ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
+    sub(shot, t, frame, i, n) { if (again[shot]) { const s = i / n * .5 / 24; return film.sub(again[shot][0], again[shot][1](t + s) - s, frame, i, n); } if (shot >= 300 && shot !== 706 && !face(shot)) ex.wood_world(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...world(shot / 100 | 0)); else if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50 || shot === 706) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { if (i === 0 && (shot < 9 || shot > 700)) ex.wood_plate(shot, t, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },
+    develop(shot, t, frame) { if (again[shot]) return film.develop(again[shot][0], again[shot][1](t), frame); ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
     time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 1, 2); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
     frame(shot, t, n) { const f = Math.round(t * 24); for (let i = 0; i < n; i++) film.sub(shot, t, f, i, n); film.develop(shot, t, f); },
   };

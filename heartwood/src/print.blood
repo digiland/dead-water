@@ -1,0 +1,142 @@
+namespace wood
+
+// One hoofprint in the mud of the path, as long as a forearm, filling with rain. The mud is a height that a ray is walked
+// down to; the water is a level laid over it that rises, with a ring for each drop that lands.
+
+const PRINT_P: u32 = 2528
+/// Drops: where each lands and when. Two in three are the ones that are heard.
+const PRINT_DROPS: u64 = 24
+
+const PRINT_FS: str = r#"
+in vec2 uv; out vec4 o; uniform mat4 uInv; uniform vec4 uDropV[24]; uniform vec4 uLevel;
+float down(float a,float b,float x){ float t=clamp((a-x)/(a-b),0.,1.); return t*t*(3.-2.*t); }
+float smin_(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
+// How far outside one half of the hoof a point is: a long bean, pointed at the toe.
+float half_(vec2 p,float s){ p.x=p.x*s-.030-.010*smoothstep(-.10,.13,-p.y)*0.; float y=p.y; float mid=.004+.020*smoothstep(-.02,.135,y)*-1.; float wide=.034*sqrt(max(1.-pow(abs((y+.012)/.135),2.6),0.))*(1.-.38*smoothstep(-.02,.135,y)); return max(abs(p.x-mid)-wide,abs(y+.012)-.135); }
+float claws(vec2 p){ return min(half_(p,1.),half_(p,-1.)); }
+float mud(vec2 p,float l){
+  vec4 a=textureLod(uNoise,vec3(p*.9,.31),l),b=textureLod(uNoise,vec3(p*3.7,.67),l+.6),c=textureLod(uNoise,vec3(p*13.,.13),l+1.); float h=(a.r-.5)*.050+(b.r-.5)*.017+(c.g-.5)*.0050;
+  vec2 q=p+(b.rg-.5)*.012; float d=claws(q); float dew=min(length((q-vec2(.052,-.205))*vec2(1.,.75)),length((q-vec2(-.050,-.212))*vec2(1.,.75)))-.017;
+  // Mud pushed up round the edge and squeezed between the toes, then the wall, then a floor that is deepest at the points.
+  h+=.020*exp(-pow(max(d,0.)/.026,1.)*1.)*(.6+.8*b.r)+.010*exp(-abs(dew)/.016); float in_=down(.004,-.013,d); h=mix(h,-.046-.020*smoothstep(-.05,.12,p.y)+(c.g-.5)*.004+(b.r-.5)*.006,in_); h=mix(h,-.030,down(.003,-.010,dew)); return h;
+}
+void main(){
+  vec4 f=uInv*vec4(uv*2.-1.,1.,1.); vec3 rd=normalize(f.xyz/f.w-uEye); vec3 V=-rd; float t=(uEye.y-.050)/max(-rd.y,.02),px=.0009*length(uEye); vec3 p=uEye+rd*t; float lev=uLevel.x;
+  float s=.012,l=clamp(log2(max(t*px*9.,1e-4))+3.,0.,5.); bool hit=false; float t0=t;
+  for(int i=0;i<56;i++){ p=uEye+rd*t; float g=p.y-mud(p.xz,l*.5); if(g<.0006) break; t0=t; t+=max(g*.55,.0010); }
+  float a=t0,b_=t; for(int i=0;i<6;i++){ float m=(a+b_)*.5; vec3 q=uEye+rd*m; if(q.y<mud(q.xz,l*.5)) b_=m; else a=m; } t=b_; p=uEye+rd*t;
+  float e=max(.0012,t*px*1.4); vec3 N=normalize(vec3(mud(p.xz-vec2(e,0.),l*.5)-mud(p.xz+vec2(e,0.),l*.5),2.*e,mud(p.xz-vec2(0.,e),l*.5)-mud(p.xz+vec2(0.,e),l*.5)));
+  float open=0.; for(int i=1;i<5;i++){ float r=.012*float(i*i)*.45+.006; vec2 d1=vec2(cos(float(i)*2.4),sin(float(i)*2.4))*r; open+=clamp((mud(p.xz+d1,2.)-p.y)/r,0.,1.5)+clamp((mud(p.xz-d1,2.)-p.y)/r,0.,1.5); } float ao=1./(1.+open*.42);
+  float sh=1.; { float q=.006; for(int i=0;i<9;i++){ vec3 k=p+uKey*q; sh=min(sh,clamp(.5+(k.y-mud(k.xz,1.))/(q*.16),0.,1.)); q*=1.45; } }
+  vec4 n1=textureLod(uNoise,vec3(p.xz*2.3,.4),l),n2=textureLod(uNoise,vec3(p.xz*17.,.2),l+1.); vec3 c=mix(vec3(.052,.034,.021),vec3(.115,.078,.048),n1.r*.7+n2.g*.4-.1); float ro=mix(.24,.52,n1.g); c=mix(c,vec3(.030,.036,.014),smoothstep(.60,.74,n1.b)*.5*smoothstep(.2,.6,length(p.xz)));
+  vec3 col=surface(p,N,V,c,ro,.040,vec3(0.),ao,sh);
+  float wet_t=(uEye.y-lev)/max(-rd.y,.02);
+  if(wet_t<t){
+    // Under water: the floor browner and dimmer with depth; above, the sky and the trees upside down.
+    vec3 w=uEye+rd*wet_t; vec2 g=vec2(0.); for(int i=0;i<24;i++){ vec4 d=uDropV[i]; float age=d.z; if(age<=0.||age>1.6) continue; vec2 k=w.xz-d.xy; float r=length(k)+1e-4,front=.16*age,x=r-front; float amp=.55*d.w*exp(-age*2.6)*exp(-x*x/(.00035+.0010*age))/(1.+r*7.); g+=k/r*amp*cos(x*330.); }
+    vec4 rp=textureLod(uNoise,vec3(w.xz*2.2,uTime*.05),0.); g+=(rp.rg-.5)*.030; vec3 W=normalize(vec3(-g.x,1.,-g.y)); float deep=max(lev-p.y,0.)/max(-refract(rd,W,.75).y,.3); vec3 murk=vec3(.060,.043,.026)*(around(vec3(0.,1.,0.),1.)*1.1+uKeyCol*.10); vec3 low=mix(murk,col*.80,exp(-deep*34.));
+    vec3 R=reflect(rd,W); R.y=abs(R.y); float fr=.02+.98*pow(1.-clamp(dot(V,W),0.,1.),5.); vec3 sky=envM(R,1.0)*1.35; vec3 H=normalize(uKey+V); sky+=uKeyCol*min(ggx(max(dot(W,H),0.),.004),120.)*.05; float edge=smoothstep(0.,.0035,lev-p.y); col=mix(col,mix(low,sky,clamp(fr*1.5+.05,0.,1.)),edge); col+=vec3(.10,.12,.12)*(1.-edge)*smoothstep(-.001,.001,lev-p.y)*.25;
+  }
+  o=vec4(air(col,p),1.);
+}
+"#
+
+/// When the drops that are heard land in the print, and where the others do.
+fn print_drop(i: u64) -> [f32; 4] {
+    let s = (i * 13 + 5).to_u32()
+    if i < 9 {
+        let sg: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        return [sg * (0.020 + 0.026 * rand(s)), -0.10 + 0.17 * rand(s + 1), 0.40 + 0.50 * i.to_f32(), 1.0]
+    }
+    [0.9 * (rand(s) - 0.5), 0.9 * (rand(s + 1) - 0.5), 5.0 * rand(s + 2), 0.45]
+}
+
+/// A drop's fall, its crown and the bead thrown up after, as beads of water.
+fn print_beads(t: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let lev = print_level(t)
+    for i in 0..PRINT_DROPS {
+        let d = print_drop(i)
+        let e = t - d[2]
+        let ground = if i < 9 { lev } else { 0.004 }
+        if e < 0.0 && e > -0.16 {
+            let y = ground - e * 7.2
+            place(mut out, math.Mat4.from_translation(vec(d[0] - e * 0.25, y, d[1])).mul(math.Mat4.from_scale(vec(0.0021, 0.0075, 0.0021))))
+        }
+        if e >= 0.0 && e < 0.34 && d[3] > 0.2 {
+            for k in 0..11u32 {
+                let s = (i * 41).to_u32() + k * 7
+                let a = (k.to_f32() + 0.7 * rand(s)) / 11.0 * TAU
+                let v = 0.20 + 0.22 * rand(s + 1)
+                let up = 0.75 + 0.55 * rand(s + 2)
+                let y = ground + up * e - 4.9 * e * e
+                if y < ground { continue }
+                let r = 0.0010 + 0.0011 * rand(s + 3)
+                place(mut out, math.Mat4.from_translation(vec(d[0] + std.f32.cos(a) * (0.004 + v * e), y, d[1] + std.f32.sin(a) * (0.004 + v * e))).mul(math.Mat4.from_scale(math.Vec3.splat(r))))
+            }
+            let y = ground + 0.95 * (e - 0.06) - 4.9 * (e - 0.06) * (e - 0.06)
+            if i < 9 && e > 0.06 && y > ground { place(mut out, math.Mat4.from_translation(vec(d[0], y, d[1])).mul(math.Mat4.from_scale(math.Vec3.splat(0.0030)))) }
+        }
+    }
+    out
+}
+
+/// The water's height. It gathers in the points first.
+fn print_level(t: f32) -> f32 { -0.056 + 0.0305 * smooth(-0.6, 5.6, t) }
+
+fn print_set(t: f32) -> RunTake {
+    let k = smooth(0.0, 5.0, t)
+    // A tremor from far off runs through the ground at the start.
+    let jolt = std.f32.exp(0.0 - std.f32.max(t - 0.05, 0.0) * 6.0) * (if t > 0.05 { 1.0 } else { 0.0 }) * std.f32.sin((t - 0.05) * 60.0)
+    let eye = vec(mix(0.20, 0.12, k), mix(0.50, 0.43, k) + 0.003 * jolt, mix(-0.62, -0.55, k)).add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.004))
+    RunTake {
+        steps: [], man: false, time: t, eye, aim: vec(0.0, -0.02, mix(0.025, 0.0, k)), fov: 27.0, lens: 0.012, focus: eye.distance(vec(0.0, -0.02, -0.02)), bare: true, wet: 1.0,
+        key: vec(-0.52, 0.42, 0.74).normalize_or_zero(), key_col: vec(3.6, 3.7, 3.5), rim_col: vec(0.0, 0.0, 0.0), fill: 0.10, air: [0.02, 0.1, 6.0, 1.0], air_col: [0.16, 0.20, 0.19, 0.0], wood: [0.62, 2.0, 0.6, 0.0], lit_at: vec(0.0, 0.0, 0.0), lit_wide: 0.8,
+    }
+}
+
+fn print_meet(x: Expose, mut own: [f32]) needs { Gl, Skin } {
+    if own[STAG_HAS_DEER] == 0.0 { own[STAG_HAS_DEER] = 1.0; deer_ready(mut own) }
+    let m = print_set(x.t)
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    let c = run_camera(m, x, m.lens)
+    let light = stag_light(m)
+    stag_shadows(m, light, own)
+    if x.sub == 0 { stag_far(m, x, light, jit, own) }
+    Gl.bind(R_SCENE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 1.0)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(PRINT_P)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set_mat("uInv", c.vp.try_inverse() ?? c.vp)
+    set("uLevel", [print_level(x.t), 0.0, 0.0, 0.0])
+    let d: Vec<f32> = []
+    for i in 0..PRINT_DROPS { let k = print_drop(i); for v in [k[0], k[1], x.t - k[2], k[3]] { d.push(v) } }
+    // Everything on the water shivers once as the first far step lands.
+    d[92] = 0.3
+    d[93] = 0.5
+    d[94] = x.t - 0.05
+    d[95] = 1.6
+    set("uDropV", d)
+    Gl.fill()
+    // What lies in the mud: leaves, which show how large the print is. Then the drops.
+    Gl.state(1, OPAQUE)
+    Gl.use_program(RUN_P_PLANT)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set("uSway", [0.0, 0.0, 0.0, 0.0])
+    set("uKind", [1.0, 0.0, 0.0, 0.0])
+    let leaves: Vec<f32> = []
+    for i in 0..9u32 {
+        let a = 0.6 + i.to_f32() * 2.39996
+        let r = 0.20 + 0.034 * i.to_f32()
+        place(mut leaves, math.Mat4.from_translation(vec(std.f32.cos(a) * r, 0.022, std.f32.sin(a) * r + 0.02)).mul(math.Mat4.from_rotation_y(rand(i * 9) * TAU)).mul(math.Mat4.from_rotation_x(0.35 * (rand(i * 9 + 1) - 0.5))).mul(math.Mat4.from_scale(math.Vec3.splat(0.045 + 0.030 * rand(i * 9 + 2)))))
+    }
+    Gl.draw(RUN_M_KIND + RUN_K_LITTER.to_u32(), leaves)
+    let beads = print_beads(x.t)
+    if beads.len() > 0 {
+        Gl.use_program(2506)
+        run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+        Gl.draw(DEER_M_DROP, beads)
+    }
+}

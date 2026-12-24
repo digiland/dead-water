@@ -1,0 +1,516 @@
+namespace wood
+
+// The hunters' trailer, "Heartwood". Two of them practise outside their cabin, go after the last great stag of the
+// forest, find it, and lower their bows. Shots that show a place the first film already has are sent there by
+// the page; everything else is drawn here.
+
+const STAG_P_MIST: u32 = 2510
+const STAG_P_LAY: u32 = 2511
+const STAG_R_MIST: u32 = 3700
+const STAG_R_SEEN: u32 = 3701
+
+/// The world's `own` numbers tell what has been made already.
+const STAG_HAS_WOOD: u64 = 2699990
+const STAG_HAS_DEER: u64 = 2699991
+const STAG_SIZE: u64 = 2699992
+const STAG_HAS_PAIR: u64 = 2699993
+
+/// Mist that lies on the ground, thicker further in, drifting; the strong light shines into it. Colour is what the mist
+/// adds, alpha is how much of the picture comes through it.
+const STAG_FS_MIST: str = r#"
+in vec2 uv; out vec4 o; uniform mat4 uInv; uniform sampler2D uDepth; uniform vec4 uFog,uFogAt,uFogCol;
+void main(){
+  vec4 a=uInv*vec4(uv*2.-1.,-1.,1.); float z=textureLod(uDepth,uv,0.).r; vec4 b=uInv*vec4(uv*2.-1.,min(z,.99995)*2.-1.,1.); vec3 A=a.xyz/a.w,d=b.xyz/b.w-A; float l=length(d); d/=max(l,1e-5); l=min(l,uFogAt.w);
+  float r=fract(hash(gl_FragCoord.xy)+uJit),T=1.,g=max(dot(d,uKey),0.); vec3 S=vec3(0.); vec3 lit=uKeyCol*(.030+.055*g*g+.20*pow(g,8.)); vec3 amb=uFogCol.rgb; const int N=12;
+  for(int i=0;i<N;i++){
+    // Steps grow with distance.
+    float u0=float(i)/float(N),u1=float(i+1)/float(N),t0=l*u0*u0,t1=l*u1*u1,t=mix(t0,t1,r); vec3 p=A+d*t; float deep=smoothstep(uFogAt.x,uFogAt.y,p.z);
+    vec3 q=p*vec3(1.,1.6,1.)+vec3(uTime*.10,-uTime*.02,-uTime*.16); float n=nl(q*.050,0.).r*.6+nl(q*.131+.4,0.).r*.4; float bank=smoothstep(.34,.66,n+.10*deep);
+    float h=exp(-max(p.y,0.)*uFog.y)+uFog.w*deep; float den=uFog.x*h*mix(.12,1.,deep)*mix(uFog.z,1.5,bank); float k=exp(-den*(t1-t0));
+    vec3 s=(uSM*vec4(p,1.)).xyz*.5+.5; float sh=1.; if(s.x>0.&&s.y>0.&&s.x<1.&&s.y<1.&&s.z<1.) sh=textureLod(uShade,vec3(s.xy,s.z-.002),0.); sh*=mix(.35,1.,holes(p));
+    S+=T*(1.-k)*(amb+lit*sh); T*=k;
+  }
+  o=vec4(S,T);
+}
+"#
+const STAG_FS_LAY: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex,uDepth,uCopy; uniform mat4 uInv;
+float away(vec2 q){ vec4 b=uInv*vec4(q*2.-1.,min(textureLod(uDepth,q,0.).r,.99995)*2.-1.,1.),a=uInv*vec4(q*2.-1.,-1.,1.); return distance(b.xyz/b.w,a.xyz/a.w); }
+// The mist is worked out at half size; only what reached the same distance counts, so nothing near wears a pale edge.
+void main(){ float l=away(uv); vec2 n=vec2(textureSize(uTex,0)),q=uv*n-.5,i=floor(q),f=q-i; vec4 c=vec4(0.); float w=0.; for(int y=0;y<2;y++) for(int x=0;x<2;x++){ vec2 k=vec2(x,y),p=(i+k+.5)/n; float e=away(p),v=(.02+mix(1.-f.x,f.x,k.x)*mix(1.-f.y,f.y,k.y))/(1e-3+pow(abs(e-l)/max(l,.05),2.)); c+=texelFetch(uTex,ivec2(clamp(i+k,vec2(0.),n-1.)),0)*v; w+=v; } c/=w; o=vec4(textureLod(uCopy,uv,0.).rgb*c.a+c.rgb,1.); }
+"#
+
+/// The mist over a shot: thickness, how fast it thins going up, how clear its gaps are, how high it stands where it is
+/// deep; then between which distances along the path it deepens, and its own colour.
+struct StagFog { dense: f32 = 0.0, thin: f32 = 0.5, gaps: f32 = 0.35, high: f32 = 0.3, from: f32 = 30.0, to: f32 = 37.0, reach: f32 = 40.0, col: math.Vec3 = math.Vec3.new(0.20, 0.235, 0.225) }
+
+fn stag_fog(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, f: StagFog) needs { Gl } {
+    if f.dense <= 0.0 { return }
+    Gl.bind(STAG_R_MIST)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(STAG_P_MIST)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    tex("uDepth", 3, R_SCENE + DEPTH)
+    set_mat("uInv", c.vp.try_inverse() ?? c.vp)
+    set("uFog", [f.dense, f.thin, f.gaps, f.high])
+    set("uFogAt", [f.from, f.to, 0.0, f.reach])
+    set("uFogCol", [f.col.x, f.col.y, f.col.z, 0.0])
+    Gl.fill()
+    Gl.bind(RUN_R_COPY)
+    Gl.use_program(STAG_P_LAY)
+    tex("uTex", 2, STAG_R_MIST)
+    tex("uDepth", 3, R_SCENE + DEPTH)
+    tex("uCopy", 4, R_SCENE)
+    set_mat("uInv", c.vp.try_inverse() ?? c.vp)
+    Gl.fill()
+    Gl.bind(R_SCENE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, RUN_R_COPY)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+}
+
+// ---- The stag's shots ----
+
+/// Where it comes to a stand, which way it faces there, and the stride it halts at.
+const STAG_X: f32 = 0.35
+const STAG_Z: f32 = 31.4
+const STAG_YAW: f32 = 3.62
+const STAG_HALT: f32 = 1.60
+
+/// Which stride it is in: its forefeet come down at 0.9, 2.65, 4.4 and 6.15 seconds, and it halts on the last.
+fn stag_stride(t: f32) -> f32 { (t - 0.9 - smooth_sum(6.0, 7.0, t)) / 3.5 }
+
+/// A slow breath in and out, begun at `at`.
+fn stag_lungs(t: f32, at: f32, long: f32) -> f32 { smooth(at, at + long * 0.42, t) - smooth(at + long * 0.42, at + long, t) }
+
+fn stag_mood(shot: u32, t: f32) -> DeerMood {
+    if shot == 715 {
+        let s = stag_stride(t)
+        let back = (STAG_HALT - s) * DEER_STEP * DEER_BIG
+        let up = smooth(4.9, 6.9, t)
+        let turn = smooth(5.3, 7.2, t)
+        let flick = std.f32.exp(0.0 - std.f32.pow((t - 3.15) / 0.075, 2.0)) - 0.5 * std.f32.exp(0.0 - std.f32.pow((t - 3.36) / 0.08, 2.0))
+        return DeerMood {
+            x: STAG_X - std.f32.sin(STAG_YAW) * back, z: STAG_Z - std.f32.cos(STAG_YAW) * back, yaw: STAG_YAW, stride: s, halt: STAG_HALT, time: t,
+            neck: [mix(0.05 * std.f32.sin(t * 0.9), -0.26, turn), mix(-0.20, 0.10, up)], head: [mix(0.0, -0.24, turn), mix(-0.04, -0.16, up), 0.05 * std.f32.sin(t * 0.8) * (1.0 - turn)],
+            ear: [mix(0.25, -0.12, turn) + 0.10 * std.f32.sin(t * 1.7), mix(0.32, -0.05, smooth(5.6, 6.2, t)) + 0.65 * flick], blink: std.f32.max(stag_blink(t, 2.2), stag_blink(t, 7.35)),
+            breath: stag_lungs(t, 0.2, 2.4) + stag_lungs(t, 3.2, 2.4) + 1.2 * (smooth(4.9, 5.6, t) - smooth(5.6, 7.1, t)) - 0.2, tail: 0.10 * std.f32.sin(t * 2.1) * smooth(0.0, 1.0, std.f32.sin(t * 0.7)),
+        }
+    }
+    if shot == 717 {
+        // Its near eye has already found her. The head comes round a hand's width, sinks a little, and rests.
+        let k = smooth(-0.2, 1.9, t)
+        let nod = smooth(1.7, 3.6, t)
+        let flick = std.f32.exp(0.0 - std.f32.pow((t - 1.05) / 0.07, 2.0)) - 0.4 * std.f32.exp(0.0 - std.f32.pow((t - 1.24) / 0.08, 2.0))
+        return DeerMood {
+            x: STAG_X, z: STAG_Z, yaw: STAG_YAW, stride: STAG_HALT, halt: STAG_HALT, time: t, neck: [mix(-0.20, -0.08, k) + 0.010 * std.f32.sin(t * 0.8), mix(0.10, 0.03, nod)], head: [mix(-0.20, -0.02, k), mix(-0.10, -0.24, nod), 0.03 * std.f32.sin(t * 0.7)],
+            ear: [-0.05 + 0.5 * flick, -0.15 + 0.06 * std.f32.sin(t * 1.9)], blink: stag_blink(t, 1.62), look: [mix(-0.10, 0.16, smooth(0.30, 0.42, t)), 0.02 * std.f32.sin(t * 1.1)],
+            breath: smooth(pace(717, 0.2), pace(717, 1.4), t) - 1.3 * smooth(pace(717, 3.6), pace(717, 5.5), t),
+        }
+    }
+    let b = DeerMood { x: STAG_X, z: STAG_Z, yaw: STAG_YAW, stride: STAG_HALT, halt: STAG_HALT, time: t, neck: [-0.26, 0.10], head: [-0.24, -0.16, 0.0], ear: [-0.12, -0.05], breath: 0.6 * std.f32.sin(t * 1.5) }
+    if shot >= 790 { return DeerMood { x: 0.0, z: STAG_Z, yaw: 0.0, stride: t * 0.5, halt: 0.0, neck: [0.0, 0.0], head: [0.0, 0.0, 0.0], ..b } }
+    b
+}
+
+fn stag_blink(t: f32, at: f32) -> f32 { smooth(at, at + 0.11, t) - smooth(at + 0.15, at + 0.42, t) }
+
+/// Where the eye on her side is.
+fn stag_eye(shot: u32, t: f32) -> math.Vec3 { deer_pose(stag_mood(shot, t))[B_HEAD].mul(deer_head0()).transform_point3(vec(0.0 - DEER_EYE[0], DEER_EYE[1], DEER_EYE[2])) }
+
+/// What that eye sees: the two of them before the forest. The picture is taken with a long lens and laid wide over
+/// the eye, so that she can be made out in it.
+fn stag_view(shot: u32, t: f32) -> RunTake {
+    let eye = stag_eye(shot, t)
+    let aim = vec(0.42, 1.30, 22.4)
+    RunTake { eye: eye.add(aim.sub(eye).normalize_or_zero().scale(0.5)), aim, fov: 15.0, lens: 0.0, focus: 9.0, split: 12.5, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 2.6, clear: 4.5, key_col: vec(9.0, 8.8, 8.0), fill: 0.9, ..stag_set(718, t) }
+}
+
+/// The camera, light and air of a shot in the clearing.
+fn stag_set(shot: u32, t: f32) -> RunTake {
+    let base = RunTake {
+        steps: [], man: false, time: t, eye: vec(0.0, 1.2, 22.0), aim: vec(0.0, 2.0, 31.0), fov: 28.0, lens: 0.012, focus: 9.0,
+        key: vec(0.62, 0.62, 0.56).normalize_or_zero(), key_col: vec(5.6, 5.3, 4.5), rim: vec(-0.70, 0.45, 0.62).normalize_or_zero(), rim_col: vec(1.5, 1.8, 1.9), fill: 0.42, wet: 0.92,
+        air: [0.030, 0.06, 5.0, 1.0], air_col: [0.21, 0.255, 0.245, 0.55], wood: [0.62, 2.2, 0.55, 0.0], beam: [0.0, 24.0], split: 16.0, soft: 0.030, lit_at: vec(0.4, 1.7, 31.6), lit_wide: 4.2,
+    }
+    if shot == 715 {
+        let k = smooth(0.0, 7.6, t)
+        let eye = vec(mix(-0.75, -0.55, k), mix(0.62, 1.05, k), mix(21.4, 22.6, k)).add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.014))
+        let aim = vec(mix(0.40, -0.10, k), mix(2.15, 2.86, k), 32.0).add(vec(drift(t, 4.0), drift(t, 6.0), 0.0).scale(0.012))
+        return RunTake { eye, aim: aim.sub(vec(0.0, 0.10 * k, 0.0)), fov: 37.0, lens: 0.016, focus: eye.distance(vec(0.4, 2.0, mix(33.0, 31.0, k))), clear: 3.8, ..base }
+    }
+    // The very place it stood, seen from where the camera had come to.
+    if shot == 719 { return RunTake { time: t, eye: stag_set(715, 7.9).eye.add(vec(drift(t, 1.0), drift(t, 2.0), 0.0).scale(0.012)), focus: 7.0, ..stag_set(715, 7.9) } }
+    if shot == 717 {
+        let at = stag_eye(shot, 2.2)
+        let k = smooth(0.0, 3.9, t)
+        let far = mix(1.30, 0.62, k)
+        let way = vec(mix(0.62, 0.34, k), mix(0.10, 0.02, k), -0.93).normalize_or_zero()
+        let eye = at.add(way.scale(far)).add(vec(drift(t * 0.7, 1.0), drift(t * 0.7, 2.0), 0.0).scale(0.0025))
+        let aim = at.add(vec(mix(-0.035, -0.020, k), mix(-0.050, -0.004, k), 0.0))
+        return RunTake { eye, aim, fov: 15.5, lens: 0.0060, focus: eye.distance(stag_eye(shot, t)) - 0.030, split: 9.0, lit_at: at, lit_wide: 1.7, clear: 1.6,
+            key: vec(0.80, 0.55, -0.20).normalize_or_zero(), key_col: vec(7.2, 6.8, 5.8), rim: vec(-0.65, 0.60, 0.45).normalize_or_zero(), rim_col: vec(2.6, 2.9, 2.9), fill: 0.50, ..base }
+    }
+    if shot == 716 {
+        let k = smooth(0.0, 6.0, t)
+        let eye = vec(mix(0.10, 0.04, k), mix(1.70, 1.74, k), mix(19.75, 20.25, k)).add(vec(drift(t, 3.0), drift(t, 5.0), 0.0).scale(0.012))
+        // First the two of them are sharp, then what they aim at.
+        let far = smooth(2.9, 4.1, t)
+        return RunTake { eye, aim: vec(0.06, mix(1.72, 1.86, k), 30.0), fov: 31.0, lens: 0.028, focus: mix(2.55, 11.0, far * far), split: 17.0, lit_at: vec(0.2, 1.7, 26.8), lit_wide: 6.6, ..base }
+    }
+    if shot == 718 {
+        let k = smooth(0.6, 5.6, t)
+        let eye = vec(mix(-0.10, 0.04, k), mix(1.56, 1.60, k), mix(26.0, 25.25, k)).add(vec(drift(t, 7.0), drift(t, 9.0), 0.0).scale(0.010))
+        return RunTake { eye, aim: vec(0.0, mix(1.46, 1.55, k), 22.4), fov: 23.0, lens: 0.020, focus: eye.z - 22.45, split: 9.0, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 2.6, clear: 1.4,
+            key: vec(0.66, 0.52, 0.54).normalize_or_zero(), key_col: vec(5.0, 4.9, 4.4), rim: vec(-0.60, 0.55, -0.58).normalize_or_zero(), rim_col: vec(2.6, 2.9, 2.9), fill: 0.55, ..base }
+    }
+    if shot == 797 { return RunTake { eye: vec(2.05, 1.52, 23.3), aim: vec(0.62, 1.40, 22.7), fov: 34.0, focus: 1.5, lens: 0.0, split: 9.0, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 2.6, clear: 0.3, ..base } }
+    if shot == 795 { return RunTake { eye: vec(-0.2, 1.5, 25.8), aim: vec(0.0, 1.05, 22.6), fov: 38.0, focus: 3.3, lens: 0.0, split: 9.0, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 2.6, clear: 1.4, ..base } }
+    if shot == 796 { return RunTake { eye: vec(-1.95, 1.62, 23.5), aim: vec(-0.55, 1.48, 22.9), fov: 34.0, focus: 1.5, lens: 0.0, split: 9.0, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 2.6, clear: 0.3, ..base } }
+    if shot == 790 { return RunTake { eye: vec(7.4, 1.9, STAG_Z), aim: vec(0.0, 2.1, STAG_Z), fov: 36.0, focus: 7.4, lens: 0.0, ..base } }
+    if shot == 791 { return RunTake { eye: vec(2.6, 2.7, STAG_Z + 3.4), aim: vec(0.0, 2.95, STAG_Z + 1.5), fov: 40.0, focus: 2.7, lens: 0.0, ..base } }
+    if shot == 792 { return RunTake { eye: vec(1.2, 2.72, STAG_Z + 2.0), aim: vec(0.10, 2.66, STAG_Z + 1.62), fov: 20.0, focus: 1.2, lens: 0.0, ..base } }
+    if shot == 794 { return RunTake { eye: vec(1.2, 2.72, STAG_Z + 2.0), aim: vec(0.10, 2.80, STAG_Z + 1.62), fov: 7.0, focus: 1.13, lens: 0.0, ..base } }
+    if shot == 793 { return RunTake { eye: vec(1.0, 2.0, STAG_Z + 7.0), aim: vec(0.0, 2.3, STAG_Z), fov: 34.0, focus: 6.0, lens: 0.0, ..base } }
+    base
+}
+
+fn stag_haze(shot: u32, t: f32) -> StagFog {
+    let _ = t
+    if shot >= 790 { return StagFog {} }
+    if shot == 716 { return StagFog { dense: 0.26, thin: 0.40, gaps: 0.10, high: 0.35, from: 29.5, to: 38.0, col: vec(0.085, 0.104, 0.102) } }
+    if shot == 719 { return StagFog { dense: 0.10 + 0.012 * t, thin: 0.40, gaps: 0.14, high: 0.32, from: 29.5, to: 41.0, col: vec(0.095, 0.112, 0.106) } }
+    if shot == 717 { return StagFog { dense: 0.20, thin: 0.30, gaps: 0.2, high: 0.4, from: 31.5, to: 38.0, col: vec(0.075, 0.092, 0.090) } }
+    if shot == 715 {
+        // It draws back as the stag comes through, like a curtain.
+        let k = smooth(0.4, 6.4, t)
+        return StagFog { dense: mix(0.36, 0.135, k), thin: 0.40, gaps: 0.10, high: mix(0.55, 0.30, k), from: mix(27.5, 30.2, k), to: mix(33.0, 41.0, k), col: vec(0.085, 0.104, 0.102) }
+    }
+    // What is far off is drawn apart, so mist here goes only as far as the near ground does.
+    if shot == 718 { return StagFog { dense: 0.10, thin: 0.5, gaps: 0.2, high: 0.5, from: 40.0, to: 41.0, reach: 9.5, col: vec(0.075, 0.092, 0.090) } }
+    StagFog { dense: 0.30, from: 31.0, to: 37.0 }
+}
+
+fn stag_light(m: RunTake) -> math.Mat4 {
+    let r = m.lit_wide
+    math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 24.0).mul(math.Mat4.look_to_rh(m.lit_at.add(m.key.scale(12.0)), m.key.neg(), vec(0.0, 1.0, 0.0)))
+}
+
+/// The forest's shadows, light and distance, for any shot under open sky. Shadows of what lives go in after it.
+fn stag_shadows(m: RunTake, light: math.Mat4, own: [f32]) needs { Gl } {
+    Gl.bind(RUN_R_SHADE)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    if m.bare { return }
+    Gl.use_program(RUN_P_SETDEPTH)
+    set_mat("uProj", light)
+    set("uClip", [0.0, 0.0, 0.0, 1.0])
+    set("uSway", [0.030, m.time, 1.0, 0.0])
+    let near = RunCam { eye: vec(m.lit_at.x, 0.0, m.lit_at.z), dir: vec(0.0, 0.0, 0.0), right: vec(0.0, 0.0, 0.0), up: vec(0.0, 1.0, 0.0), vp: light, wide: 0.0, px: 0.0 }
+    for k in [RUN_K_FERN, RUN_K_BROAD, RUN_K_LONG, RUN_K_TUFT] { run_kind(k, near, 0.0, m.lit_wide + 1.2, own) }
+    set("uSway", [0.0, 0.0, 0.0, 0.0])
+    for k in [RUN_K_TREE, RUN_K_POLE, RUN_K_LITTER, RUN_K_STONE, RUN_K_ROOT] { run_kind(k, near, 0.0, m.lit_wide + 2.0, own) }
+}
+
+/// Once a frame: the light of the whole forest, and everything beyond `split`, blurred as the lens would.
+fn stag_far(m: RunTake, x: Expose, light: math.Mat4, jit: f32, own: [f32]) needs { Gl } {
+    let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    Gl.state(0, OPAQUE)
+    Gl.bind(RUN_R_ENV)
+    Gl.use_program(RUN_P_ENV)
+    tex("uNoise", 2, T_NOISE)
+    set3("uKey", m.key)
+    set("uWood", m.wood)
+    Gl.fill()
+    Gl.mips(RUN_R_ENV)
+    pair_forest(m)
+    let still = run_camera(m, Expose { sub: 0, subs: 1, ..x }, 0.0)
+    Gl.bind(RUN_R_FAR)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(RUN_P_SKY)
+    run_shine(m, still, light, jit, open)
+    set_mat("uInv", still.vp.try_inverse() ?? still.vp)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+    if !m.bare { run_set(m, still, light, jit, open, m.split, 95.0, own) }
+    run_floor(m, still, light, jit, open)
+    Gl.state(0, OPAQUE)
+    run_blur(RUN_R_FAR, RUN_R_SOFT, x, still, m, m.soft, m.pan)
+}
+
+/// Lays the far picture down and draws the forest near the lens over it.
+fn stag_near(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, own: [f32]) needs { Gl } {
+    Gl.bind(R_SCENE)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, RUN_R_SOFT)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+    if !m.bare { run_set(m, c, light, jit, [0.0, 0.0, 0.0, 1.0], m.clear, m.split, own) }
+    let edge = m.eye.add(m.aim.sub(m.eye).normalize_or_zero().scale(m.split + 1.0))
+    run_floor(m, c, light, jit, [0.0 - c.dir.x, 0.0 - c.dir.y, 0.0 - c.dir.z, edge.dot(c.dir)])
+}
+
+// ---- The two of them ----
+
+const STAG_HEART: [f32; 3] = [0.35, 2.05, 30.9]
+
+/// Where each stands: she on the frame's left seen from behind, he on the right.
+fn crew_how(shot: u32, him: bool, t: f32) -> Archer {
+    if shot > 700 && shot < 706 { return yard_how(shot, t) }
+    let x: f32 = if him { -0.52 } else { 0.52 }
+    let z: f32 = if him { 22.62 } else { 22.40 }
+    let heart = vec(STAG_HEART[0], STAG_HEART[1], STAG_HEART[2])
+    let to = heart.sub(vec(x, if him { 1.60 } else { 1.46 }, z)).normalize_or_zero()
+    // Hands are never quite still, less so the longer the string is held.
+    let shake = vec(drift(t * 2.2, if him { 11.0 } else { 23.0 }), drift(t * 2.7, if him { 13.0 } else { 29.0 }), 0.0)
+    let q = Archer { him, x, z, aim: to, breath: 0.6 * std.f32.sin(t * (if him { 1.35 } else { 1.6 }) + (if him { 1.0 } else { 0.0 })) }
+    if shot == 716 {
+        let s = if him { t - 0.40 } else { t }
+        q.up = 0.45 + 0.55 * smooth(-0.35, 0.85, s)
+        q.draw = smooth(0.15, if him { 1.45 } else { 1.35 }, s)
+        q.elbow = smooth(0.2, 1.3, s)
+        q.aim = to.add(shake.scale(0.0035 + 0.0055 * smooth(2.0, 6.0, t))).normalize_or_zero()
+        q.sway = 0.015 * smooth(0.0, 1.4, s)
+        q.breath = q.breath * (1.0 - 0.7 * smooth(1.2, 1.8, s))
+    }
+    if shot == 717 { q.draw = 1.0; q.aim = to.add(shake.scale(0.007)).normalize_or_zero() }
+    if shot == 718 {
+        // Let down slowly, against the string's pull, then the arm sinks.
+        let s = if him { (t - 1.5) / 1.3 * 1.5 + 0.4 } else { t }
+        q.draw = 1.0 - smooth(0.35, 1.75, s)
+        q.up = 1.0 - smooth(0.95, 2.75, s)
+        q.elbow = 1.0 - smooth(0.4, 1.8, s)
+        q.aim = to.add(shake.scale(0.007 * (1.0 - smooth(1.2, 2.0, s)))).normalize_or_zero()
+        q.breath = q.breath + (if him { 0.0 } else { -1.2 * smooth(1.9, 3.0, t) * smooth(4.6, 3.4, t) })
+        // The arrow's way sinks, the eyes stay.
+        q.look = to
+        q.looks = smooth(0.8, 1.8, s)
+        if him {
+            // He looks across at her, and back.
+            let her = smooth(0.75, 1.15, t) * smooth(2.05, 1.55, t)
+            q.look = to.lerp(vec(1.0, -0.10, 0.45).normalize_or_zero(), her + 0.72 * smooth(4.35, 4.9, t))
+            q.looks = std.f32.max(q.looks, her)
+            q.tilt = 0.03 * smooth(4.3, 4.9, t)
+        } else { q.tilt = 0.05 * smooth(2.4, 3.6, t); q.look = to.lerp(vec(-1.0, 0.05, 0.75).normalize_or_zero(), 0.55 * smooth(4.75, 5.4, t)) }
+    }
+    if shot >= 795 { q.up = clamp01(t - 1.0); q.draw = clamp01(t - 2.0); q.hook = clamp01(t * 1.0 + 0.0) }
+    q
+}
+
+/// An arrow that has left the string: where it is. Empty while it is on the string or in the quiver.
+fn crew_arrow(q: PairData, shot: u32, him: bool, t: f32) -> Vec<math.Mat4> { if him { [] } else { yard_arrow(q, shot, t) } }
+
+/// Turns the eyes to what the head cannot quite face.
+fn eyes_to(mut a: Act, p: Posed, way: math.Vec3, k: f32) {
+    let head = p.bones[RUN_HEAD].try_inverse() ?? p.bones[RUN_HEAD]
+    let w = head.transform_vector3(way).normalize_or_zero()
+    a.look_x += std.f32.clamp(std.f32.atan2(w.x, std.f32.max(w.z, 0.05)), -0.62, 0.62) * k
+    a.look_y += std.f32.clamp(std.f32.asin(std.f32.clamp(w.y, -1.0, 1.0)), -0.40, 0.40) * k
+}
+
+fn crew_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
+    if shot > 700 && shot < 706 { return yard_act(shot, him, t, p) }
+    let a = Act { who: if him { 1 } else { 0 } }
+    let how = crew_how(shot, him, t)
+    let heart = vec(STAG_HEART[0], STAG_HEART[1] + 0.5, STAG_HEART[2]).sub(vec(how.x, 1.6, how.z)).normalize_or_zero()
+    if shot == 716 {
+        feel(mut a, WILL, 0.45 * how.draw)
+        feel(mut a, HEED, 0.35)
+        feel(mut a, STRAIN, 0.15 * how.draw)
+        glance(mut a, t, [(0.0, 0.0, 0.0), (2.1, 0.02, 0.01), (4.0, 0.0, 0.0)])
+        eyes_to(mut a, p, heart, 1.0)
+        blink(mut a, std.f32.max(blinked(t, if him { 0.35 } else { 0.12 }), blinked(t, if him { 3.7 } else { 4.6 })))
+        breathe(mut a, t, 0.35, 0.3)
+        if him { speak(mut a, 7009, t - 1.0, 0.8) }
+    }
+    if shot == 718 {
+        if him {
+            feel(mut a, HEED, 0.35 * (1.0 - smooth(1.6, 2.6, t)))
+            feel(mut a, GRIEF, 0.30 * smooth(1.4, 2.6, t))
+            feel(mut a, RELIEF, 0.45 * smooth(2.2, 3.2, t))
+            glance(mut a, t, [(0.0, 0.0, 0.0), (0.7, 0.16, 0.0), (1.2, 0.0, 0.0), (1.65, -0.10, 0.02), (2.1, 0.0, 0.0), (4.3, 0.16, -0.02), (4.9, 0.0, 0.0)])
+            eyes_to(mut a, p, how.look, 1.0)
+            blink(mut a, std.f32.max(blinked(t, 0.68), std.f32.max(blinked(t, 1.63), std.f32.max(blinked(t, 2.75), blinked(t, 4.28)))))
+            breathe(mut a, t, 0.5, 0.6)
+            speak(mut a, 7011, t - 3.0, 0.9)
+            a.face[SMILE] = a.face[SMILE] + 0.22 * smooth(4.5, 5.3, t)
+        } else {
+            feel(mut a, GRIEF, 0.55 - 0.20 * smooth(3.0, 4.5, t))
+            feel(mut a, RELIEF, 0.20 + 0.50 * smooth(1.8, 3.4, t))
+            glance(mut a, t, [(0.0, 0.0, 0.0), (1.4, 0.03, 0.03), (2.6, -0.02, 0.05), (4.7, -0.12, -0.02), (5.3, 0.0, 0.0)])
+            eyes_to(mut a, p, how.look, 1.0)
+            blink(mut a, std.f32.max(blinked(t, 1.2), std.f32.max(blinked(t, 2.9), blinked(t, 4.68))))
+            breathe(mut a, t, 0.5, 0.8)
+            a.face[PART] = a.face[PART] + 0.16 * smooth(1.7, 2.1, t) * smooth(3.4, 2.6, t)
+            a.face[SMILE] = a.face[SMILE] + 0.34 * smooth(4.0, 5.3, t)
+        }
+    }
+    a.yaw = p.yaw
+    a.pitch = p.pitch
+    a.roll = p.roll
+    a.sweat = 0.35
+    a.wet = 0.55
+    a.pupil = 0.36
+    a.coat = 0.34
+    a
+}
+
+/// When it breathes out, in story time: from, until, how strongly.
+fn stag_sighs(shot: u32) -> Vec<[f32; 3]> {
+    match shot {
+        715 => [[1.25, 2.6, 0.45], [5.55, 7.1, 1.15], [7.9, 9.2, 0.6]],
+        717 => [[pace(717, 3.55), pace(717, 5.5), 1.0]],
+        _ => [[1.6, 3.0, 0.6], [5.4, 7.0, 0.6]],
+    }
+}
+
+/// Its breath steaming from both nostrils: thrown forward and down, stopped by the cold air, then drifting up.
+fn stag_steam(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, shot: u32, t: f32) needs { Gl, Skin } {
+    let at: Vec<f32> = []
+    let how: Vec<f32> = []
+    let n: u32 = 0
+    for q in stag_sighs(shot) { for k in 0..26u32 {
+        n += 1
+        let born = mix(q[0], q[1], (k.to_f32() * 0.5 + 0.4 * rand(n * 3)) / 13.0)
+        let e = t - born
+        if e <= 0.0 || e > 2.3 || at.len() >= 160 { continue }
+        let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let head = deer_pose(stag_mood(shot, born))[B_HEAD].mul(deer_head0())
+        let from = head.transform_point3(vec(sg * 0.030, -0.022, 0.452))
+        let way = head.transform_vector3(vec(sg * 0.42 + 0.25 * (rand(n * 5) - 0.5), -0.36 + 0.25 * (rand(n * 5 + 1) - 0.5), 1.0)).normalize_or_zero()
+        let push = 1.5 * smooth(q[0] - 0.2, mix(q[0], q[1], 0.35), born) * mix(1.0, 0.45, (born - q[0]) / (q[1] - q[0]))
+        let go = push * (1.0 - std.f32.exp(0.0 - e * 3.2)) / 3.2
+        let p = from.add(way.scale(go)).add(vec(0.10 * e + 0.09 * (rand(n * 7) - 0.5) * e, 0.075 * e * e + 0.05 * e, 0.06 * e))
+        for v in [p.x, p.y, p.z, 0.035 + 0.24 * std.f32.sqrt(e) * mix(0.7, 1.3, rand(n * 7 + 1))] { at.push(v) }
+        for v in [0.62 * q[2] * std.f32.exp(0.0 - e * 1.7) * smooth(0.0, 0.08, e) * smooth(2.3, 1.4, e), rand(n * 11) * 5.0, way.dot(c.right) * (1.0 - 0.5 * e), way.dot(c.up)] { how.push(v) }
+    } }
+    if at.len() == 0 { return }
+    while at.len() < 160 { at.push(0.0); how.push(0.0) }
+    Gl.state(2, OVER)
+    Gl.use_program(RUN_P_PUFF)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    set3("uRight", c.right)
+    set3("uUp", c.up)
+    set("uPuffV", at)
+    set("uPuffAV", how)
+    Skin.strands(40, 4)
+    Gl.state(1, OPAQUE)
+}
+
+/// Keeps what the eye sees, once a frame.
+fn stag_mirror(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    if own[STAG_HAS_PAIR] == 0.0 { own[STAG_HAS_PAIR] = 1.0; pair_ready(q) }
+    let m = stag_view(x.shot, x.t)
+    let c = run_camera(m, x, 0.0)
+    let light = stag_light(m)
+    let who = [true, true]
+    let all = crew_dress(x, q, m, c, who, mut mem, mut own)
+    stag_shadows(m, light, own)
+    crew_shade(light, all, who)
+    stag_far(m, x, light, 0.5, own)
+    stag_near(m, c, light, 0.5, own)
+    crew_bodies(m, c, light, 0.5, who)
+    crew_heads(x, bin, topo, mut mem, m, c, 0.5, all, who)
+    Gl.bind(STAG_R_SEEN)
+    Gl.state(0, OPAQUE)
+    Gl.use_program(P_COPY)
+    tex("uTex", 2, R_SCENE)
+    set1("uGain", 1.0)
+    Gl.fill()
+    Gl.bind(R_SCENE)
+    Gl.clear(0.0, 0.0, 0.0, 1.0)
+    Gl.state(1, OPAQUE)
+}
+
+fn stag_look(x: Expose) -> DeerLook {
+    if x.shot == 716 { return DeerLook { share: 0.5 } }
+    if x.shot != 717 { return DeerLook {} }
+    let m = stag_view(x.shot, x.t)
+    let dir = m.aim.sub(m.eye).normalize_or_zero()
+    let wide = math.Mat4.perspective_rh_no(96.0 * DEG, x.w.to_f32() / x.h.to_f32(), 0.06, 100.0).mul(math.Mat4.look_to_rh(vec(0.0, 0.0, 0.0), dir, vec(0.0, 1.0, 0.0)))
+    DeerLook { mirror: 1.0, seen: STAG_R_SEEN, from: wide, wide: 0.85 }
+}
+
+/// The clearing where they meet it.
+fn stag_meet(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    let empty = x.shot == 719
+    let deer = !empty && x.shot != 718 && x.shot != 795 && x.shot != 796 && x.shot != 797
+    let two = x.shot == 716 || (!deer && !empty)
+    if deer && own[STAG_HAS_DEER] == 0.0 { own[STAG_HAS_DEER] = 1.0; deer_ready(mut own) }
+    let who = [two, two]
+    let pair = PairData { her: q.woman, him: q.man, moves: q.moves }
+    if two && own[STAG_HAS_PAIR] == 0.0 { own[STAG_HAS_PAIR] = 1.0; pair_ready(pair) }
+    let m = stag_set(x.shot, x.t)
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    let c = run_camera(m, x, m.lens)
+    let light = stag_light(m)
+    let mood = stag_mood(x.shot, x.t)
+    let bones = deer_pose(mood)
+    let sees = x.shot == 717
+    if sees && x.sub == 0 { stag_mirror(x, pair, bin, topo, mut mem, mut own) }
+    let all: Vec<Drawn> = []
+    if two { all = crew_dress(x, pair, m, c, who, mut mem, mut own) }
+    stag_shadows(m, light, own)
+    if deer { deer_shade(light, mood, bones) }
+    if two { crew_shade(light, all, who) }
+    if x.sub == 0 { stag_far(m, x, light, jit, own) }
+    stag_near(m, c, light, jit, own)
+    if deer { deer_draw(m, c, light, jit, mood, bones, stag_look(x), own) }
+    if empty { gone_draw(x, m, c, light, jit, mut own) }
+    if two { crew_bodies(m, c, light, jit, who); crew_heads(x, bin, topo, mut mem, m, c, jit, all, who) }
+    stag_fog(m, c, light, jit, stag_haze(x.shot, x.t))
+    if deer { stag_steam(m, c, light, jit, x.shot, x.t) }
+}
+
+/// Takes away plants that would stand between the lens and what a shot is about: big leaves, twigs and vines round where the
+/// two of them stand. This is the trailer's own forest; the first film's is left as it is.
+fn stag_weed(mut own: [f32]) {
+    for k in [RUN_K_BROAD, RUN_K_LONG, RUN_K_SPRAY, RUN_K_VINE, RUN_K_FERN, RUN_K_ROOT, RUN_K_POLE] {
+        let n = own[RUN_SPOTS - RUN_KINDS + k].to_u64()
+        let kept: u64 = 0
+        for i in 0..n {
+            let from = RUN_SPOTS + (k * RUN_MOST + i) * 16
+            let x = own[from + 12]
+            let z = own[from + 14]
+            let wide: f32 = if k == RUN_K_FERN { 1.35 } else if k == RUN_K_ROOT { 1.2 } else if k == RUN_K_VINE || k == RUN_K_SPRAY { 3.6 } else { 2.5 }
+            if x.abs() < wide && z > 18.6 && z < 27.5 { continue }
+            let to = RUN_SPOTS + (k * RUN_MOST + kept) * 16
+            for j in 0..16u64 { own[to + j] = own[from + j] }
+            kept += 1
+        }
+        own[RUN_SPOTS - RUN_KINDS + k] = kept.to_f32()
+    }
+}
+
+/// Draws one exposure of the trailer into `R_SCENE`.
+pub fn stag_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    if x.shot == 720 { return }
+    if own[STAG_HAS_WOOD] == 0.0 {
+        own[STAG_HAS_WOOD] = 1.0
+        runner_ready(q.man, mut own)
+        stag_weed(mut own)
+        cabin_yard(mut own)
+        cabin_ready()
+        program(STAG_P_MIST, VS_FULL, "$RUN_LIGHT$STAG_FS_MIST")
+        program(STAG_P_LAY, VS_FULL, STAG_FS_LAY)
+    }
+    let size = (x.w * 8192 + x.h).to_f32()
+    if own[STAG_SIZE] != size { own[STAG_SIZE] = size; runner_size(x.w, x.h); Gl.target(STAG_R_SEEN, 1024, 512, COLOR); Gl.target(STAG_R_MIST, (x.w + 1) / 2, (x.h + 1) / 2, COLOR) }
+    match x.shot {
+        701 | 702 | 703 | 704 => yard_meet(x, q, bin, topo, mut mem, mut own),
+        705 => room_meet(x, q, bin, topo, mut mem, mut own),
+        _ => stag_meet(x, q, bin, topo, mut mem, mut own),
+    }
+}
+
+/// How its frames are developed, and the close shots of faces, which are drawn as the first film's are.
+pub fn stag_take(shot: u32, t: f32) -> Take {
+    let m = Take {}
+    if shot == 720 { m.card = smooth(0.3, 0.9, t) }
+    m
+}

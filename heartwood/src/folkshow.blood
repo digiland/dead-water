@@ -1,0 +1,135 @@
+namespace wood
+
+// Shots 900 to 999: the people by themselves, for looking at them while building.
+
+fn folk_show(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    let l = folk_show_light(x.shot)
+    if x.shot >= 930 { folk_show_bodies(x, q, bin, topo, mut mem); return }
+    if mem[note(2, 6) + 1] == 0.0 { mem[note(2, 6) + 1] = 1.0; folk_begin() }
+    let _ = own
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    folk_sky(l)
+    Gl.bind(R_SCENE)
+    Gl.clear(0.10, 0.11, 0.12, 1.0)
+    Gl.state(1, OPAQUE)
+    let n: u64 = 11
+    let id = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let none = FolkCast { on: false, m: id, deep: 1.0 }
+    if x.shot >= 900 && x.shot < 904 {
+        // Faces in a row, four at a time.
+        let from = (x.shot - 900).to_u64() * 4
+        let wide: f32 = 0.30
+        let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, 0.0, 3.0), aim: vec(0.0, -0.015, 0.0), fov: 9.4, lens: 0.0, focus: 3.0 }
+        let c = run_camera(m, x, 0.0)
+        for i in 0..4u64 {
+            let who = 2 + from + i
+            if who >= FOLKS { continue }
+            folk_ready(bin, topo, mut mem, who)
+            let a = Act { who, yaw: 0.35 * std.f32.sin(x.t * 1.0), sweat: 0.05, pupil: 0.28 }
+            blink(mut a, 0.17)
+            let at = math.Mat4.from_translation(vec((i.to_f32() - 1.5) * wide, 0.0, 0.0)).mul(math.Mat4.from_scale(math.Vec3.splat(0.1 * look_of(who).size)))
+            folk_head(bin, topo, mut mem, a, folk_show_hat(who, x.shot), at, l, none, c, x, jit, [-99.0, 1.1, -2.0, 0.0])
+        }
+    }
+    if x.shot >= 910 && x.shot < 930 {
+        // One face, close.
+        let who = (x.shot - 910).to_u64()
+        let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, 0.0, 1.4), aim: vec(0.0, -0.008, 0.0), fov: 12.6, lens: 0.0, focus: 1.4 }
+        let c = run_camera(m, x, 0.0)
+        folk_ready(bin, topo, mut mem, who)
+        let a = Act { who, yaw: 0.6 * std.f32.sin(x.t), sweat: 0.05, pupil: 0.28 }
+        blink(mut a, 0.17)
+        folk_head(bin, topo, mut mem, a, folk_show_hat(who, x.shot), math.Mat4.from_scale(math.Vec3.splat(0.1 * look_of(who).size)), l, none, c, x, jit, [-99.0, 1.1, -2.0, 0.0])
+    }
+    let _ = n
+}
+
+fn folk_show_hat(who: u64, shot: u32) -> u32 { if who == CUSTOMER { WRAP } else { if who == OFFICER { PEAKED } else { if who == CAPTAIN && shot > 950 { HELMET } else { BARE } } } }
+
+fn folk_show_light(shot: u32) -> FolkLight {
+    let _ = shot
+    FolkLight { key: vec(-0.62, 0.52, 0.60).normalize_or_zero(), key_col: vec(5.2, 4.5, 3.5), rim: vec(0.75, 0.40, -0.55).normalize_or_zero(), rim_col: vec(3.0, 3.2, 3.6), sky: vec(0.32, 0.42, 0.62), haze: vec(0.42, 0.42, 0.40), ground: vec(0.26, 0.20, 0.14), fill: 1.0 }
+}
+
+fn folk_show_take(shot: u32, t: f32) -> Take { let _ = shot; let _ = t; Take {} }
+
+/// Figures on a plain floor.
+fn folk_show_bodies(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
+    let l = folk_show_light(x.shot)
+    let people: Vec<Folk> = []
+    let eye = vec(0.0, 1.2, 6.0)
+    let aim = vec(0.0, 0.92, 0.0)
+    let fov: f32 = 20.0
+    let n = x.shot - 930
+    if n < 4 {
+        // Everyone in a row, front, side and back as the clock turns.
+        for i in 0..4u64 {
+            let who = 2 + n.to_u64() * 4 + i
+            if who >= FOLKS { continue }
+            let a = Act { who, sweat: 0.05 }
+            people.push(Folk { who, hat: folk_hat_of(who), at: folk_at(vec((i.to_f32() - 1.5) * 1.05, 0.0, 0.0), x.t), act: a })
+        }
+        aim = vec(0.0, 0.94, 0.0)
+        eye = vec(0.0, 1.25, 7.2)
+        fov = 16.5
+    }
+    if n >= 10 && n < 24 {
+        // One of them from the waist up, turning.
+        let who = (n - 10).to_u64()
+        let a = Act { who, sweat: 0.05 }
+        people.push(Folk { who, hat: folk_hat_of(who), at: folk_at(vec(0.0, 0.0, 0.0), x.t), act: a, arms: if x.t > 6.5 { TALK } else { FREE } })
+        let high = folk_eyes(q.folk, who)
+        aim = vec(0.0, high - 0.36, 0.0)
+        eye = vec(0.0, high - 0.20, 2.6)
+        fov = 23.0
+    }
+    if n >= 40 && n < 54 {
+        // One of them from the front, the side and the back.
+        let who = (n - 40).to_u64()
+        let many: u64 = if who == EXPLORER { 4 } else { 3 }
+        for i in 0..many { people.push(Folk { who, hat: folk_hat_of(who), at: folk_at(vec((i.to_f32() - (many - 1).to_f32() * 0.5) * 1.12, 0.0, 0.0), if many == 4 { [0.0f32, 0.80, 1.5708, 3.14159][i] } else { i.to_f32() * 1.5708 }), act: Act { who, sweat: 0.05 }, detail: 1 }) }
+        let high = folk_eyes(q.folk, who) + 0.16
+        aim = vec(0.0, high * 0.5, 0.0)
+        eye = vec(0.0, 1.15, 8.0)
+        fov = high * 7.75
+    }
+    if (n >= 30 && n < 40) || n == 54 || n == 55 {
+        // Ways of moving, a few abreast, seen from a little to one side.
+        let row = folk_show_moves(q, if n >= 54 { n - 44 } else { n - 30 }, x.t)
+        let many = row.len().to_f32()
+        for i in 0..row.len() {
+            let f = row[i].clone()
+            f.at = folk_at(vec((i.to_f32() - (many - 1.0) * 0.5) * 1.35, 0.0, 0.0), 0.75).mul(f.at)
+            f.hat = folk_hat_of(f.who)
+            people.push(f)
+        }
+        aim = vec(0.0, 0.88, 0.0)
+        eye = vec(0.0, 1.35, 7.4)
+        fov = 17.0
+    }
+    let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye, aim, fov, lens: 0.0, focus: eye.distance(aim) }
+    let c = run_camera(m, x, 0.0)
+    Gl.bind(R_SCENE)
+    Gl.clear(0.16, 0.17, 0.18, 1.0)
+    let w = folk_gather(x, q, bin, topo, mut mem, people, l, c)
+    folk_draw(w, x, bin, topo, mut mem, l, c)
+}
+
+/// Rows of people for looking at one way of moving after another. Time runs through one round in two seconds or so.
+fn folk_show_moves(q: Files, n: u32, t: f32) -> Vec<Folk> {
+    let k = t * 0.5
+    match n {
+        0 => [Folk { who: FATHER, does: WALK, phase: t * 0.93 }, Folk { who: SON, does: WALK, phase: t * 1.1 }, Folk { who: CUSTOMER, does: WALK, phase: t * 0.93 }, Folk { who: DRIVER, does: RUN, phase: t * 1.4 }],
+        1 => [Folk { who: FATHER, does: WALK, phase: t * 0.8, arms: PUSH }, Folk { who: SON, does: WALK, phase: t, arms: CARRY, reach: 0.34 }, Folk { who: CUSTOMER, arms: GIVE }, Folk { who: SELLER, arms: CARRY }],
+        2 => [Folk { who: FATHER, does: LIFT, phase: k }, Folk { who: SON, does: CROUCH, amount: k }, Folk { who: SELLER, arms: TALK }, Folk { who: CUSTOMER, arms: POINT }],
+        3 => [Folk { who: DRIVER, does: DRIVE, phase: std.f32.sin(t * 2.0) }, Folk { who: DOCTOR, does: SIT }, Folk { who: CAPTAIN, does: SIT, amount: 0.48 }, Folk { who: ROOKIE, does: SIT, arms: TABLE }],
+        4 => [Folk { who: ROOKIE, does: JUMP, phase: k }, Folk { who: CAPTAIN, does: FALL }, Folk { who: CAPTAIN, does: KNEEL }, Folk { who: ROOKIE, does: RUN, phase: t * 1.4 }],
+        5 => [Folk { who: RIVAL, does: GUARD }, Folk { who: MASTER, arms: HIPS }, Folk { who: MASTER, does: WALK, phase: t * 0.8 }, Folk { who: RIVAL, does: CROUCH }],
+        6 => [Folk { who: OFFICER, arms: WAVE }, Folk { who: SON, arms: SPREAD }, Folk { who: DOCTOR, does: WALK, phase: t * 0.95 }, Folk { who: OFFICER, does: RUN, phase: t * 1.4 }],
+        10 => [Folk { who: FATHER, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: FATHER, does: WALK, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: CAPTAIN, does: WALK, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: DOCTOR, does: WALK, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }],
+        11 => [Folk { who: EXPLORER, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: EXPLORER, does: RUN, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: RIVAL, does: WALK, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }, Folk { who: SON, does: WALK, phase: 0.10 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.39) }],
+        8 => [Folk { who: EXPLORER, does: WALK, phase: 0.05 + t }, Folk { who: EXPLORER, does: WALK, phase: 0.30 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.6) }, Folk { who: EXPLORER, does: CROUCH }],
+        9 => [Folk { who: EXPLORER, does: RUN, phase: 0.10 + t }, Folk { who: EXPLORER, does: SIT }, Folk { who: EXPLORER, does: RUN, phase: 0.60 + t, at: folk_at(vec(0.0, 0.0, 0.0), 2.4) }],
+        _ => { let _ = q.moves.len(); [Folk { who: FATHER, does: WALK, phase: t * 0.9, next: STAND, blend: smooth(0.6, 1.0, t) }] },
+    }
+}

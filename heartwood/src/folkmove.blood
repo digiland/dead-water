@@ -1,0 +1,589 @@
+namespace wood
+
+// How the other people move. Walking and running are recordings of real strides; the rest is set by hand, as where
+// the hips, feet, hands and head should be, from which the limbs follow. Every way of moving is written as a `Stance`, so any
+// one can turn into any other. Metres, in the person's own space: the ground at y = 0, facing +z, their left at +x.
+
+// What the body is doing.
+pub const STAND: u32 = 0
+pub const WALK: u32 = 1
+pub const RUN: u32 = 2
+/// On a seat `amount` metres high.
+pub const SIT: u32 = 3
+/// Behind a wheel: seat `amount` metres above the floor, `phase` is how far the wheel is turned, in radians.
+pub const DRIVE: u32 = 4
+/// Picking something up from the ground: `phase` goes from 0 (standing) by 0.45 (hands on it) to 1 (upright, holding it).
+pub const LIFT: u32 = 5
+/// Leaving the ground: `phase` 0 to 0.4 gathers, 0.4 to 0.5 pushes off, on to 1 opens out into `FALL`.
+pub const JUMP: u32 = 6
+/// In the air, arms and legs spread, upright; tip `at` forward to have them lie on the air. The hips are 0.95 above `at`.
+pub const FALL: u32 = 7
+/// Down on the heels; `amount` 0 to 1 is how low.
+pub const CROUCH: u32 = 8
+/// Feet apart, ready for a fight.
+pub const GUARD: u32 = 9
+/// On one knee.
+pub const KNEEL: u32 = 10
+
+// What the arms do instead of what comes with the movement.
+pub const FREE: u32 = 0
+/// Both hands on a bar in front, `reach` metres high, the body leaning into it.
+pub const PUSH: u32 = 1
+/// Something as wide as `reach` held in both hands before the belly.
+pub const CARRY: u32 = 2
+/// The right hand held out, palm up, with something to give or take.
+pub const GIVE: u32 = 3
+/// The right arm straight out ahead, palm down, or pointing.
+pub const POINT: u32 = 4
+/// Hands moving as they do in talk.
+pub const TALK: u32 = 5
+/// Forearms resting on a table `reach` metres high.
+pub const TABLE: u32 = 6
+/// Hands on the hips.
+pub const HIPS: u32 = 7
+/// Fists up.
+pub const FISTS: u32 = 8
+/// One hand raised in greeting.
+pub const WAVE: u32 = 9
+/// The arms spread wide.
+pub const SPREAD: u32 = 10
+
+struct Stance {
+    hip: math.Vec3
+    pel: math.Mat3
+    low: math.Mat3
+    chest: math.Mat3
+    head: math.Mat3
+    /// Ankles, how the feet are turned, the toes against them, and which way each knee points.
+    ankle: [math.Vec3; 2]
+    foot: [math.Mat3; 2]
+    toe: [math.Mat3; 2]
+    knee: [math.Vec3; 2]
+    /// Wrists from the shoulders, as shares of an arm; the way of the fingers and of the thumb; and which way each elbow points.
+    wrist: [math.Vec3; 2]
+    hand: [math.Mat3; 2]
+    elbow: [math.Vec3; 2]
+    /// How far a hand is held to a place instead, and that place: the middle of the grip.
+    held: [f32; 2]
+    hold: [math.Vec3; 2]
+    shrug: [f32; 2]
+    grip: [Grip; 2]
+}
+
+/// A person's measures, for placing things: legs, arms, height of ankle and hip, all in metres; `s` is their size against a grown man's.
+struct Frame { leg: f32, arm: f32, ankle: f32, hip: f32, s: f32, wide: f32, out: f32 = 0.10 }
+fn frame_of(d: [f32]) -> Frame {
+    let leg = leg_long(d)
+    Frame { leg, arm: run_joint(d, 8).distance(run_joint(d, 9)) + run_joint(d, 9).distance(run_joint(d, 10)), ankle: run_joint(d, 14).y, hip: run_joint(d, 12).y, s: leg / 0.875, wide: run_joint(d, 12).x }
+}
+
+fn no_turn() -> math.Mat3 { math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0)) }
+/// A hand by the way its fingers and its thumb point.
+fn hand_way(side: u64, along: math.Vec3, thumb: math.Vec3) -> math.Mat3 {
+    let f = along.normalize_or_zero()
+    let t = thumb.sub(f.scale(thumb.dot(f))).normalize_or_zero()
+    math.Mat3.from_cols(f, t, f.cross(t).scale(if side == 0 { 1.0 } else { -1.0 }))
+}
+/// Wandering numbers, about -1 to 1, that never quite repeat.
+fn idle(t: f32, k: f32) -> f32 { 0.55 * std.f32.sin(t * 0.83 + k * 2.1) + 0.30 * std.f32.sin(t * 1.57 + k * 4.7) + 0.15 * std.f32.sin(t * 2.9 + k * 7.3) }
+
+fn grip_flat() -> Grip { Grip { thumb: [-6.0, 6.0, 6.0], point: [4.0, 8.0, 5.0], rest: [6.0, 10.0, 7.0] } }
+fn grip_hold() -> Grip { Grip { thumb: [8.0, 14.0, 12.0], point: [30.0, 34.0, 20.0], rest: [36.0, 38.0, 22.0] } }
+/// The first finger out, the others closed.
+fn grip_point() -> Grip { Grip { thumb: [34.0, 30.0, 14.0], point: [8.0, 8.0, 5.0], rest: [62.0, 60.0, 40.0] } }
+
+/// Standing at ease, the weight wandering from one leg to the other.
+fn stance_stand(m: Frame, t: f32, k: f32) -> Stance {
+    let k_wide = m.out
+    let s = m.s
+    let way = idle(t * 0.55, k)
+    let breath = std.f32.sin(t * 1.55 + k * 3.0)
+    let hip = vec(0.022 * s * way, m.ankle + m.leg * 0.992 - 0.004 * way * way, 0.004 * idle(t * 0.6, k + 5.0))
+    let pel = run_euler(0.02, 0.05 * idle(t * 0.35, k + 2.0), 0.030 * way)
+    let chest = run_euler(0.02 - 0.012 * breath, 0.05 * idle(t * 0.4, k + 3.0), -0.020 * way)
+    let z = Stance { hip, pel, low: run_euler(0.03, 0.0, 0.0), chest, head: no_turn(),
+        ankle: [vec(m.wide + 0.025 * s, m.ankle, 0.015 * s), vec(0.0 - m.wide - 0.020 * s, m.ankle, -0.025 * s)], foot: [run_euler(0.0, 0.17, 0.0), run_euler(0.0, -0.22, 0.0)], toe: [run_euler(0.0, 0.17, 0.0), run_euler(0.0, -0.22, 0.0)], knee: [vec(0.12, 0.0, 1.0), vec(-0.16, 0.0, 1.0)],
+        wrist: [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)], hand: [no_turn(), no_turn()], elbow: [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)], held: [0.0, 0.0], hold: [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)], shrug: [0.0, 0.0], grip: [grip_easy(), grip_easy()] }
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let q = idle(t * 0.7, k + 8.0 + sg)
+        z.wrist[side] = vec(sg * (k_wide + 0.012 * q), -0.962, 0.075 + 0.020 * q).scale(1.0 - 0.004 * breath)
+        z.hand[side] = hand_way(side, vec(sg * 0.02, -1.0, 0.10), vec(0.0 - sg * 0.38, 0.0, 0.92))
+        z.elbow[side] = vec(sg * 0.55, 0.0, -0.85)
+        z.shrug[side] = 0.02 * breath
+    }
+    z
+}
+
+/// A recorded stride. `k` 0 is walking and 1 running.
+const CYCLE_WALK: f32 = 1.4786
+const CYCLE_RUN: f32 = 2.4643
+/// The leg length of the two whose strides these are.
+const LEG_HIM: f32 = 0.888
+const LEG_HER: f32 = 0.795
+fn stance_stride(d: [f32], mv: [f32], m: Frame, her: bool, phase: f32, k: f32, t: f32, seed: f32) -> Stance {
+    let z = stance_stand(m, t, seed)
+    let p = std.f32.fract(phase)
+    let s = stride_of(mv, !her, p, k)
+    let cycle = mix(CYCLE_WALK, CYCLE_RUN, k) * m.leg / (if her { LEG_HER } else { LEG_HIM })
+    z.hip = vec(s.hip.x * m.leg, s.hip.y * m.leg - 0.004, s.hip.z * m.leg)
+    z.pel = s.turn[0]
+    z.low = run_euler(0.05 * k, 0.0, 0.0).mul(turn_mix(s.turn[0], s.turn[1], 0.8))
+    z.chest = run_euler(0.12 * k, 0.0, 0.0).mul(turn_mix(no_turn(), s.turn[2], 0.85))
+    z.head = turn_mix(no_turn(), s.turn[4], 0.22)
+    let mid = run_joint(d, 12).lerp(run_joint(d, 21), 0.5)
+    let set_ = run_bone(z.pel, mid, z.hip)
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let g = 5 + side * 8
+        let ankle = folk_foot(d, s, set_, side)
+        let foot = s.turn[g + 6]
+        let toe = s.turn[g + 7]
+        let sole = run_joint(d, j + 8).sub(run_joint(d, j + 7))
+        // A foot that is down goes back under them as fast as they go forward, and no other way.
+        let walk = gait_at(if her { 2 } else { 0 }) + 2 + side * 2
+        let run = gait_at(if her { 3 } else { 1 }) + 2 + side * 2
+        let a = mix(mv[walk], mv[run], k)
+        let b = mix(mv[walk + 1], mv[run + 1], k)
+        for n in 0..3u64 {
+            let x = p + n.to_f32() - 1.0
+            let hold = smooth(a - 0.09, a + 0.02, x) * smooth(b + 0.14, b - 0.03, x)
+            if hold <= 0.0 { continue }
+            let c = a + (b - a) * 0.40
+            let then = stride_of(mv, !her, std.f32.fract(c + 1.0), k)
+            let there = folk_foot(d, then, run_bone(then.turn[0], mid, vec(then.hip.x * m.leg, then.hip.y * m.leg - 0.004, then.hip.z * m.leg)), side).add(then.turn[g + 6].mul_vec3(sole))
+            there.z -= (x - c) * cycle
+            there.y = run_joint(d, j + 8).y
+            let flat = smooth(a + 0.10, a + 0.02, x)
+            let go = there.sub(ankle.add(foot.mul_vec3(sole)))
+            go.y = go.y * (1.0 - flat * 0.8)
+            ankle = ankle.add(go.scale(hold))
+            let ahead = foot.z_axis
+            toe = turn_mix(toe, run_euler(0.0, std.f32.atan2(ahead.x, ahead.z), 0.0), 0.75 * hold)
+        }
+        let low = std.f32.min(ankle.add(foot.mul_vec3(sole)).y - run_joint(d, j + 8).y, ankle.add(foot.mul_vec3(vec(0.0, 0.0 - m.ankle, -0.05))).y)
+        if low < 0.0 { ankle.y -= low }
+        z.ankle[side] = ankle
+        z.foot[side] = foot
+        z.toe[side] = toe
+        z.knee[side] = s.turn[g + 4].mul_vec3(vec(0.0, 0.0, 1.0))
+        // The arms, as they were recorded.
+        let out = vec(sg * 0.99, -0.14, 0.0).normalize_or_zero()
+        let hinge = vec(0.0, 0.0 - sg, 0.0)
+        let d0 = run_joint(d, j + 2).sub(run_joint(d, j + 1))
+        let f0 = run_joint(d, j + 3).sub(run_joint(d, j + 2))
+        let h0 = d0.cross(f0)
+        let wide = math.Mat3.from_axis_angle(z.chest.z_axis, sg * 0.06 * (1.0 - 0.6 * k))
+        let upper = wide.mul(s.turn[g + 1].mul(run_turn(out, hinge, d0, h0))).mul_vec3(d0)
+        let fore = wide.mul(s.turn[g + 2].mul(run_turn(out, hinge, f0, h0))).mul_vec3(f0)
+        z.wrist[side] = upper.add(fore).scale(1.0 / m.arm)
+        z.elbow[side] = upper.sub(upper.add(fore).scale(0.5)).normalize_or_zero().add(vec(sg * 0.10, 0.0, -0.12))
+        let line_ = fore.normalize_or_zero()
+        let lead = line_.cross(z.chest.x_axis).add(z.chest.x_axis.scale(0.0 - sg * 0.35))
+        z.hand[side] = hand_way(side, line_.add(vec(0.0 - sg * 0.05, -0.1, 0.0)), lead)
+        z.grip[side] = if k > 0.5 { grip_hold() } else { grip_easy() }
+        z.shrug[side] = 0.0
+    }
+    z
+}
+/// Where the recording has an ankle, before the ground has its say.
+fn folk_foot(d: [f32], s: Stride, set_: math.Mat4, side: u64) -> math.Vec3 {
+    let j = 7 + side * 9
+    let g = 9 + side * 8
+    let down_ = vec(0.0, -1.0, 0.0)
+    set_.transform_point3(run_joint(d, j + 5)).add(s.turn[g].mul_vec3(down_).scale(run_joint(d, j + 5).distance(run_joint(d, j + 6)))).add(s.turn[g + 1].mul_vec3(down_).scale(run_joint(d, j + 6).distance(run_joint(d, j + 7))))
+}
+
+/// How far one round of two steps takes this body, walking (`k` 0) or running (1). Divide the way gone by this for `phase`, and the feet do not slide.
+pub fn folk_cycle(folk: [f32], body: u64, k: f32) -> f32 {
+    let at = folk_span(folk, body)
+    mix(CYCLE_WALK, CYCLE_RUN, k) * leg_long(folk[at[0]..at[1]]) / (if folk_her(body) { LEG_HER } else { LEG_HIM })
+}
+fn folk_her(body: u64) -> bool { body == DOCTOR || body == CUSTOMER || body == RIVAL || body == EXPLORER }
+
+/// Lays the hips down by `drop` and the back forward by `lean`, feet staying put.
+fn stance_squat(mut z: Stance, m: Frame, drop: f32, lean: f32) {
+    z.hip = z.hip.add(vec(0.0, 0.0 - drop * m.leg, -0.30 * drop * m.leg))
+    z.pel = run_euler(lean * 0.55, 0.0, 0.0)
+    z.low = run_euler(lean * 0.80, 0.0, 0.0)
+    z.chest = run_euler(lean, 0.0, 0.0)
+}
+
+fn stance_of(d: [f32], mv: [f32], m: Frame, body: u64, move_: u32, phase: f32, amount: f32, t: f32, seed: f32) -> Stance {
+    let s = m.s
+    if move_ == WALK || move_ == RUN { return stance_stride(d, mv, m, folk_her(body), phase, if move_ == RUN { 1.0 } else { 0.0 }, t, seed) }
+    let z = stance_stand(m, t, seed)
+    let breath = std.f32.sin(t * 1.55 + seed * 3.0)
+    if move_ == SIT || move_ == DRIVE {
+        let drive = move_ == DRIVE
+        let high = (if amount > 0.0 { amount } else { if drive { 0.30 } else { 0.45 } }) + 0.095 * s
+        z.hip = vec(0.006 * idle(t * 0.6, seed), high, 0.0)
+        let lean = if drive { -0.28 } else { 0.10 + 0.03 * idle(t * 0.4, seed + 1.0) }
+        z.pel = run_euler(if drive { -0.42 } else { -0.10 }, 0.0, 0.0)
+        z.low = run_euler(if drive { -0.36 } else { 0.0 }, 0.0, 0.0)
+        z.chest = run_euler(lean - 0.012 * breath, 0.02 * idle(t * 0.5, seed + 4.0), 0.0)
+        for side in 0..2u64 {
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let out = if drive { m.wide + 0.02 * s } else { m.wide + 0.035 * s }
+            // Where the shin can reach the floor from this seat.
+            let ahead = if drive { std.f32.sqrt(std.f32.max(m.leg * m.leg * 0.90 - (high - 0.16) * (high - 0.16), 0.01)) } else { 0.45 * s + (if side == 0 { 0.03 } else { -0.05 }) * s }
+            z.ankle[side] = vec(sg * out, if drive { m.ankle + 0.075 } else { m.ankle }, ahead)
+            z.foot[side] = run_euler(if drive { -0.62 } else { 0.0 }, sg * 0.10, 0.0)
+            z.toe[side] = z.foot[side]
+            z.knee[side] = vec(sg * (if drive { 0.20 } else { 0.10 }), 1.0, 0.55)
+            z.elbow[side] = vec(sg * 0.65, -0.55, -0.60)
+            z.held[side] = 1.0
+            if drive {
+                let a = phase + sg * 1.18
+                // The wheel: 18.5 cm, tipped back.
+                let c = folk_wheel(high - 0.095 * s)
+                let x = vec(1.0, 0.0, 0.0)
+                let y = vec(0.0, 0.90, 0.436)
+                let r = x.scale(std.f32.sin(a) * 0.185).add(y.scale(std.f32.cos(a) * 0.185))
+                z.hold[side] = c.add(r)
+                let rim = r.normalize_or_zero()
+                let tangent = x.scale(std.f32.cos(a)).sub(y.scale(std.f32.sin(a))).scale(0.0 - sg)
+                let away = x.cross(y).neg()
+                let _ = away
+                z.hand[side] = hand_way(side, vec(0.0, -0.436, 0.90).add(rim.scale(0.55)), tangent)
+                z.grip[side] = grip_fist()
+            } else {
+                z.hold[side] = vec(sg * 0.125 * s, high + 0.080 * s, 0.30 * s)
+                z.hand[side] = hand_way(side, vec(0.0 - sg * 0.25, -0.12, 1.0), vec(0.0 - sg * 1.0, 0.10, 0.0))
+                z.grip[side] = grip_mix(grip_flat(), grip_easy(), 0.6)
+            }
+        }
+        return z
+    }
+    if move_ == LIFT {
+        let bend = smooth(0.0, 0.42, phase) * (1.0 - smooth(0.52, 0.95, phase))
+        stance_squat(mut z, m, 0.50 * bend, 0.10 + 0.78 * bend)
+        z.chest = run_euler(mix(0.02, 0.88, bend) - 0.08 * smooth(0.8, 1.0, phase), 0.0, 0.0)
+        z.head = run_euler(0.75 * bend, 0.0, 0.0)
+        let on = smooth(0.08, 0.40, phase)
+        let up = smooth(0.50, 0.98, phase)
+        let half = if amount > 0.0 { amount * 0.5 } else { 0.23 * s }
+        for side in 0..2u64 {
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            z.ankle[side] = vec(sg * (m.wide + 0.06 * s), m.ankle, 0.0 - 0.02 * sg)
+            z.knee[side] = vec(sg * 0.42, 0.0, 1.0)
+            z.held[side] = on
+            z.hold[side] = vec(sg * half, mix(0.13, 0.98 * s, up), mix(0.40, 0.37, up) * s + 0.06 * std.f32.sin(up * 3.14159))
+            z.hand[side] = turn_mix(z.hand[side], hand_way(side, vec(0.0 - sg * 0.38, -0.42, 0.75), vec(sg * 0.10, 0.62, 0.62)), on)
+            z.elbow[side] = vec(sg * 0.70, -0.25, -0.65)
+            z.grip[side] = grip_mix(grip_open(), grip_hold(), smooth(0.36, 0.46, phase))
+        }
+        return z
+    }
+    if move_ == JUMP || move_ == FALL {
+        let air = if move_ == FALL { 1.0 } else { smooth(0.46, 0.92, phase) }
+        let bend = if move_ == FALL { 0.0 } else { smooth(0.0, 0.32, phase) * (1.0 - smooth(0.36, 0.50, phase)) }
+        let push = if move_ == FALL { 1.0 } else { smooth(0.36, 0.50, phase) }
+        stance_squat(mut z, m, 0.32 * bend, 0.06 + 0.55 * bend)
+        let sway = idle(t * 1.7, seed)
+        let arch_ = run_euler(-0.16 + 0.03 * sway, 0.04 * idle(t * 1.3, seed + 2.0), 0.05 * sway)
+        z.chest = turn_mix(z.chest, arch_, air)
+        z.low = turn_mix(z.low, run_euler(-0.06, 0.0, 0.0), air)
+        z.pel = turn_mix(z.pel, run_euler(0.10, 0.0, 0.02 * sway), air)
+        z.head = turn_mix(no_turn(), run_euler(-0.22, 0.0, 0.0), air)
+        z.hip = z.hip.lerp(vec(0.0, 0.95 * s, 0.0), air)
+        for side in 0..2u64 {
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let q = idle(t * 2.6, seed + sg * 3.0)
+            // Up on the toes as they push off, then the legs open.
+            let tip = push * (1.0 - air)
+            z.ankle[side] = z.ankle[side].add(vec(0.0, 0.07 * tip, 0.0)).lerp(vec(sg * (0.30 + 0.02 * q) * s, (0.32 + 0.02 * q) * s, (-0.42 + 0.03 * q) * s), air)
+            z.foot[side] = turn_mix(run_euler(0.55 * tip, sg * 0.15, 0.0), run_euler(1.05, sg * 0.25, 0.0), air)
+            z.toe[side] = turn_mix(run_euler(0.0, sg * 0.15, 0.0), z.foot[side], air)
+            z.knee[side] = vec(sg * 0.35, 0.15, 1.0)
+            let back = vec(sg * 0.25, -0.70, -0.62).scale(bend).add(vec(sg * 0.165, -0.955, 0.10).scale(1.0 - bend))
+            let open_ = vec(sg * (0.80 + 0.02 * q), 0.20 + 0.04 * q, 0.22)
+            z.wrist[side] = back.lerp(vec(sg * 0.45, 0.10, 0.70), push * (1.0 - air) * 0.8).lerp(open_, air)
+            z.elbow[side] = vec(sg * 0.55, 0.0, -0.85).lerp(vec(sg * 0.35, -0.60, -0.55), air)
+            z.hand[side] = turn_mix(z.hand[side], hand_way(side, vec(sg * 0.55, 0.62, 0.40), vec(0.0 - sg * 0.75, 0.60, 0.10)), air)
+            z.grip[side] = grip_mix(grip_easy(), grip_flat(), air)
+        }
+        return z
+    }
+    if move_ == CROUCH {
+        let k = clamp01(if amount > 0.0 { amount } else { 1.0 })
+        stance_squat(mut z, m, 0.58 * k, 0.10 + 0.42 * k)
+        z.head = run_euler(0.05 * k, 0.0, 0.0)
+        for side in 0..2u64 {
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            z.ankle[side] = vec(sg * (m.wide + 0.05 * s), m.ankle + (if side == 1 { 0.05 * k } else { 0.0 }), (if side == 0 { 0.08 } else { -0.13 }) * s * k)
+            z.foot[side] = run_euler(if side == 1 { 0.42 * k } else { 0.0 }, sg * 0.20, 0.0)
+            z.toe[side] = run_euler(0.0, sg * 0.20, 0.0)
+            z.knee[side] = vec(sg * 0.35, 0.0, 1.0)
+            z.elbow[side] = vec(sg * 0.8, -0.3, -0.5)
+            z.wrist[side] = z.wrist[side].lerp(vec(0.0 - sg * 0.02, -0.52, 0.62), k)
+            z.hand[side] = turn_mix(z.hand[side], hand_way(side, vec(0.0 - sg * 0.5, -0.5, 0.7), vec(0.0 - sg * 0.3, 0.7, 0.4)), k)
+        }
+        return z
+    }
+    if move_ == KNEEL {
+        z.hip = vec(0.0, 0.52 * m.leg + 0.03, -0.02)
+        z.chest = run_euler(0.14 - 0.012 * breath, 0.0, 0.0)
+        z.low = run_euler(0.06, 0.0, 0.0)
+        z.ankle = [vec(m.wide + 0.03, m.ankle, 0.30 * s), vec(0.0 - m.wide, m.ankle + 0.035, -0.44 * s)]
+        z.foot = [run_euler(0.0, 0.1, 0.0), run_euler(1.0, 0.0, 0.0)]
+        z.toe = [run_euler(0.0, 0.1, 0.0), run_euler(0.0, 0.0, 0.0)]
+        z.knee = [vec(0.12, 0.3, 1.0), vec(-0.10, -1.0, 0.8)]
+        z.held[0] = 1.0
+        z.hold[0] = vec(m.wide + 0.02, 0.60 * m.leg + 0.09, 0.30 * s)
+        z.hand[0] = hand_way(0, vec(-0.35, -0.10, 0.9), vec(-1.0, 0.0, 0.0))
+        z.elbow[0] = vec(0.7, -0.4, -0.6)
+        return z
+    }
+    if move_ == GUARD {
+        let bob = std.f32.sin(t * 2.6 + seed)
+        z.hip = vec(0.01 * bob, m.ankle + m.leg * (0.885 + 0.008 * bob), -0.03)
+        z.pel = run_euler(0.06, -0.55, 0.0)
+        z.low = run_euler(0.08, -0.45, 0.0)
+        z.chest = run_euler(0.13, -0.34 + 0.02 * bob, 0.0)
+        z.ankle = [vec(0.13 * s, m.ankle, 0.30 * s), vec(-0.17 * s, m.ankle + 0.012, -0.30 * s)]
+        z.foot = [run_euler(0.0, 0.10, 0.0), run_euler(0.14, -0.90, 0.0)]
+        z.toe = [run_euler(0.0, 0.10, 0.0), run_euler(0.0, -0.90, 0.0)]
+        z.knee = [vec(0.1, 0.0, 1.0), vec(-0.75, 0.0, 0.8)]
+        return z
+    }
+    z
+}
+
+/// The middle of the steering wheel for a seat this high.
+pub fn folk_wheel(seat: f32) -> math.Vec3 { vec(0.0, seat + 0.42, 0.44) }
+
+/// Puts the arms to other work. `k` is how far.
+fn stance_arms(mut z: Stance, m: Frame, arms: u32, reach: f32, k: f32, t: f32, seed: f32) {
+    if arms == FREE || k <= 0.0 { return }
+    let s = m.s
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let right = side == 1
+        let wrist = z.wrist[side]
+        let hand = z.hand[side]
+        let elbow = z.elbow[side]
+        let held: f32 = 0.0
+        let hold = z.hold[side]
+        let grip = z.grip[side]
+        let on = k
+        match arms {
+            PUSH => {
+                held = 1.0
+                hold = vec(sg * 0.235, if reach > 0.0 { reach } else { 0.98 * s }, 0.50 * s)
+                hand = hand_way(side, vec(0.0 - sg * 0.30, 0.10, 0.95), vec(0.0 - sg * 0.95, 0.05, -0.3))
+                elbow = vec(sg * 0.60, -0.65, -0.45)
+                grip = grip_fist()
+            },
+            CARRY => {
+                held = 1.0
+                let half = if reach > 0.0 { reach * 0.5 } else { 0.23 * s }
+                hold = z.hip.add(vec(sg * half, 0.03 * s, 0.37 * s))
+                hand = hand_way(side, vec(0.0 - sg * 0.38, -0.42, 0.75), vec(sg * 0.10, 0.62, 0.62))
+                elbow = vec(sg * 0.70, -0.25, -0.65)
+                grip = grip_hold()
+            },
+            GIVE => {
+                if right {
+                    wrist = vec(0.10, -0.38 + 0.01 * idle(t, seed), 0.76)
+                    hand = hand_way(side, vec(0.10, 0.10, 0.98), vec(-0.95, 0.12, 0.0))
+                    elbow = vec(-0.45, -0.85, -0.3)
+                    grip = grip_mix(grip_open(), grip_hold(), 0.5)
+                } else { on = 0.0 }
+            },
+            POINT => {
+                if right {
+                    wrist = vec(-0.10, 0.05 + 0.01 * idle(t, seed), 0.975)
+                    hand = hand_way(side, vec(-0.05, 0.03, 1.0), vec(0.55, 0.80, 0.0))
+                    elbow = vec(-0.6, -0.8, 0.0)
+                    grip = grip_point()
+                } else { on = 0.0 }
+            },
+            TALK => {
+                let beat = idle(t * 1.7, seed + sg * 2.0)
+                let lift = 0.5 + 0.5 * idle(t * 0.9, seed + 6.0 + sg)
+                wrist = vec(sg * (0.02 + 0.05 * beat), -0.62 + 0.16 * lift + 0.04 * beat, 0.50 + 0.06 * beat)
+                hand = hand_way(side, vec(0.0 - sg * (0.25 + 0.2 * beat), 0.20 + 0.25 * lift, 0.9), vec(sg * (0.15 + 0.35 * lift), 0.92, 0.0))
+                elbow = vec(sg * 0.55, -0.6, -0.6)
+                grip = grip_mix(grip_easy(), grip_open(), 0.5 + 0.4 * beat)
+            },
+            TABLE => {
+                held = 1.0
+                hold = vec(sg * 0.13, (if reach > 0.0 { reach } else { 0.74 }) + 0.045, z.hip.z + 0.42 * s)
+                hand = hand_way(side, vec(0.0 - sg * 0.55, -0.05, 0.85), vec(0.0 - sg * 0.85, 0.25, -0.5))
+                elbow = vec(sg * 0.75, -0.55, -0.35)
+                grip = grip_mix(grip_easy(), grip_flat(), 0.4)
+            },
+            HIPS => {
+                held = 1.0
+                hold = z.hip.add(z.pel.mul_vec3(vec(sg * (m.wide + 0.115 * s), 0.085 * s, 0.045 * s)))
+                hand = hand_way(side, vec(0.0 - sg * 0.35, -0.52, 0.80), vec(sg * 0.1, 0.75, -0.55))
+                elbow = vec(sg * 1.0, 0.0, -0.45)
+                grip = grip_flat()
+            },
+            FISTS => {
+                let bob = 0.02 * std.f32.sin(t * 2.6 + seed + sg)
+                wrist = if right { vec(0.22, -0.02 + bob, 0.36) } else { vec(-0.16, 0.06 + bob, 0.60) }
+                hand = hand_way(side, vec(0.0 - sg * 0.35, 0.80, 0.45), vec(0.0 - sg * 0.45, 0.25, -0.8))
+                elbow = vec(sg * 0.45, -0.9, 0.0)
+                grip = grip_fist()
+            },
+            WAVE => {
+                if right {
+                    let w = std.f32.sin(t * 7.0)
+                    wrist = vec(-0.42 + 0.06 * w, 0.42, 0.36)
+                    hand = hand_way(side, vec(0.28 * w - 0.05, 1.0, 0.05), vec(0.9, 0.0, 0.3))
+                    elbow = vec(-0.7, -0.7, 0.0)
+                    grip = grip_flat()
+                } else { on = 0.0 }
+            },
+            _ => {
+                wrist = vec(sg * 0.965, 0.10 + 0.03 * idle(t, seed + sg), 0.12)
+                hand = hand_way(side, vec(sg * 1.0, 0.12, 0.10), vec(0.0, 0.25, 0.95))
+                elbow = vec(sg * 0.1, -0.7, -0.7)
+                grip = grip_flat()
+            },
+        }
+        z.wrist[side] = z.wrist[side].lerp(wrist, on)
+        z.hand[side] = turn_mix(z.hand[side], hand, on)
+        z.elbow[side] = z.elbow[side].lerp(elbow, on)
+        if held > 0.0 && on > 0.0 { let was = z.held[side]; z.hold[side] = z.hold[side].lerp(hold, on / std.f32.max(on + was * (1.0 - on), 0.001)); z.held[side] = std.f32.max(was, on) } else { z.held[side] = z.held[side] * (1.0 - on) }
+        z.grip[side] = grip_mix(z.grip[side], grip, on)
+    }
+    // The body goes along with it.
+    let lean: f32 = match arms { PUSH => 0.20, CARRY => -0.07, GIVE => 0.09, TABLE => 0.10, FISTS => 0.03, _ => 0.0 }
+    let turn_: f32 = match arms { GIVE => 0.16, POINT => 0.12, _ => 0.0 }
+    let go = run_euler(lean * k, turn_ * k, 0.0)
+    z.chest = go.mul(z.chest)
+    z.low = run_euler(lean * k * 0.6, turn_ * k * 0.5, 0.0).mul(z.low)
+}
+
+fn stance_mix(a: Stance, b: Stance, k: f32) -> Stance {
+    if k <= 0.0 { return a }
+    if k >= 1.0 { return b }
+    let z = b.clone()
+    z.hip = a.hip.lerp(b.hip, k)
+    z.pel = turn_mix(a.pel, b.pel, k)
+    z.low = turn_mix(a.low, b.low, k)
+    z.chest = turn_mix(a.chest, b.chest, k)
+    z.head = turn_mix(a.head, b.head, k)
+    for i in 0..2u64 {
+        z.ankle[i] = a.ankle[i].lerp(b.ankle[i], k)
+        z.foot[i] = turn_mix(a.foot[i], b.foot[i], k)
+        z.toe[i] = turn_mix(a.toe[i], b.toe[i], k)
+        z.knee[i] = a.knee[i].normalize_or_zero().lerp(b.knee[i].normalize_or_zero(), k)
+        z.wrist[i] = a.wrist[i].lerp(b.wrist[i], k)
+        z.hand[i] = turn_mix(a.hand[i], b.hand[i], k)
+        z.elbow[i] = a.elbow[i].normalize_or_zero().lerp(b.elbow[i].normalize_or_zero(), k)
+        z.held[i] = mix(a.held[i], b.held[i], k)
+        z.hold[i] = if a.held[i] <= 0.0 { b.hold[i] } else { if b.held[i] <= 0.0 { a.hold[i] } else { a.hold[i].lerp(b.hold[i], k) } }
+        z.shrug[i] = mix(a.shrug[i], b.shrug[i], k)
+        z.grip[i] = grip_mix(a.grip[i], b.grip[i], k)
+    }
+    z
+}
+
+/// A limb of two bones from `from` to `to`, bending towards `pole`. Gives the two bones as directions times their lengths.
+fn limb_to(from: math.Vec3, to: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) -> [math.Vec3; 2] {
+    let go = to.sub(from)
+    let len = std.f32.clamp(go.length(), (l1 - l2).abs() + 0.02, (l1 + l2) * 0.9985)
+    let axis = go.normalize_or_zero()
+    let side = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
+    let ca = std.f32.clamp((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+    let upper = axis.scale(ca).add(side.scale(std.f32.sqrt(1.0 - ca * ca))).scale(l1)
+    [upper, axis.scale(len).sub(upper)]
+}
+
+/// Every bone, from where hips, hands, feet and head should be. `look` is where the face means to turn: down, left, over.
+fn stance_set(d: [f32], z: Stance, look_: math.Mat3) -> Posed {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let m: Vec<math.Mat4> = Vec.filled(RUN_BONES, one)
+    let pel = z.pel
+    let low = z.low
+    let chest = z.chest
+    m[0] = run_bone(pel, run_joint(d, 12).lerp(run_joint(d, 21), 0.5), z.hip)
+    let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
+    let at = m[0].transform_point3(run_joint(d, 0))
+    for b in 0..5u64 { m[b + 1] = run_bone(back[b], run_joint(d, b), at); at = m[b + 1].transform_point3(run_joint(d, b + 1)) }
+    let rel = chest.transpose().mul(look_.mul(z.head))
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.z_axis.y, -1.0, 1.0)), -0.62, 0.62)
+    let yaw = std.f32.clamp(std.f32.atan2(rel.z_axis.x, rel.z_axis.z), -1.15, 1.15)
+    let roll = std.f32.clamp(std.f32.atan2(rel.x_axis.y, rel.y_axis.y), -0.40, 0.40)
+    let skull = chest.mul(run_euler(pitch, yaw, roll))
+    m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
+    m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let jc = run_joint(d, j)
+        let js = run_joint(d, j + 1)
+        let je = run_joint(d, j + 2)
+        let jw = run_joint(d, j + 3)
+        let jh = run_joint(d, j + 5)
+        let jk = run_joint(d, j + 6)
+        let ja = run_joint(d, j + 7)
+        let jb = run_joint(d, j + 8)
+        let l1 = js.distance(je)
+        let l2 = je.distance(jw)
+        let d0 = je.sub(js)
+        let f0 = jw.sub(je)
+        let h0 = d0.cross(f0)
+        let b = 8 + side * 6
+        let r_ha = z.hand[side].mul(hand_axes(d, side).transpose())
+        let grasp = r_ha.mul_vec3(hand_hold(d, side).sub(jw))
+        // The shoulder first hangs, then rises or comes forward with a hand that reaches far.
+        let rise = -0.17 + z.shrug[side]
+        let clav = chest.mul(run_euler(0.0, 0.0, sg * rise))
+        let ps = vec(0.0, 0.0, 0.0)
+        let to = ps
+        for _ in 0..2u64 {
+            m[b] = run_bone(clav, jc, m[5].transform_point3(jc))
+            ps = m[b].transform_point3(js)
+            to = ps.add(z.wrist[side].scale(l1 + l2)).lerp(z.hold[side].sub(grasp), z.held[side])
+            let go = chest.transpose().mul_vec3(to.sub(ps)).scale(1.0 / (l1 + l2))
+            clav = chest.mul(run_euler(0.0, 0.0 - sg * 0.24 * smooth(0.55, 1.0, go.z), sg * (rise + 0.42 * smooth(-0.35, 0.8, go.y) + 0.10 * smooth(0.7, 1.0, go.z))))
+        }
+        let arm = limb_to(ps, to, l1, l2, z.elbow[side])
+        let h1 = arm[0].cross(arm[1])
+        // A straight arm still has an elbow, and it keeps to its side.
+        if h1.length() < 0.0005 { h1 = arm[0].cross(z.elbow[side].neg()) }
+        let r_up = run_turn(arm[0], h1, d0, h0)
+        let r_fo = run_turn(arm[1], h1, f0, h0)
+        let a = hand_axes(d, side)
+        m[29 + side] = run_bone(turn_mix(clav, r_up, 0.45), js, ps)
+        m[b + 1] = run_bone(turn_mix(clav, r_up, 0.85), js, ps)
+        m[b + 2] = run_bone(r_up, js, ps)
+        let pe = m[b + 2].transform_point3(je)
+        m[b + 3] = run_bone(r_fo, je, pe)
+        let pw = m[b + 3].transform_point3(jw)
+        let line = r_fo.mul_vec3(f0).normalize_or_zero()
+        let p0 = r_fo.mul_vec3(a.y_axis)
+        let p1 = r_ha.mul_vec3(a.y_axis)
+        p0 = p0.sub(line.scale(p0.dot(line)))
+        p1 = p1.sub(line.scale(p1.dot(line)))
+        let twist = std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1))
+        m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, twist * 0.55).mul(r_fo), je, pe)
+        m[b + 5] = run_bone(r_ha, jw, pw)
+        hand_bones(d, mut m, side, z.grip[side])
+        // Legs.
+        let ph = m[0].transform_point3(jh)
+        let leg = limb_to(ph, z.ankle[side], jh.distance(jk), jk.distance(ja), z.knee[side])
+        let axis = leg[0].add(leg[1])
+        let forward = z.knee[side].sub(axis.scale(z.knee[side].dot(axis) / std.f32.max(axis.dot(axis), 0.0001))).normalize_or_zero()
+        let hinge = forward.cross(axis.normalize_or_zero()).normalize_or_zero()
+        let x0 = vec(1.0, 0.0, 0.0)
+        let r_th = run_turn(leg[0], hinge, jk.sub(jh), x0)
+        let c = 20 + side * 4
+        m[31 + side] = run_bone(turn_mix(pel, r_th, 0.55), jh, ph)
+        m[c] = run_bone(r_th, jh, ph)
+        let pk = ph.add(leg[0])
+        m[c + 1] = run_bone(run_turn(leg[1], hinge, ja.sub(jk), x0), jk, pk)
+        m[c + 2] = run_bone(z.foot[side], ja, pk.add(leg[1]))
+        m[c + 3] = run_bone(z.toe[side], jb, m[c + 2].transform_point3(jb))
+    }
+    m[RUN_QUIVER] = m[5]
+    m[BONE_ARROW] = m[5]
+    m[BONE_BOW] = m[5]
+    Posed { bones: m, yaw, pitch, roll }
+}

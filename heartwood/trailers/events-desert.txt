@@ -1,0 +1,92 @@
+400 0.00 +0.00 wind over the dunes, close and low; far engines under it
+400 3.80 +0.20 engines swell as the lens turns up to find the plane
+400 6.90 +0.00 plane full in the picture, 200 m off, engines steady
+401 0.00 -0.10 four engines and propellers, close, thirty metres away
+401 5.20 +0.00 plane abreast of us, nearest, nose to the left
+402 0.00 +0.00 inside the hold: engine drone through the hull, straps ticking
+403 0.90 +0.10 photograph picked up and turned over, paper
+403 2.10 +0.10 photograph settles in his fingers
+404 3.60 +0.00 small jolt of turbulence, benches creak
+405 0.00 +0.00 cockpit: engines, air over the windscreen, instruments
+405 2.20 +0.00 jolt of turbulence, loose things rattle
+406 0.00 +0.00 deep roar of the wall, far; small plane passing away from us
+406 2.05 +0.30 lightning deep in the wall
+406 2.32 +0.30 second stroke of the same flash
+406 5.35 -0.30 lightning again, farther to the left
+407 0.45 +0.00 jump light: relay clack, red on
+407 0.60 +0.00 red light steady, buzzer if wanted
+407 1.10 +0.00 crew begins to rise: benches, buckles, boots
+407 2.90 +0.00 jolt while the last of them are getting up
+408 0.35 +0.00 hard jolt of turbulence
+408 0.42 +0.50 straps and hooks snap tight along the cable
+408 1.55 +0.00 hard jolt of turbulence
+408 2.60 +0.00 hard jolt of turbulence
+408 2.67 +0.50 straps and hooks snap tight again
+408 3.70 +0.00 hard jolt of turbulence
+409 0.50 +0.00 ramp unlocks and starts down, hydraulics, wind breaks in
+409 2.60 +0.00 ramp half open, wind at full roar
+409 4.70 +0.00 ramp lands open and shudders
+410 0.45 +0.30 jump 1: last step on the ramp, then gone
+410 0.70 +0.00 time slows (full slow by 1.2)
+410 1.09 +0.10 jump 2: last step on the ramp, then gone; we go after this one
+410 2.13 +0.00 we leave the plane: engines fall away, rushing air takes over
+410 2.66 +0.00 jump 3: last step on the ramp, then gone
+410 4.37 +0.00 jump 4: last step on the ramp, then gone
+410 5.20 +0.00 time lets go, back to full speed by 6.4
+410 5.92 +0.00 jump 5: last step on the ramp, then gone
+411 0.00 -0.40 nearest canopy taut and creaking (its opening crack belongs just before the cut)
+411 3.10 +0.25 lightning in the wall behind them
+412 0.10 +0.00 last man's step in the sand, moving away
+412 0.72 +0.00 last man's step in the sand, moving away
+412 1.20 +0.00 lens rises to the ridge, wind opens up
+412 1.35 +0.00 last man's step in the sand, moving away
+412 1.98 +0.00 last man's step in the sand, moving away
+412 2.60 +0.00 last man's step in the sand, moving away
+412 3.23 +0.00 last man's step in the sand, moving away
+412 3.85 +0.00 last man's step in the sand, moving away
+412 4.47 +0.00 last man's step in the sand, moving away
+412 5.10 +0.00 last man's step in the sand, moving away
+413 0.00 +0.00 empty street: wind round corners, cloth flapping on the lines, bucket creaking at the well
+413 1.61 -0.35 door slams against its post, small knock after
+413 2.15 -0.35 door caught by the wind, hinge creaks open
+413 4.31 -0.35 door slams against its post, small knock after
+413 4.85 -0.35 door caught by the wind, hinge creaks open
+414 0.00 +0.00 wind muffled by the wall, sand ticking on the shutters, lantern flame
+415 0.00 +0.00 cellar: storm far above, candles, people breathing
+415 3.90 +0.70 captain comes in close and kneels, cloth and boots
+416 0.00 -0.30 line of people running toward us on sand, many feet, engines idling close on the right
+416 1.20 -0.10 lightning in the wall behind the line
+416 1.31 -0.10 lightning in the wall behind the line
+416 2.78 +0.50 feet reach the ramp, runner 1
+416 3.13 +0.50 feet reach the ramp, runner 2
+416 3.48 +0.50 feet reach the ramp, runner 3
+416 3.83 +0.50 feet reach the ramp, runner 4
+416 4.00 -0.10 lightning in the wall behind the line
+416 4.17 +0.50 feet reach the ramp, runner 5
+416 4.52 +0.50 feet reach the ramp, runner 6
+416 4.87 +0.50 feet reach the ramp, runner 7
+416 5.22 +0.50 feet reach the ramp, runner 8
+417 0.00 +0.10 engines run up, sand hissing on the skin
+417 0.40 -0.10 wheels break loose and start to roll
+417 3.35 +0.00 wheels pass nearest the lens, two metres away
+417 4.60 +0.30 tail and open ramp go by
+418 0.00 -0.30 captain's running step on sand
+418 0.33 -0.30 captain's running step on sand
+418 0.67 -0.30 captain's running step on sand
+418 1.00 -0.30 captain's running step on sand
+418 1.33 -0.30 captain's running step on sand
+418 1.67 -0.30 captain's running step on sand
+418 2.00 -0.30 captain's running step on sand
+418 2.33 -0.30 captain's running step on sand
+418 2.67 -0.30 captain's running step on sand
+418 3.00 -0.30 captain's running step on sand
+418 3.33 -0.30 captain's running step on sand
+418 3.67 -0.30 captain's running step on sand
+418 4.00 -0.30 captain's running step on sand
+418 4.33 -0.30 captain's running step on sand
+418 4.67 -0.30 captain's running step on sand
+418 5.00 -0.30 captain's running step on sand
+418 5.30 +0.00 the two hands all but meet; cut before the grip
+418 5.33 -0.30 captain's running step on sand
+420 0.00 +0.00 calm: light wind, one far plane going home
+420 1.50 +0.00 its shadow crosses the crest under the title

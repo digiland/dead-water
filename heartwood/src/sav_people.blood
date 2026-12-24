@@ -1,0 +1,153 @@
+namespace wood
+
+// Who is in each shot of the savannah, where they are and what their hands are on. `sav_cast_of` is the
+// one place to ask; `sav_figure` draws simple stand-ins from its answer, and is the only thing to replace.
+
+const WHO_FATHER: u32 = 0
+const WHO_SON: u32 = 1
+const WHO_SELLER: u32 = 2
+const WHO_CUSTOMER: u32 = 3
+/// From here on, people of the market, passengers, the queue: each number is somebody else.
+const WHO_CROWD: u32 = 10
+
+/// One person at one instant. Everything is in the world's metres. Left is +x for someone facing +z.
+struct SavPerson {
+    who: u32
+    /// Stands on the ground between the feet and faces +z.
+    at: math.Mat4
+    tall: f32
+    /// Height of the hips as a share of `tall`: 0.53 standing.
+    hip: f32 = 0.53
+    /// How far the back leans forward, in radians.
+    lean: f32 = 0.0
+    look: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// Wrists and ankles, left then right.
+    hands: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    feet: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    /// The line this person speaks in the shot, counted as in trailers/scripts.py, and the second it starts; 99 for none.
+    line: u32 = 99
+    says_at: f32 = 0.0
+    /// What they are doing, in words.
+    doing: str = "standing"
+    /// Colours of the upper and lower clothes, by number; in a dress; anything on the head (0 nothing, 1 cloth, 2 hat).
+    wear: [f32; 2] = [SC_WHITE, SC_NAVY]
+    dress: bool = false
+    cover: u32 = 0
+}
+fn SavPerson.spot(p: SavPerson, x: f32, y: f32, z: f32) -> math.Vec3 { p.at.transform_point3(vec(x, y, z)) }
+
+/// Somebody standing at a place, arms hanging, looking ahead.
+fn sav_person(who: u32, place_: math.Vec3, yaw: f32) -> SavPerson {
+    let tall: f32 = match who { 0 => 1.76, 1 => 1.34, 2 => 1.72, 3 => 1.66, _ => 1.58 + 0.20 * rand(who * 7 + 1) }
+    let p = SavPerson { who, at: sav_turn(place_, yaw), tall }
+    match who {
+        0 => { p.wear = [SC_WHITE, SC_NAVY] },
+        1 => { p.wear = [SC_YELLOW, SC_KHAKI] },
+        2 => { p.wear = [SC_BLUE + 0.5, SC_BROWN]; p.cover = 2 },
+        3 => { p.wear = [SC_BLUE + 0.5, SC_PINK]; p.dress = true; p.cover = 1 },
+        _ => {
+            let c = [SC_RED, SC_GREEN + 0.5, SC_CREAM, SC_BLUE, SC_PURPLE + 0.5, SC_PINK, SC_TEAL + 0.5, SC_OLIVE, SC_ORANGE, SC_TURQUOISE + 0.5]
+            let i = (rand(who * 7 + 2) * 9.99).to_u64()
+            p.dress = rand(who * 7 + 3) > 0.48
+            p.wear = [c[i], if p.dress { c[(i + 3) % 10] } else { [SC_KHAKI, SC_NAVY, SC_BROWN, SC_OLIVE][(rand(who * 7 + 4) * 3.99).to_u64()] }]
+            if p.dress { p.cover = if rand(who * 7 + 5) > 0.35 { 1 } else { 0 } } else { p.cover = if rand(who * 7 + 5) > 0.6 { 2 } else { 0 } }
+            if rand(who * 7 + 6) > 0.86 { p.tall = 1.12 + 0.2 * rand(who * 7 + 8) }
+        },
+    }
+    p.look = p.spot(0.0, p.tall * 0.90, 6.0)
+    for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; p.feet[s] = p.spot(g * 0.055 * p.tall, 0.0, 0.02 * g); p.hands[s] = p.spot(g * 0.150 * p.tall, 0.50 * p.tall, 0.05 * p.tall) }
+    p
+}
+/// Puts somebody into a walk: `step` counts double paces, `long` is the length of one.
+fn sav_walk(mut p: SavPerson, step: f32, long: f32, swing_arms: bool) {
+    for s in 0..2u64 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let u = std.f32.fract(step + (if s == 0 { 0.0 } else { 0.5 }))
+        // Three fifths of the pace on the ground, sliding back under the body; the rest swinging through.
+        let z = if u < 0.6 { mix(0.5, -0.5, u / 0.6) } else { mix(-0.5, 0.5, smooth(0.0, 1.0, (u - 0.6) / 0.4)) }
+        let y = if u < 0.6 { 0.05 * smooth(0.42, 0.6, u) } else { 0.05 + 0.08 * std.f32.sin((u - 0.6) / 0.4 * 3.14159) - 0.05 * smooth(0.7, 1.0, u) }
+        p.feet[s] = p.spot(g * 0.045 * p.tall, y, z * long * 0.6)
+        if swing_arms { p.hands[s] = p.spot(g * 0.150 * p.tall, (0.50 + 0.02 * z.abs()) * p.tall, 0.05 - z * long * 0.42) }
+    }
+    p.hip = 0.520 + 0.008 * std.f32.cos(step * TAU * 2.0)
+    p.doing = "walking"
+}
+/// Sits somebody down on a seat `high` above their ground.
+fn sav_sit(mut p: SavPerson, high: f32) {
+    p.hip = (high + 0.07) / p.tall
+    p.doing = "sitting"
+    for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; p.feet[s] = p.spot(g * 0.075 * p.tall, 0.0, 0.25 * p.tall); p.hands[s] = p.spot(g * 0.07 * p.tall, high + 0.13, 0.17 * p.tall) }
+}
+
+/// The middle joint of a limb from `a` to `b` whose two bones are `l1` and `l2`, bending toward `pole`; and where it ends.
+fn sav_elbow(a: math.Vec3, b: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) -> (math.Vec3, math.Vec3) {
+    let d = b.sub(a)
+    let l = std.f32.clamp(d.length(), 0.02, (l1 + l2) * 0.998)
+    let f = d.normalize_or_zero()
+    let k = std.f32.clamp((l1 * l1 + l * l - l2 * l2) / (2.0 * l * l1), -1.0, 1.0)
+    let out = pole.sub(f.scale(pole.dot(f))).normalize_or_zero()
+    (a.add(f.scale(l1 * k)).add(out.scale(l1 * std.f32.sqrt(1.0 - k * k))), a.add(f.scale(l)))
+}
+fn sav_bone(mut m: SavTake, kind: u64, a: math.Vec3, b: math.Vec3, r: f32, colour: f32) {
+    let d = b.sub(a)
+    let y = d.normalize_or_zero()
+    let x = y.cross(if y.z.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 0.0, 1.0) }).normalize_or_zero()
+    let z = x.cross(y)
+    sav_put(mut m, kind, math.Mat4.from_mat3_translation(math.Mat3.from_cols(x.scale(r), d, z.scale(r)), a), colour, colour, 0.0)
+}
+fn sav_frame(x: math.Vec3, y: math.Vec3, z: math.Vec3, at: math.Vec3) -> math.Mat4 { math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, z), at) }
+
+/// Draws a plain stand-in for somebody.
+fn sav_figure(mut m: SavTake, p: SavPerson) {
+    let h = p.tall
+    let small = h < 1.45
+    let x = p.at.transform_vector3(vec(1.0, 0.0, 0.0))
+    let y = vec(0.0, 1.0, 0.0)
+    let z = p.at.transform_vector3(vec(0.0, 0.0, 1.0))
+    let hip = p.spot(0.0, p.hip * h, 0.0)
+    let back = y.scale(std.f32.cos(p.lean)).add(z.scale(std.f32.sin(p.lean)))
+    let front = x.cross(back)
+    let wide = h * (if small { 0.100 } else { 0.112 })
+    let deep = wide * (if p.dress { 0.72 } else { 0.66 })
+    let long = 0.300 * h
+    sav_put(mut m, MG_TORSO, sav_frame(x.scale(wide), back.scale(long), front.scale(deep), hip), p.wear[0], p.wear[0], 0.0)
+    let neck = hip.add(back.scale(long))
+    // The head turns to what is looked at, but not all the way round.
+    let big = if small { 0.083 * h } else { 0.0665 * h }
+    let c = neck.add(back.scale(0.098 * h + (if small { 0.012 } else { 0.0 }))).add(front.scale(0.012 * h))
+    let to = p.look.sub(c).normalize_or_zero()
+    let f = front.add(to.scale(1.6)).normalize_or_zero()
+    let sx = y.cross(f).normalize_or_zero()
+    let hy = f.cross(sx)
+    let head = sav_frame(sx.scale(big), hy.scale(big * 1.12), f.scale(big), c)
+    sav_put(mut m, MG_HEAD, head, 0.0, 0.0, 0.0)
+    if p.cover != 1 { sav_put(mut m, MG_CAP, head, 0.0, 0.0, 0.0) }
+    if p.cover == 1 { sav_put(mut m, MG_TORSO, head.mul(sav_at(0.0, 0.02, -0.16)).mul(math.Mat4.from_rotation_x(-0.35)).mul(math.Mat4.from_scale(vec(0.90, 1.25, 1.12))), p.wear[1], p.wear[1], 0.0) }
+    if p.cover == 2 { for q in [vec(0.92, 0.55, 1.04), vec(1.45, 0.05, 1.55)] { sav_put(mut m, MG_LIMB, head.mul(sav_at(0.0, 0.50, 0.0)).mul(math.Mat4.from_scale(q)), SC_CREAM, SC_CREAM, 0.0) } }
+    let k = h / 1.70
+    for s in 0..2u64 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let sh = neck.sub(back.scale(0.050 * h)).add(x.scale(g * wide * 0.98))
+        let arm = sav_elbow(sh, p.hands[s], 0.172 * h, 0.150 * h, x.scale(g * 0.55).sub(y.scale(0.8)).sub(z.scale(0.55)))
+        sav_bone(mut m, MG_LIMB, sh, sh.lerp(arm.0, 0.72), 0.034 * h, p.wear[0])
+        sav_bone(mut m, MG_LEG, sh.lerp(arm.0, 0.45), arm.0, 0.0235 * h, 0.0)
+        sav_bone(mut m, MG_LEG, arm.0, arm.1, 0.0215 * h, 0.0)
+        // The hand goes on the way the arm points; thumbs face forward when the arms hang.
+        let hy2 = arm.0.sub(arm.1).normalize_or_zero()
+        let thumb = z.sub(hy2.scale(z.dot(hy2))).normalize_or_zero()
+        if thumb.length() < 0.5 { thumb = y.sub(hy2.scale(y.dot(hy2))).normalize_or_zero() }
+        sav_put(mut m, MG_HAND, sav_frame(thumb.scale(k), hy2.scale(k), thumb.cross(hy2).scale(k), arm.1), 0.0, 0.0, 0.0)
+        let joint = hip.add(x.scale(g * 0.048 * h))
+        let leg = sav_elbow(joint, p.feet[s].add(vec(0.0, 0.045 * h, 0.0)), 0.246 * h, 0.246 * h, z)
+        if !p.dress { sav_bone(mut m, MG_LIMB, joint, leg.0, 0.050 * h, p.wear[1]) }
+        if p.dress || p.who == WHO_SON { sav_bone(mut m, MG_LEG, leg.0, leg.1, 0.029 * h, 0.0) } else { sav_bone(mut m, MG_LIMB, leg.0, leg.1, 0.036 * h, p.wear[1]) }
+        sav_put(mut m, MG_FOOT, sav_frame(x.scale(k), y.scale(k), z.scale(k), leg.1.sub(y.scale(0.045 * h))), 0.0, 0.0, 0.0)
+    }
+    if p.dress {
+        // A long skirt over whatever the legs are doing.
+        if p.hip < 0.45 { sav_bone(mut m, MG_LIMB, hip.sub(z.scale(0.04)), hip.add(z.scale(0.25 * h)), 0.10 * h, p.wear[1]); return }
+        let hem = p.feet[0].lerp(p.feet[1], 0.5).add(y.scale(0.07 * h))
+        let r = 0.150 * h
+        sav_put(mut m, MG_SKIRT, sav_frame(x.scale(r), hip.add(back.scale(0.05 * h)).sub(hem), z.scale(r * 0.86), hem), p.wear[0], p.wear[1], 0.0)
+    }
+}

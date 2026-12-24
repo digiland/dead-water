@@ -102,6 +102,10 @@ float brow(vec3 p){ float u=(abs(p.x)-.085)/.50; if(u<.005||u>1.01||p.z<-.15) re
 // Where a beard grows, and how far above the hairline a point is; `fur.blood` plants along the same lines.
 float bearded(vec3 p){ float ax=abs(p.x),l=-.62+.98*max(ax-.27,0.)+.018*sin(p.x*27.+p.z*13.)+.012*sin(p.x*61.); return max(smoothstep(.09,-.13,p.y-l),smoothstep(-.490,-.545,p.y)*smoothstep(.34,.23,ax))*smoothstep(-1.42,-1.08,p.y-.10*ax)*smoothstep(-.66,-.36,p.z+.25*smoothstep(-.5,-.9,p.y)); }
 float scalp(vec3 p){ bool her=uAge.w<.5; float az=atan(abs(p.x),p.z+.65); float y=(her?.655:.735)-.10*smoothstep(.25,.60,az)+.12*smoothstep(.40,.62,az)*smoothstep(.95,.66,az)*(her?.25:1.); y=mix(y,her?.05:-.06,her?smoothstep(.90,1.14,az):smoothstep(.84,1.24,az)); y=mix(y,.16,smoothstep(1.35,1.55,az)); return p.y-mix(y,-.74,smoothstep(1.65,2.35,az)); }
+"#
+
+/// The colour of the two hunters' skin, with their hairlines, the beard's shadow and the paint.
+pub const PAINT: str = r#"
 vec3 skinColor(vec3 p,out float rough,out float spec){
   float part=tg2.y; spec=.025; vec4 n1=noise(p*.9+.1),n2=noise(p*3.3+.5),n3=noise(p*11.); vec3 t=uTone.rgb; float ax=abs(p.x);
   // Not one surface: brow, nose and chin carry a little oil, cheeks, jaw and neck are nearly matt.
