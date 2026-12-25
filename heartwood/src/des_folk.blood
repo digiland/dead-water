@@ -19,13 +19,15 @@ fn des_who(p: DesPerson) -> (u64, u64, u32, u32) {
         4 => (DES_FACES[(p.id * 3u32 % 5u32).to_u64()], if p.id % 2 == 0 { CAPTAIN } else { ROOKIE }, 0, hard),
         5 => (DOCTOR, DOCTOR, 0, BARE),
         6 => (SON, SON, p.id * 5 + 3, [BARE, WRAP, BARE, CAP][(p.id % 4u32).to_u64()]),
-        _ => { let v = DES_VILLAGE[(p.id * 5u32 % 8u32).to_u64()]; (v.0, v.1, p.id * 3 + 1, v.2) },
+        _ => { let v = DES_VILLAGE[(p.id * 5u32 % 8u32).to_u64()]; (v.0, if p.does == DES_RUNS && v.1 == CUSTOMER { FATHER } else { v.1 }, p.id * 3 + 1, v.2) },
     }
 }
 
 /// One person of the cast, ready to be drawn.
 fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     let f = des_folk_alone(q, p, shot, t)
+    if shot == 416 && p.id < 15 { return des_linked(q, f, p, shot, t) }
+    if shot == 415 && (p.who == DES_DOCTOR || p.who == DES_CHILD && p.id < 2) { return des_care(q, f, p, shot, t) }
     if shot != 418 || p.who > DES_ROOKIE { return f }
     // These two have hold of each other: neither can be placed without the other.
     let two = [f.clone(), f.clone()]
@@ -33,7 +35,22 @@ fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     let a = two[0].clone()
     let b = two[1].clone()
     let up = des_grounded(shot, t).at.transform_vector3(vec(-0.10, 1.0, 0.0))
-    des_grasp(q, mut a, mut b, t, up, [smooth(0.25, 1.0, t), smooth(1.9, 2.75, t)], smooth(3.46, 3.62, t))
+    // His arm goes out, and further out as he calls.
+    des_grasp(q, mut a, mut b, t, up, [smooth(0.25, 1.0, t), smooth(1.9, 2.75, t)], smooth(3.38, 3.52, t), mix(0.66, 0.972, smooth(1.40, 1.75, t)))
+    let low = smooth(3.15, 3.40, t) * (1.0 - smooth(4.20, 4.50, t))
+    if low > 0.0 { b.held[0] = low; b.hold[0] = vec(0.32, 0.82, -0.12) }
+    // Aboard, the captain's other hand comes down on the soldier's shoulder.
+    let on = smooth(5.05, 5.45, t)
+    if on > 0.0 && p.who == DES_CAPTAIN {
+        let body = folk_span(q.folk, body_of(a))
+        let m = folk_stance(q, a, t)
+        let j = m.bones[16].transform_point3(run_joint(q.folk[body[0]..body[1]], 17))
+        let own = m.bones[RUN_CHEST]
+        let home = b.at.try_inverse() ?? b.at
+        b.held[0] = on
+        b.hold[0] = home.transform_point3(j.add(own.transform_vector3(vec(-0.018, -0.008, -0.004))))
+        b.pose[0] = HandPose { on, way: hand_way(0, home.transform_vector3(own.transform_vector3(vec(0.10, 0.10, -0.95))), home.transform_vector3(own.transform_vector3(vec(0.2, 0.95, 0.1)))), grip: Grip { thumb: [0.0, 12.0, 10.0], point: [10.0, 16.0, 10.0], rest: [13.0, 18.0, 11.0] }, elbow: vec(0.6, -0.8, -0.1) }
+    }
     if p.who == DES_ROOKIE { a } else { b }
 }
 fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
@@ -55,7 +72,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
             lean += 0.55 * std.f32.sin(up * 3.14159265) * (1.0 - 0.4 * up)
             f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.45, 0.45 * k * up))).mul(small)
         },
-        2 | 3 => { f.does = if p.does == DES_RUNS { RUN } else { WALK }; f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == DES_RUNS { 1.0 } else { 0.0 }) * k) + p.id.to_f32() * 0.37; if p.rise > 0.0 { f.next = KNEEL; f.blend = p.rise } },
+        2 | 3 => { f.does = if p.does == DES_RUNS { RUN } else { WALK }; f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == DES_RUNS { 1.0 } else { 0.0 }) * k) + p.id.to_f32() * 0.37; if p.rise > 0.0 { f.next = STAND; f.blend = p.rise } },
         4 => { f.does = KNEEL; f.next = STAND; f.blend = p.rise },
         5 => {
             // On the ground, knees drawn up, arms round them.
@@ -70,7 +87,16 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
             f.blend = 0.22 + 0.05 * std.f32.sin(t * 1.1 + p.id.to_f32())
             f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.95 * k, 0.0))).mul(small)
             f.held = [1.0, 1.0]
-            f.hold = [vec(0.21, 1.66, 0.06), vec(-0.21, 1.68, 0.06)]
+            // Each hand closed round the webbing the lines run down to.
+            for side in 0..2u64 {
+                let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+                let home = f.at.try_inverse() ?? f.at
+                let high = 0.70 + 0.03 * std.f32.sin(t * 0.9 + g + p.id.to_f32())
+                let a = home.transform_point3(p.at.transform_point3(vec(g * 0.18, 0.45, 0.0)))
+                let b = home.transform_point3(p.at.transform_point3(vec(g * 0.20, 1.05, 0.0)))
+                f.hold[side] = a.lerp(b, (high - 0.45) / 0.60)
+                f.pose[side] = HandPose { on: 1.0, way: hand_way(side, vec(-0.35 * g, 0.20, 0.90), b.sub(a)), grip: grip_bar(0.0185 / k), elbow: vec(g * 0.9, -0.35, -0.30) }
+            }
         },
         7 => {
             f.does = FALL
@@ -78,12 +104,14 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
         },
         _ => {},
     }
-    if shot == 403 && p.who == DES_ROOKIE { f.arms = CARRY }
+    if shot == 403 && p.who == DES_ROOKIE { f.arms = CARRY; des_photo_hands(mut f, t) }
+    // These two are always drawn in full, however small: the camera comes back to them.
+    if shot == 418 && p.who <= DES_ROOKIE { f.detail = 1 }
     if shot == 418 && p.who == DES_ROOKIE {
-        // The left hand closed round the post.
+        // The left hand closed round the post; it runs up it as he gets to his feet.
         let home = f.at.try_inverse() ?? f.at
         let deck = des_ramp(des_grounded(shot, t))
-        let post = home.transform_point3(deck.transform_point3(DES_POST.add(vec(0.0, 0.70, 0.0))))
+        let post = home.transform_point3(deck.transform_point3(DES_POST.add(vec(0.0, 0.66 + 0.30 * smooth(4.55, 5.20, t), 0.0))))
         let stem = home.transform_vector3(deck.transform_vector3(vec(0.0, 1.0, 0.0))).normalize_or_zero()
         f.held[0] = 1.0
         f.hold[0] = post
@@ -91,16 +119,23 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     }
     if shot == 405 { f.arms = PUSH; lean -= 0.20 }
     if shot == 408 || shot == 409 {
-        // One hand closed round the strap, the other by the thigh.
+        // The free hand closed by the thigh.
         f.arms = FISTS
         f.held = [1.0, 1.0]
         f.hold = [vec(0.27, 0.80, 0.07), vec(-0.27, 0.80, 0.07)]
+        f.next = CROUCH
+        f.next_amount = 0.6
+        f.blend = p.rise
     }
+    if shot >= 407 && shot <= 409 { des_hang(mut f, p, des_take(shot, t).craft, shot, t) }
     f.lean = [lean, 0.0, 0.0]
+    // Turned a little, one shoulder to those ahead and one to those behind.
+    if shot == 416 && p.id < 15 { f.lean[1] = -0.34 }
     let home = f.at.try_inverse() ?? f.at
     if p.left[3] > 0.0 { f.held[0] = p.left[3]; f.hold[0] = home.transform_point3(vec(p.left[0], p.left[1], p.left[2])) }
     if p.right[3] > 0.0 { f.held[1] = p.right[3]; f.hold[1] = home.transform_point3(vec(p.right[0], p.right[1], p.right[2])) }
     let a = Act { who: w.0, sweat: 0.22 }
+    if shot == 416 && p.id < 15 { a.yaw = 0.26 }
     if p.turns > 0.0 {
         // The eyes get there first, the face follows most of the way.
         f.act = a.clone()
@@ -187,12 +222,19 @@ fn des_folk_light(m: DesTake, sun: math.Mat4, at: math.Vec3, inside: bool, shot:
         l.key_col = col[0]
         l.rim = way[1]
         l.rim_col = col[1]
-        let gain: f32 = match shot { 402 => 4.4, 404 => 4.2, 403 => 1.4, 415 => 2.0, _ => 1.0 }
+        let gain: f32 = match shot { 402 => 4.4, 404 => 4.2, 403 => 1.4, 415 => 2.5, _ => 1.0 }
         l.key_col = l.key_col.scale(gain)
         l.rim_col = l.rim_col.scale(gain)
+        if shot == 403 {
+            // The same sun through the window that falls on the picture falls on his hands and sleeves.
+            l.key = m.sun
+            l.key_col = vec(2.9, 2.05, 1.18)
+            l.fill = 2.2
+        }
         if shot == 407 || shot == 408 {
             // Red from the ramp's end, and against it the cold of the windows behind us.
-            l.key_col = l.key_col.scale(1.05)
+            l.key_col = l.key_col.scale(if shot == 407 { 1.7 } else { 1.05 })
+            l.fill = if shot == 407 { 3.4 } else { 2.4 }
             l.rim = m.craft.at.transform_vector3(vec(0.30, 0.45, 0.80))
             l.rim_col = vec(0.50, 0.68, 0.96)
         }
@@ -206,8 +248,8 @@ fn des_folk_light(m: DesTake, sun: math.Mat4, at: math.Vec3, inside: bool, shot:
             l.rim = way[0]
             l.rim_col = col[0].scale(1.4)
             l.key = m.craft.at.transform_vector3(vec(-0.25, 0.20, -1.0))
-            l.key_col = m.mouth.scale(1.1)
-            rest = rest.add(m.mouth.scale(0.5))
+            l.key_col = m.mouth.scale(if shot == 416 { 1.9 } else { 1.1 })
+            rest = rest.add(m.mouth.scale(if shot == 416 { 1.0 } else { 0.5 }))
         }
         let dim = m.dim.add(rest.scale(0.16)).add(col[0].scale(0.05))
         l.sky = dim.scale(1.2)
@@ -218,7 +260,7 @@ fn des_folk_light(m: DesTake, sun: math.Mat4, at: math.Vec3, inside: bool, shot:
     } else if shot >= 416 {
         // Blown dust hands the light round to every side.
         l.rim_col = l.rim_col.scale(1.8).add(col[0].scale(0.5))
-        l.fill = if shot == 416 { 3.0 } else { if shot == 418 && m.exposure > 1.1 { 3.6 } else { 2.4 } }
+        l.fill = if shot == 416 { 4.2 } else { if shot == 418 && m.exposure > 1.0 { 2.7 } else { 2.4 } }
     }
     let _ = shot
     l
@@ -244,7 +286,7 @@ fn des_portrait(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) ne
     feel(mut a, RELIEF, 0.62)
     blink(mut a, 0.17)
     let high = folk_eyes(q.folk, DOCTOR)
-    let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, high + 0.02, 2.4), aim: vec(0.0, high - 0.115, 0.0), fov: 13.4, lens: 0.0, focus: 2.4 }
+    let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, high + 0.02, 2.4), aim: vec(0.0, high - 0.150, 0.0), fov: 16.2, lens: 0.0, focus: 2.4 }
     let c = run_camera(m, x, 0.0)
     let w = folk_gather(x, q, bin, topo, mut mem, [Folk { who: DOCTOR, at: folk_at(vec(0.0, 0.0, 0.0), 0.22), act: a, detail: 1 }], l, c)
     Gl.bind(R_SCENE)

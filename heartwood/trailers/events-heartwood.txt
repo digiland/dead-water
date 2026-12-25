@@ -1,10 +1,14 @@
 # HEARTWOOD: where the picture asks for another side than the first plan. One line each: shot, seconds into the shot, side (-1 left to 1 right), what
 702 2.7 0.3 her string, she stands right of him
-702 3.1 0.0 the arrow goes into the leaves just over the target
+702 3.1 0.1 the arrow goes just over the target's rim into the dead trunk behind it: hard, dry wood, then a short trembling hum
+703 1.2 0.0 his hand comes to rest under her sleeve, cloth; 2.7 it leaves again
+704 2.2 0.2 her string, near: we stand beside her cheek
 704 2.58 -0.1 the arrow strikes the middle of the straw
 704 3.0 0.5 her line; she stands right, he stands left
 704 4.0 -0.5 his line
 705 0.55 0.0 the piece of antler touches the table with one end, 0.66 with the other
+705 1.34 0.0 he pushes it over to her with two fingers, a dry scrape on the boards until 1.88
+705 3.55 0.0 her hand closes round it, 3.62 it leaves the table: a small knock
 705 1.0 0.3 his line; he sits right, she sits left
 716 0.2 -0.3 her bow creaks, she stands left
 716 0.6 0.3 his bow creaks, he stands right

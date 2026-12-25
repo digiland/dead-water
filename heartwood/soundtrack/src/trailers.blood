@@ -46,7 +46,12 @@ fn city(mut b: Layer, grains: Vec<Vec<f32>>) {
     beep(mut b, 18.6, 1760.0, 0.050, -0.4)
     beep(mut b, 20.6, 1760.0, 0.050, -0.4)
     rustle(mut b, 19.0, 0.6, 0.04, 0.3)
-    squelch(mut b, 22.15, 0.13)
+    // Two taps of a finger on the handle.
+    knock(mut b, 20.40, 1100.0, 0.11, -0.2, 955)
+    knock(mut b, 20.80, 1000.0, 0.09, -0.2, 956)
+    // The telephone on the dashboard.
+    squelch(mut b, 22.05, 0.13)
+    for q in 0..4u32 { knock(mut b, 22.07 + 0.027 * q.to_f32(), 2900.0 - 200.0 * q.to_f32(), 0.07, -0.2, 957 + q) }
     squelch(mut b, 22.80, 0.11)
     // Blue in the mirror.
     boom(mut b, 24.05, 0.34, 1.6)
@@ -219,16 +224,25 @@ fn city(mut b: Layer, grains: Vec<Vec<f32>>) {
     for q in 0..3u32 { bell(mut b, 97.5 + q.to_f32(), 820.0, 0.09, -0.2, 0.5, 0.3) }
     // The hospital: the car stands, feet on wet stone, the case.
     engine(mut b, 100.0, 107.0, [100.0, 860.0, 107.0, 850.0], [100.0, 0.12], [100.0, 0.12], [100.0, 0.3], 4.0, 1.15, 0.2, 11)
-    steps(mut b, 100.1, 102.0, 0.30, 0.22, 0.24, 0.3, 0.1, 520.0, 1)
-    steps(mut b, 100.05, 102.7, 0.27, 0.10, 0.22, -0.5, -0.1, 520.0, 10)
-    steps(mut b, 100.2, 102.6, 0.29, 0.09, 0.19, -0.6, -0.2, 480.0, 30)
-    clang(mut b, 104.20, 0.16, 0.0, 0.4, 0.05, 37)
-    knock(mut b, 104.23, 700.0, 0.14, 0.0, 160)
-    rustle(mut b, 104.0, 0.5, 0.08, 0.0)
-    steps(mut b, 105.5, 106.95, 0.27, 0.27, 0.07, -0.4, -0.5, 520.0, 20)
-    steps(mut b, 105.6, 106.95, 0.29, 0.23, 0.06, -0.45, -0.5, 480.0, 45)
-    motor(mut b, 106.70, 0.32, 90.0, 0.05, -0.4)
-    whoosh(mut b, 106.75, 0.30, 0.4, 500.0, 1500.0, 0.10, -0.4, -0.4)
+    // He comes running, then walks the last of it; she comes from the doors.
+    for q in 0..7u32 { let k = q.to_f32(); step(mut b, 100.04 + 0.235 * k, 0.15 + 0.024 * k, -0.1 + (if q % 2 == 0 { -0.04 } else { 0.04 }), 520.0, 1 + q); slap(mut b, 100.05 + 0.235 * k, 0.05 + 0.008 * k, -0.1, 420.0) }
+    step(mut b, 101.76, 0.24, -0.1, 500.0, 9)
+    step(mut b, 102.08, 0.20, -0.06, 480.0, 10)
+    tread(mut b, 100.20, 102.3, 0.30, 0.22, 0.13, 0.5, 0.15, 560.0, 11)
+    // The case: her hand closes on the handle, his fingers go, and its weight is hers.
+    creak(mut b, 103.28, 0.22, 900.0, 0.10, -0.1, 38)
+    rustle(mut b, 103.26, 0.3, 0.09, -0.1)
+    for q in 0..4u32 { slap(mut b, 104.0 + 0.10 * q.to_f32(), 0.045, 0.1, 700.0 + 60.0 * q.to_f32()) }
+    knock(mut b, 104.45, 210.0, 0.24, -0.05, 160)
+    clang(mut b, 104.45, 0.15, -0.05, 0.4, 0.05, 37)
+    clang(mut b, 104.53, 0.08, -0.05, 0.35, 0.05, 39)
+    rustle(mut b, 104.42, 0.45, 0.13, 0.1)
+    // She turns and runs with it, close past us at 106.2, and in.
+    for q in 0..7u32 { let t = 105.40 + 0.25 * q.to_f32(); let near = std.f32.exp(-2.6 * (t - 106.2) * (t - 106.2)); let side = blend(-0.1, -0.45, ramp(105.4, 106.2, t)); step(mut b, t, 0.10 + 0.28 * near, side, 560.0, 20 + q); clang(mut b, t + 0.02, 0.035 * near, side, 0.35, 0.04, 40 + q) }
+    pass(mut b, 106.20, 0.7, 0.10, -0.2, -0.5, 300.0, 1300.0)
+    breath(mut b, 106.10, 0.85, false, 0.17, 0.8, 0.1)
+    motor(mut b, 106.86, 0.40, 90.0, 0.06, -0.4)
+    whoosh(mut b, 106.88, 0.32, 0.25, 500.0, 1500.0, 0.13, -0.4, -0.4)
     // Alone. The engine ticks as it cools, a few last drops, and the sirens find him. One window answers.
     for q in 0..15u32 { let k = q.to_f32(); knock(mut b, 107.2 + 0.30 * k + 0.012 * k * k + 0.05 * std.f32.sin(k * 4.0), 3100.0, 0.085, 0.15, 170 + q) }
     siren(mut b, 107.6, 114.0, 0.28, [107.6, 1.0], [107.6, 0.012, 112.4, 0.10, 113.9, 0.035], [107.6, -0.4, 114.0, -0.2], 0.8, 0.0)
@@ -285,8 +299,12 @@ fn desert(mut b: Layer, grains: Vec<Vec<f32>>) {
         t += h.between(0.4, 1.6)
     }
     // The photograph.
-    rustle(mut b, 20.88, 0.35, 0.16, 0.1)
-    rustle(mut b, 22.06, 0.25, 0.09, 0.1)
+    rustle(mut b, 20.86, 0.16, 0.18, 0.15)
+    rustle(mut b, 21.03, 0.34, 0.17, 0.05)
+    leaf_flick(mut b, 21.16, 0.035, 0.05, 24.0)
+    rustle(mut b, 21.79, 0.20, 0.15, 0.15)
+    rustle(mut b, 23.14, 0.18, 0.12, -0.1)
+    whoosh(mut b, 23.60, 0.85, 0.5, 1500.0, 2600.0, 0.035, 0.15, 0.1)
     rustle(mut b, 25.0, 0.5, 0.07, -0.1)
     jolt(mut b, 28.60, 0.26, 201)
     // The cockpit.
@@ -373,8 +391,8 @@ fn desert(mut b: Layer, grains: Vec<Vec<f32>>) {
     step(mut b, 94.35, 0.20, 0.65, 300.0, 98)
     knock(mut b, 94.62, 170.0, 0.13, 0.6, 98)
     // The storm has them.
-    air(mut b, 96.0, 114.0, [96.0, 0.42, 104.0, 0.60, 107.9, 0.66, 108.1, 0.52, 110.0, 0.60, 113.95, 0.92], 90.0, 760.0, 1.5, 21)
-    air(mut b, 96.0, 114.0, [96.0, 0.08, 101.9, 0.08, 102.1, 0.28, 107.9, 0.24, 108.1, 0.09, 112.5, 0.12, 113.95, 0.28], 2400.0, 6400.0, 1.5, 22)
+    air(mut b, 96.0, 114.0, [96.0, 0.42, 104.0, 0.60, 107.9, 0.66, 108.1, 0.52, 110.0, 0.56, 113.5, 0.60, 113.95, 0.80], 90.0, 760.0, 1.5, 21)
+    air(mut b, 96.0, 114.0, [96.0, 0.08, 101.9, 0.08, 102.1, 0.28, 107.9, 0.24, 108.1, 0.09, 112.5, 0.10, 113.5, 0.14, 113.95, 0.24], 2400.0, 6400.0, 1.5, 22)
     thunder(mut b, 97.20, 4.0, 0.42, -0.1, 0.6, 14)
     thunder(mut b, 97.31, 4.5, 0.36, -0.1, 0.5, 19)
     thunder(mut b, 100.0, 4.0, 0.50, -0.1, 0.6, 15)
@@ -388,22 +406,39 @@ fn desert(mut b: Layer, grains: Vec<Vec<f32>>) {
     }
     // The engines run up; the wheels break loose, and it goes by us with its door still open.
     props(mut b, 96.0, 102.04, [96.0, 0.84], [96.0, 0.24], [96.0, 0.5], 0.15, 5)
-    props(mut b, 102.0, 108.0, [102.0, 0.90, 103.4, 1.06, 105.6, 1.14, 106.4, 1.04, 108.0, 1.06], [102.0, 0.40, 103.4, 0.54, 105.35, 0.72, 106.6, 0.52, 108.0, 0.32], [102.0, -0.1, 105.2, 0.0, 106.6, 0.3, 108.0, 0.4], 0.1, 9)
-    props(mut b, 108.0, 114.0, [108.0, 1.12, 113.95, 1.20], [108.0, 0.30, 112.0, 0.34, 113.95, 0.52], [108.0, 0.1], 0.3, 10)
+    props(mut b, 102.0, 108.0, [102.0, 0.90, 103.4, 1.06, 106.2, 1.14, 107.0, 1.04, 108.0, 1.05], [102.0, 0.38, 103.4, 0.50, 106.07, 0.74, 107.59, 0.54, 108.0, 0.46], [102.0, -0.1, 105.9, 0.0, 107.59, 0.3, 108.0, 0.35], 0.1, 9)
+    props(mut b, 108.0, 114.0, [108.0, 1.12, 113.95, 1.20], [108.0, 0.30, 112.0, 0.34, 113.5, 0.38, 113.95, 0.48], [108.0, 0.1], 0.3, 10)
     creak(mut b, 102.38, 0.5, 210.0, 0.45, -0.1, 16)
     knock(mut b, 102.40, 110.0, 0.60, -0.1, 300)
-    air(mut b, 102.4, 108.0, [102.4, 0.10, 104.5, 0.34, 105.35, 0.80, 106.0, 0.40, 108.0, 0.14], 60.0, 260.0, 1.2, 28)
-    pass(mut b, 105.35, 1.6, 0.70, -0.3, 0.4, 100.0, 900.0)
-    pass(mut b, 106.60, 1.2, 0.55, 0.0, 0.6, 180.0, 1300.0)
+    air(mut b, 102.4, 108.0, [102.4, 0.10, 105.0, 0.34, 106.07, 0.82, 106.8, 0.42, 108.0, 0.18], 60.0, 260.0, 1.2, 28)
+    pass(mut b, 106.07, 1.6, 0.70, -0.3, 0.4, 100.0, 900.0)
+    pass(mut b, 107.59, 1.0, 0.60, 0.0, 0.6, 180.0, 1300.0)
     for q in 0..9u32 { clang(mut b, 102.7 + 0.42 * q.to_f32() + 0.1 * h.unit(), 0.16, 0.3 * h.next(), 1.4, 0.10, 100 + q) }
-    for q in 0..5u32 { clang(mut b, 106.52 + 0.11 * q.to_f32(), 0.30 - 0.04 * q.to_f32(), 0.3 + 0.05 * q.to_f32(), 2.2, 0.12, 110 + q) }
+    for q in 0..5u32 { clang(mut b, 107.51 + 0.09 * q.to_f32(), 0.55 - 0.08 * q.to_f32(), 0.3 + 0.05 * q.to_f32(), 2.2, 0.12, 110 + q) }
     // A hand reached for, and black.
-    let run: [f32; 26] = [0.12, 0.42, 0.71, 0.98, 1.25, 1.51, 1.76, 2.00, 2.24, 2.48, 2.71, 2.94, 3.16, 3.39, 3.62, 3.84, 4.07, 4.29, 4.52, 4.75, 4.98, 5.21, 5.44, 5.66, 5.89, 9.0]
-    for q in 0..25u64 { step(mut b, 108.0 + run[q], 1.25 + 0.03 * q.to_f32(), if q % 2 == 0 { -0.34 } else { -0.26 }, 360.0, 300 + q.to_u32()); blow(mut b, 108.0 + run[q], 0.30, -0.3, 0.6, 330 + q.to_u32()) }
+    let run: [f32; 19] = [0.02, 0.23, 0.46, 0.69, 0.92, 1.12, 1.35, 1.58, 1.81, 2.02, 2.25, 2.48, 2.71, 2.92, 3.17, 3.42, 3.76, 4.12, 4.42]
+    for q in 0..19u64 { step(mut b, 108.0 + run[q], 1.20 + 0.03 * q.to_f32(), if q % 2 == 0 { -0.34 } else { -0.26 }, 360.0, 300 + q.to_u32()); blow(mut b, 108.0 + run[q], 0.30, -0.3, 0.6, 330 + q.to_u32()) }
     breath(mut b, 108.55, 0.3, true, 0.18, 0.74, -0.3)
-    breath(mut b, 112.0, 0.4, false, 0.20, 0.74, -0.3)
-    breath(mut b, 112.75, 0.3, true, 0.18, 0.74, -0.3)
-    whoosh(mut b, 112.6, 1.42, 0.97, 120.0, 1900.0, 0.50, 0.0, 0.0)
+    knock(mut b, 108.55, 140.0, 1.25, 0.35, 360)
+    clang(mut b, 108.55, 0.42, 0.35, 1.8, 0.09, 360)
+    // Two hands round each other's wrists; the jerk in the sleeves; and he is hauled in.
+    slap(mut b, 111.50, 1.10, 0.0, 420.0)
+    blow(mut b, 111.50, 0.62, 0.0, 0.3, 361)
+    rustle(mut b, 111.48, 0.22, 0.40, 0.0)
+    blow(mut b, 111.62, 0.80, 0.1, 0.9, 362)
+    creak(mut b, 111.60, 0.42, 520.0, 0.42, 0.1, 17)
+    rustle(mut b, 111.60, 0.50, 0.42, 0.1)
+    breath(mut b, 111.63, 0.42, false, 0.42, 0.74, 0.05)
+    scrape(mut b, 112.45, 0.42, 0.30, 0.15, 0.25, 11)
+    knock(mut b, 112.45, 150.0, 0.90, 0.15, 363)
+    rustle(mut b, 112.45, 0.60, 0.34, 0.1)
+    for q in 0..2u32 { let t = [113.08f32, 113.30][q.to_u64()]; knock(mut b, t, 118.0 + 9.0 * q.to_f32(), 1.7 + 0.4 * q.to_f32(), -0.05, 364 + q); clang(mut b, t, 0.95 - 0.25 * q.to_f32(), -0.05, 2.0, 0.10, 364 + q) }
+    motor(mut b, 113.35, 0.65, 66.0, 0.28, 0.2)
+    for q in 0..6u32 { clang(mut b, 113.36 + 0.10 * q.to_f32(), 0.20, 0.2, 0.45, 0.05, 370 + q) }
+    slap(mut b, 113.62, 0.95, 0.2, 300.0)
+    blow(mut b, 113.62, 0.45, 0.2, 0.5, 366)
+    rustle(mut b, 113.60, 0.3, 0.30, 0.2)
+    whoosh(mut b, 112.6, 1.42, 0.97, 120.0, 1900.0, 0.30, 0.0, 0.0)
     // Dunes again. Very far away, engines, going home.
     air(mut b, 116.95, 120.0, [116.95, 0.05, 117.3, 0.16, 119.6, 0.10], 160.0, 700.0, 0.8, 24)
     props(mut b, 116.95, 120.0, [116.95, 0.97, 120.0, 0.95], [116.95, 0.06, 118.5, 0.18, 119.8, 0.06], [116.95, 0.5, 118.5, 0.0, 120.0, -0.5], 0.3, 6)
@@ -434,6 +469,15 @@ fn jet(mut b: Layer, from: f32, to: f32, v: [f32], hz: f32, pan: f32) {
     }
 }
 
+/// A coin dropped into a tin: the coin, the tin's own small note, and, when others lie there already, their answer.
+fn tin(mut b: Layer, t: f32, v: f32, pan: f32, more: bool, seed: u32) {
+    coin(mut b, t, v, pan, seed)
+    clang(mut b, t, 0.55 * v, pan, 0.16, 0.16, seed + 1)
+    if more { coin(mut b, t + 0.035, 0.6 * v, pan, seed + 2) }
+    coin(mut b, t + 0.11, 0.30 * v, pan, seed)
+    clang(mut b, t + 0.11, 0.16 * v, pan, 0.16, 0.10, seed + 1)
+}
+
 /// MANGO SEASON. A morning, a market, an old bus, and an afternoon that takes its time.
 fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     insects(mut b, [0.0, 0.85, 7.9, 0.85, 8.1, 0.18, 18.9, 0.10, 19.1, 0.35, 25.0, 0.10, 26.0, 0.0, 42.9, 0.0, 43.1, 0.0, 49.1, 0.12, 73.0, 0.20, 84.9, 0.25, 85.1, 0.42, 95.0, 0.20, 97.0, 0.0, 116.9, 0.0, 117.1, 0.95, 119.5, 0.7])
@@ -446,15 +490,27 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
         68.6, 2.0, -0.6, 74.5, 0.0, 0.7, 80.2, 3.0, -0.7, 97.5, 0.0, 0.7, 98.7, 3.0, -0.6, 101.5, 4.0, 0.5, 102.5, 1.0, -0.7, 105.8, 0.0, 0.7, 107.9, 2.0, -0.6,
     ]
     for q in 0..18u64 { songbird(mut b, birds[q * 3], birds[q * 3 + 1].to_u32(), 0.34, birds[q * 3 + 2]) }
-    // The coins at the table by lamplight, each slid across the wood to its pile.
+    // The coins at the table by lamplight.
     jet(mut b, 8.0, 14.0, [8.0, 0.016], 4300.0, -0.3)
-    for q in 0..5u32 { let t = 8.97 + 1.05 * q.to_f32(); whoosh(mut b, t - 0.42, 0.42, 0.55, 900.0, 2100.0, 0.06, -0.05, -0.1); coin(mut b, t, 0.26, -0.1, q) }
+    for q in 0..3u32 {
+        let from = [8.0f32, 10.10, 12.14][q.to_u64()]
+        let long = [0.42f32, 0.40, 0.36][q.to_u64()]
+        whoosh(mut b, from, long, 0.45, 1300.0, 2600.0, 0.10, -0.12, -0.08)
+        scrape(mut b, from, long, 0.020, -0.12, -0.08, 12 + q)
+        // Its rim ticks as it is tipped up.
+        let up = [8.80f32, 10.86, 12.78][q.to_u64()]
+        knock(mut b, up, 2100.0, 0.13, -0.1, 490 + q)
+        coin(mut b, up, 0.045, -0.1, 490 + q)
+    }
+    // Two go into the tin. The third he keeps in his fingers.
+    tin(mut b, 9.70, 0.34, 0.1, false, 493)
+    tin(mut b, 11.76, 0.38, 0.1, true, 494)
     // The red road.
     cart(mut b, 19.0, 25.0, 1.0, -0.1, 0.1, 1)
     tread(mut b, 19.60, 25.0, 0.602, 0.17, 0.14, -0.1, 0.0, 420.0, 400)
     tread(mut b, 19.19, 25.0, 0.4746, 0.10, 0.08, 0.1, 0.2, 560.0, 440)
-    knock(mut b, 21.90, 420.0, 0.22, 0.1, 480)
-    rustle(mut b, 21.82, 0.35, 0.08, 0.1)
+    for q in 0..2u32 { let t = [20.66f32, 20.82][q.to_u64()]; knock(mut b, t, 420.0 - 40.0 * q.to_f32(), 0.24, 0.1, 480 + q); slap(mut b, t, 0.12, 0.1, 360.0) }
+    rustle(mut b, 20.62, 0.35, 0.08, 0.1)
     // The market.
     crowd(mut b, 25.0, 49.0, [25.0, 0.25, 27.0, 0.60, 31.9, 0.90, 32.1, 0.45, 38.0, 0.45, 38.1, 0.32, 43.0, 0.36, 43.1, 0.44, 48.9, 0.40], 20, 0.35, 3)
     goat(mut b, 28.6, 0.08, 0.7, 330.0)
@@ -464,21 +520,39 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     flap(mut b, 26.38, 2.82, 0.28, -0.4, 3.4, 1.4, 511)
     cart(mut b, 25.5, 32.0, 0.75, 0.5, 0.1, 9)
     tread(mut b, 25.6, 32.0, 0.62, 0.10, 0.14, 0.5, 0.1, 420.0, 405)
+    // The first mango: out of the pile, over the crates, into the boy's hands.
+    slap(mut b, 34.42, 0.30, -0.1, 260.0)
+    knock(mut b, 34.42, 190.0, 0.18, -0.1, 512)
+    slap(mut b, 36.30, 0.24, -0.1, 300.0)
+    slap(mut b, 38.46, 0.17, 0.0, 280.0)
+    rustle(mut b, 38.45, 0.25, 0.05, 0.0)
     // He breathes it in.
     breath(mut b, 39.60, 1.2, true, 0.22, 1.35, 0.0)
     breath(mut b, 41.2, 0.7, false, 0.10, 1.35, 0.0)
     // Crates up on the roof; the old engine grumbles.
     engine(mut b, 43.0, 49.0, [43.0, 700.0, 49.0, 720.0], [43.0, 0.2], [43.0, 0.15], [43.0, 0.2], 4.0, 2.1, 0.3, 21)
-    for q in 0..3u32 {
-        let t = 43.20 + 1.9 * q.to_f32()
-        breath(mut b, t - 0.02, 0.45, false, 0.20, 0.74, -0.2)
-        creak(mut b, t, 0.35, 480.0, 0.14, -0.2, 520 + q)
-        rustle(mut b, t, 0.4, 0.07, -0.2)
-        let down = t + 1.43
-        knock(mut b, down, 165.0, 0.70, 0.0, 520 + q)
-        clang(mut b, down, 0.24, 0.0, 1.4, 0.09, 530 + q)
-        creak(mut b, down + 0.05, 0.4, 260.0, 0.08, 0.1, 525 + q)
-    }
+    // One crate, held all the way: the boy, his father, the man on the roof.
+    knock(mut b, 43.20, 290.0, 0.42, -0.3, 520)
+    knock(mut b, 43.27, 350.0, 0.18, -0.3, 521)
+    breath(mut b, 43.22, 0.35, false, 0.15, 1.35, -0.3)
+    for q in 0..2u32 { slap(mut b, 44.06 + 0.07 * q.to_f32(), 0.30, -0.2, 340.0); knock(mut b, 44.06 + 0.07 * q.to_f32(), 420.0, 0.26 - 0.08 * q.to_f32(), -0.2, 522 + q) }
+    creak(mut b, 44.08, 0.45, 430.0, 0.20, -0.2, 520)
+    step(mut b, 44.60, 0.30, -0.12, 260.0, 524)
+    step(mut b, 45.22, 0.30, -0.06, 250.0, 525)
+    creak(mut b, 44.62, 0.5, 300.0, 0.10, -0.1, 521)
+    breath(mut b, 45.45, 0.62, false, 0.27, 0.74, 0.0)
+    creak(mut b, 45.55, 0.6, 520.0, 0.11, 0.0, 522)
+    for q in 0..4u32 { knock(mut b, 46.32 + 0.045 * q.to_f32(), 620.0 - 50.0 * q.to_f32(), 0.24 - 0.03 * q.to_f32(), 0.1, 526 + q) }
+    slap(mut b, 46.32, 0.22, 0.1, 380.0)
+    rustle(mut b, 46.95, 0.65, 0.12, 0.1)
+    breath(mut b, 46.95, 0.65, true, 0.12, 0.74, 0.1)
+    // Its weight on the roof slats, and what the springs say to it.
+    knock(mut b, 48.42, 150.0, 0.95, 0.1, 530)
+    knock(mut b, 48.45, 260.0, 0.36, 0.1, 531)
+    clang(mut b, 48.42, 0.30, 0.1, 1.6, 0.10, 530)
+    creak(mut b, 48.45, 0.42, 240.0, 0.20, 0.1, 525)
+    slap(mut b, 48.60, 0.26, 0.1, 330.0)
+    knock(mut b, 48.60, 380.0, 0.16, 0.1, 532)
     // On the road: from far off, nearer and nearer. Then from its own back step.
     engine(mut b, 49.0, 55.0, [49.0, 1900.0, 51.5, 2300.0, 51.8, 1600.0, 55.0, 2250.0], [49.0, 0.8, 51.5, 0.9, 51.7, 0.1, 52.0, 0.8], [49.0, 0.03, 52.0, 0.13, 54.95, 0.38], [49.0, 0.0], 4.0, 2.0, 0.15, 22)
     engine(mut b, 55.0, 61.0, [55.0, 2150.0, 61.0, 2300.0], [55.0, 0.8], [55.0, 0.20], [55.0, 0.0], 4.0, 2.2, 0.12, 22)
@@ -486,8 +560,13 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     let t: f32 = 49.6
     while t < 62.9 { let near = if t < 55.0 { 0.15 + 0.85 * ramp(49.0, 55.0, t) } else { 0.9 }; clang(mut b, t, near * h.between(0.03, 0.11), h.next() * 0.4, h.between(0.2, 0.6), 0.04, (t * 7.0).to_u32()); if h.unit() < 0.35 { knock(mut b, t + 0.05, h.between(180.0, 380.0), near * 0.14, h.next() * 0.4, (t * 5.0).to_u32()) }; t += h.between(0.12, 0.50) }
     honk(mut b, 52.6, 0.28, 330.0, 0.09, 0.0)
-    // Two people laughing, mostly breath.
-    for q in 0..5u32 { let k = q.to_f32(); breath(mut b, 60.0 + 0.19 * k, 0.17, false, 0.20 - 0.02 * k, 0.74, -0.1); breath(mut b, 60.08 + 0.17 * k, 0.15, false, 0.17 - 0.015 * k, 1.35, 0.15) }
+    // One hard bump: springs, tin, the ladder. Then a breath, and the laugh, which is in the voices.
+    boom(mut b, 58.02, 0.42, 0.7)
+    knock(mut b, 58.02, 120.0, 0.80, 0.0, 533)
+    clang(mut b, 58.02, 0.55, 0.0, 1.5, 0.10, 533)
+    creak(mut b, 58.05, 0.40, 330.0, 0.30, -0.1, 534)
+    for q in 0..6u32 { clang(mut b, 58.07 + 0.06 * q.to_f32(), 0.26 - 0.035 * q.to_f32(), 0.25, 0.4, 0.06, 535 + q) }
+    breath(mut b, 59.57, 0.20, true, 0.10, 1.35, 0.1)
     // It coughs, blows its steam and gives up. The horn drops in the dust.
     engine(mut b, 61.0, 63.1, [61.0, 2100.0, 61.5, 1300.0, 61.7, 1900.0, 62.1, 900.0, 62.4, 1400.0, 63.1, 250.0], [61.0, 0.7, 61.45, 0.0, 61.65, 0.9, 62.05, 0.0, 62.35, 0.8, 63.1, 0.0], [61.0, 0.30, 62.5, 0.28, 63.1, 0.0], [61.0, 0.2, 63.0, 0.3], 4.0, 2.0, 0.15, 23)
     for q in 0..4u32 { blow(mut b, 61.0 + [0.42f32, 0.78, 1.10, 1.40][q.to_u64()], 0.26, 0.2, 0.3, 540 + q) }
@@ -503,9 +582,9 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     honk(mut b, 63.78, 0.07, 350.0, 0.10, 0.0)
     knock(mut b, 64.01, 260.0, 0.28, 0.0, 547)
     clang(mut b, 64.01, 0.26, 0.0, 0.30, 0.16, 547)
-    tread(mut b, 64.02, 65.2, 0.24, 0.16, 0.26, -0.4, -0.08, 560.0, 548)
-    rustle(mut b, 65.78, 0.35, 0.10, 0.0)
-    clang(mut b, 65.90, 0.22, 0.0, 0.28, 0.12, 549)
+    tread(mut b, 63.80, 65.4, 0.235, 0.16, 0.26, -0.4, -0.08, 560.0, 548)
+    rustle(mut b, 65.63, 0.35, 0.10, 0.0)
+    clang(mut b, 65.75, 0.22, 0.0, 0.28, 0.12, 549)
     // Pushing the rest of the way: a creak with every push.
     cart(mut b, 67.0, 73.0, 1.25, -0.1, -0.1, 5)
     for q in 0..9u32 { creak(mut b, 67.0 + 0.6686 * q.to_f32() - 0.10, 0.42, if q % 2 == 0 { 560.0 } else { 610.0 }, 0.26, -0.1, 7) }
@@ -513,17 +592,21 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     tread(mut b, 67.21, 73.0, 0.535, 0.12, 0.12, 0.0, 0.1, 560.0, 640)
     for q in 0..5u32 { let k = q.to_f32(); breath(mut b, 67.35 + 1.337 * k, 0.45, false, 0.17, 0.74, -0.2); breath(mut b, 67.75 + 1.07 * k, 0.32, false, 0.12, 1.3, 0.05) }
     // The stall goes up: poles, cloth, the sign.
-    creak(mut b, 73.25, 0.65, 300.0, 0.20, 0.3, 27)
-    step(mut b, 73.30, 0.18, 0.3, 420.0, 655)
-    step(mut b, 73.68, 0.18, 0.3, 420.0, 656)
-    for q in 0..2u32 { let t = [74.05f32, 74.95][q.to_u64()]; let side = 0.3 - 0.3 * q.to_f32(); knock(mut b, t, 250.0 + 30.0 * q.to_f32(), 0.75, side, 660 + q); blow(mut b, t, 0.22, side, 0.8, 660 + q) }
-    whoosh(mut b, 75.23, 0.9, 0.35, 200.0, 1100.0, 0.30, -0.2, 0.2)
-    flap(mut b, 75.21, 1.54, 0.50, 0.0, 5.0, 1.5, 670)
-    knock(mut b, 76.60, 175.0, 0.42, 0.1, 671)
-    creak(mut b, 76.62, 0.3, 380.0, 0.10, 0.1, 28)
-    knock(mut b, 78.00, 480.0, 0.46, 0.1, 672)
-    knock(mut b, 78.14, 430.0, 0.22, 0.1, 673)
-    creak(mut b, 78.2, 0.5, 700.0, 0.08, 0.1, 23)
+    creak(mut b, 73.05, 0.80, 300.0, 0.20, 0.3, 27)
+    for q in 0..3u32 { step(mut b, 73.06 + 0.30 * q.to_f32(), 0.20, 0.3, 400.0, 655 + q) }
+    for q in 0..2u32 { let t = [73.95f32, 74.85][q.to_u64()]; let side = 0.3 - 0.4 * q.to_f32(); knock(mut b, t, 250.0 + 40.0 * q.to_f32(), 0.75, side, 660 + q); blow(mut b, t, 0.22, side, 0.8, 660 + q) }
+    // The cloth is drawn over the bars; the board comes off the table.
+    whoosh(mut b, 75.42, 0.9, 0.35, 200.0, 1100.0, 0.30, 0.0, 0.3)
+    flap(mut b, 75.40, 1.50, 0.50, 0.2, 5.0, 1.5, 670)
+    creak(mut b, 75.60, 0.38, 520.0, 0.20, -0.1, 29)
+    whoosh(mut b, 75.60, 0.40, 0.5, 700.0, 1500.0, 0.14, -0.1, -0.1)
+    knock(mut b, 76.90, 175.0, 0.75, 0.2, 671)
+    creak(mut b, 76.92, 0.3, 380.0, 0.10, 0.2, 28)
+    for q in 0..2u32 { knock(mut b, 77.16 + 0.05 * q.to_f32(), 520.0, 0.22 - 0.06 * q.to_f32(), 0.1, 674 + q) }
+    slap(mut b, 77.16, 0.16, 0.1, 360.0)
+    knock(mut b, 78.50, 480.0, 0.50, 0.1, 672)
+    knock(mut b, 78.62, 430.0, 0.24, 0.1, 673)
+    creak(mut b, 78.66, 0.32, 700.0, 0.08, 0.1, 23)
     for q in 0..5u32 { let t = 79.0 + [0.55f32, 1.55, 2.55, 3.50, 4.65][q.to_u64()]; slap(mut b, t, 0.26, 0.0, 300.0 + 22.0 * q.to_f32()); knock(mut b, t, 200.0 + 14.0 * q.to_f32(), 0.18, 0.0, 674 + q) }
     // Nobody. Wind and a cloth.
     for q in 0..3u32 { flap(mut b, 85.1 + 1.9 * q.to_f32(), 2.1, 0.16, 0.2, 2.2, 1.4, 680 + q) }
@@ -535,15 +618,23 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     // The cloth drips. One woman stops.
     for q in 0..20u32 { let k = q.to_f32(); plink(mut b, 97.1 + 0.62 * k * (1.0 - 0.004 * k) + 0.12 * std.f32.sin(k * 3.0), 620.0 + 260.0 * std.f32.sin(k * 2.1), 0.055, 0.7 * std.f32.sin(k * 1.3), 0.4, 0.010) }
     for q in 0..6u32 { let t = 97.0 + [0.486f32, 0.724, 0.934, 1.143, 1.374, 1.720][q.to_u64()]; let side = -0.3 + 0.05 * q.to_f32(); step(mut b, t, 0.15 + 0.02 * q.to_f32(), side, 380.0, 700 + q); slap(mut b, t + 0.01, 0.07, side, 300.0) }
-    coin(mut b, 102.10, 0.30, 0.1, 710)
-    knock(mut b, 102.10, 520.0, 0.16, 0.1, 711)
+    // The top mango goes from his hand to hers, and one coin into his palm.
+    rustle(mut b, 100.28, 0.30, 0.10, -0.2)
+    slap(mut b, 100.30, 0.15, -0.2, 270.0)
+    slap(mut b, 101.14, 0.17, 0.0, 300.0)
+    rustle(mut b, 101.12, 0.35, 0.06, 0.0)
+    coin(mut b, 102.26, 0.26, 0.0, 710)
+    slap(mut b, 102.26, 0.24, 0.0, 420.0)
     // The bite.
     twig(mut b, 103.72, 0.08, 0.0)
     slap(mut b, 103.72, 0.32, 0.0, 620.0)
-    for q in 0..7u32 { plink(mut b, 103.76 + 0.055 * q.to_f32(), 900.0 + 170.0 * (q % 3).to_f32(), 0.035, 0.0, 0.2, 0.004) }
+    slap(mut b, 103.75, 0.24, 0.0, 900.0)
+    slap(mut b, 103.81, 0.15, 0.0, 760.0)
+    for q in 0..11u32 { plink(mut b, 103.745 + 0.036 * q.to_f32(), 820.0 + 190.0 * (q % 4).to_f32(), 0.055 - 0.003 * q.to_f32(), 0.0, 0.2, 0.004) }
+    for q in 0..3u32 { slap(mut b, 104.02 + 0.13 * q.to_f32(), 0.07, 0.0, 700.0 + 90.0 * q.to_f32()) }
     // And now everybody.
     crowd(mut b, 108.95, 117.0, [108.95, 0.75, 110.0, 0.85, 113.9, 0.90, 114.1, 0.50, 117.0, 0.35], 18, 0.25, 9)
-    for q in 0..9u32 { let t = 109.94 + 1.7 * (q / 3).to_f32() + [0.0f32, 0.07, 0.17][(q % 3).to_u64()]; coin(mut b, t, 0.34 - 0.07 * (q % 3).to_f32(), -0.1, 720 + q) }
+    for q in 0..3u32 { tin(mut b, 109.97 + 1.7 * q.to_f32(), 0.46, -0.1, true, 720 + 4 * q) }
     // With a horn.
     honk(mut b, 115.30, 0.30, 330.0, 0.40, -0.3)
     honk(mut b, 115.95, 0.17, 330.0, 0.34, -0.3)
@@ -551,6 +642,25 @@ fn savannah(mut b: Layer, grains: Vec<Vec<f32>>) {
     cart(mut b, 117.0, 119.9, 0.9, 0.0, 0.0, 12)
     tread(mut b, 117.02, 119.9, 0.643, 0.16, 0.10, 0.0, 0.0, 420.0, 740)
     tread(mut b, 117.10, 119.9, 0.50, 0.09, 0.06, 0.05, 0.05, 560.0, 750)
+}
+
+/// Cloth tearing: its threads give one after another, quicker and quicker.
+fn rip(mut b: Layer, t: f32, long: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 43 + 5)
+    let f = band(2400.0, 0.9)
+    let g = band(5200.0, 0.8)
+    let e: f32 = 0.0
+    let wait: f32 = 0.0
+    let n = at(long)
+    let s = spot(v, pan, 0.25, 0.04)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        wait -= 1.0
+        if wait <= 0.0 { e = h.between(0.5, 1.0); wait = RATE * h.between(0.6, 1.4) / blend(160.0, 420.0, u) }
+        e *= 0.9925
+        let x = h.next()
+        b.put(at(t) + i, (f.mid(x) * 1.4 + g.mid(x)) * e * (0.7 + 0.5 * u) * std.f32.min((n - i).to_f32() / 200.0, 1.0), s)
+    }
 }
 
 /// NINE BELLS. Practice, a roof, a courtyard, and a bell that does not say who won.
@@ -590,7 +700,19 @@ fn bells(mut b: Layer, grains: Vec<Vec<f32>>) {
     for q in 0..4u32 { knock(mut b, 34.7 + 1.35 * q.to_f32(), 260.0, 0.26, -0.3 + 0.2 * q.to_f32(), 860 + q); plink(mut b, 34.74 + 1.35 * q.to_f32(), 420.0 + 60.0 * q.to_f32(), 0.10, -0.3 + 0.2 * q.to_f32(), 0.7, 0.02); creak(mut b, 34.9 + 1.35 * q.to_f32(), 0.5, 300.0, 0.10, -0.3 + 0.2 * q.to_f32(), 31 + q) }
     flap(mut b, 34.2, 5.6, 0.20, 0.3, 2.4, 1.8, 870)
     // Cloth round the knuckles, pulled tight.
-    for q in 0..4u32 { rustle(mut b, 40.3 + 1.05 * q.to_f32(), 0.55, 0.15, if q % 2 == 0 { -0.2 } else { 0.2 }); creak(mut b, 40.75 + 1.05 * q.to_f32(), 0.18, 900.0, 0.07, 0.0, 40 + q) }
+    // Each turn goes round, then he draws it tight.
+    for q in 0..4u32 {
+        let round = 40.26 + 0.905 * q.to_f32()
+        let tight = 40.86 + 0.905 * q.to_f32()
+        whoosh(mut b, round, 0.62, 0.6, 600.0, 1700.0, 0.10, -0.15, 0.15)
+        rustle(mut b, round, 0.62, 0.20, 0.1)
+        creak(mut b, tight, 0.20, 860.0 + 40.0 * q.to_f32(), 0.20, 0.0, 40 + q)
+        rustle(mut b, tight, 0.13, 0.30, 0.0)
+        blow(mut b, tight + 0.10, 0.10, 0.0, 0.2, 875 + q)
+    }
+    // The end is tucked in; the hand closes.
+    rustle(mut b, 43.76, 0.33, 0.20, 0.05)
+    creak(mut b, 44.26, 0.30, 640.0, 0.14, -0.05, 45)
     // Roof tiles at night.
     for q in 0..19u32 { let t = 45.2 + 0.29 * q.to_f32(); if q == 9 || q == 10 { continue }; step(mut b, t, 0.18, if q % 2 == 0 { -0.24 } else { -0.14 }, 760.0, 880 + q); if q % 3 == 0 { clang(mut b, t + 0.02, 0.05, -0.1, 0.22, 0.05, 890 + q) } }
     // Down on the next roof.
@@ -600,10 +722,14 @@ fn bells(mut b: Layer, grains: Vec<Vec<f32>>) {
     flap(mut b, 45.3, 5.5, 0.22, 0.0, 6.5, 1.6, 900)
     // Lanterns, one after another.
     for q in 0..5u32 { let t = 51.5 + 1.05 * q.to_f32(); hiss(mut b, t, 0.35, 1100.0, 0.48, -0.5 + 0.25 * q.to_f32()); boom(mut b, t, 0.13, 0.5) }
-    flap(mut b, 57.4, 2.65, 0.15, 0.2, 2.6, 1.3, 905)
-    // The wind takes the loose strip.
-    leaf_flick(mut b, 60.05, 0.26, 0.2, 17.0)
-    whoosh(mut b, 60.03, 1.1, 0.25, 300.0, 1300.0, 0.20, 0.2, 0.8)
+    // The loose end at her sleeve; her fingers find it; she tears it off, thread after thread.
+    flap(mut b, 57.0, 1.3, 0.13, 0.2, 2.6, 1.3, 905)
+    rustle(mut b, 57.40, 0.3, 0.12, 0.2)
+    rustle(mut b, 57.85, 0.7, 0.10, 0.2)
+    for q in 0..5u32 { rip(mut b, 59.02 + [0.0f32, 0.18, 0.35, 0.54, 0.73][q.to_u64()], [0.15f32, 0.14, 0.16, 0.16, 0.24][q.to_u64()], 0.25 + 0.03 * q.to_f32(), 0.2, 906 + q) }
+    slap(mut b, 60.02, 0.40, 0.2, 700.0)
+    leaf_flick(mut b, 60.02, 0.24, 0.2, 17.0)
+    flap(mut b, 60.15, 2.6, 0.12, 0.2, 3.0, 1.0, 912)
     tread(mut b, 63.30, 68.9, 0.86, 0.20, 0.22, -0.3, -0.1, 480.0, 910)
     tread(mut b, 63.70, 68.9, 0.86, 0.20, 0.22, 0.3, 0.1, 500.0, 930)
     // The fight. Fast hands, a caught kick, the leap, the fall.
@@ -620,8 +746,16 @@ fn bells(mut b: Layer, grains: Vec<Vec<f32>>) {
     // She is pushed back over the stone.
     scrape(mut b, 71.54, 0.40, 0.06, 0.1, 0.2, 9)
     whoosh(mut b, 75.6, 0.8, 0.62, 160.0, 1300.0, 0.50, -0.7, 0.1)
+    // Caught: both her palms, his weight in them, and she goes back a step.
     blow(mut b, 76.15, 0.85, 0.1, 0.9, 980)
-    creak(mut b, 76.5, 0.9, 620.0, 0.12, 0.1, 50)
+    slap(mut b, 76.15, 0.60, 0.05, 520.0)
+    slap(mut b, 76.19, 0.42, 0.15, 460.0)
+    rustle(mut b, 76.16, 0.28, 0.24, 0.1)
+    step(mut b, 76.46, 0.42, 0.25, 480.0, 976)
+    step(mut b, 76.72, 0.30, 0.20, 480.0, 977)
+    // She turns the foot over.
+    creak(mut b, 77.15, 0.80, 560.0, 0.18, 0.1, 50)
+    rustle(mut b, 77.15, 0.75, 0.16, 0.05)
     breath(mut b, 76.6, 0.5, true, 0.18, 1.05, 0.2)
     whoosh(mut b, 78.2, 0.5, 0.7, 260.0, 1400.0, 0.38, 0.4, -0.3)
     blow(mut b, 78.6, 0.70, 0.0, 0.7, 981)
@@ -668,19 +802,29 @@ fn stag(mut b: Layer, grains: Vec<Vec<f32>>) {
     // She draws, and misses.
     creak(mut b, 15.0, 1.3, 640.0, 0.15, 0.3, 62)
     breath(mut b, 15.1, 0.9, true, 0.10, 1.0, 0.3)
-    shot(mut b, 16.7, 0.55, 0.3, 0.40, 0.0, 0.0)
-    rustle(mut b, 22.0, 0.6, 0.08, 0.0)
-    rustle(mut b, 24.8, 0.5, 0.06, 0.1)
-    creak(mut b, 24.9, 1.6, 620.0, 0.12, 0.0, 63)
+    shot(mut b, 16.7, 0.55, 0.3, 0.40, 1.0, 0.1)
+    // Over the rim into the dead trunk: hard and dry.
+    knock(mut b, 17.1, 640.0, 0.52, 0.1, 1090)
+    twig(mut b, 17.1, 0.20, 0.1)
+    // His hand under her sleeve, and away again.
+    rustle(mut b, 22.05, 0.45, 0.13, 0.0)
+    slap(mut b, 22.18, 0.05, 0.0, 300.0)
+    rustle(mut b, 23.70, 0.35, 0.09, 0.0)
+    creak(mut b, 24.75, 1.5, 620.0, 0.12, 0.1, 63)
     // The quiet. Then the middle of the target.
     creak(mut b, 27.1, 0.8, 660.0, 0.14, 0.0, 64)
     breath(mut b, 27.3, 0.8, true, 0.12, 1.0, 0.0)
     breath(mut b, 28.3, 0.7, false, 0.07, 1.0, 0.0)
-    shot(mut b, 29.2, 0.60, 0.0, 0.38, 1.0, -0.1)
+    shot(mut b, 29.2, 0.72, 0.2, 0.38, 0.9, -0.1)
     // Night: a fire, and the antler set down.
     fire(mut b, 32.0, 38.0, 0.060, -0.4)
     knock(mut b, 32.55, 520.0, 0.32, 0.0, 1100)
     knock(mut b, 32.66, 640.0, 0.18, 0.02, 1101)
+    // He pushes it over to her; she takes it up.
+    scrape(mut b, 33.34, 0.54, 0.030, -0.05, 0.05, 14)
+    whoosh(mut b, 33.34, 0.54, 0.45, 700.0, 1700.0, 0.13, -0.05, 0.05)
+    slap(mut b, 35.55, 0.09, 0.0, 360.0)
+    knock(mut b, 35.62, 560.0, 0.17, 0.0, 1102)
     // Into the trees.
     for q in 0..11u32 { boot(mut b, grains, 38.2 + 0.54 * q.to_f32(), 0.18, if q % 2 == 0 { 0.16 } else { 0.26 }, 0.15, 1110 + q); boot(mut b, grains, 38.45 + 0.52 * q.to_f32(), 0.11, if q % 2 == 0 { -0.24 } else { -0.32 }, 0.15, 1130 + q); if q % 3 == 1 { rustle(mut b, 38.3 + 0.54 * q.to_f32(), 0.4, 0.06, 0.4 * std.f32.sin(q.to_f32())) } }
     // The print, filling.

@@ -92,6 +92,37 @@ fn sav_put(mut m: SavTake, kind: u64, at: math.Mat4, a: f32, b: f32, c: f32) {
     q[11] = c
     for x in q { m.things[kind].push(x) }
 }
+/// One mango, taken out of whatever heap it lies in: how it lay, its size, and its three numbers.
+struct SavOne { at: math.Mat4, size: f32, ripe: f32, wet: f32, seed: f32 }
+fn sav_pick(mut m: SavTake, from: math.Vec3) -> SavOne {
+    let one = SavOne { at: sav_id(), size: 0.0, ripe: 0.0, wet: 0.0, seed: 0.0 }
+    let best = 0.06f32
+    let kind: u64 = 9999
+    let which: u64 = 0
+    for k in [MG_MANGO, MG_MANGO_LOW] {
+        let n = m.things[k].len() / 16
+        for i in 0..n {
+            let o = i * 16
+            let d = vec(m.things[k][o + 12], m.things[k][o + 13], m.things[k][o + 14]).distance(from)
+            if d < best { best = d; kind = k; which = i }
+        }
+    }
+    if kind == 9999 { return one }
+    let rest: Vec<f32> = []
+    let o = which * 16
+    let n = m.things[kind].len()
+    for i in 0..n { if i < o || i >= o + 16 { rest.push(m.things[kind][i]) } }
+    let q = m.things[kind].clone()
+    let x = vec(q[o], q[o + 1], q[o + 2])
+    one.size = x.length()
+    let r = math.Mat3.from_cols(x.normalize_or_zero(), vec(q[o + 4], q[o + 5], q[o + 6]).normalize_or_zero(), vec(q[o + 8], q[o + 9], q[o + 10]).normalize_or_zero())
+    one.at = math.Mat4.from_mat3_translation(r, vec(q[o + 12], q[o + 13], q[o + 14]))
+    one.ripe = q[o + 3]
+    one.wet = q[o + 7]
+    one.seed = q[o + 11]
+    m.things[kind] = rest
+    one
+}
 /// The thin sheet cloths are made of: `a`, `b` its colours, how far it sags and how it flutters.
 fn sav_cloth(mut m: SavTake, at: math.Mat4, a: f32, b: f32, sag: f32, flutter: f32) { sav_put(mut m, MG_CLOTH, at, a + 32.0 * b, sag, flutter) }
 

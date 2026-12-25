@@ -25,6 +25,8 @@ def make():
     gap=pchip([k[0] for k in ks],[k[1] for k in ks],N.t); m=(N.hip[:,0]+R.hip[:,0])/2; e=mid-m
     N.hip[:,0]+=e-gap/2; R.hip[:,0]+=e+gap/2
     return men,hits
+# when, who strikes, with which side, arm or shin, on which arm, and how far apart they were, in millimetres
+TOUCH=[(0.45,'N',1,'F',0,(37,-16,42)),(0.72,'N',1,'F',0,(31,3,53)),(0.93,'N',0,'F',0,(25,-52,-30)),(1.12,'N',1,'F',0,(69,-64,31)),(1.62,'R',0,'F',0,(-14,11,58)),(1.80,'R',1,'F',0,(-22,13,-37)),(1.97,'R',0,'F',0,(-33,7,46)),(2.50,'N',1,'A',0,(4,-76,-42)),(2.95,'R',0,'F',0,(-28,-14,75)),(3.10,'R',0,'F',1,(-11,25,46)),(3.26,'R',1,'F',1,(-31,-42,-36)),(3.42,'R',0,'F',1,(-40,-11,75)),(3.90,'R',0,'A',1,(-27,-36,-2)),(4.35,'N',1,'F',0,(32,0,48)),(4.52,'N',0,'F',1,(25,-44,-6)),(4.70,'N',1,'F',1,(24,-5,51)),(5.30,'N',1,'F',1,(47,-40,61))]
 MASS_={'N':68.,'R':62.}
 def done():
     men,hits=make(); N,R=men['ninja'],men['rival']; W={'N':N,'R':R}; other={'N':'R','R':'N'}
@@ -51,6 +53,13 @@ def done():
     for x in B:
         A,D=W[x['by']],W[other[x['by']]]; watch(D,x,A); shake(D,x,1,used[x['t']]); shake(A,x,1,back=True); recoil(A,x)
     print('through: %.1f cm left'%(100*apart(N,R,10)))
+    # the last bit, found on the figures as they are drawn: both limbs come on until sleeve lies on sleeve, and stay a moment
+    for t,a,i,l,k,v in TOUCH:
+        A,D=W[a],W[other[a]]; v=np.array(v)/1e3; w=bump(A.t,t-.012,.085,.13,.05)
+        o=A.fk(); on=1.*(np.abs(A.t-t)<.35)
+        if l=='F': A.arm(i,o['W'+'LR'[i]]+v*w[:,None]*.5,o['E'+'LR'[i]]+v*w[:,None]*.4,on)
+        else: A.leg(i,o['A'+'LR'[i]]+v*w[:,None]*.5,on)
+        o=D.fk(); D.arm(k,o['W'+'LR'[k]]-v*w[:,None]*.5,o['E'+'LR'[k]]-v*w[:,None]*.5,on)
     for m in(N,R): m.grip[:]=.10
     N.blows=B
     for x in B:

@@ -27,6 +27,7 @@ fn pair_walker(shot: u32, him: bool) -> Walker {
 fn pair_deed(shot: u32, him: bool, t: f32) -> Deed {
     let d = Deed {}
     if shot == 706 {
+        d.close = true
         // She asks. He turns to her, does not answer, and looks at the way ahead again.
         if him {
             d.yaw = 0.03 - 0.60 * smooth(1.35, 1.95, t) * smooth(3.0, 2.35, t)

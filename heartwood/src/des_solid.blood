@@ -39,6 +39,7 @@ vec3 mouth(vec3 q,vec3 n){
 const DES_MATS: str = r#"
 in vec3 vP,vN,vQ,vM; flat in vec2 vT; flat in mat3 vBasis; out vec4 o; uniform float uPx; uniform vec3 uWear;
 float foot;
+float seg2(vec2 p,vec2 a,vec2 b){ vec2 e=b-a,q=p-a; return length(q-e*clamp(dot(q,e)/max(dot(e,e),1e-6),0.,1.)); }
 float line(float x,float per,float w){ float d=abs(fract(x/per+.5)-.5)*per; return (1.-smoothstep(w,w+foot*1.2+1e-4,d))*min(1.,w*2./(foot+1e-4)); }
 float dots(vec2 p,float r){ vec2 f=fract(p)-.5; return (1.-smoothstep(r*.7,r*1.3,length(f))); }
 float ggx(float nh,float a){ float q=nh*nh*(a*a-1.)+1.; return a*a/(PI*q*q); }
@@ -131,9 +132,16 @@ void stuff(inout Mat m,vec3 q,vec3 nq,mat3 tb,float t){
   else if(k<12.5){ m.al=vec3(.012+.05*tag)*(.7+.6*fbm(q*2.)); m.ro=mix(.9,.4,tag); m.al=mix(m.al,vec3(.36,.25,.15),.12*tag); }
   else if(k<13.5){
     // The photograph: the doctor herself, taken in better days, the colours a little gone.
-    vec2 g=q.xy/vec2(.09,.13)+.5; float ed=min(min(g.x,1.-g.x)*.9,min(g.y,1.-g.y)*1.3); if(tag<.5){ vec3 c=textureLod(uPhoto,clamp((g-.5)*1.11+.5,0.,1.),0.).rgb; c=c/(1.+.35*c); float gy=dot(c,vec3(.30,.59,.11)); c=mix(vec3(gy),c,.72)*vec3(1.03,.98,.88)*.92+vec3(.030,.024,.016); m.al=mix(vec3(.70,.67,.60),c,smoothstep(.055,.060,ed)); }
-    else { m.al=vec3(.66,.62,.53); m.al*=.9+.15*fbm(vec3(g*.9,.2)); }
-    float cre=1.-smoothstep(.0,.012,abs(g.x*.6+g.y-.40)); m.al=mix(m.al,vec3(.78,.75,.68),cre*.55); m.al*=1.-.35*mask(.05,.0,ed)*nz(vec3(g*2.,.7)).g; m.ro=.28; }
+    m.ro=.55; vec2 g=q.xy/vec2(.09,.13)+.5; float ed=min(min(g.x,1.-g.x)*.9,min(g.y,1.-g.y)*1.3); if(tag<.5){ vec3 c=textureLod(uPhoto,clamp((g-.5)*1.11+.5,0.,1.),0.).rgb; c=c/(1.+.35*c); float gy=dot(c,vec3(.30,.59,.11)); c=mix(vec3(gy),c,.72)*vec3(1.03,.98,.88)*.92+vec3(.030,.024,.016); 
+      // Round her neck a stethoscope: on one side the chest piece, on the other the two metal ear tubes.
+      vec2 P=(g-vec2(.53,.40))*vec2(90.,130.),A[13]; A[0]=vec2(-12.3,17.2); A[1]=vec2(-12.6,11.); A[2]=vec2(-11.8,3.); A[3]=vec2(-10.9,-6.); A[4]=vec2(-10.6,-15.); A[5]=vec2(12.4,17.2); A[6]=vec2(12.6,11.); A[7]=vec2(12.,3.); A[8]=vec2(11.2,-4.5); A[9]=vec2(8.7,-14.); A[10]=vec2(9.3,-19.5); A[11]=vec2(13.6,-14.); A[12]=vec2(13.2,-19.5);
+      float tb0=99.,me0=99.,sh=99.; vec2 of=vec2(-1.1,.8); for(int i=0;i<7;i++){ int j=i<4?i:i+1; tb0=min(tb0,seg2(P,A[j],A[j+1])); sh=min(sh,seg2(P+of,A[j],A[j+1])); } me0=min(min(seg2(P,A[8],A[9]),seg2(P,A[9],A[10])),min(seg2(P,A[8],A[11]),seg2(P,A[11],A[12]))); float ti=min(length(P-A[10]),length(P-A[12])),di=length(P-vec2(-10.6,-18.2)); sh=min(sh,length(P+of-vec2(-10.6,-18.2))-2.6);
+      c*=1.-.42*(1.-smoothstep(.6,2.2,sh)); float aa=.12+foot*500.; c=mix(c,vec3(.36,.36,.35),1.-smoothstep(.42,.42+aa,me0)); c=mix(c,vec3(.05),1.-smoothstep(.75,.75+aa,ti)); c=mix(c,mix(vec3(.030,.036,.042),vec3(.15,.16,.17),1.-smoothstep(.0,.8,tb0)),1.-smoothstep(1.02,1.02+aa,tb0)); c=mix(c,mix(vec3(.62,.62,.60),vec3(.25,.25,.25),smoothstep(-2.,2.,P.x+10.6-P.y-18.2)),1.-smoothstep(3.1,3.1+aa,di)); c=mix(c,vec3(.44,.44,.42),1.-smoothstep(2.3,2.3+aa,di)); m.al=mix(vec3(.70,.67,.60),c,smoothstep(.055,.060,ed)); }
+    else { // Old paper: browned at the edges, spotted, and one line written across it with a pen, long ago.
+      vec2 b=vec2(1.-g.x,g.y); float n1=fbm(vec3(g*1.7,.2)),n2=fbm(vec3(g*6.,.9)); m.al=mix(vec3(.47,.385,.255),vec3(.36,.265,.155),clamp(1.6*(n1-.42)+.75*mask(.22,.0,ed),0.,1.))*(.90+.20*n2); m.al*=1.-.30*smoothstep(.62,.78,nz(vec3(g*9.,.4)).g)*smoothstep(.45,.6,n1);
+      vec2 w=vec2(b.x*90.+(.60-b.y)*130.*.35,(b.y-.60)*130.-(b.x-.5)*4.); float d=9.; vec2 a0=vec2(0.); for(int i=0;i<=22;i++){ float u=w.x+(float(i)-11.)*.40,f=u*1.95,l=floor(f/6.2832); float up=step(.70,h1(vec2(l,3.)))*3.1*max(0.,sin(f+.4)),dn=step(.84,h1(vec2(l,8.)))*2.9*max(0.,-sin(f+.4)),lo=.55+.5*h1(vec2(l,5.)); vec2 a1=vec2(u+.85*lo*cos(f),1.15*lo*sin(f)*(1.+.3*sin(f*.31))+up-dn); if(i>0){ vec2 e=a1-a0,g1=w-a0; d=min(d,length(g1-e*clamp(dot(g1,e)/max(dot(e,e),1e-6),0.,1.))); } a0=a1; }
+      float gap=step(.12,b.x)*step(b.x,.88)*step(.030,abs(b.x-.37))*step(.026,abs(b.x-.66)),wd=.17+.10*nz(vec3(w.x*.06,.3,.1)).r,ft=foot*1000.; m.al=mix(m.al,vec3(.060,.055,.085),(1.-smoothstep(wd,wd+.12+ft*.7,d))*gap*.90); }
+    float cr0=g.x*.6+g.y-.33+.012*sin(g.x*9.)+.02*(nz(vec3(g*3.,.55)).r-.5),cre=(1.-smoothstep(.0,.007,abs(cr0)))*smoothstep(.34,.60,nz(vec3(g*5.,.15)).r); m.al=mix(m.al,vec3(.74,.70,.60),cre*.45); m.al*=1.-.16*(1.-smoothstep(.0,.020,abs(cr0-.012))); m.al*=1.-.35*mask(.05,.0,ed)*nz(vec3(g*2.,.7)).g; m.ro=.28; }
   else town(m,q,nq,tb,t);
 }
 void main(){

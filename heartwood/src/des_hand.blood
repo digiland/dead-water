@@ -4,32 +4,33 @@ namespace wood
 // whole and both hands stay where they took hold however the two of them move.
 
 struct DesArm { from: math.Vec3, upper: f32, fore: f32, k: f32 }
-fn des_arm(q: Files, f: Folk, t: f32) -> DesArm {
+fn des_arm(q: Files, f: Folk, side: u64, t: f32) -> DesArm {
     let span = folk_span(q.folk, body_of(f))
     let d = q.folk[span[0]..span[1]]
     let k = f.at.transform_vector3(vec(1.0, 0.0, 0.0)).length()
-    DesArm { from: folk_stance(q, f, t).bones[16].transform_point3(run_joint(d, 17)), upper: run_joint(d, 17).distance(run_joint(d, 18)) * k, fore: run_joint(d, 18).distance(run_joint(d, 19)) * k, k }
+    let j = 8 + side * 9
+    DesArm { from: folk_stance(q, f, t).bones[10 + side * 6].transform_point3(run_joint(d, j)), upper: run_joint(d, j).distance(run_joint(d, j + 1)) * k, fore: run_joint(d, j + 1).distance(run_joint(d, j + 2)) * k, k }
 }
-/// The fingers under the other's wrist, the thumb over it.
-fn des_grip(k: u64) -> Grip {
-    if k == 0 { return Grip { thumb: [-13.0, -3.0, 0.0], point: [31.0, 2.0, 2.0], second: [32.0, 10.0, 6.0], rest: [70.0, 50.0, 12.0], lean: 0.4, swing: 10.0 } }
-    Grip { thumb: [-20.0, 10.0, -4.0], point: [20.0, 2.0, 2.0], second: [36.0, 12.0, 6.0], rest: [69.0, 48.0, 12.0], lean: 0.4, swing: 10.0 }
-}
-/// `up` is where the thumbs point; `raised` how far each arm has left what it was doing; `shut` how far the hands have closed.
-fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: [f32; 2], shut: f32) {
+/// The fingers curled about the other's wrist from below, the thumb along the top of it.
+fn des_grip() -> Grip { Grip { thumb: [-26.0, -5.0, 10.0], point: [43.0, 35.0, 19.0], second: [4.0, 4.0, 4.0], rest: [46.0, 38.0, 20.0], lean: 0.2, swing: 35.0 } }
+/// The jolt that runs along both arms as the hands take the weight.
+fn des_jerk(t: f32) -> f32 { let a = t - 3.50; if a <= 0.0 { 0.0 } else { std.f32.exp(-7.0 * a) * std.f32.sin(a * 30.0) } }
+/// `up` is where the thumbs point; `raised` how far each arm has left what it was doing; `shut` how far the hands have closed; `reach` how
+/// straight the first one's arm may get.
+fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: [f32; 2], shut: f32, reach: f32) {
     for _ in 0..3u64 {
-        let p = des_arm(q, a, t)
-        let r = des_arm(q, b, t)
+        let p = des_arm(q, a, 1, t)
+        let r = des_arm(q, b, 1, t)
         let far = r.from.distance(p.from)
         let e = r.from.sub(p.from).normalize_or_zero()
         let w = up.sub(e.scale(up.dot(e))).normalize_or_zero()
         let k = (p.k + r.k) * 0.5
         // Elbow, wrist, wrist, elbow: nearly a line, the two forearms side by side.
-        let long = 0.078 * k + p.fore + r.fore
-        let wide = 2.0 * (0.021 + 0.042 * (1.0 - shut)) * k
+        let long = 0.081 * k + p.fore + r.fore
+        let wide = 2.0 * (0.0396 + 0.030 * (1.0 - shut)) * k
         let all = std.f32.sqrt(long * long + wide * wide)
         let rest = std.f32.max(far - all, 0.02)
-        let one = std.f32.clamp((rest + (p.upper * p.upper - r.upper * r.upper) / rest) * 0.5, 0.0, p.upper * 0.972)
+        let one = std.f32.clamp((rest + (p.upper * p.upper - r.upper * r.upper) / rest) * 0.5, 0.0, p.upper * reach)
         let two = std.f32.clamp(rest - one, 0.0, r.upper * 0.972)
         let n0 = w.cross(e)
         let u = e.scale(long / all).sub(n0.scale(wide / all))
@@ -40,12 +41,12 @@ fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: 
             let x = if i == 0 { one } else { two }
             let wrist = arm.from.add(e.scale(x * s)).sub(w.scale(std.f32.sqrt(arm.upper * arm.upper - x * x))).add(u.scale(arm.fore * s))
             let axes = math.Mat3.from_cols(u.scale(s), w, n.scale(s))
-            let hold = wrist.add(axes.mul_vec3(vec(0.0804, -0.0180, 0.0118)).scale(arm.k))
+            let hold = wrist.add(axes.mul_vec3(vec(0.0684, -0.0383, 0.0279)).scale(arm.k)).add(w.scale(0.016 * des_jerk(t)))
             let f = if i == 0 { a.clone() } else { b.clone() }
             let home = f.at.try_inverse() ?? f.at
             f.held[1] = raised[i]
             f.hold[1] = home.transform_point3(hold)
-            f.pose[1] = HandPose { on: raised[i], way: hand_way(1, home.transform_vector3(axes.mul_vec3(vec(0.9255, -0.3322, -0.1818))), home.transform_vector3(axes.mul_vec3(vec(0.3227, 0.9431, -0.0804)))), grip: grip_mix(grip_open(), des_grip(i), shut), elbow: home.transform_vector3(w.neg()).normalize_or_zero() }
+            f.pose[1] = HandPose { on: raised[i], way: hand_way(1, home.transform_vector3(axes.mul_vec3(vec(0.8387, -0.5446, 0.0))), home.transform_vector3(axes.mul_vec3(vec(0.5417, 0.8341, 0.1045)))), grip: grip_mix(grip_open(), des_grip(), shut), elbow: home.transform_vector3(w.neg()).normalize_or_zero() }
             if i == 0 { a = f } else { b = f }
         }
     }
@@ -70,4 +71,293 @@ fn des_build_rail() needs { Gl } {
         }
     }
     Gl.mesh(DES_M_RAIL, m.v, m.t)
+}
+
+// The photograph in 403, and the two hands that hold it.
+
+/// Where it is held: x across, y up it, z toward his eyes. It trembles a little with the plane, and the hands with it.
+fn des_card_rest(t: f32) -> math.Mat4 {
+    let n = vec(0.36, 0.93, -0.06).normalize_or_zero()
+    let up = vec(-0.93, 0.36, 0.02)
+    let x = up.cross(n).normalize_or_zero()
+    let hum = 0.0006 * std.f32.sin(t * 41.0) + 0.0005 * std.f32.sin(t * 57.0 + 1.0)
+    let at = vec(0.97 + 0.004 * des_drift(t, 1.0), -0.36 + 0.003 * des_drift(t * 1.3, 4.0) + hum, 0.003 * des_drift(t * 1.1, 6.0))
+    des_aloft(403, t).at.mul(math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, n.cross(x), n), at)).mul(math.Mat4.from_rotation_z(0.03 + 0.02 * des_drift(t * 1.1, 2.0))).mul(math.Mat4.from_rotation_x(0.02 * des_drift(t * 1.6, 3.0)))
+}
+/// His left wrist turns it over, from its back to its face.
+fn des_card_turn(t: f32) -> f32 { 3.14159265 * smooth(1.02, 1.68, t) }
+fn des_card_lift(t: f32) -> math.Vec3 { let k = smooth(1.0, 1.32, t) * (1.0 - smooth(1.36, 1.72, t)); vec(0.0, 0.010 * k, 0.012 * k) }
+/// Its middle, the picture facing +z, up +y; `DES_PHOTO_SIZE` across and up.
+pub fn des_photo(t: f32) -> math.Mat4 {
+    des_card_rest(t).mul(math.Mat4.from_translation(des_card_lift(t))).mul(math.Mat4.from_rotation_y(3.14159265 + des_card_turn(t)))
+}
+
+/// A thumb before a card and the first two fingers behind it, `slack` from it.
+fn des_pinch(slack: f32) -> Grip {
+    Grip { thumb: [14.4 - 17.0 * slack, 16.6 - 12.0 * slack, 15.3 - 8.0 * slack], point: [23.3 - 9.0 * slack, 13.9 - 5.0 * slack, 11.6 - 4.0 * slack], rest: [13.0, 14.0, 11.0], lean: 1.9, twist: 23.6, swing: 28.4, second: [0.3, 1.4, 0.2] }
+}
+/// One hand's place on or near the card, in its resting space: where the thumb's pad comes, which way the fingertips point up
+/// it, how far the wrist has turned over (0: palm to his eyes), how loose the grip.
+struct DesPinch { t: f32, x: f32, y: f32, z: f32, tip: f32, over: f32, slack: f32 }
+fn des_pinched(mut f: Folk, side: u64, rest: math.Mat4, p: DesPinch) {
+    let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let turn = math.Mat3.from_rotation_y(p.over)
+    let home = f.at.try_inverse() ?? f.at
+    let n = home.transform_vector3(rest.transform_vector3(turn.mul_vec3(vec(0.0, 0.0, 1.0)))).normalize_or_zero()
+    let up = home.transform_vector3(rest.transform_vector3(turn.mul_vec3(vec(g * std.f32.sin(p.tip), std.f32.cos(p.tip), 0.0)))).normalize_or_zero()
+    let way = hand_way(side, up.scale(0.785).sub(n.scale(0.620)), n.cross(up).scale(g))
+    f.held[side] = 1.0
+    f.hold[side] = home.transform_point3(rest.transform_point3(vec(p.x, p.y, p.z))).add(way.mul_vec3(vec(-0.0300, -0.0093, -0.0227)))
+    f.pose[side] = HandPose { on: 1.0, way, grip: des_pinch(p.slack) }
+}
+/// Between two of them, coming to rest at each.
+fn des_pinch_at(all: [DesPinch], t: f32) -> DesPinch {
+    let i: u64 = 0
+    while i + 2 < all.len() && t > all[i + 1].t { i += 1 }
+    let a = all[i].clone()
+    let b = all[i + 1].clone()
+    let k = smooth(a.t, b.t, t)
+    DesPinch { t, x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), tip: mix(a.tip, b.tip, k), over: mix(a.over, b.over, k), slack: mix(a.slack, b.slack, k) }
+}
+fn des_photo_hands(mut f: Folk, t: f32) {
+    let rest = des_card_rest(t)
+    let pi: f32 = 3.14159265
+    // The left turns with the card, holds it until the right has it, goes round below and takes its own corner again.
+    let left = if t < 2.08 {
+        let o = math.Mat3.from_rotation_y(des_card_turn(t)).mul_vec3(vec(-0.033, -0.050, 0.0)).add(des_card_lift(t))
+        DesPinch { t, x: o.x, y: o.y, z: o.z, tip: 0.74, over: des_card_turn(t), slack: 0.0 }
+    } else {
+        des_pinch_at([DesPinch { t: 2.08, x: 0.033, y: -0.050, z: 0.0, tip: 0.74, over: pi, slack: 0.0 },
+            DesPinch { t: 2.20, x: 0.034, y: -0.052, z: 0.0, tip: 0.74, over: pi, slack: 1.0 },
+            DesPinch { t: 2.48, x: 0.055, y: -0.135, z: -0.004, tip: 0.50, over: pi * 0.86, slack: 1.0 },
+            DesPinch { t: 2.80, x: -0.070, y: -0.132, z: -0.006, tip: 0.60, over: 0.0, slack: 1.0 },
+            DesPinch { t: 3.08, x: -0.033, y: -0.050, z: 0.0, tip: 0.74, over: 0.0, slack: 1.0 },
+            DesPinch { t: 3.22, x: -0.033, y: -0.050, z: 0.0008, tip: 0.74, over: 0.0, slack: 0.0 },
+            DesPinch { t: 9.0, x: -0.033, y: -0.050, z: 0.0008, tip: 0.74, over: 0.0, slack: 0.0 }], t)
+    }
+    // The right lets go, comes back to the free edge, takes it, and later strokes along it once with the thumb.
+    let right = des_pinch_at([DesPinch { t: 0.0, x: 0.035, y: 0.036, z: -0.0016, tip: 1.62, over: 0.0, slack: 0.0 },
+        DesPinch { t: 0.88, x: 0.035, y: 0.036, z: -0.0016, tip: 1.62, over: 0.0, slack: 0.0 },
+        DesPinch { t: 1.00, x: 0.036, y: 0.036, z: 0.0, tip: 1.62, over: 0.0, slack: 1.0 },
+        DesPinch { t: 1.32, x: 0.128, y: 0.004, z: 0.004, tip: 1.40, over: 0.0, slack: 1.0 },
+        DesPinch { t: 1.44, x: 0.128, y: 0.004, z: 0.004, tip: 1.40, over: 0.0, slack: 1.0 },
+        DesPinch { t: 1.78, x: 0.035, y: 0.036, z: 0.0020, tip: 1.62, over: 0.0, slack: 1.0 },
+        DesPinch { t: 1.90, x: 0.035, y: 0.036, z: 0.0020, tip: 1.62, over: 0.0, slack: 0.0 },
+        DesPinch { t: 3.60, x: 0.035, y: 0.036, z: 0.0020, tip: 1.62, over: 0.0, slack: 0.0 },
+        DesPinch { t: 4.05, x: 0.035, y: 0.053, z: 0.0022, tip: 1.58, over: 0.0, slack: 0.03 },
+        DesPinch { t: 4.60, x: 0.035, y: 0.036, z: 0.0020, tip: 1.62, over: 0.0, slack: 0.0 },
+        DesPinch { t: 9.0, x: 0.035, y: 0.036, z: 0.0020, tip: 1.62, over: 0.0, slack: 0.0 }], t)
+    des_pinched(mut f, 0, rest, left)
+    des_pinched(mut f, 1, rest, right)
+}
+
+// The straps they hang on by.
+
+/// From the cable down to the grip, and how thick that is.
+const DES_STRAP: f32 = 0.585
+const DES_STRAP_R: f32 = 0.0155
+/// How far the i-th of them sinks as the plane jumps under him, 0 to 1.
+fn des_sag(shot: u32, i: u32, t: f32) -> f32 {
+    if shot == 407 { return 0.0 }
+    let k: f32 = 0.10 + 0.06 * std.f32.sin(t * 2.3 + i.to_f32())
+    if shot == 408 { for h in [0.35f32, 1.55, 2.60, 3.70] { let a = t - h - 0.02 * rand(i + 60); if a > 0.0 { k += 0.85 * smooth(0.0, 0.14, a) * (1.0 - smooth(0.14, 0.75, a)) } } }
+    std.f32.min(k, 1.0)
+}
+/// How far the i-th of those getting up in 407 has got to taking hold.
+fn des_reach_up(i: u32, t: f32) -> f32 { smooth(0.0, 0.85, t - 3.05 - 0.55 * rand(i + 71)) }
+/// The strap over the i-th of them: it hangs from the cable and points to the shoulder of whoever hangs on it.
+fn des_strap_at(c: DesCraft, shot: u32, i: u32, t: f32) -> math.Mat4 {
+    let four: [f32; 4] = [0.35, 1.55, 2.60, 3.70]
+    let top = vec(0.0, 0.0, 0.0)
+    let pull = vec(0.0, 0.0, 0.0)
+    let bar = vec(1.0, 0.0, 0.0)
+    let held: f32 = 1.0
+    let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+    if shot == 407 {
+        // Two rows of eight, face to face.
+        g = if i < 8 { 1.0 } else { -1.0 }
+        let z = -2.45 + (i % 8u32).to_f32() * 0.82 + 0.05 * (rand(i + 7) - 0.5) - 0.17 * g
+        top = vec(0.78 * g, 1.22, z)
+        pull = vec(0.93 * g, 0.10, z)
+        bar = vec(0.0, 0.0, 1.0)
+        held = des_reach_up(i, t)
+    } else {
+        let z = -4.6 + (i / 2u32).to_f32() * 0.92 + 0.12 * rand(i + 3)
+        let j = if shot == 408 { 0.03 * des_jolt(t, i.to_f32(), four) } else { 0.0 }
+        top = vec(0.78 * g, 1.22, z - 0.20)
+        pull = vec(0.70 * g + j, 0.06 - 0.10 * des_sag(shot, i, t), z)
+        if shot == 409 && z > -2.3 || i > 11 { held = 0.0 }
+    }
+    // With nobody on it, it swings.
+    let loose = 0.05 * des_drift(t * 2.1, i.to_f32()) + 0.05 * std.f32.sin(t * 4.6 + i.to_f32() * 1.7)
+    let down = pull.sub(top).normalize_or_zero().scale(held).add(vec(loose, -1.0, loose * 0.8).normalize_or_zero().scale(1.0 - held)).normalize_or_zero()
+    let y = down.neg()
+    let x = bar.sub(y.scale(bar.dot(y))).normalize_or_zero()
+    c.at.mul(math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, x.cross(y)), top))
+}
+/// One hand up, closed round the grip.
+fn des_hang(mut f: Folk, p: DesPerson, c: DesCraft, shot: u32, t: f32) {
+    let m = des_strap_at(c, shot, p.id, t)
+    let home = f.at.try_inverse() ?? f.at
+    let k = f.at.transform_vector3(vec(1.0, 0.0, 0.0)).length()
+    let on = if shot == 407 { des_reach_up(p.id, t) } else { 1.0 }
+    if on <= 0.0 { return }
+    let side: u64 = if shot == 407 { 1 } else { if p.id % 2 == 0 { 1 } else { 0 } }
+    let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let up = home.transform_vector3(m.transform_vector3(vec(0.0, 1.0, 0.0))).normalize_or_zero()
+    let bar = home.transform_vector3(m.transform_vector3(vec(1.0, 0.0, 0.0))).normalize_or_zero()
+    // The thumb toward his head, the palm forward.
+    bar = bar.scale(if bar.x * g > 0.0 { -1.0 } else { 1.0 })
+    f.held[side] = on
+    f.hold[side] = home.transform_point3(m.transform_point3(vec(0.0, 0.0 - DES_STRAP, 0.0)))
+    f.pose[side] = HandPose { on, way: hand_way(side, up, bar), grip: grip_mix(grip_open(), grip_bar(DES_STRAP_R / k), smooth(0.86, 1.0, on)), elbow: vec(g * 0.75, -0.55, 0.25) }
+}
+
+// The doctor and the two children beside her.
+
+/// Her left hand open under a child's, its fingers across her palm, her thumb over them; her right about the other one's shoulder.
+fn des_care(q: Files, own: Folk, p: DesPerson, shot: u32, t: f32) -> Folk {
+    let f = own.clone()
+    let home = f.at.try_inverse() ?? f.at
+    let k = f.at.transform_vector3(vec(1.0, 0.0, 0.0)).length()
+    // Her hand: along the fingers, toward the thumb, out of the palm. It rises and sinks with her breath, and presses once as she speaks.
+    let press = smooth(1.2, 1.7, t) * (1.0 - smooth(2.6, 3.4, t))
+    let u = vec(-0.10, 0.16, 0.98).normalize_or_zero()
+    let n = vec(-0.25, 0.94, 0.0)
+    n = n.sub(u.scale(n.dot(u))).normalize_or_zero()
+    let w = n.cross(u)
+    let o = vec(0.27, 0.835 + 0.004 * std.f32.sin(t * 1.5) + 0.008 * press, -0.90 - 0.006 * press)
+    let mine = p.who == DES_DOCTOR
+    if mine || p.id == 1 {
+        let at = o
+        let along = u
+        let thumb = w
+        let g = Grip { thumb: [-3.0 + 4.0 * press, 1.0, 45.0], point: [-8.0, 14.0, 26.0], second: [0.0, 44.0, 14.0], rest: [-8.0, 58.0, 38.0], lean: 0.68, twist: 14.6, swing: 60.0 }
+        if !mine {
+            at = o.add(u.scale(0.0183)).add(w.scale(0.0254)).sub(n.scale(0.0025))
+            along = u.scale(-0.342).sub(w.scale(0.940))
+            thumb = u.scale(-0.901).add(w.scale(0.328)).add(n.scale(0.283))
+            g = Grip { thumb: [6.0, 0.0, 2.0], point: [-8.0, 4.0, 0.0], rest: [-9.0, 0.0, 0.0], lean: 1.02, swing: -11.0 }
+        }
+        f.held[0] = 1.0
+        f.hold[0] = home.transform_point3(at)
+        f.pose[0] = HandPose { on: 1.0, way: hand_way(0, home.transform_vector3(along), home.transform_vector3(thumb)), grip: g, elbow: if mine { vec(0.45, -0.85, -0.25) } else { vec(0.5, -0.85, 0.0) } }
+    }
+    if mine {
+        for c in des_cast(shot, t) {
+            if c.who != DES_CHILD || c.id != 0 { continue }
+            let kid = des_folk_alone(q, c, shot, t)
+            let body = folk_span(q.folk, body_of(kid))
+            let m = folk_stance(q, kid, t).bones[16]
+            let a = m.transform_point3(run_joint(q.folk[body[0]..body[1]], 17))
+            let way = c.at.transform_vector3(vec(0.10, -0.30, 0.95)).normalize_or_zero()
+            f.held[1] = 1.0
+            f.hold[1] = home.transform_point3(a.add(c.at.transform_vector3(vec(-0.050, -0.030, -0.010))))
+            f.pose[1] = HandPose { on: 1.0, way: hand_way(1, home.transform_vector3(way), home.transform_vector3(c.at.transform_vector3(vec(0.25, 0.95, 0.25)))), grip: Grip { thumb: [0.0, 12.0, 10.0], point: [18.0, 24.0, 14.0], rest: [22.0, 26.0, 16.0] }, elbow: vec(-0.7, -0.1, -0.7) }
+        }
+    }
+    let _ = k
+    f
+}
+
+// What tells the captain from the others at a glance: goggles pushed up on the helmet, and two bright bars under them.
+
+const DES_M_GOGGLES: u32 = 4213
+const DES_M_LENS: u32 = 4214
+/// A place on his helmet: how far round from the front, how far down from the crown, how far off it. In the head's own space.
+fn des_on_helmet(v: Vec<f32>, round: f32, down: f32, off: f32) -> math.Vec3 {
+    let low = folk_edge(HELMET, std.f32.cos(round), std.f32.sin(round).abs())
+    let i = std.f32.clamp((down - 0.015) / (low - 0.015), 0.0, 0.999) * 41.0
+    let j = std.f32.fract(round / TAU + 2.0) * 96.0
+    let at = ((i.to_u32() * 97 + j.to_u32()) * 8).to_u64()
+    let p = get3(v, at).lerp(get3(v, at + 8), std.f32.fract(j)).lerp(get3(v, at + 776).lerp(get3(v, at + 784), std.f32.fract(j)), std.f32.fract(i))
+    p.add(p.sub(skull_mid()).normalize_or_zero().scale(off))
+}
+fn des_goggles_ready(bin: [f32], topo: [u32]) needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    folk_hat(mut v, mut t, skull_of(bin, read_book(bin), topo, CAPTAIN), CAPTAIN, HELMET)
+    let c = skull_mid()
+    let m = des_mesh()
+    // The strap, lower at the back than in front.
+    des_sheet(mut m, 72, 3, 40.0, 0.0, c, { u, q => des_on_helmet(v, u * TAU, 0.96 - 0.16 * std.f32.cos(u * TAU) + 0.13 * (q - 0.5), 0.030 - 0.02 * std.f32.pow((q * 2.0 - 1.0).abs(), 4.0)) }, { _, _ => true })
+    let l = des_mesh()
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let ring: Vec<math.Vec3> = []
+        for i in 0..29u32 { let a = i.to_f32() / 28.0 * TAU; ring.push(des_on_helmet(v, g * 0.37 + 0.33 * std.f32.cos(a), 0.80 + 0.215 * std.f32.sin(a), 0.13)) }
+        des_rod(mut m, ring, 0.085, 0.085, 10, 40.0, 0.0)
+        des_sheet(mut l, 6, 28, DES_METAL, 0.12, c, { u, q => des_on_helmet(v, g * 0.37 + 0.33 * u * std.f32.cos(q * TAU), 0.80 + 0.215 * u * std.f32.sin(q * TAU), 0.22 - 0.07 * u * u) }, { _, _ => true })
+        des_sheet(mut l, 6, 4, DES_CLAY, 2.0, c, { u, q => des_on_helmet(v, g * 0.075 + 0.085 * (u - 0.5), 1.125 + 0.10 * (q - 0.5), 0.022) }, { _, _ => true })
+    }
+    let bridge: Vec<math.Vec3> = [des_on_helmet(v, 0.10, 0.80, 0.09), des_on_helmet(v, 0.0, 0.79, 0.10), des_on_helmet(v, -0.10, 0.80, 0.09)]
+    des_rod(mut m, bridge, 0.04, 0.04, 8, 40.0, 0.0)
+    Gl.mesh(DES_M_GOGGLES, m.v, m.t)
+    Gl.mesh(DES_M_LENS, l.v, l.t)
+}
+fn des_goggles(q: Files, shot: u32, t: f32, mut all: Vec<DesThing>) {
+    for p in des_cast(shot, t) {
+        if p.who != DES_CAPTAIN || !p.helmet { continue }
+        let b = folk_stance(q, des_folk(q, p, shot, t), t)
+        let at: Vec<f32> = []
+        place(mut at, b.neck.mul(folk_tilt(b.act)))
+        all.push(DesThing { mesh: DES_M_GOGGLES, inside: p.inside, wear: vec(0.030, 0.026, 0.022), at: at.clone() })
+        all.push(DesThing { mesh: DES_M_LENS, inside: p.inside, at })
+    }
+}
+
+// The chain of people running for the plane: everyone has the one behind by the wrist, and is held so by the one ahead.
+
+/// The right hand of `a`, reaching back, and the left hand of `b`, who follows: closed round each other's wrists.
+fn des_link(q: Files, mut a: Folk, mut b: Folk, t: f32) {
+    let p = des_arm(q, a, 1, t)
+    let r = des_arm(q, b, 0, t)
+    let far = r.from.distance(p.from)
+    let e = r.from.sub(p.from).normalize_or_zero()
+    let w = vec(0.0, 1.0, 0.0)
+    w = w.sub(e.scale(w.dot(e))).normalize_or_zero()
+    let k = (p.k + r.k) * 0.5
+    // Both arms nearly straight, the hands hanging a little below the line from shoulder to shoulder.
+    let one = 0.955 * (p.upper + p.fore) + 0.0405 * k
+    let two = 0.940 * (r.upper + r.fore) + 0.0405 * k
+    let x = far * one / (one + two)
+    let h: f32 = 0.0
+    for _ in 0..14u64 {
+        if one + two <= far { break }
+        x = (far * far + one * one - two * two) / (2.0 * far)
+        h = std.f32.sqrt(std.f32.max(one * one - x * x, 0.0))
+        if h <= 0.30 { break }
+        one = one * 0.97
+        two = two * 0.97
+    }
+    let mid = p.from.add(e.scale(x)).sub(w.scale(h))
+    let u = mid.sub(p.from).normalize_or_zero().add(r.from.sub(mid).normalize_or_zero()).normalize_or_zero()
+    let v = vec(0.0, 1.0, 0.0)
+    v = v.sub(u.scale(v.dot(u))).normalize_or_zero()
+    let n = v.cross(u)
+    for i in 0..2u64 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let arm = if i == 0 { p.clone() } else { r.clone() }
+        let side: u64 = if i == 0 { 1 } else { 0 }
+        // The one ahead has his thumb down, as an arm turns when it reaches back; the one behind has it up.
+        let axes = math.Mat3.from_cols(u.scale(s), v.scale(0.0 - s), n.scale(0.0 - s))
+        let wrist = mid.sub(u.scale(s * 0.0405 * k)).add(n.scale(s * 0.0396 * k))
+        let hold = wrist.add(axes.mul_vec3(vec(0.0684, -0.0383, 0.0279)).scale(arm.k))
+        let f = if i == 0 { a.clone() } else { b.clone() }
+        let home = f.at.try_inverse() ?? f.at
+        f.held[side] = 1.0
+        f.hold[side] = home.transform_point3(hold)
+        f.pose[side] = HandPose { on: 1.0, way: hand_way(side, home.transform_vector3(axes.mul_vec3(vec(0.8387, -0.5446, 0.0))), home.transform_vector3(axes.mul_vec3(vec(0.5417, 0.8341, 0.1045)))), grip: des_grip(), elbow: if i == 0 { vec(-0.5, 0.0, -0.85) } else { vec(0.5, -0.85, 0.1) } }
+        if i == 0 { a = f } else { b = f }
+    }
+}
+/// One of the chain, held on both sides.
+fn des_linked(q: Files, own: Folk, p: DesPerson, shot: u32, t: f32) -> Folk {
+    let f = own.clone()
+    for o in des_cast(shot, t) {
+        if o.id > 14 { continue }
+        if o.id + 1 == p.id { let a = des_folk_alone(q, o, shot, t); des_link(q, mut a, mut f, t) }
+        if o.id == p.id + 1 { let b = des_folk_alone(q, o, shot, t); des_link(q, mut f, mut b, t) }
+    }
+    f
 }

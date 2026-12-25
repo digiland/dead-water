@@ -30,6 +30,8 @@ pub struct CityWho {
     /// Metres walked, or below zero for someone who stands; and how far the walk has come to rest.
     steps: f32 = -1.0
     stood: f32 = 0.0
+    /// They run rather than walk.
+    runs: bool = false
     /// The steering wheel's turn, for one who drives, and how the back leans.
     turned: f32 = 0.0
     lean: [f32; 3] = [0.0, 0.0, 0.0]
@@ -79,7 +81,9 @@ pub struct CityScene {
     /// Wipers: how long one there-and-back takes (0: still), how much water lands, how fast drops run.
     wiper: [f32; 3] = [0.0, 0.0, 0.0]
     /// We look into the mirror under the roof: which way its glass faces.
-    mirror: bool = false
+/// His telephone, standing on the dashboard: how bright its picture is; 0 it is not there.
+    phone: f32 = 0.0
+        mirror: bool = false
     glass: math.Vec3 = math.Vec3.new(0.0, 0.0, -1.0)
     /// How much of what shines comes back from the wet ground.
     echo: f32 = 0.42

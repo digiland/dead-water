@@ -9,7 +9,7 @@ fn city_beat(a: f32, b: f32, t: f32) -> f32 { let u = clamp01((t - a) / (b - a))
 /// A hand on the case's handle, palm down over it, fingers toward the side with the window: `end` 1 is the half of whoever stands at the case's +x end,
 /// -1 the other. `lift` metres above it.
 fn city_on_handle(c: math.Mat4, end: f32, lift: f32) -> CityHand {
-    let along = c.transform_vector3(vec(0.0, -0.22, 1.0))
+    let along = c.transform_vector3(vec(0.0, -0.95, 1.0))
     CityHand { at: c.transform_point3(vec(end * 0.047, CITY_HOLD_Y + lift, 0.0 - lift * 0.5)), along, thumb: c.transform_vector3(vec(end, 0.0, 0.0)), grip: grip_bar(CITY_HOLD_R) }
 }
 
@@ -18,13 +18,20 @@ fn city_opening(mut g: Grip, at: f32, each: f32, t: f32) {
     for f in 0..5u64 { let from = at + each * [1.2f32, 3.0, 2.2, 1.0, 0.0][f]; g.off[f] = std.f32.max(g.off[f], city_beat(from, from + 0.20, t)) }
 }
 
-/// A hand under the case near one of its ends, palm up, the thumb on the side with the window. `down` metres below it.
+/// A hand round the case's lower front edge near one of its ends, palm up under it, first finger along the edge and the thumb up its front. `down_` metres
+/// below it.
 fn city_under(c: math.Mat4, end: f32, down_: f32) -> CityHand {
-    CityHand { at: c.transform_point3(vec(end * 0.135, -0.007 - down_, 0.098)), along: c.transform_vector3(vec(end * -0.80, -0.06, -0.50)), thumb: c.transform_vector3(vec(end * -0.50, 0.00, 0.80)), grip: city_flat_hand(), elbow: vec(end * 0.80, -0.60, -0.30) }
+    let g = if end > 0.0 { Grip { thumb: [-20.0, 21.1, 11.5], point: [2.0, 2.0, 2.0], rest: [9.5, 6.2, 3.0], lean: -0.90, twist: -11.6, swing: 14.2 } } else { Grip { thumb: [-16.7, 19.9, 20.7], point: [2.1, 2.0, 2.1], rest: [12.0, 2.4, 2.1], lean: -0.91, twist: -14.3, swing: 15.4 } }
+    CityHand { at: c.transform_point3(vec(end * 0.158, 0.0 - down_, 0.131)), along: c.transform_vector3(vec(end * -0.980, -0.140, -0.142)), thumb: c.transform_vector3(vec(end * -0.178, 0.313, 0.929)), grip: g, elbow: vec(end * 0.80, -0.60, -0.30) }
 }
 
 /// Where the case changes hands, on the ground, and the way from him to her.
 const CITY_MEET: [f32; 3] = [-18.0, 0.141, 405.30]
+
+/// The case held between the two of them, `sink` metres lower than it was offered.
+fn city_kept(meet: math.Vec3, turn: f32, sink: f32, t: f32) -> math.Mat4 {
+    math.Mat4.from_translation(meet.add(vec(0.0, 0.985 - sink, 0.0)).add(vec(drift(t * 1.1, 21.0), drift(t * 1.4, 22.0), drift(t * 0.9, 23.0)).scale(0.006))).mul(math.Mat4.from_rotation_y(turn + 0.020 * drift(t * 1.0, 24.0))).mul(math.Mat4.from_rotation_x(0.012 * drift(t * 1.2, 25.0)))
+}
 
 /// 318. Four looks at it, each cut exactly between two pictures.
 fn city_handover(mut s: CityScene, t: f32) {
@@ -33,12 +40,14 @@ fn city_handover(mut s: CityScene, t: f32) {
     let side = vec(1.0, 0.0, 0.0)
     // He comes round the front of his car and stops at 2.1 s; she has come out through the doors and stops a moment later.
     let left_ = 0.0 - 2.05 * (t - smooth_sum(1.45, 2.25, t) - (1.85 - 0.0))
-    let to_go = std.f32.max(left_, 0.0)
-    let bend = std.f32.max(to_go - 0.2, 0.0) / 3.2
+    // At a run in the first look, slowing to a stop in the second.
+    let first = t * 24.0 + 0.02 < 36.0
+    let to_go = if first { 0.72 + 3.15 * (1.5 - t) } else { std.f32.max(left_, 0.0) }
+    let bend = std.f32.max(to_go - 0.2, 0.0) / 4.0
     let him = meet.sub(ahead.scale(0.465 + to_go)).add(side.scale(0.95 * bend * bend - 0.10))
-    let him_yaw = std.f32.atan2(-0.95 * 2.0 * bend / 3.2, 1.0)
+    let him_yaw = std.f32.atan2(-0.95 * 2.0 * bend / 4.0, 1.0)
     let hers = std.f32.max(2.45 * (1.95 - t + smooth_sum(1.45, 2.45, t)), 0.0)
-    let leaves = 2.3 * smooth_sum(5.50, 6.10, t)
+    let leaves = 2.9 * smooth_sum(5.40, 6.05, t)
     let away = vec(-0.94, 0.0, 0.34)
     let bow = clamp01((hers - 0.15) / 3.0)
     let her = meet.add(ahead.scale(0.465 + 0.80 * hers)).sub(side.scale(0.60 * hers * bow + 0.10)).add(away.scale(leaves))
@@ -51,12 +60,12 @@ fn city_handover(mut s: CityScene, t: f32) {
     let walks = smooth(0.05, 0.6, to_go)
     let turn_him = std.f32.PI * 0.5 - slant
     let carried = at0.mul(math.Mat4.from_translation(vec(0.10, 0.930 + 0.010 * walks * std.f32.cos(step * 2.0), 0.372))).mul(math.Mat4.from_rotation_y(turn_him + 0.03 * walks * std.f32.sin(step)))
-    // Its weight goes over to her: down a little as she takes it, then up in her arms.
-    let sink = 0.024 * city_beat(3.86, 4.16, t) - 0.010 * city_beat(4.22, 4.62, t)
-    let between = math.Mat4.from_translation(meet.add(vec(0.0, 0.985 - sink, 0.0)).add(vec(drift(t * 1.1, 21.0), drift(t * 1.4, 22.0), drift(t * 0.9, 23.0)).scale(0.006))).mul(math.Mat4.from_rotation_y(turn_him + 0.020 * drift(t * 1.0, 24.0))).mul(math.Mat4.from_rotation_x(0.012 * drift(t * 1.2, 25.0)))
-    let hugged = at1.mul(math.Mat4.from_translation(vec(-0.05, 1.000, 0.310))).mul(math.Mat4.from_rotation_y(-0.32))
+    // When his hand is off the handle its weight goes over to her: down so much as her arms give.
+    let sink = 0.027 * city_beat(4.34, 4.64, t)
+    let between = city_kept(meet, turn_him, sink, t)
+    let hugged = at1.mul(math.Mat4.from_translation(vec(0.0, 0.965, 0.275))).mul(math.Mat4.from_rotation_y(-0.32))
     let offered = city_beat(1.95, 2.85, t)
-    let taken = city_beat(4.98, 5.55, t)
+    let taken = city_beat(4.98, 5.45, t)
     let c = city_between(city_between(carried, between, offered), hugged, taken)
     city_case(mut s, c)
 
@@ -68,29 +77,26 @@ fn city_handover(mut s: CityScene, t: f32) {
     let l = city_under(c, 1.0, 0.0)
     l.on = 1.0
     l.shape = 1.0
-    if t > 4.2 {
-        // From here the case goes its own way: his hands stay where they were.
-        let still = between
-        let free = city_beat(4.62, 4.95, t)
-        r = city_on_handle(still, 1.0, 0.055 * free)
-        r.at = r.at.add(vec(-0.01, 0.0, -0.085).scale(free))
+    if t > 3.9 {
+        // His fingers open one after the other and the hand comes off; only then the case goes down, the other hand still under it, and that one goes last.
+        let kept = city_kept(meet, turn_him, 0.0, t)
+        let free = city_beat(4.36, 4.68, t)
+        r = city_on_handle(kept, 1.0, 0.0)
+        // The back of the hand comes level as the fingers let go, then it rises and draws back toward him.
+        r.along = r.along.lerp(vec(0.98, 0.10, -0.15), city_beat(3.92, 4.40, t))
+        r.at = r.at.add(vec(-0.030, 0.004, 0.0).scale(city_beat(4.24, 4.46, t))).add(vec(-0.025, 0.081, -0.07).scale(free)).add(vec(-0.05, 0.02, -0.16).scale(city_beat(4.52, 4.90, t)))
         r.elbow = vec(-0.75, -0.55, -0.30)
-        city_opening(mut r.grip, 4.32, 0.085, t)
-        let out = city_beat(4.70, 5.10, t)
-        l = city_under(still, 1.0, 0.045 * city_beat(4.70, 4.86, t))
-        l.at = l.at.add(vec(0.02, 0.0, -0.15).scale(out))
-        // They hang there a moment, holding nothing, and sink.
-        let down_ = city_beat(5.40, 6.35, t)
+        city_opening(mut r.grip, 3.92, 0.085, t)
+        r.grip.off[0] *= 0.6
+        for f in 1..5u64 { r.grip.off[f] *= 0.85 }
+        let down_ = city_beat(4.74, 5.45, t)
         r.on = 1.0 - down_
-        r.shape = 1.0 - city_beat(5.65, 6.35, t)
-        // The empty hand turns over to an open one, half held out after it.
-        let empty = city_beat(4.86, 5.40, t)
-        r.at = r.at.add(vec(-0.13, -0.075, 0.035).scale(empty))
-        r.along = r.along.lerp(vec(0.16, 0.05, 1.0), empty)
-        r.thumb = r.thumb.lerp(vec(-0.55, 0.85, 0.0), empty)
-        r.grip = grip_mix(r.grip, grip_mix(grip_open(), grip_easy(), 0.55), empty)
-        l.on = 1.0 - city_beat(5.50, 6.50, t)
-        l.shape = 1.0 - city_beat(5.30, 6.10, t)
+        r.shape = 1.0 - city_beat(4.75, 5.60, t)
+        l = city_under(city_kept(meet, turn_him, sink, t), 1.0, 0.085 * city_beat(4.70, 4.92, t))
+        l.at = l.at.add(vec(0.03, 0.0, -0.14).scale(city_beat(4.80, 5.10, t)))
+        l.grip.off[0] = city_beat(4.66, 4.84, t)
+        l.on = 1.0 - city_beat(4.88, 5.38, t)
+        l.shape = 1.0 - city_beat(4.92, 5.40, t)
     }
     // Hers, the left over the handle and the right under the far end: they start for it as he holds it out, open, and close when they are there.
     let h = city_on_handle(c, -1.0, 0.0)
@@ -98,31 +104,33 @@ fn city_handover(mut s: CityScene, t: f32) {
     let reach_ = city_beat(2.55, 3.28, t)
     h.on = reach_
     h.shape = city_beat(2.45, 3.05, t)
-    h.at = h.at.add(vec(-0.030, 0.050, 0.030).scale(1.0 - city_beat(2.95, 3.36, t)))
+    h.at = h.at.add(vec(-0.030, 0.050, 0.030).scale(1.0 - city_beat(3.05, 3.46, t))).add(vec(-0.02, 0.26, 0.08).scale(1.0 - city_beat(2.85, 3.34, t)))
+    h.along = h.along.lerp(vec(0.92, 0.12, -0.30), 1.0 - city_beat(3.20, 3.54, t))
     for f in 0..5u64 { h.grip.off[f] = 1.0 - city_beat(3.24 + 0.03 * f.to_f32(), 3.46 + 0.03 * f.to_f32(), t) }
     let u = city_under(c, -1.0, 0.0)
     u.on = city_beat(2.80, 3.56, t)
     u.shape = city_beat(2.70, 3.40, t)
+    u.grip.off[0] = 1.0 - city_beat(3.36, 3.62, t)
     u.at = u.at.add(vec(0.0, -0.060, 0.060).scale(1.0 - city_beat(3.30, 3.66, t)))
 
     let faces = her.add(vec(0.0, 1.56, 0.0))
     let him_eyes = him.add(vec(0.0, 1.66, 0.0))
     let thing = c.transform_point3(vec(0.0, 0.27, 0.0))
     // He looks at her, down at their hands, at her face while he says it, at the hands as he lets go, and after her.
-    let see0 = city_eyes(t, [(0.0, faces), (2.35, thing), (2.95, faces), (4.38, thing), (5.05, faces), (6.05, him.add(vec(-5.0, 1.55, 6.2)))])
+    let see0 = city_eyes(t, [(0.0, faces), (2.35, thing), (2.95, faces), (4.00, thing), (4.95, faces), (6.05, him.add(vec(-5.0, 1.55, 6.2)))])
     let see1 = city_eyes(t, [(0.0, him_eyes), (2.15, thing), (3.80, him_eyes), (4.55, thing), (5.18, her.add(vec(-6.0, 1.5, 2.2)))])
     let gone0 = 2.05 * 1.85 - to_go + 0.3
     let sag = city_beat(6.05, 6.70, t) * 1.5 - 0.9 * city_beat(5.55, 6.00, t) * (1.0 - city_beat(6.05, 6.60, t))
-    s.who.push(CityWho { who: 0, at: at0, doing: t / 7.0, line: 9, look: see0, steps: gone0, stood: city_beat(1.72, 2.30, t), lean: [0.05 * walks + 0.045 * city_beat(2.2, 2.9, t) * (1.0 - taken) + 0.05 * sag, 0.0, 0.0], hands: [l, r] })
-    s.who.push(CityWho { who: 3, at: at1, doing: t / 7.0, look: see1, steps: 6.0 - hers + leaves, stood: city_beat(1.80, 2.42, t) - city_beat(5.40, 5.80, t), lean: [0.06 * city_beat(2.6, 3.2, t) * (1.0 - taken), 0.0, 0.0], hands: [h, u] })
+    s.who.push(CityWho { who: 0, at: at0, doing: t / 7.0, line: 9, look: see0, steps: gone0, runs: first, stood: city_beat(1.72, 2.30, t), lean: [0.05 * walks + 0.045 * city_beat(2.2, 2.9, t) * (1.0 - taken) + 0.05 * sag, 0.0, 0.0], hands: [l, r] })
+    s.who.push(CityWho { who: 3, at: at1, doing: t / 7.0, look: see1, steps: 6.0 - hers + leaves, runs: t > 4.0, stood: city_beat(1.80, 2.42, t) - city_beat(5.36, 5.74, t), lean: [0.06 * city_beat(2.6, 3.2, t) * (1.0 - taken), 0.0, 0.0], hands: [h, u] })
 
     city_hospital_night(mut s, t)
     // Cuts at 36, 77 and 120 pictures.
     let n = t * 24.0 + 0.02
     if n < 36.0 {
-        // From the doorway, low over the wet stone.
-        city_look(mut s, vec(-24.9 + 0.12 * t, 0.46, 411.0), vec(-19.6, 1.90, 404.05), 28.0)
-        s.focus = mix(9.6, 8.4, t / 1.5)
+        // From the doorway, low over the wet stone: he comes toward us with it, running.
+        city_look(mut s, vec(-23.9 + 0.12 * t, 0.50, 410.3), vec(-18.85, 2.16, 404.1), 28.5)
+        s.focus = mix(12.6, 8.4, t / 1.5)
         s.lens = 0.012
         city_shake(mut s, 0.7, 9.0)
     } else if n < 77.0 {
@@ -138,9 +146,13 @@ fn city_handover(mut s: CityScene, t: f32) {
         s.lens = 0.010
         city_shake(mut s, 0.30, 9.0)
     } else {
+        // From the doors: she turns to us with it in her arms, and past us; he is left.
         let k = (t - 5.0) / 2.0
-        city_look(mut s, vec(-17.42 - 0.12 * k, 1.60, 407.05 - 0.55 * k * k), vec(-18.02, mix(1.42, 1.585, k), 404.83), 25.0)
-        s.focus = s.eye.distance(vec(-18.0, 1.6, 404.85))
+        let gone = city_beat(5.75, 6.65, t)
+        city_look(mut s, vec(-20.55 + 0.22 * gone, 1.44, 407.35 - 0.24 * gone), vec(mix(-18.10, -17.98, gone), mix(1.24, 1.50, gone), mix(405.22, 404.90, gone)), mix(23.5, 17.5, gone))
+        s.focus = mix(s.eye.distance(her.add(vec(0.0, 1.2, 0.0))), s.eye.distance(him.add(vec(0.0, 1.5, 0.0))), city_beat(5.95, 6.35, t))
+        // What light there is comes out of the doors behind us.
+        s.key = vec(-0.62, 0.52, 0.58).normalize_or_zero()
         s.lens = 0.022
         city_shake(mut s, 0.45, 9.0)
     }

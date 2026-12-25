@@ -574,6 +574,7 @@ const BUS_LONG: f32 = 6.2
 const BUS_WHEEL: f32 = 0.38
 /// The top of the back step.
 const BUS_STEP: f32 = 0.745
+const SAV_HEELS: f32 = 0.341
 const BUS_AXLES: [f32; 2] = [2.05, -1.75]
 
 fn sav_sign(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
@@ -717,6 +718,9 @@ fn sav_make_bus() needs { Gl } {
         sav_box(mut k, sav_at(x, BUS_STEP - 0.20, 0.0 - half + 0.02), vec(0.024, 0.16, 0.020), 0.003, SM_STEEL, 0.6)
         sav_bar(mut k, vec(x, BUS_STEP - 0.075, 0.0 - half - 0.40), vec(x, BUS_STEP - 0.33, 0.0 - half + 0.02), 0.016, 7, SM_STEEL, 0.6)
     }
+    // A low bar under it, for heels.
+    sav_bar(mut k, vec(-0.80, SAV_HEELS, 0.0 - half - 0.36), vec(0.48, SAV_HEELS, 0.0 - half - 0.36), 0.016, 7, SM_STEEL, 0.6)
+    for x in [-0.62f32, 0.30] { sav_bar(mut k, vec(x, SAV_HEELS, 0.0 - half - 0.36), vec(x, BUS_STEP - 0.07, 0.0 - half - 0.36), 0.013, 6, SM_STEEL, 0.6) }
     for s in [-1.0f32, 1.0] { sav_box(mut k, sav_at(s * 0.515, 1.28, 0.0 - half - 0.03), vec(0.022, 0.73, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4) }
     sav_box(mut k, sav_at(0.0, 2.01, 0.0 - half - 0.03), vec(0.53, 0.022, 0.03), 0.006, SM_PAINT, SC_CREAM + 0.4)
     sav_keep(MG_BUS, k)

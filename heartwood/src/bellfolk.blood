@@ -23,6 +23,8 @@ fn bell_act(shot: u32, who: u32, t: f32, p: Posed, foe: math.Vec3) -> Act {
     let head = p.bones[RUN_HEAD].transform_point3(vec(0.0, 1.62, 0.08))
     let to = foe.sub(head).normalize_or_zero()
     let hold: f32 = 1.0
+    // Her brows rise toward the middle by nature, which looks like sorrow; she holds them level.
+    if !him { for k in [GRIEF_L, GRIEF_R] { a.face[k] = a.face[k] - 0.62 }; for k in [FROWN_L, FROWN_R] { a.face[k] = a.face[k] + 0.06 }; a.face[SAD] = a.face[SAD] - 0.22; a.face[SMILE] = a.face[SMILE] + 0.06 }
     match shot {
         602 | 603 | 604 => {
             feel(mut a, WILL, 0.30)
@@ -44,39 +46,37 @@ fn bell_act(shot: u32, who: u32, t: f32, p: Posed, foe: math.Vec3) -> Act {
             hold = 0.0
         },
         610 => {
-            // Amused; then not quite.
-            feel(mut a, RELIEF, 0.26 * smooth(5.2, 3.6, t))
-            a.face[SMILE_L] = a.face[SMILE_L] + 0.26
-            a.face[BROW_R] = a.face[BROW_R] + 0.24 * smooth(2.6, 3.2, t)
-            feel(mut a, WILL, 0.22 + 0.30 * smooth(4.2, 5.2, t))
-            for k in [WIDE_L, WIDE_R] { a.face[k] = a.face[k] + 0.30 }
-            glance(mut a, t, [(0.0, 0.0, 0.0), (1.55, 0.0, -0.09), (2.15, 0.0, 0.0), (4.1, 0.03, 0.01), (4.6, 0.0, 0.0)])
-            blink(mut a, std.f32.max(blinked(t, 1.5), blinked(t, 3.95)))
+            // Calm, and sure of herself: one corner of the mouth, one brow. A look at what she does, then back at him.
+            a.face[SMILE_L] = a.face[SMILE_L] + 0.30
+            a.face[SMILE_R] = a.face[SMILE_R] + 0.10
+            a.face[BROW_R] = a.face[BROW_R] + 0.20 * smooth(3.6, 4.2, t)
+            for k in [SLIT_L, SLIT_R] { a.face[k] = a.face[k] + 0.12 }
+            glance(mut a, t, [(0.0, 0.0, 0.0), (0.35, 0.10, -0.22), (3.3, 0.10, -0.16), (3.72, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 0.33), std.f32.max(blinked(t, 3.68), blinked(t, 5.05))))
             breathe(mut a, t, 0.25, 0.3)
             speak(mut a, 6006, t - 0.2, 1.0)
         },
         616 => {
-            // Out of breath, and she would like to know. At his answer she knows.
-            feel(mut a, STRAIN, 0.14)
-            feel(mut a, HEED, 0.40)
-            a.face[PART] = a.face[PART] + 0.22
-            a.face[GRIEF_L] = a.face[GRIEF_L] + 0.20 * smooth(4.0, 5.4, t)
-            a.face[BROW_L] = a.face[BROW_L] + 0.22 * smooth(3.6, 4.2, t)
+            // Upright and proud, though she has to breathe; and he has earned a brow and half a smile.
+            feel(mut a, WILL, 0.16)
+            for k in [BROW_L, BROW_R] { a.face[k] = a.face[k] + 0.16 * smooth(2.0, 2.6, t) }
+            a.face[SMILE_L] = a.face[SMILE_L] + 0.10 + 0.22 * smooth(3.7, 4.5, t)
+            a.face[SMILE_R] = a.face[SMILE_R] + 0.14 * smooth(3.7, 4.5, t)
             glance(mut a, t, [(0.0, 0.0, 0.0), (1.2, 0.05, -0.05), (1.9, 0.0, 0.0), (4.4, -0.02, 0.0)])
             blink(mut a, std.f32.max(blinked(t, 1.15), blinked(t, 4.35)))
-            breathe(mut a, t, 0.85, 1.0)
+            breathe(mut a, t, 0.42, 0.55)
             speak(mut a, 6008, t - 2.4, 0.95)
         },
         618 => { feel(mut a, WILL, 0.60); feel(mut a, STRAIN, 0.40); blink(mut a, 0.17); breathe(mut a, t, 0.2, 0.4) },
         611 => { feel(mut a, WILL, 0.45); a.face[SMILE_L] = a.face[SMILE_L] + 0.14; blink(mut a, blinked(t, 3.7)); breathe(mut a, t, 0.3, 0.4) },
         _ => {
-            feel(mut a, WILL, 0.62)
+            feel(mut a, WILL, if shot == 613 { 0.22 } else { 0.40 })
             // Every blow is felt in the face.
             let hurt: f32 = 0.0
             let at: Vec<f32> = match shot { 612 => [0.45, 0.93, 1.62, 1.97, 2.50, 2.95, 3.42, 3.90, 4.52, 5.30], 613 => [1.15, 3.60], 615 => [0.30, 1.25], _ => [] }
             for h in at { if t > h - 0.05 { hurt = std.f32.max(hurt, smooth(h - 0.05, h + 0.02, t) * std.f32.exp((h - t) * 5.0)) } }
-            if shot == 613 { hurt = std.f32.max(hurt, 0.6 * smooth(1.3, 1.6, t) * smooth(3.0, 2.5, t)) }
-            feel(mut a, STRAIN, 0.10 + 0.75 * std.f32.min(hurt, 1.0))
+            if shot == 613 { hurt = std.f32.max(hurt, 0.10 * smooth(1.3, 1.6, t)) }
+            feel(mut a, STRAIN, 0.04 + 0.60 * std.f32.min(hurt, 1.0))
             blink(mut a, std.f32.min(hurt * 0.55, 0.6))
             breathe(mut a, t, 0.7, 0.7)
         },

@@ -1,6 +1,6 @@
 """Records the trailers' voices and music. The key is read from a curl settings file named in VOICE_API, never from here.
 
-    VOICE_API=/path/api.conf python trailers/record.py voices | music [trailer ...]"""
+    VOICE_API=/path/api.conf python trailers/record.py voices | music | laughs [trailer ...]"""
 import sys, os, json, re, subprocess, base64
 from concurrent.futures import ThreadPoolExecutor
 from scripts import TRAILERS
@@ -22,6 +22,15 @@ def say(job):
             subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'wav', '-i', f + '.part', '-af', 'silenceremove=start_periods=1:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_threshold=-48dB,areverse,loudnorm=I=-18:TP=-1.5', '-ar', '48000', '-ac', '1', f]); os.remove(f + '.part')
             return f'{name} {i:02d} {who} ok {long(f):.1f}s try {go+1}'
     return f'{name} {i:02d} {who} FAILED {long(f + ".part"):.1f}s heard: {heard[:120]}'
+# Laughter without words, in the voices of the cast: up to three tries each, kept side by side in out/laughs for choosing.
+LAUGHS = {'savannah': {
+    'father': [('Ha ha ha ha ha.', 'A warm father chuckling, low and relaxed, just laughing with his son, no words, East African'), ('Heh heh heh heh heh heh.', 'A father laughs warmly from the chest, amused, natural, soft'), ('Ha, ha ha ha ha ha!', 'A man bursts into a short, genuine, happy belly laugh, then lets it die away')],
+    'son': [('Hee hee hee hee hee!', 'A boy of ten giggling, delighted, breathless, no words, East African'), ('Ha ha ha ha ha ha!', 'A boy of ten laughing out loud, happy, natural, high'), ('Hehehehehe!', 'A child giggles uncontrollably, soft and quick')]}}
+def laugh(job):
+    name, who, go, (text, how) = job; f = f'{here}/../out/laughs/{name}-{who}-{go}.wav'; os.makedirs(os.path.dirname(f), exist_ok=True)
+    code = curl('-H', 'Content-Type: application/json', '-o', f, '-w', '%{http_code}', '-d', json.dumps(dict(model='gemini-3.8-flash-tts', voice=TRAILERS[name]['cast'][who], input=text, instructions=how)), site + 'speech')
+    if code != '200': os.path.exists(f) and os.remove(f); return f'{name} {who} {go} HTTP {code}'
+    return f'{name} {who} {go} {long(f):.1f}s'
 def score(name):
     f = f'{here}/music/{name}.mp3'; os.makedirs(os.path.dirname(f), exist_ok=True)
     if os.path.exists(f) and os.path.getsize(f) > 100000: return name + ' music kept'
@@ -33,6 +42,11 @@ def score(name):
     return name + ' music FAILED'
 if __name__ == '__main__':
     pick = sys.argv[2:] or list(TRAILERS)
+    if sys.argv[1] == 'laughs':
+        for n in pick:
+            for who, tries in LAUGHS.get(n, {}).items():
+                for go, q in enumerate(tries): print(laugh((n, who, go, q)), flush=True)
+        sys.exit()
     with ThreadPoolExecutor(1 if sys.argv[1] == 'music' else 6) as p:
         jobs = p.map(score, pick) if sys.argv[1] == 'music' else p.map(say, [(n, i, l) for n in pick for i, l in enumerate(TRAILERS[n]['lines'])])
         for r in jobs: print(r, flush=True)

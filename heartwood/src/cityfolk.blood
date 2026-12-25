@@ -109,7 +109,7 @@ fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
         if w.look.length() > 0.0 { city_faces(mut a, back.transform_point3(w.look), eyes, w.turns) }
         a.yaw += drift(t * 0.8, 3.0 + w.who.to_f32()) * 0.020
         a.roll += drift(t * 0.7, 6.0 + w.who.to_f32()) * 0.014
-        if w.sits { f.does = DRIVE } else if w.steps >= 0.0 { f.does = WALK; f.phase = w.steps / folk_cycle(q.folk, if body > 0 { body } else { who }, 0.0); f.next = STAND; f.blend = w.stood } else { f.does = STAND }
+        if w.sits { f.does = DRIVE } else if w.steps >= 0.0 { f.does = if w.runs { RUN } else { WALK }; f.phase = w.steps / folk_cycle(q.folk, if body > 0 { body } else { who }, if w.runs { 1.0 } else { 0.0 }); f.next = STAND; f.blend = w.stood } else { f.does = STAND }
         if w.sits { f.phase = w.turned }
         if w.left.length() > 0.0 { f.held[0] = w.holds; f.hold[0] = back.transform_point3(w.left) }
         if w.right.length() > 0.0 { f.held[1] = w.holds; f.hold[1] = back.transform_point3(w.right) }
@@ -122,6 +122,8 @@ fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
         }
         f.lean = w.lean
         f.arms = w.arms
+        // His hands are often beside his face: the same sallow brown.
+        if w.who == 0 { f.bare = [0.98, 0.90, 0.81] }
         // Whoever we have come to see is never drawn plainly, however small the picture.
         if (w.who < 2 || w.who == 3) && (s.inside || shot == 311 || shot == 318) { f.detail = 1 }
         f.act = a

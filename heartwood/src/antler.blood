@@ -1,0 +1,182 @@
+namespace wood
+
+// The piece of antler his father kept: how it is grown, how it goes from his hand to the table and from there into
+// hers. Whoever has it, it does not move in the hand.
+
+/// Along the beam: place, then how thick. The table is at height 0: it rests on the burr and on both points.
+const ANTLER_BEAM: [[f32; 4]; 12] = [[-0.113, 0.0205, 0.0, 0.0125], [-0.107, 0.0205, 0.0, 0.0195], [-0.100, 0.0235, 0.0, 0.019], [-0.092, 0.0310, 0.0, 0.0142], [-0.070, 0.0385, 0.0, 0.013], [-0.035, 0.0415, 0.0, 0.0126], [0.004, 0.0440, 0.0, 0.013], [0.032, 0.0420, 0.0050, 0.0142], [0.066, 0.0335, 0.0190, 0.01], [0.104, 0.0195, 0.0380, 0.0072], [0.136, 0.0080, 0.0500, 0.0042], [0.152, 0.0022, 0.0540, 0.0014]]
+const ANTLER_TINE: [[f32; 4]; 7] = [[0.014, 0.0430, -0.0030, 0.01], [0.034, 0.0405, -0.0170, 0.0104], [0.055, 0.0330, -0.0360, 0.008], [0.074, 0.0205, -0.0550, 0.0058], [0.087, 0.0095, -0.0680, 0.0036], [0.092, 0.0046, -0.0730, 0.0022], [0.0945, 0.0018, -0.0755, 0.001]]
+
+/// Where a round curve through these places is, `u` from 0 to 1, and how thick.
+fn antler_way(at: [[f32; 4]], u: f32) -> [f32; 4] {
+    let n = at.len()
+    let x = clamp01(u) * (n - 1).to_f32()
+    let i = std.f32.min(std.f32.floor(x), (n - 2).to_f32()).to_u64()
+    let k = x - i.to_f32()
+    let a = at[if i == 0 { 0 } else { i - 1 }]
+    let b = at[i]
+    let c = at[i + 1]
+    let d = at[if i + 2 < n { i + 2 } else { n - 1 }]
+    let o = [0.0f32, 0.0, 0.0, 0.0]
+    for j in 0..4u64 { o[j] = 0.5 * (2.0 * b[j] + (c[j] - a[j]) * k + (2.0 * a[j] - 5.0 * b[j] + 4.0 * c[j] - d[j]) * k * k + (3.0 * b[j] - a[j] - 3.0 * c[j] + d[j]) * k * k * k) }
+    o
+}
+
+/// `aMat.x` is how high the skin of it stands there (0 in a furrow, 1 on a ridge), `aMat.y` how near a point it is.
+fn antler_mesh() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for q in 0..2u64 {
+        let way: [[f32; 4]] = if q == 0 { ANTLER_BEAM[0..12] } else { ANTLER_TINE[0..7] }
+        let first = (v.len() / 8).to_u32()
+        let rows: u32 = if q == 0 { 220 } else { 96 }
+        let n: u32 = 72
+        let p: Vec<math.Vec3> = []
+        let how: Vec<f32> = []
+        for i in 0..rows + 1 {
+            let u = i.to_f32() / rows.to_f32()
+            let c = antler_way(way, u)
+            let e = antler_way(way, u + 0.004)
+            let b = antler_way(way, u - 0.004)
+            let f = vec(e[0] - b[0], e[1] - b[1], e[2] - b[2]).normalize_or_zero()
+            let side = vec(0.0, 1.0, 0.0).cross(f).normalize_or_zero()
+            let up = f.cross(side)
+            let mid = vec(c[0], c[1], c[2])
+            let tip = smooth(if q == 0 { 0.62 } else { 0.42 }, 0.97, u)
+            let burr = if q == 0 { smooth(0.17, 0.10, u) } else { 0.0 }
+            for j in 0..n + 1 {
+                let a = (j % n).to_f32() / n.to_f32() * TAU
+                let d = side.scale(std.f32.cos(a)).add(up.scale(std.f32.sin(a)))
+                // Long furrows that part and meet, pearls between them low down, a crown of knobs at the burr.
+                let s = u * (if q == 0 { 0.27 } else { 0.12 }) + 3.0 * q.to_f32()
+                let g = deer_noise(d.scale(2.7).add(vec(s * 17.0, 0.0, 3.0)), 61)
+                let ridge = 1.0 - (2.0 * deer_noise(d.scale(5.2).add(vec(s * 21.0, 5.0 + g, 0.0)), 62) - 1.0).abs() * 1.6
+                let pearl = smooth(0.60, 0.80, deer_noise(d.scale(6.5).add(vec(s * 330.0, 0.0, 9.0)), 63)) * smooth(0.42, 0.20, u)
+                let knob = deer_noise(d.scale(4.6).add(vec(s * 90.0, 2.0, 0.0)), 64)
+                let high = mix(clamp01(ridge * 0.75 + 0.35 * g + 0.5 * pearl), knob, burr)
+                let r = c[3] * (1.0 + (1.0 - tip) * (mix(0.15, 0.30, burr) * (high - 0.85)))
+                // The underside of the burr is a rough, hollow face.
+                if q == 0 && i == 0 { r = 0.0 } else if q == 0 && i == 1 { r = c[3] * 0.55 }
+                p.push(mid.add(d.scale(r)))
+                how.push(high)
+                how.push(tip)
+            }
+        }
+        let w = n + 1
+        for i in 0..rows + 1 { for j in 0..n + 1 {
+            let k = (i * w + j).to_u64()
+            let l = (i * w + (if j == 0 { n - 1 } else { j - 1 })).to_u64()
+            let r = (i * w + (if j == n { 1 } else { j + 1 })).to_u64()
+            let a = (if i == 0 { 0 } else { i - 1 }) * w + j
+            let b = (if i == rows { rows } else { i + 1 }) * w + j
+            let nn = p[r].sub(p[l]).cross(p[b.to_u64()].sub(p[a.to_u64()])).normalize_or_zero()
+            if nn.length() < 0.5 { nn = if i == 0 { vec(-1.0, 0.0, 0.0) } else { vec(1.0, 0.0, 0.0) } }
+            let _ = run_point(mut v, p[k], nn, how[k * 2], how[k * 2 + 1])
+        } }
+        for i in 0..rows { for j in 0..n { let k = first + i * w + j; run_quad(mut t, k, k + 1, k + w + 1, k + w) } }
+    }
+    Gl.mesh(CABIN_M_ANTLER, v, t)
+}
+
+/// How far a place is from its skin; below zero it is inside.
+fn antler_off(p: math.Vec3) -> f32 {
+    let best: f32 = 9.0
+    for q in 0..2u64 {
+        let way: [[f32; 4]] = if q == 0 { ANTLER_BEAM[0..12] } else { ANTLER_TINE[0..7] }
+        let was = antler_way(way, 0.0)
+        for i in 1..49u32 {
+            let c = antler_way(way, i.to_f32() / 48.0)
+            let a = vec(was[0], was[1], was[2])
+            let e = vec(c[0], c[1], c[2]).sub(a)
+            let k = clamp01(p.sub(a).dot(e) / std.f32.max(e.dot(e), 0.0000001))
+            best = std.f32.min(best, p.distance(a.add(e.scale(k))) - mix(was[3], c[3], k) * 0.96)
+            was = c
+        }
+    }
+    best
+}
+
+// ---- From hand to hand ----
+
+/// Where they take hold of it, the way toward the burr there, and how thick it is.
+const ANTLER_HOLD: [f32; 3] = [-0.044, 0.0408, 0.0]
+const ANTLER_R: f32 = 0.0128
+
+/// First it lies nearer him, then nearer her: the hold's place on the table and which way the burr points.
+fn antler_lies(k: f32) -> math.Mat4 {
+    let at = vec(0.055, TABLE_Y, -0.270).lerp(vec(-0.055, TABLE_Y, -0.285), k)
+    let yaw = 3.14159265 + mix(-0.20, 0.22, k)
+    math.Mat4.from_translation(at.add(vec(0.0, -0.0008, 0.0))).mul(math.Mat4.from_rotation_y(yaw)).mul(math.Mat4.from_translation(vec(0.0 - ANTLER_HOLD[0], 0.0, 0.0 - ANTLER_HOLD[2])))
+}
+
+/// How she holds it up to the light: the hold's place, then the hand's own turn. Turned by `spin` about its length.
+fn antler_shown(t: f32) -> math.Mat4 {
+    let spin = 0.30 - 0.50 * smooth(4.30, 4.75, t) - 0.95 * smooth(4.70, 5.65, t)
+    let at = vec(-0.115, 0.985, -0.340).add(vec(0.0, 0.006 * std.f32.sin(t * 1.9), 0.0))
+    // Points up and a little toward her and the fire, burr below the fist.
+    let up = vec(0.10, 0.95, 0.12).normalize_or_zero()
+    let face = vec(std.f32.sin(spin), 0.0, 0.0 - std.f32.cos(spin))
+    let z = face.sub(up.scale(face.dot(up))).normalize_or_zero()
+    let r = math.Mat3.from_cols(up, z.cross(up), z)
+    math.Mat4.from_mat3_translation(r, at.sub(r.mul_vec3(vec(ANTLER_HOLD[0], ANTLER_HOLD[1], ANTLER_HOLD[2]))))
+}
+
+fn antler_between(a: math.Mat4, b: math.Mat4, k: f32) -> math.Mat4 {
+    let hold = vec(ANTLER_HOLD[0], ANTLER_HOLD[1], ANTLER_HOLD[2])
+    let r = turn_mix(turn_of(a), turn_of(b), k)
+    let p = a.transform_point3(hold).lerp(b.transform_point3(hold), k)
+    math.Mat4.from_mat3_translation(r, p.sub(r.mul_vec3(hold)))
+}
+
+/// When the tip touches, when the burr has come down, when he pushes it over, when she lifts it.
+const ANTLER_TOUCH: f32 = 0.55
+const ANTLER_DOWN: f32 = 0.66
+const ANTLER_PUSH: [f32; 2] = [1.34, 1.88]
+const ANTLER_LIFT: [f32; 2] = [3.62, 4.62]
+
+/// The piece at any moment: in his hand, on the boards, pushed, on the boards, in her hand.
+fn piece_at(t: f32) -> math.Mat4 {
+    if t < ANTLER_DOWN {
+        // Its point comes down first and stays; then the burr follows.
+        let tip = vec(ANTLER_BEAM[11][0], 0.0, ANTLER_BEAM[11][2])
+        let k = clamp01(t / ANTLER_TOUCH)
+        let high = 0.120 * (1.0 - k) * (1.0 - 0.45 * k)
+        let tilt = 0.20 * smooth(ANTLER_DOWN, ANTLER_TOUCH - 0.02, t) + 0.10 * (1.0 - k)
+        let away = vec(0.075, 0.0, -0.075).scale((1.0 - k) * (1.0 - k))
+        let on = antler_lies(0.0)
+        return math.Mat4.from_translation(away.add(vec(0.0, high, 0.0))).mul(on).mul(math.Mat4.from_translation(tip)).mul(math.Mat4.from_rotation_z(0.0 - tilt)).mul(math.Mat4.from_translation(tip.neg()))
+    }
+    if t <= ANTLER_LIFT[0] { return antler_lies(smooth(ANTLER_PUSH[0], ANTLER_PUSH[1], t)) }
+    // Lifted slowly, turning upright on the way.
+    let k = smooth(ANTLER_LIFT[0], ANTLER_LIFT[1], t)
+    let m = antler_between(antler_lies(1.0), antler_shown(t), smooth(0.10, 1.0, k))
+    math.Mat4.from_translation(vec(0.0, 0.030 * std.f32.sin(clamp01(k * 1.6) * 3.14159265) * (1.0 - k), 0.0)).mul(m)
+}
+
+/// A hand closed over the beam. `lift` metres off it, as far closed as `shut` says.
+fn antler_hand(d: [f32], side: u64, m: math.Mat4, lift: f32, shut: f32, pole: math.Vec3) -> Hand {
+    // His thumb is toward the burr, hers toward the points.
+    let thumb: f32 = if side == 1 { -1.0 } else { 1.0 }
+    let along = vec(0.0, -0.30, -1.0)
+    let turn = reach_turn(d, side, m.transform_vector3(along), m.transform_vector3(vec(thumb, 0.05 * thumb, 0.0)))
+    // Opening, it rolls a little off the beam, so that the thumb comes free too.
+    let roll = math.Mat3.from_axis_angle(m.transform_vector3(vec(1.0, 0.0, 0.0)).normalize_or_zero(), (if side == 1 { 0.16 } else { 0.22 }) * smooth(0.95, 0.45, shut))
+    let palm = turn.mul(hand_axes(d, side)).z_axis
+    let at = m.transform_point3(vec(ANTLER_HOLD[0], ANTLER_HOLD[1], ANTLER_HOLD[2])).sub(palm.scale(lift))
+    let wide = Grip { thumb: [-12.0, 3.0, 4.0], point: [12.0, 18.0, 10.0], rest: [14.0, 20.0, 12.0], lean: 0.4, swing: 9.5 }
+    let g = grip_mix(wide, grip_bar(ANTLER_R), shut)
+    g.close = shut
+    // The thumb leaves from its root, or its tip would go through the beam.
+    if shut > 0.0 && shut < 0.97 { g.thumb[0] = std.f32.max((mix(-14.0, 48.5, smooth(0.55, 1.0, shut)) - 48.5 * shut) / (1.0 - shut), -75.0) }
+    g.bar = ANTLER_R
+    Hand { wrist: at.sub(turn.mul_vec3(hand_round(d, side, ANTLER_R).sub(run_joint(d, 10 + side * 9)))), turn: roll.mul(turn), pole, grip: g }
+}
+
+/// Two fingers on the beam behind the burr, to push it along.
+fn antler_push(d: [f32], m: math.Mat4, lift: f32, pole: math.Vec3) -> Hand {
+    let g = Grip { thumb: [20.0, 24.0, 18.0], point: [28.0, 28.3, 20.8], rest: [66.0, 70.0, 42.0], lean: 0.8, second: [2.5, 19.6, 9.0] }
+    let turn = reach_turn(d, 1, m.transform_vector3(vec(0.309, -0.644, -0.454)), m.transform_vector3(vec(-0.762, 0.017, -0.639)))
+    let tips = hand_tips(d, 1, g)
+    let at = m.transform_point3(vec(-0.0672, 0.0551 + lift, 0.002))
+    Hand { wrist: at.sub(turn.mul_vec3(tips[1].lerp(tips[2], 0.5).sub(run_joint(d, 19)))), turn, pole, grip: g }
+}

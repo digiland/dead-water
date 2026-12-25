@@ -4,8 +4,11 @@
 401 0.00 -0.10 four engines and propellers, close, thirty metres away
 401 5.20 +0.00 plane abreast of us, nearest, nose to the left
 402 0.00 +0.00 inside the hold: engine drone through the hull, straps ticking
-403 0.90 +0.10 photograph picked up and turned over, paper
-403 2.10 +0.10 photograph settles in his fingers
+403 0.92 +0.15 right hand lets go of the photograph, a rub of paper
+403 1.05 +0.05 left wrist turns the photograph over, paper bends
+403 1.86 +0.15 right thumb and fingers take its edge, paper
+403 3.16 -0.10 left thumb takes the lower corner, paper
+403 3.62 +0.15 thumb strokes along the edge, skin on paper
 404 3.60 +0.00 small jolt of turbulence, benches creak
 405 0.00 +0.00 cockpit: engines, air over the windscreen, instruments
 405 2.20 +0.00 jolt of turbulence, loose things rattle
@@ -87,15 +90,15 @@
 418 2.92 -0.30 captain's running step on sand
 418 3.17 -0.30 captain's running step on sand
 418 3.42 -0.30 captain's running step on sand
-418 3.62 +0.00 two hands clap round each other's wrists, cloth and skin
-418 3.70 +0.10 sleeves pull tight, he grunts with the weight
+418 3.50 +0.00 two hands clap round each other's wrists, cloth and skin
+418 3.62 +0.10 sleeves pull tight, he grunts with the weight
 418 3.76 -0.30 captain's running step on sand
 418 4.12 -0.30 captain's running step on sand
 418 4.42 -0.30 captain's running step on sand
-418 4.50 +0.15 rookie leans back and hauls, boots scrape on plate
-418 4.67 -0.30 captain's running step on sand
-418 5.04 -0.05 captain's boot lands on the ramp's plate
-418 5.23 -0.05 captain's knee comes down on the plate
+418 4.45 +0.15 rookie throws himself back and hauls, boot scrapes on plate
+418 5.08 -0.05 captain's boot lands on the ramp's plate
+418 5.30 -0.05 captain's other boot beside it
 418 5.35 +0.20 ramp begins to rise, motor and chain
+418 5.62 +0.20 captain's hand on the rookie's shoulder, cloth
 420 0.00 +0.00 calm: light wind, one far plane going home
 420 1.50 +0.00 its shadow crosses the crest under the title

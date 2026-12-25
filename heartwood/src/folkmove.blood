@@ -247,10 +247,10 @@ fn stance_of(d: [f32], mv: [f32], m: Frame, body: u64, move_: u32, phase: f32, a
             z.knee[side] = vec(sg * (if drive { 0.20 } else { 0.10 }), 1.0, 0.55)
             z.elbow[side] = vec(sg * 0.65, -0.55, -0.60)
             z.held[side] = 1.0
-            if !drive && phase > 0.0 {
-                // Knees apart and level with the seat; the shins hang from them, each in its own time.
+            if !drive && phase != 0.0 {
+                // Knees apart and level with the seat; the shins hang from them, each in its own time; or, below nought, they are held back by so much.
                 let long = m.leg * 0.5
-                let a = -0.10 + mix(0.27, 0.13, smooth(0.62, 0.80, m.leg)) * std.f32.sin(phase * 3.1 + sg * 0.9 + seed) + 0.05 * std.f32.sin(phase * 5.3 + sg + seed)
+                let a = if phase < 0.0 { phase + 0.02 * idle(t * 0.7, seed + sg) } else { -0.10 + mix(0.27, 0.13, smooth(0.62, 0.80, m.leg)) * std.f32.sin(phase * 3.1 + sg * 0.9 + seed) + 0.05 * std.f32.sin(phase * 5.3 + sg + seed) }
                 z.ankle[side] = vec(sg * (out + 0.055 * s), high - 0.03 * s - long * std.f32.cos(a), 0.93 * long + long * std.f32.sin(a))
                 z.foot[side] = run_euler(0.30 + 0.5 * a, sg * 0.16, 0.0)
                 z.toe[side] = z.foot[side]

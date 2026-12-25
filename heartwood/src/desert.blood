@@ -274,9 +274,9 @@ fn des_things(m: DesTake, shot: u32, t: f32) -> Vec<DesThing> {
             // The crown is thrown the way the wind goes, whichever way the palm was planted.
             all.push(des_one(DES_M_FROND, math.Mat4.from_translation(p.transform_point3(vec(0.9, 7.0, 0.0))).mul(des_turn(0.05 * gust, 0.12 * std.f32.sin(t * 1.3 + i.to_f32()), -0.10 - 0.05 * gust))))
         }
-        all.push(des_one(DES_M_DOOR, des_doorway().mul(math.Mat4.from_rotation_y(0.0 - des_door(t)))))
+        all.push(des_one(DES_M_DOOR, des_doorway().mul(math.Mat4.from_translation(vec(0.0, 0.0, 0.05))).mul(math.Mat4.from_rotation_y(0.0 - des_door(t))).mul(math.Mat4.from_translation(vec(0.0, 0.0, -0.05)))))
         let w = des_window()
-        let lamp = w.mul(math.Mat4.from_translation(vec(0.05, -0.475, 0.0)))
+        let lamp = w.mul(math.Mat4.from_translation(vec(0.05, -0.465, -0.035)))
         all.push(des_one(DES_M_LANTERN, lamp.mul(math.Mat4.from_scale(math.Vec3.splat(1.5)))))
         all.push(des_flame(lamp.transform_point3(vec(0.0, 0.10, 0.0)), 0.075, t, 3.0))
         let swing = std.f32.sin(t * 2.0) * 0.16 + 0.10
@@ -303,13 +303,13 @@ fn des_flame(p: math.Vec3, tall: f32, t: f32, seed: f32) -> DesThing {
 pub fn des_door(t: f32) -> f32 {
     let u = std.f32.fract((t + 0.55) / 2.7)
     let swing = if u < 0.52 { 1.28 * std.f32.sin(u / 0.52 * 1.5707963) } else { if u < 0.80 { 1.28 * std.f32.cos((u - 0.52) / 0.28 * 1.5707963) } else { 0.15 * std.f32.sin((u - 0.80) / 0.20 * 3.14159265) } }
-    0.06 + swing
+    0.02 + swing
 }
 
 /// Draws one exposure of a desert shot into `R_SCENE`.
 pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
     if x.shot == 419 { return }
-    if own[0] != 1.0 { own[0] = 1.0; des_ready() }
+    if own[0] != 1.0 { own[0] = 1.0; des_ready(); des_goggles_ready(bin, topo) }
     if own[1] != x.w.to_f32() || own[2] != x.h.to_f32() {
         own[1] = x.w.to_f32()
         own[2] = x.h.to_f32()
@@ -327,6 +327,7 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     let room: Vec<Folk> = []
     for p in des_cast(x.shot, x.t) { let f = des_folk(q, p, x.shot, x.t); if p.inside || m.place == 2 { room.push(f) } else { open_.push(f) } }
     des_packs(q, x.shot, x.t, mut all)
+    des_goggles(q, x.shot, x.t, mut all)
     let day = des_folk_light(m, light, m.aim, false, x.shot)
     let lamp = des_folk_light(m, light, if m.place == 0 { m.craft.at.transform_point3(vec(0.0, -0.3, -4.0)) } else { m.aim }, true, x.shot)
     // Everything but the people, where they look up what shades them.

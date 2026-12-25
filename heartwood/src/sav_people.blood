@@ -21,9 +21,15 @@ struct SavPerson {
     /// How far the back leans forward, in radians.
     lean: f32 = 0.0
     look: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// The mouth open, to bite.
+    open: f32 = 0.0
+    /// What the eyes are on, when they go before the face.
+    sees: math.Vec3 = math.Vec3.ZERO
     /// The middles of the palms, left then right, and where they hang when nothing is asked of them.
     hands: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
     rest: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    /// Whether a hand that has been given its rest and a hold swings between the two from where the arm really hangs.
+    swing: bool = false
     /// What the body does and how the arms are held, as in folkmove.blood. `gone` is the way walked, in metres; `still` how
     /// far a walk has come to a stand.
     does: u32 = STAND
@@ -141,8 +147,8 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     f.reach = p.reach / k
     f.pose = p.pose.clone()
     let lean = p.lean
-    if p.does == WALK {
-        f.phase = p.gone / (folk_cycle(q.folk, body, 0.0) * k)
+    if p.does == WALK || p.does == RUN {
+        f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == RUN { 1.0 } else { 0.0 }) * k)
         f.next = STAND
         f.blend = p.still
         if p.lift > 0.0 { f.next = LIFT; f.next_phase = p.lift; f.next_amount = 0.24 }
@@ -162,6 +168,13 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         let on = smooth(0.0, 0.09, p.hands[s].distance(p.rest[s]))
         f.held[s] = on
         f.hold[s] = home.transform_point3(p.hands[s])
+        // A hand on its way between its rest and a hold goes there in one even swing, from where the arm really hangs.
+        let much = p.pose[s].on
+        let from = home.transform_point3(p.rest[s])
+        if p.swing && much > 0.0 && much < 1.0 {
+            f.held[s] = much
+            f.hold[s] = from.add(f.hold[s].sub(from).scale(1.0 / std.f32.max(much, 0.02)))
+        }
     }
     f.wind = vec(m.wind[0], 0.0, m.wind[1]).scale(0.09 * m.wind[2])
     // The face goes most of the way to what is looked at; the eyes do the rest.
@@ -179,7 +192,13 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     a.face[SMILE] = a.face[SMILE] + p.smile
     // A laugh shows the teeth and shuts the eyes a little.
     let l = p.laugh
+    if p.sees.length() > 0.0 {
+        let e = home.transform_point3(p.sees).sub(vec(0.0, eyes, 0.10))
+        a.look_x = std.f32.clamp(std.f32.atan2(e.x, e.z) - a.yaw, -0.42, 0.42) + jump
+        a.look_y = std.f32.clamp(std.f32.atan2(e.y, std.f32.max(vec(e.x, 0.0, e.z).length(), 0.05)) + a.pitch, -0.36, 0.26) + jump * 0.6
+    }
     if l > 0.0 { a.face[SMILE] = a.face[SMILE] + 0.62 * l; a.face[OPEN] = a.face[OPEN] + (0.20 + 0.05 * std.f32.sin(t * 15.0)) * l; a.face[PART] = a.face[PART] + 0.34 * l; a.face[SLIT_L] = a.face[SLIT_L] + 0.30 * l; a.face[SLIT_R] = a.face[SLIT_R] + 0.30 * l }
+    if p.open > 0.0 { a.face[OPEN] = a.face[OPEN] + 0.62 * p.open; a.face[PART] = a.face[PART] + 0.25 * p.open }
     a.face[BROW_L] = a.face[BROW_L] + p.brows
     a.face[BROW_R] = a.face[BROW_R] + p.brows * 0.86
     breathe(mut a, t + p.who.to_f32(), 1.5, 0.45)

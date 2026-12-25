@@ -29,7 +29,6 @@ const BELL_M_POND: u32 = 2408
 const BELL_M_HOUSE: u32 = 2409
 const BELL_M_PINE: u32 = 2410
 const BELL_M_STAKE: u32 = 2411
-const BELL_M_BAND: u32 = 2412
 const BELL_M_ROCK: u32 = 2413
 const BELL_M_GATE: u32 = 2414
 const BELL_M_TILE: u32 = 2415

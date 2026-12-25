@@ -302,20 +302,21 @@ fn sav_roadside(mut m: SavTake, b: SavBuilt) {
     let poles = [(-1.22f32, 1.02f32, 2.34f32), (1.22, 1.02, 2.34), (-1.22, -1.12, 2.02), (1.22, -1.12, 2.02)]
     for i in 0..4u64 {
         let q = poles[i]
-        let k = if i == 1 { b.poles[0] } else if i == 3 { b.poles[1] } else { 1.0 }
-        // A pole not yet up lies back over the shoulder of whoever raises it.
-        sav_put(mut m, MG_POLE, sav_size(s.mul(sav_at(q.0, -0.02, q.1)).mul(math.Mat4.from_rotation_x((1.0 - k) * 1.25)), 1.15, q.2, 1.15), 0.0, 0.0, i.to_f32() * 0.23)
+        let k = if i == 1 { b.poles[0] } else if i == 0 { b.poles[1] } else { 1.0 }
+        // A pole not yet up leans out over the shoulder of whoever raises it.
+        sav_put(mut m, MG_POLE, sav_size(s.mul(sav_at(q.0, -0.02, q.1)).mul(math.Mat4.from_rotation_z(k - 1.0)), 1.15, q.2, 1.15), 0.0, 0.0, i.to_f32() * 0.23)
     }
     // The cloth is thrown from behind over the bars: it comes forward in a wave and settles.
     let c = b.cloth
     if c > 0.0 {
         let d = 2.55 * smooth(0.0, 0.85, c)
-        let up = 0.55 * std.f32.sin(clamp01(c) * 3.14159) 
-        let q = s.mul(sav_at(0.0, 2.02, -1.24)).mul(math.Mat4.from_rotation_x(-0.135 - 0.35 * (1.0 - smooth(0.4, 1.0, c)))).mul(sav_at(0.0, 0.0, d * 0.5))
+        let up = 0.55 * std.f32.sin(clamp01(c) * 3.14159)
+        let q = sav_cloth_frame(c).mul(sav_at(0.0, 0.0, 0.0 - d * 0.5))
         sav_cloth(mut m, sav_size(q, 2.75, 1.0, d), SC_ORANGE, SC_YELLOW, 0.10 * smooth(0.7, 1.0, c) - up * 0.6, 0.035 + 0.20 * (1.0 - smooth(0.5, 1.0, c)))
         if c > 0.8 { sav_put(mut m, MG_VALANCE, sav_size(s.mul(sav_at(0.0, 2.355, 1.27)), 2.75, 0.20 * smooth(0.8, 1.0, c), 1.0), SC_ORANGE + 32.0 * SC_YELLOW, 0.0, 0.0) }
-        for z in [1.02f32, -1.12] { sav_put(mut m, MG_LIMB, s.mul(sav_at(-1.36, if z > 0.0 { 2.30 } else { 1.98 }, z)).mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.020, 2.72, 0.020))), SC_BROWN, SC_BROWN, 0.0) }
     }
+    // The bar at the back stands already; the front one is tied into the hem and comes with it.
+    for q in [s.mul(sav_at(-1.36, 1.98, -1.12)), sav_hem_bar(c).mul(sav_at(-1.36, 0.0, 0.0))] { sav_put(mut m, MG_LIMB, q.mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.020, 2.72, 0.020))), SC_BROWN, SC_BROWN, 0.0) }
     sav_put(mut m, MG_TABLE, s.mul(sav_at(0.0, 0.0, 0.32)), 0.0, 0.0, 0.3)
     if b.sign > 0.0 { sav_put(mut m, MG_SIGN, sav_size(sav_sign_at(b.sign), 1.25, 1.25, 1.0), 0.0, 0.0, 0.0) }
     sav_heap(mut m, sav_heap_place(), b.heap, b.wet)
@@ -335,4 +336,7 @@ fn sav_roadside(mut m: SavTake, b: SavBuilt) {
     sav_tree(mut m, -21.0, -6.0, 1.05, 4.0)
     sav_plain(mut m, 17, 230, 260, 34.0, 560.0)
 }
+/// The front hem of the cloth on its way: x along it, z forward. A hand has its corner until it is flung over the front bar.
+fn sav_cloth_frame(c: f32) -> math.Mat4 { sav_stall_at().mul(sav_at(0.0, 2.02, -1.24)).mul(math.Mat4.from_rotation_x(-0.135 + 0.10 * (1.0 - smooth(0.4, 0.8, c)))).mul(sav_at(0.0, 0.0, 2.55 * smooth(0.0, 0.85, c))) }
+fn sav_hem_bar(c: f32) -> math.Mat4 { sav_cloth_frame(c).mul(sav_at(0.0, -0.027, 0.0 - 0.29 * smooth(0.06, 0.80, c))) }
 fn sav_sign_at(k: f32) -> math.Mat4 { sav_stall_at().mul(sav_at(0.0, mix(1.45, 2.40, smooth(0.0, 1.0, k)), mix(1.75, 1.38, smooth(0.5, 1.0, k)))).mul(math.Mat4.from_rotation_x(-0.06 - 0.25 * (1.0 - k))) }

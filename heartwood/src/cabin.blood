@@ -17,6 +17,8 @@ const CABIN_X: f32 = -1.3
 const CABIN_Z: f32 = 71.6
 const CABIN_FLOOR: f32 = 0.66
 const TARGET: [f32; 3] = [0.15, 1.30, 53.0]
+/// The dead trunk behind it.
+const BACKLOG: [f32; 2] = [0.10, 51.0]
 
 /// One solid piece. Its own size is kept, so that grain is as wide on a small piece as on a large one. `uKind`: what it
 /// is made of (0 plank, 1 roof shake, 2 stone, 3 log, 4 lit window, 5 iron, 6 straw, 7 antler), how mossy, how much
@@ -50,12 +52,15 @@ void main(){
     float worn=smoothstep(.24,.46,nz(vec3(lp.xy*4.,.3),l).r+.25*(s.g-.5)); vec3 paint=r<.085?vec3(.330,.040,.022):r<.105?vec3(.40,.37,.31):r<.235?st:r<.262?vec3(.050,.045,.042):st; c=mix(st,paint*(.6+.6*f.r),worn*.90); c*=mix(.58,1.,smoothstep(0.,.5,cord)); h=cord*.0080+(s.g-.5)*.003; ro=.85; thru=c*.2; ao=mix(.45,1.,cord);
     if(mt.x<.5){ c=st*(.5+.5*sin(lp.z*180.)*.4); h=0.; }
   } else {
-    // An old piece of antler, handled smooth, with a running stag cut into it and lines round both ends.
-    float b=nz(q*vec3(17.,5.,17.),l+3.).g,pit=nz(q*41.,l+5.).r; c=mix(vec3(.165,.105,.058),vec3(.470,.375,.245),smoothstep(.25,.75,b+.35*mt.y)); float cutl=mt.x; c=mix(c,vec3(.045,.026,.014),clamp(cutl,0.,1.)*.88); h=(b-.5)*.0016-cutl*.0016+(pit-.5)*.0005; ro=.34+.25*cutl; f0=.045; thru=c*.25;
+    // Old antler: brown in its furrows, bone on the ridges, handled to a shine, pale and smooth at the points, chalky where it broke off.
+    float hi=mt.x,tip=mt.y,face=smoothstep(-.1115,-.1125,lp.x); vec3 k=vec3(4.,26.,26.); float g=nz(q*k*2.2,l+3.5).r,s=nz(q*k*5.,l+5.).g,pit=nz(q*61.,l+6.).b; float dark=clamp(smoothstep(.78,.40,hi+.30*(g-.5))+.75*smoothstep(.56,.70,s)*(1.-tip),0.,1.)*(1.-.9*tip);
+    c=mix(mix(vec3(.225,.150,.090),vec3(.400,.305,.200),g),vec3(.046,.027,.017),dark*.92); c=mix(c,vec3(.560,.455,.310)*(.85+.3*g),tip*.85); c=mix(c,vec3(.42,.34,.235)*(.55+.8*pit),face); h=((g-.5)*.0010-smoothstep(.56,.70,s)*.0006)*(1.-.8*tip)+(pit-.5)*.0010*face; ro=mix(mix(.34,.62,dark),.24,tip); ro=mix(ro,.85,face); f0=.045; thru=c*.18; ao=mix(.55,1.,smoothstep(.15,.6,hi+tip));
   }
+  // The fire reaches the middle of the table best.
+  if(uKind.w>1.5){ vec2 e=(wp.xz-vec2(-.02,-.16))/vec2(.44,.30); float pool=exp(-dot(e,e)); c*=mix(.55,2.1,pool); ro=mix(ro,ro*.80,pool); }
   vec3 Nb=bump(N,wp,h*1.5);
   if(kind<3.5||kind>4.5){
-    N=Nb; float sh=shade(wp,N)*holes(wp); ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.))*uKind.w; vec3 wet=mix(vec3(1.),vec3(.72),uWet.x*.6); c*=wet; ro=mix(ro,ro*.8,uWet.x*.5); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); o=vec4(air(r,wp),1.);
+    N=Nb; float sh=shade(wp,N)*holes(wp); ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.))*min(uKind.w,1.); vec3 wet=mix(vec3(1.),vec3(.72),uWet.x*.6); c*=wet; ro=mix(ro,ro*.8,uWet.x*.5); vec3 r=surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro); o=vec4(air(r,wp),1.);
   }
   if(cut<0.) discard;
 }
@@ -145,50 +150,6 @@ fn axe_mesh() needs { Gl } {
         if i < 8 && j < 8 { let k = (side.to_u32() * 81) + i * 9 + j; run_quad(mut t, k, k + 1, k + 10, k + 9) }
     } } }
     Gl.mesh(CABIN_M_AXE, v, t)
-}
-
-/// The piece of antler: a hand long, forked at one end, worn. `aMat.x` is how deep the knife went.
-fn antler_mesh() needs { Gl } {
-    let v: Vec<f32> = []
-    let t: Vec<u32> = []
-    let limbs: [DeerBough; 2] = [deer_sweep(vec(-0.115, 0.0, 0.0), vec(1.0, 0.05, 0.02), vec(0.92, 0.0, 0.40), 0.225, 0.0185, 0.0105, 60, 0.03, 77, 0.7), deer_sweep(vec(0.028, 0.0, 0.008), vec(0.62, 0.02, -0.80), vec(0.95, 0.0, -0.30), 0.085, 0.0110, 0.0045, 24, 0.04, 91, 1.0)]
-    for q in 0..2u64 {
-        let first = (v.len() / 8).to_u32()
-        let m = limbs[q].path.len()
-        let n: u32 = 40
-        for i in 0..m {
-            let f = deer_way(limbs[q], i.to_f32() / (m - 1).to_f32())
-            let side = vec(0.0, 1.0, 0.0).cross(f).normalize_or_zero()
-            let up = f.cross(side)
-            let u = i.to_f32() / (m - 1).to_f32()
-            // Sawn ends.
-            let r = limbs[q].r[i] * (if i == 0 || (i + 1 == m && q == 0) { 0.0 } else { 1.0 })
-            for j in 0..n + 1 {
-                let a = j.to_f32() / n.to_f32() * TAU
-                let d = side.scale(std.f32.cos(a)).add(up.scale(std.f32.sin(a)))
-                let p = limbs[q].path[if i == 0 { 1 } else if i + 1 == m && q == 0 { m - 2 } else { i }].add(d.scale(r))
-                let ring = if q == 0 { std.f32.max(line_at(u, 0.10, 0.007), std.f32.max(line_at(u, 0.135, 0.007), line_at(u, 0.93, 0.007))) } else { 0.0 }
-                // The figure lies on top.
-                let mark = if q == 0 { carved((u - 0.33) * 0.225, (a - 1.5708) * limbs[q].r[i]) } else { 0.0 }
-                let _ = run_point(mut v, p, if i == 0 { f.neg() } else if i + 1 == m && q == 0 { f } else { d }, std.f32.max(ring, mark), u)
-            }
-        }
-        for i in 0..(m - 1).to_u32() { for j in 0..n { let k = first + i * (n + 1) + j; run_quad(mut t, k, k + 1, k + n + 2, k + n + 1) } }
-    }
-    Gl.mesh(CABIN_M_ANTLER, v, t)
-}
-fn line_at(u: f32, at: f32, wide: f32) -> f32 { smooth(wide, wide * 0.4, (u - at).abs()) }
-fn stroke(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, r: f32) -> f32 {
-    let u = clamp01(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / std.f32.max((bx - ax) * (bx - ax) + (by - ay) * (by - ay), 0.0000001))
-    let dx = x - mix(ax, bx, u)
-    let dy = y - mix(ay, by, u)
-    smooth(r * 1.5, r * 0.6, std.f32.sqrt(dx * dx + dy * dy))
-}
-/// A stag in a dozen strokes of a knife, in metres.
-fn carved(x: f32, y: f32) -> f32 {
-    let k: f32 = 0.0
-    for s in [[-0.014f32, 0.001, 0.014, 0.002, 0.0036], [0.012, 0.002, 0.020, 0.008, 0.0020], [0.020, 0.008, 0.026, 0.0065, 0.0014], [-0.012, 0.0, -0.017, -0.012, 0.0011], [-0.010, -0.001, -0.008, -0.013, 0.0011], [0.010, 0.0, 0.008, -0.013, 0.0011], [0.013, 0.0, 0.019, -0.011, 0.0011], [0.0205, 0.009, 0.016, 0.017, 0.0009], [0.018, 0.0135, 0.021, 0.018, 0.0008], [0.0215, 0.009, 0.026, 0.0165, 0.0009], [0.0238, 0.0128, 0.0225, 0.0185, 0.0008]] { k = std.f32.max(k, stroke(x, y, s[0], s[1], s[2], s[3], s[4])) }
-    k
 }
 
 /// A piece `size` big, turned about each axis in turn, with its middle at `at`.
@@ -340,6 +301,9 @@ fn cabin_build() -> Cabin {
         let r = math.Mat4.from_translation(foot.lerp(top, 0.5)).mul(math.Mat4.from_rotation_y(std.f32.atan2(way.x, way.z))).mul(math.Mat4.from_rotation_x(1.5707963 - std.f32.asin(way.y / l))).mul(math.Mat4.from_scale(vec(0.055, l + 0.12, 0.055)))
         place(mut c.logs, r)
     }
+    piece(mut c.logs, vec(BACKLOG[0], run_ground(BACKLOG[0], BACKLOG[1]) + 1.18, BACKLOG[1]), vec(0.02, 0.7, 0.0), vec(0.54, 2.50, 0.54))
+    // Broken off long ago: what stands above is splintered.
+    for i in 0..7u32 { let a = i.to_f32() * 0.898; let r: f32 = if i == 6 { 0.0 } else { 0.165 }; piece(mut c.logs, vec(BACKLOG[0] + r * std.f32.cos(a), run_ground(BACKLOG[0], BACKLOG[1]) + 2.25 + 0.36 * rand(i + 700), BACKLOG[1] + r * std.f32.sin(a)), vec(0.10 * (rand(i + 710) - 0.5), a, 0.10 * (rand(i + 720) - 0.5)), vec(0.17, 0.80, 0.13)) }
     piece(mut c.logs, vec(g.x, TARGET[1] - 0.455, g.z + 0.01), vec(0.0, 0.0, 1.5708), vec(0.05, 0.86, 0.05))
     piece(mut c.logs, vec(g.x - 0.29, TARGET[1] - 0.455, g.z - 0.04), vec(1.5708, 0.0, 0.0), vec(0.03, 0.16, 0.03))
     piece(mut c.logs, vec(g.x + 0.29, TARGET[1] - 0.455, g.z - 0.04), vec(1.5708, 0.0, 0.0), vec(0.03, 0.16, 0.03))
@@ -403,6 +367,18 @@ fn cabin_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, h: Cabin, open:
     Gl.draw(CABIN_M_LOG, floats(axe[1]))
     cabin_kind(6.0, 0.0, 0.0, 1.0)
     Gl.draw(CABIN_M_STRAW, floats(target_at()))
+}
+/// The first arrow, still in the trunk when she shoots again.
+fn arrow_left(m: RunTake, c: RunCam, light: math.Mat4, jit: f32) needs { Gl } {
+    let at = yard_mark(702)
+    let lay = math.Mat4.from_translation(at).mul(math.Mat4.from_rotation_x(0.05))
+    let list: Vec<f32> = []
+    place(mut list, lay.mul(math.Mat4.from_translation(vec(0.0, 0.0, 0.30))).mul(math.Mat4.from_rotation_x(1.5708)).mul(math.Mat4.from_scale(vec(0.011, 0.62, 0.011))))
+    for i in 0..3u32 { place(mut list, lay.mul(math.Mat4.from_translation(vec(0.0, 0.0, 0.53))).mul(math.Mat4.from_rotation_z(2.094 * i.to_f32())).mul(math.Mat4.from_translation(vec(0.0, 0.013, 0.0))).mul(math.Mat4.from_scale(vec(0.002, 0.026, 0.11)))) }
+    Gl.use_program(CABIN_P_PART)
+    run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
+    cabin_kind(0.0, 0.0, 0.3, 1.0)
+    Gl.draw(CABIN_M_BOX, list)
 }
 fn target_at() -> math.Mat4 { math.Mat4.from_translation(vec(TARGET[0], TARGET[1], TARGET[2])).mul(math.Mat4.from_rotation_x(-0.10)).mul(math.Mat4.from_scale(vec(0.84, 0.84, 0.13))) }
 
@@ -513,7 +489,7 @@ fn room_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, r: Room, antler:
 fn room_table(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, r: Room, antler: math.Mat4) needs { Gl } {
     Gl.use_program(CABIN_P_PART)
     run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0])
-    cabin_kind(0.0, 0.0, 1.0, 1.0)
+    cabin_kind(0.0, 0.0, 1.0, 2.0)
     Gl.draw(CABIN_M_BOX, r.warm)
     cabin_kind(7.0, 0.0, 1.0, 1.0)
     Gl.draw(CABIN_M_ANTLER, floats(antler))

@@ -126,6 +126,8 @@ struct Deed {
     grip: f32 = 0.0
     /// Carries the bow.
     bow: bool = true
+    /// Every finger lies on its handle.
+    close: bool = false
     /// Turns the bow hand must add so that the bow clears the body.
     /// The turn that keeps the carried arrow off the body. Only used when `eased`.
     swerve: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
@@ -406,6 +408,8 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
         let pe = m[b + 2].transform_point3(je)
         m[b + 3] = run_bone(r_fo, je, pe)
         let pw = m[b + 3].transform_point3(jw)
+        let seat = bow_seat(d, w.him)
+        if deed.close && side != draws && deed.bow { r_ha = bow_frame(a, r_ha).mul(seat.0) }
         // The lower half of the forearm rolls with the wrist.
         let line = r_fo.mul_vec3(f0).normalize_or_zero()
         let p0 = r_fo.mul_vec3(a.y_axis)
@@ -415,7 +419,7 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
         let twist = std.f32.atan2(p0.cross(p1).dot(line), p0.dot(p1))
         m[b + 4] = run_bone(math.Mat3.from_axis_angle(line, twist * 0.55).mul(r_fo), je, pe)
         m[b + 5] = run_bone(r_ha, jw, pw)
-        let g_ = if side == draws { if deed.held { grip_mix(grip_open(), grip_pinch(), deed.grip) } else { grip_mix(grip_easy(), grip_open(), deed.reach) } } else if deed.bow { grip_fist() } else { grip_easy() }
+        let g_ = if side == draws { if deed.held { grip_mix(grip_open(), grip_pinch(), deed.grip) } else { grip_mix(grip_easy(), grip_open(), deed.reach) } } else if deed.bow { if deed.close { grip_bow(w.him) } else { grip_fist() } } else { grip_easy() }
         hand_bones(d, mut m, side, g_)
         if side != draws {
             // The bow lies through the fist, turned so its string clears the forearm.
@@ -424,6 +428,10 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
             let front = r_ha.mul_vec3(a.x_axis.scale(0.55).sub(a.y_axis.scale(0.29)).add(a.z_axis.scale(0.78)))
             let x = limb.cross(front).normalize_or_zero()
             m[BONE_BOW] = if deed.bow { math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, limb, x.cross(limb)), hold).mul(math.Mat4.from_translation(vec(0.0, -0.845, 0.0))) } else { math.Mat4.from_translation(vec(0.0, -50.0, 0.0)).mul(math.Mat4.from_scale(math.Vec3.splat(0.0001))) }
+            if deed.close && deed.bow {
+                let frame = r_ha.mul(seat.0.transpose())
+                m[BONE_BOW] = math.Mat4.from_mat3_translation(frame, pw.add(frame.mul_vec3(seat.1))).mul(math.Mat4.from_translation(vec(0.0, -0.845, 0.0)))
+            }
         }
         // Legs reach from the hips to where the feet are.
         let l = leg_set(d, mv, w, v, s, t, side)

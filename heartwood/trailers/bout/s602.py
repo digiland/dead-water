@@ -2,6 +2,7 @@ from bout import *; from phys import *; from view import strip
 P=np.pi; T=6.0
 # The post stands at 0. Each blow lands on its near side when the sound says so.
 HITS=[(.35,'FR',1.28,.06),(.69,'FL',1.22,-.03),(.97,'FR',1.30,.04),(1.65,'FL',1.20,-.05),(1.93,'FR',1.26,.05),(2.19,'FL',1.28,-.02),(2.90,'AR',1.02,.0),(3.60,'FR',1.26,.04),(3.85,'FL',1.30,-.04),(4.09,'FR',1.20,.03),(5.05,'AR',1.16,.0)]
+TOUCH=[-9, 0, 44, 2, -8, 0, 43, -7, 2, -3, 43]
 RAD=.125
 def done():
     N=Man(T,[(-2,0,Seg('14_02',[(-1.1,4.6),(.05,5.35),(.35,5.68),(.69,5.97),(.97,6.29),(1.4,6.7)],ref=.35,face='FR')),
@@ -9,7 +10,7 @@ def done():
       (2.50,.12,Seg('135_04',[(2.3,2.70),(2.6,2.88),(2.90,3.11),(3.06,3.17),(3.4,3.45)],ref=2.9,face='AR')),
       (3.26,.12,Seg('14_02',[(3.1,20.55),(3.60,21.00),(3.85,21.19),(4.09,21.39),(4.4,21.6)],ref=3.6,face='FR')),
       (4.58,.14,Seg('135_04',[(4.3,2.62),(4.72,2.85),(5.05,3.11),(5.22,3.17),(5.6,3.4),(6.4,3.45)],ref=5.05,face='AR'))],P/2,(-.62,0))
-    N.hip[:,0]=cur([(-1.1,-.86),(.97,-.80),(2.2,-.78),(2.9,-.92),(3.5,-.82),(4.1,-.78),(5.05,-.96),(5.7,-.92),(6.4,-.92)],N.t); N.hip[:,2]=cur([(-1.1,.02),(2.9,-.02),(3.6,.02),(6.4,0)],N.t)
+    N.hip[:,0]=cur([(-1.1,-.86),(.35,-.81),(.69,-.72),(.97,-.70),(1.5,-.80),(2.2,-.78),(2.9,-.92),(3.5,-.82),(4.1,-.78),(5.05,-.96),(5.7,-.92),(6.4,-.92)],N.t); N.hip[:,2]=cur([(-1.1,.02),(2.9,-.02),(3.6,.02),(6.4,0)],N.t)
     kick=np.maximum(bump(N.t,2.9,.25,.3),bump(N.t,5.05,.28,.35)); N.low(.10-.05*kick,.12); N.look(np.array([0,1.25,0])); N.ward(.8*(1-np.max([bump(N.t,h[0],.16,.16) for h in HITS],0)),0); N.lean([0,0,1],.22*kick); N.flat(0,kick); N.feet(spread=(.05,.12)); B=[]
     for t,l,y,z in HITS:
         i='LR'.index(l[1]); o=N.fk(); j=N.i(t); S=o[('S' if l[0]=='F' else 'H')+l[1]][j]; R=.125+(.10 if l[0]=='F' else .055); at=np.array([-R,y,z]); v=np.linalg.norm(o[l][j-1]-o[l][j-4])*20; w=bump(N.t,t,.12 if l[0]=='F' else .16,.10,.015)
@@ -27,6 +28,11 @@ def done():
             i='LR'.index(k); v=np.minimum(gauss1(v,1.),v) if 0 else v+.0; o=N.fk()
             if lg: N.leg(i,o['A'+k]+v,1.*(o['A'+k][:,1]>.16))
             else: N.arm(i,o['W'+k]+v,o['E'+k]+v,1.)
+    # the last bit, found on the figure as it is drawn: knuckles and sole on the rope, and there for a moment
+    for (t,l,y,z),x in zip(HITS,TOUCH):
+        i='LR'.index(l[1]); o=N.fk(); w=bump(N.t,t-.008,.075,.10,.035)[:,None]; v=np.array([x/1e3,0,0]); on=1.*(np.abs(N.t-t)<.3)
+        if l[0]=='F': N.arm(i,o['W'+l[1]]+v*w,o['E'+l[1]]+v*w*.6,on)
+        else: N.leg(i,o['A'+l[1]]+v*w,on)
     N.grip[:]=.08
     for t in(2.92,5.07): scuff(N,t,np.array([-45.,0,0]),0)
     o=N.fk(); d=-9

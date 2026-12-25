@@ -218,10 +218,14 @@ fn city_at_wheel(b: math.Mat4, steer: f32) -> [CityHand; 2] {
     for i in 0..2u64 {
         let g: f32 = if i == 0 { 1.0 } else { -1.0 }
         let a = (if i == 0 { 0.30 } else { std.f32.PI - 0.30 }) + 1.45 * std.f32.tanh(turn / 1.45)
-        let out = vec(std.f32.cos(a), std.f32.sin(a), 0.0)
-        both[i] = CityHand { on: 1.0, shape: 1.0, at: w.transform_point3(out.scale(0.178)), along: w.transform_vector3(out.scale(-0.42).add(vec(0.0, 0.0, 0.91))), thumb: w.transform_vector3(vec(0.0 - out.y * g, out.x * g, 0.0)), grip: grip_bar(CITY_RIM), elbow: vec(g * 0.70, -0.75, -0.25) }
+        both[i] = city_on_rim(w, g, a)
     }
     both
+}
+/// One hand round the rim, `a` round from the wheel's own right; `g` 1 the left hand, -1 the right.
+fn city_on_rim(w: math.Mat4, g: f32, a: f32) -> CityHand {
+    let out = vec(std.f32.cos(a), std.f32.sin(a), 0.0)
+    CityHand { on: 1.0, shape: 1.0, at: w.transform_point3(out.scale(0.178)), along: w.transform_vector3(out.scale(-0.42).add(vec(0.0, 0.0, 0.91))), thumb: w.transform_vector3(vec(0.0 - out.y * g, out.x * g, 0.0)), grip: grip_bar(CITY_RIM), elbow: vec(g * 0.70, -0.75, -0.25) }
 }
 
 /// Where the driver sits, and the case beside him.
@@ -268,7 +272,24 @@ fn city_belt(mut s: CityScene, c: math.Mat4) {
         city_add(mut s, CITY_M_BOX, c.mul(math.Mat4.from_translation(a.lerp(b, 0.5).add(vec(0.0, 0.0, -0.088)))).mul(math.Mat4.from_rotation_z(turn)).mul(math.Mat4.from_scale(vec(n + 0.002, 0.0022, 0.046))), 20.0, city_ink(0.045, 0.047, 0.052), 0.0)
     }
 }
-fn city_seated_case() -> math.Mat4 { math.Mat4.from_translation(vec(-0.36, 0.548, 0.035)).mul(math.Mat4.from_rotation_y(-0.68)).mul(math.Mat4.from_rotation_x(-0.10)) }
+/// The driver's telephone stands on the dashboard left of the wheel, turned to him: a dark slab, its picture (somebody is on the line: who, how long, and
+/// the round red mark that ends it) and the foot that holds it.
+const CITY_PHONE: math.Vec3 = math.Vec3.new(0.60, 1.052, 0.585)
+fn city_telephone(mut s: CityScene, car: math.Mat4, bright: f32) {
+    let at = car.mul(math.Mat4.from_translation(CITY_PHONE)).mul(math.Mat4.from_rotation_y(std.f32.PI + 0.75)).mul(math.Mat4.from_rotation_x(-0.16))
+    // x, y, z, width, height, depth, what it is made of, colour, light.
+    let parts: [[f32; 9]; 7] = [
+        [0.0, 0.0, 0.0, 0.078, 0.158, 0.009, 6.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0048, 0.070, 0.148, 0.001, 14.0, city_ink(0.05, 0.13, 0.24), 1.15 * bright],
+        [0.0, 0.040, 0.0056, 0.050, 0.013, 0.001, 14.0, city_ink(0.80, 0.92, 1.0), 2.2 * bright],
+        [0.0, 0.018, 0.0056, 0.030, 0.008, 0.001, 14.0, city_ink(0.50, 0.75, 1.0), 1.5 * bright],
+        [0.0, -0.050, 0.0056, 0.013, 0.013, 0.001, 14.0, city_ink(1.0, 0.07, 0.04), 2.2 * bright],
+        [0.0, -0.092, -0.010, 0.016, 0.050, 0.010, 6.0, 0.0, 0.0],
+        [0.0, -0.114, -0.002, 0.060, 0.010, 0.050, 6.0, 0.0, 0.0],
+    ]
+    for p in parts { city_add(mut s, CITY_M_BOX, at.mul(math.Mat4.from_translation(vec(p[0], p[1], p[2]))).mul(math.Mat4.from_scale(vec(p[3], p[4], p[5]))), p[6], p[7], p[8]) }
+}
+fn city_seated_case() -> math.Mat4 { math.Mat4.from_translation(vec(-0.255, 0.558, 0.005)).mul(math.Mat4.from_rotation_y(-0.62)).mul(math.Mat4.from_rotation_x(-0.13)) }
 
 /// Things thrown about by the car in the market: where a box is `t` seconds into the shot.
 fn city_toss(rest: math.Vec3, hit: f32, t: f32, seed: u32) -> (math.Vec3, math.Mat3) {
@@ -458,24 +479,26 @@ fn city_inside(mut s: CityScene, shot: u32, t: f32) {
             city_driver(mut s, t / 5.0, 99, head.add(vec(0.0, 0.0, 9.0)))
         },
         303 => {
-            // From beside the far door. The case and his hand on it; then up to his face, the lid's corner and his hand still before us.
-            let k = city_beat(0.25, 1.35, t)
-            let near = smooth(2.9, 5.2, t)
-            eye = vec(mix(-0.655, -0.700, k) + 0.012 * t, mix(1.085, 1.075, k), mix(0.545, 0.470, k))
-            aim = vec(-0.315, 0.700, 0.040).lerp(vec(0.100, 0.962, -0.060), k).lerp(vec(0.235, 1.085, -0.060), near)
-            s.fov = mix(37.0, 38.5, k) - 11.0 * near
-            s.focus = mix(0.66, 1.17, city_beat(0.55, 1.10, t))
+            // From beside the far door. The case and his hand on it; then his face as well, hand, handle and window still before us until he has said it.
+            let k = city_beat(0.20, 1.25, t)
+            let near = city_beat(3.30, 4.45, t)
+            eye = vec(mix(-0.590, -0.725, k), mix(1.085, 0.950, k), mix(0.535, 0.510, k)).add(vec(0.010 * t, 0.10 * near, 0.0))
+            aim = vec(-0.215, 0.715, 0.010).lerp(vec(0.065, 0.842, -0.055), k).lerp(vec(0.330, 1.120, 0.200), near)
+            s.fov = mix(37.0, 50.0, k) - 23.0 * near
+            s.focus = mix(mix(0.66, 1.05, city_beat(0.55, 1.10, t)), 1.24, near)
             s.lens = 0.0065
             s.key = vec(-0.50, 0.30, 0.80).normalize_or_zero()
             s.key_col = vec(1.0, 0.56, 0.25).scale(3.4)
             s.key_at = head
             s.key_wide = 2.3
-            city_point(mut s, city_in_car(s, vec(-0.36, 0.72, 0.30)), vec(0.20, 1.0, 0.70).scale(0.045), 1.5, 0.06)
-            city_point(mut s, city_in_car(s, vec(0.30, 0.95, 0.50)), vec(0.45, 0.70, 1.0).scale(0.12), 1.4, 0.12)
+            // The telephone on the dashboard is where the voice comes from: it is on, and brighter when somebody speaks.
+            s.phone = 0.55 + 0.45 * city_beat(4.02, 4.16, t)
+            city_point(mut s, city_in_car(s, vec(-0.33, 0.72, 0.30)), vec(0.20, 1.0, 0.70).scale(0.012), 1.5, 0.06)
+            city_point(mut s, city_in_car(s, CITY_PHONE.add(vec(-0.02, 0.0, -0.06))), vec(0.42, 0.72, 1.0).scale(0.30 * s.phone), 1.6, 0.05)
             // At the case, at the wet street ahead, at the case again for the last two words, and back. His hand stays where it is.
-            let thing = vec(-0.36, 0.80, 0.05)
+            let thing = vec(-0.25, 0.80, 0.05)
             let road = vec(0.30, 1.12, 6.0)
-            city_driver(mut s, t / 5.0, 2, city_in_car(s, city_eyes(t, [(0.0, thing), (0.95, vec(0.02, 0.98, 0.70)), (1.55, road), (2.30, thing), (3.20, road)])))
+            city_driver(mut s, t / 5.0, 2, city_in_car(s, city_eyes(t, [(0.0, thing), (0.80, CITY_PHONE), (1.75, road), (2.30, thing), (3.10, road), (3.98, CITY_PHONE)])))
             s.who[0].lean = [0.03, 0.0, 0.075]
             let c = city_sunk(s.cars[0]).mul(city_seated_case())
             let h = city_on_handle(c, 1.0, 0.0)
@@ -487,6 +510,8 @@ fn city_inside(mut s: CityScene, shot: u32, t: f32) {
             let tap = city_tap(t, 2.42) + city_tap(t, 2.80)
             h.grip.off = [0.10 * ease, 0.22 * ease + 0.35 * tap, 0.16 * ease + 0.22 * tap, 0.12 * ease, 0.10 * ease]
             s.who[0].hands[1] = h
+            // The other hand high on the wheel, where the rim is seen to go through it.
+            s.who[0].hands[0] = city_on_rim(city_sunk(s.cars[0]).mul(city_wheel_at(0.0)), 1.0, 1.02)
             s.wiper = [0.0, 0.30, 0.6]
         },
         304 => {
@@ -1286,6 +1311,7 @@ fn city_cabin(s: CityScene, v: CityView, shadow: bool) needs { Gl } {
     city_car_things(c, mut t, true)
     let list = s.things[27].clone()
     if list.len() > 0 { let f: [f32; 16] = [0.0; 16]; for i in 0..16u64 { f[i] = list[i] }; let a = city_frame(vec(f[0], f[1], f[2]), vec(f[4], f[5], f[6]), vec(f[8], f[9], f[10]), vec(f[12], f[13], f[14])); city_case(mut t, a); city_belt(mut t, a) }
+    if s.phone > 0.0 { city_telephone(mut t, m, s.phone) }
     // The mirror's frame, turned toward him with its glass.
     if s.mirror {
         let f = s.glass

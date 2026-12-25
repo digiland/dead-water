@@ -293,7 +293,7 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
         set_mat("uProj", vp)
         for p in worn { folk_hat_paint(a.who, p); Gl.draw(base + p, tilt) }
     }
-    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else { 0.0 }, 0.0]
+    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else { 0.0 }, 0.0]
     Gl.use_program(FOLK_P_NEAR)
     set1("uJit", jit)
     set("uBust", bust)

@@ -1,0 +1,22 @@
+namespace wood
+
+// The people of NINE BELLS as numbers, for measuring: nothing is drawn.
+
+/// `out`: for ninja, rival and master 1 or 0 and every bone as a matrix; the camera; then the strip's points when there is one.
+@export("wood_bell_probe")
+pub fn bell_probe(shot: u32, t: f32, suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
+    let k: u64 = 0
+    for who in [BOUT_NINJA, BOUT_RIVAL, BOUT_MASTER] {
+        let on = bout_has(leaps, shot, who)
+        out[k] = if on { 1.0 } else { 0.0 }
+        k += 1
+        if !on { k += RUN_BONES * 16; continue }
+        let span = if who == BOUT_NINJA { [0u64, 0u64] } else { folk_span(folk, if who == BOUT_RIVAL { RIVAL } else { MASTER }) }
+        let m = if who == BOUT_NINJA { bout_posed(suit, leaps, shot, who, t).bones } else { bout_posed(folk[span[0]..span[1]], leaps, shot, who, t).bones }
+        for b in m { for x in floats(b) { out[k] = x; k += 1 } }
+    }
+    let s = bell_set(suit, leaps, shot, t).m
+    for x in [s.eye.x, s.eye.y, s.eye.z, s.aim.x, s.aim.y, s.aim.z, s.fov] { out[k] = x; k += 1 }
+    if shot == 610 { let r = folk_span(folk, RIVAL); for x in strip_torn(folk[r[0]..r[1]], bout_posed(folk[r[0]..r[1]], leaps, shot, BOUT_RIVAL, t).bones, t) { out[k] = x; k += 1 } }
+    if shot == 607 { for x in strip_binding(suit, bout_posed(suit, leaps, shot, BOUT_NINJA, t).bones, t) { out[k] = x; k += 1 } }
+}

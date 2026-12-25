@@ -315,11 +315,20 @@ fn des_build_hold() needs { Gl } {
         for k in 0..4u32 { let h = -0.66 + k.to_f32() * 0.205; let x = (1.748 + k.to_f32() * 0.009) * g; des_strap(mut b, vec(x, h, -5.2), vec(x, h, 5.3), vec(0.0, 0.024, 0.0)) }
     }
     Gl.mesh(DES_M_SEATS, b.v, b.t)
-    // One hanging strap with its hook, a metre long, hung from its top.
+    // One hanging strap: a clip over the cable, webbing, and a loop of it with a round grip across the bottom.
     let r = des_mesh()
-    des_sheet(mut r, 14, 2, DES_WEB, 1.0, vec(0.0, 0.0, -5.0), { u, v => vec((v - 0.5) * 0.036, 0.0 - u, 0.012 * std.f32.sin(u * 5.0)) }, { _, _ => true })
-    des_box(mut r, vec(0.0, 0.0, 0.0), vec(0.026, 0.040, 0.014), DES_METAL, 0.9)
-    des_box(mut r, vec(0.0, -1.02, 0.0), vec(0.024, 0.045, 0.012), DES_METAL, 0.9)
+    let fork: f32 = 0.085 - DES_STRAP
+    des_sheet(mut r, 10, 2, DES_WEB, 1.0, vec(0.0, 0.0, -5.0), { u, v => vec((v - 0.5) * 0.036, mix(-0.03, fork, u), 0.002 * std.f32.sin(u * 5.0)) }, { _, _ => true })
+    des_sheet(mut r, 10, 2, DES_WEB, 1.0, vec(0.0, 0.0, 5.0), { u, v => vec((v - 0.5) * 0.036, mix(-0.03, fork, u), 0.002 * std.f32.sin(u * 5.0) - 0.002) }, { _, _ => true })
+    for s in 0..2u32 {
+        let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let side: Vec<math.Vec3> = []
+        for j in 0..7u32 { let v = j.to_f32() / 6.0; side.push(vec(g * (0.010 + 0.052 * smooth(0.0, 0.9, v)), mix(fork + 0.004, 0.0 - DES_STRAP, v), 0.0)) }
+        des_rod(mut r, side, 0.006, 0.006, 8, DES_WEB, 1.0)
+    }
+    des_line(mut r, vec(-0.066, 0.0 - DES_STRAP, 0.0), vec(0.066, 0.0 - DES_STRAP, 0.0), DES_STRAP_R, 14, DES_DARK, 0.4)
+    des_box(mut r, vec(0.0, -0.012, 0.0), vec(0.022, 0.034, 0.012), DES_METAL, 0.9)
+    des_box(mut r, vec(0.0, fork, 0.0), vec(0.022, 0.012, 0.007), DES_METAL, 0.9)
     Gl.mesh(DES_M_STRAP, r.v, r.t)
 }
 
@@ -396,7 +405,7 @@ fn des_build_bits() needs { Gl } {
     let p = des_mesh()
     for s in 0..2u32 {
         let g: f32 = if s == 0 { 1.0 } else { -1.0 }
-        des_sheet(mut p, 14, 20, 13.0, s.to_f32(), vec(0.0, 0.0, 0.0 - g), { u, v => vec((u - 0.5) * DES_PHOTO_SIZE[0], (v - 0.5) * DES_PHOTO_SIZE[1], 0.0008 * g + 0.004 * (u - 0.5) * (u - 0.5) * 4.0 + 0.003 * v * v) }, { _, _ => true })
+        des_sheet(mut p, 14, 20, 13.0, s.to_f32(), vec(0.0, 0.0, 0.0 - g), { u, v => vec((u - 0.5) * DES_PHOTO_SIZE[0], (v - 0.5) * DES_PHOTO_SIZE[1], 0.0006 * g + 0.004 * (u - 0.5) * (u - 0.5) + 0.0015 * v * v * v) }, { _, _ => true })
     }
     Gl.mesh(DES_M_PHOTO, p.v, p.t)
 }

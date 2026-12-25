@@ -164,6 +164,11 @@ pub fn bout_posed(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> Posed {
         m[c + 2] = run_bone(s.turn[n + 2], ja, hip.add(way.scale(len)))
         m[c + 3] = run_bone(turn_mix(s.turn[n + 2], s.turn[n + 3], 0.6), jb, m[c + 2].transform_point3(jb))
     }
+    if shot == 607 { bind_pose(d, mut m, t) }
+    if shot == 603 && who == BOUT_NINJA { stone_pose(d, mut m, t) }
+    if shot == 610 && who == BOUT_RIVAL { tear_pose(d, mut m, t) }
+    if shot == 613 && who == BOUT_RIVAL && t > 0.8 && t < 3.7 { catch_pose(d, lp, mut m, t) }
+    if who == BOUT_MASTER { cane_pose(d, lp, shot, mut m, t) }
     m[RUN_QUIVER] = m[5]
     m[BONE_ARROW] = m[5]
     Posed { bones: m, yaw, pitch, roll }

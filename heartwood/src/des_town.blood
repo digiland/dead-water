@@ -134,6 +134,12 @@ fn des_house(mut m: DesMesh, at: math.Mat4, hx: f32, hz: f32, high: f32, seed: u
         des_box_at(mut m, base.mul(des_at(vec(0.0, hh + 0.09, -0.02 - deep * 0.5))), vec(w + 0.30, 0.09, deep * 0.5 + 0.03), DES_WOOD, 0.3)
         if h.lo > 0.3 { des_box_at(mut m, base.mul(des_at(vec(0.0, 0.0 - hh - 0.07, 0.02 - deep * 0.5))), vec(w + 0.12, 0.08, deep * 0.5 + 0.03), DES_MUD, tag) }
         des_box_at(mut m, base.mul(des_at(vec(0.0, 0.0, 0.0 - deep - (if h.kind == 1 { 1.6 } else { 0.5 })))), vec(w + 0.9, hh + 0.4, 0.02), DES_DARK, 0.02)
+        if h.kind == 1 {
+            // A frame of squared timber for the door that hangs there: two posts, one with the pins its straps turn on, and a head.
+            for s in 0..2u32 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; des_box_at(mut m, base.mul(des_at(vec((w - 0.032) * g, 0.0, -0.04))), vec(0.040, hh, 0.055), DES_WOOD, 0.45) }
+            des_box_at(mut m, base.mul(des_at(vec(0.0, hh - 0.025, -0.04))), vec(w, 0.030, 0.055), DES_WOOD, 0.45)
+            for y in [-0.62f32, 0.62] { des_line(mut m, base.transform_point3(vec(-0.53, y - 0.05, 0.010)), base.transform_point3(vec(-0.53, y + 0.05, 0.010)), 0.011, 8, DES_METAL, 0.3); des_line(mut m, base.transform_point3(vec(-0.53, y - 0.045, 0.010)), base.transform_point3(vec(-0.57, y - 0.045, 0.010)), 0.009, 6, DES_METAL, 0.3) }
+        }
         if h.kind == 0 { des_plank(mut m, base.mul(des_at(vec(0.0, 0.0, 0.0 - deep + 0.04))), w - 0.02, hh, seed) }
         if h.kind == 2 {
             for s in 0..2u32 {
@@ -328,6 +334,8 @@ fn des_town_bits() needs { Gl } {
     des_plank(mut d, des_at(vec(0.53, 0.99, 0.0)), 0.53, 0.97, 17)
     let ring: Vec<math.Vec3> = [vec(0.92, 1.02, 0.03), vec(0.94, 1.02, 0.075), vec(0.94, 0.86, 0.075), vec(0.92, 0.86, 0.03)]
     des_rod(mut d, ring, 0.010, 0.010, 6, DES_METAL, 0.35)
+    // Two iron straps across the boards, each with its eye about a pin.
+    for y in [0.37f32, 1.61] { des_box(mut d, vec(0.24, y, 0.050), vec(0.235, 0.020, 0.006), DES_METAL, 0.3); des_line(mut d, vec(0.0, y - 0.028, 0.050), vec(0.0, y + 0.028, 0.050), 0.019, 10, DES_METAL, 0.3) }
     Gl.mesh(DES_M_DOOR, d.v, d.t)
     // A palm's crown: arched leaves, each a spine with narrow blades, thrown over to +x by the wind.
     let f = des_mesh()

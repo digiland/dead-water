@@ -35,12 +35,52 @@ struct Archer {
     nocked: bool = true
     /// Where along the draw the string hand is, once it has let go. Below 0 it is where the string is.
     fist: f32 = -1.0
+    /// How far the string's fingers have sprung open.
+    loose: f32 = 0.0
+    /// How far above the corner of the mouth the nock comes to rest.
+    anchor: f32 = 0.0
 }
 
 /// A posed archer: the bones, and the bow's own frame with the string's middle in it.
 struct Drawn { pose: Posed, bow: math.Mat4, nock: math.Vec3, half: f32 }
 
 fn grip_hook() -> Grip { Grip { thumb: [36.0, 30.0, 26.0], point: [14.0, 74.0, 48.0], rest: [30.0, 84.0, 60.0], lean: 0.9 } }
+
+/// At rest on a table: the heel of the hand and all fingertips on the boards, the knuckles up.
+fn grip_curl(him: bool) -> Grip {
+    if him { Grip { thumb: [-16.3, 6.1, 18.4], point: [24.7, 43.7, 18.9], rest: [64.3, 42.2, 52.3], lean: 0.995, twist: 8.6, swing: -6.4 } }
+    else { Grip { thumb: [-17.8, 23.5, 19.8], point: [13.9, 53.2, 15.5], rest: [38.8, 65.7, 42.6], lean: 0.66, twist: 16.4, swing: -13.8 } }
+}
+/// A hand lying so on something at height `on`, its wrist over `x`, `z`.
+fn hand_lies(d: [f32], him: bool, side: u64, x: f32, on: f32, z: f32, pole: math.Vec3) -> Hand {
+    let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let turn = reach_turn(d, side, vec(sg * -0.50, if him { 0.483 } else { 0.451 }, 0.80), vec(sg * -0.78, if him { -0.081 } else { -0.028 }, -0.45))
+    Hand { wrist: vec(x, on + (if him { 0.0150 } else { 0.0120 }), z), turn, pole, grip: grip_curl(him) }
+}
+
+/// Closed round the handle, palm and every finger on it, the arrow over the first knuckle; and how the hand is turned (three angles)
+/// and shifted (metres) from where the bow is held, in the bow's own space.
+fn grip_bow(him: bool) -> Grip {
+    if him { Grip { thumb: [54.9, 33.4, 9.7], point: [47.9, 25.0, 33.5], rest: [52.2, 39.5, 29.2], lean: 0.548, twist: -3.6, swing: -10.4, second: [6.2, 3.6, 8.7] } }
+    else { Grip { thumb: [67.2, 51.0, 14.0], point: [45.2, 75.3, 43.4], rest: [58.9, 35.4, 36.2], lean: 0.154, twist: -22.3, swing: 26.0, second: [-4.6, 0.1, 1.9] } }
+}
+fn grip_bow_at(him: bool) -> [math.Vec3; 2] { if him { [vec(-0.0542, 0.2794, 0.2102), vec(-0.0219, -0.0031, -0.0114)] } else { [vec(0.2316, -0.0635, -0.1771), vec(0.0226, 0.0166, -0.0027)] } }
+
+/// How the bow lies about a hand turned by `r`: its side, its limb, its front.
+fn bow_frame(a: math.Mat3, r: math.Mat3) -> math.Mat3 {
+    let limb = r.mul_vec3(a.y_axis.scale(0.88).add(a.x_axis.scale(0.47))).normalize_or_zero()
+    let front = r.mul_vec3(a.x_axis.scale(0.55).sub(a.y_axis.scale(0.29)).add(a.z_axis.scale(0.78)))
+    front = front.sub(limb.scale(front.dot(limb))).normalize_or_zero()
+    math.Mat3.from_cols(limb.cross(front), limb, front)
+}
+
+/// From the hand's bone to the bow's frame, and from the wrist to the middle of the handle in that frame.
+fn bow_seat(d: [f32], him: bool) -> (math.Mat3, math.Vec3) {
+    let side: u64 = if him { 1 } else { 0 }
+    let fix = grip_bow_at(him)
+    let turn = run_euler(fix[0].x, fix[0].y, fix[0].z).mul(bow_frame(hand_axes(d, side), math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))).transpose())
+    (turn, turn.mul_vec3(hand_hold(d, side).sub(run_joint(d, 10 + side * 9))).sub(fix[1]))
+}
 
 /// Where the string lies in the fingers: in the crook of the first two, about the resting hand.
 fn hand_crook(d: [f32], side: u64) -> math.Vec3 {
@@ -218,8 +258,10 @@ fn archer_stand(d: [f32], q: Archer) -> Drawn {
     let leg = leg_long(d)
     let pel = run_euler(0.0, hips, hs * 0.02)
     m[0] = run_bone(pel, mid, vec(q.x, ground + mid.y - 0.030 * leg, q.z).add(ahead.scale(q.sway)))
-    let lean = 0.035 * (1.0 - q.up) - 0.030 * q.draw - 0.012 * q.breath
-    let chest = run_euler(lean, trunk, hs * 0.030 * q.draw)
+    // The body keeps its stand when the string has gone, and slackens only as the hand comes down.
+    let pull = if q.fist < 0.0 { q.draw } else { q.hook }
+    let lean = 0.035 * (1.0 - q.up) - 0.030 * pull - 0.012 * q.breath
+    let chest = run_euler(lean, trunk, hs * 0.030 * pull)
     let low = turn_mix(pel, chest, 0.35)
     let back: [math.Mat3; 5] = [turn_mix(pel, low, 0.6), low, turn_mix(low, chest, 0.5), turn_mix(low, chest, 0.85), chest]
     let at = m[0].transform_point3(run_joint(d, 0))
@@ -228,38 +270,36 @@ fn archer_stand(d: [f32], q: Archer) -> Drawn {
     let gaze = aim.lerp(q.look.normalize_or_zero(), q.looks).normalize_or_zero()
     let rel = chest.transpose().mul_vec3(gaze)
     let yaw = std.f32.clamp(std.f32.atan2(rel.x, rel.z), -1.05, 1.05)
-    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.y, -1.0, 1.0)) + 0.05 * q.draw, -0.55, 0.55)
-    let roll = std.f32.clamp(q.tilt + hs * -0.10 * q.draw, -0.35, 0.35)
+    let pitch = std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel.y, -1.0, 1.0)) + 0.05 * pull, -0.55, 0.55)
+    let roll = std.f32.clamp(q.tilt + hs * -0.10 * pull, -0.35, 0.35)
     let skull = chest.mul(run_euler(pitch, yaw, roll))
     m[6] = run_bone(turn_mix(chest, skull, 0.45), run_joint(d, 5), at)
     m[7] = run_bone(skull, run_joint(d, 6), m[6].transform_point3(run_joint(d, 6)))
+    // The string comes to where the mouth is while they look along the arrow, also when the head has turned away since.
+    let rel_ = chest.transpose().mul_vec3(aim)
+    let sight = chest.mul(run_euler(std.f32.clamp(0.0 - std.f32.asin(std.f32.clamp(rel_.y, -1.0, 1.0)) + 0.05 * pull, -0.55, 0.55), std.f32.clamp(std.f32.atan2(rel_.x, rel_.z), -1.05, 1.05), hs * -0.10 * pull))
+    let still = run_bone(sight, run_joint(d, 6), run_bone(turn_mix(chest, sight, 0.45), run_joint(d, 5), at).transform_point3(run_joint(d, 6)))
     // Shoulders: the bow's one low and forward, the string's one drawn back.
     for side in 0..2u64 {
         let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
         let jc = run_joint(d, 7 + side * 9)
-        let turn = if side == holds { run_euler(0.0, sg * -0.16 * q.up, sg * mix(-0.16, -0.05, q.up)) } else { run_euler(0.0, sg * mix(-0.10, 0.20, q.draw), sg * mix(-0.16, -0.02, q.up)) }
+        let turn = if side == holds { run_euler(0.0, sg * -0.16 * q.up, sg * mix(-0.16, -0.05, q.up)) } else { run_euler(0.0, sg * mix(-0.10, 0.20, pull), sg * mix(-0.16, -0.02, q.up)) }
         m[8 + side * 6] = run_bone(chest.mul(turn), jc, m[5].transform_point3(jc))
     }
     let jw = run_joint(d, 10 + holds * 9)
     let sh = m[8 + holds * 6].transform_point3(run_joint(d, 8 + holds * 9))
     let l1 = run_joint(d, 8 + holds * 9).distance(run_joint(d, 9 + holds * 9))
     let l2 = run_joint(d, 9 + holds * 9).distance(jw)
-    let a = hand_axes(d, holds)
-    // The bow through the fist, as `gait` has it: where its limbs and its front lie about the hand.
-    let limb0 = a.y_axis.scale(0.88).add(a.x_axis.scale(0.47)).normalize_or_zero()
-    let front0 = a.x_axis.scale(0.55).sub(a.y_axis.scale(0.29)).add(a.z_axis.scale(0.78))
-    front0 = front0.sub(limb0.scale(front0.dot(limb0))).normalize_or_zero()
-    let hand0 = math.Mat3.from_cols(limb0.cross(front0), limb0, front0)
-    let grip = hand_hold(d, holds).sub(jw)
+    let (seat, grip) = bow_seat(d, him)
     // In line with the eye: the nock comes to the corner of the mouth, and the bow is as far off as the arm is long.
-    let mouth = m[7].transform_point3(vec(0.0 - hs * 0.043, (if him { 1.673 } else { 1.517 }) - 0.072, (if him { 0.122 } else { 0.110 }) + 0.076))
+    let mouth = still.transform_point3(vec(0.0 - hs * 0.043, (if him { 1.673 } else { 1.517 }) - 0.072 + q.anchor, (if him { 0.122 } else { 0.110 }) + 0.076))
     let up = vec(0.0, 1.0, 0.0)
     let tall = up.sub(aim.scale(up.dot(aim))).normalize_or_zero()
     let y1 = math.Mat3.from_axis_angle(aim, hs * 0.16).mul_vec3(tall)
     let f1 = math.Mat3.from_cols(y1.cross(aim), y1, aim)
     // The arrow lies beside the grip and a little above the fist.
     let shelf = vec(hs * 0.017, 0.043, 0.0)
-    let wrist1 = f1.mul(hand0.transpose()).mul_vec3(grip)
+    let wrist1 = f1.mul_vec3(grip)
     let from = mouth.sub(f1.mul_vec3(shelf)).sub(wrist1)
     // |from + aim L - shoulder| = arm.
     let off = from.sub(sh)
@@ -273,33 +313,39 @@ fn archer_stand(d: [f32], q: Archer) -> Drawn {
     let y0 = up.add(aim.scale(0.62)).add(side_.scale(0.55))
     y0 = y0.sub(a0.scale(y0.dot(a0))).normalize_or_zero()
     let f0 = math.Mat3.from_cols(y0.cross(a0), y0, a0)
-    let hold0 = sh.add(aim.scale(0.36).add(side_.scale(0.30)).add(up.scale(-0.82)).normalize_or_zero().scale((l1 + l2) * 0.93)).add(f0.mul(hand0.transpose()).mul_vec3(grip))
+    let hold0 = sh.add(aim.scale(0.36).add(side_.scale(0.30)).add(up.scale(-0.82)).normalize_or_zero().scale((l1 + l2) * 0.93)).add(f0.mul_vec3(grip))
     let frame = turn_mix(f0, f1, q.up)
     let d0 = hold0.sub(sh)
     let d1 = hold1.sub(sh)
     let hold = sh.add(d0.lerp(d1, q.up).normalize_or_zero().scale(mix(d0.length(), d1.length(), q.up)))
-    let r_bow = frame.mul(hand0.transpose())
+    let span = mix(0.140, full, q.draw) + q.hum
+    let ds: f32 = 0.0 - hs
+    let r_hook = reach_turn(d, draws, frame.z_axis.add(chest.z_axis.scale(-0.10)), frame.y_axis.add(frame.x_axis.scale(ds * mix(0.55, 0.12, q.up))))
+    let sd = m[8 + draws * 6].transform_point3(run_joint(d, 8 + draws * 9))
+    let hang = r_hook.mul_vec3(hand_crook(d, draws).sub(run_joint(d, 10 + draws * 9)))
+    if q.fist < 0.0 && q.nocked {
+        // As long as the string is hardly drawn it lies farther off than the other arm is long, so the bow's arm bends and brings it near.
+        let need = sd.sub(hold.add(frame.mul_vec3(shelf)).sub(frame.z_axis.scale(span)).sub(hang))
+        let far = need.length() - 0.975 * (run_joint(d, 8 + draws * 9).distance(run_joint(d, 9 + draws * 9)) + run_joint(d, 9 + draws * 9).distance(run_joint(d, 10 + draws * 9)))
+        let ease: f32 = 0.04
+        let by = if far > ease { far } else if far > 0.0 - ease { (far + ease) * (far + ease) / (4.0 * ease) } else { 0.0 }
+        hold = hold.add(need.normalize_or_zero().scale(by * q.hook))
+    }
+    let r_bow = frame.mul(seat)
     let bow = math.Mat4.from_mat3_translation(frame, hold).mul(math.Mat4.from_translation(vec(0.0, -0.845, 0.0)))
     m[BONE_BOW] = bow
-    let span = mix(0.140, full, q.draw) + q.hum
     let nock = hold.add(frame.mul_vec3(shelf.scale(if q.hook > 0.5 || q.nocked { 1.0 } else { 0.0 }))).sub(frame.z_axis.scale(span))
     // The string hand hooks it, or rests at the belt.
-    let ds: f32 = 0.0 - hs
-    let thumb = frame.y_axis.add(frame.x_axis.scale(ds * mix(0.55, 0.12, q.up)))
-    let along = frame.z_axis.add(chest.z_axis.scale(-0.10))
-    let r_hook = reach_turn(d, draws, along, thumb)
-    let jd = run_joint(d, 10 + draws * 9)
-    let held = if q.fist < 0.0 { nock } else { nock.add(frame.z_axis.scale(span - mix(0.140, full, q.fist))) }
-    let w_hook = held.sub(r_hook.mul_vec3(hand_crook(d, draws).sub(jd)))
+    let held = if q.fist < 0.0 { nock } else { nock.add(frame.z_axis.scale(span - mix(0.140, full, q.fist))).sub(m[7].transform_vector3(vec(hs * 0.09 * (q.fist - 1.0), 0.0, 0.0))) }
+    let w_hook = held.sub(hang)
     let r_rest = chest.mul(reach_turn(d, draws, vec(ds * 0.16, -0.97, 0.20), vec(ds * -0.45, 0.15, 0.88)))
-    let sd = m[8 + draws * 6].transform_point3(run_joint(d, 8 + draws * 9))
     let w_rest = sd.add(chest.mul_vec3(vec(ds * 0.115, -0.50, 0.055)))
     for side in 0..2u64 {
         let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
         let r_ha = if side == holds { r_bow } else { turn_mix(r_rest, r_hook, q.hook) }
-        let to = if side == holds { hold.sub(r_bow.mul_vec3(grip)) } else { w_rest.lerp(w_hook, q.hook).add(chest.mul_vec3(vec(sg * 0.05, 0.02, 0.10)).scale(std.f32.sin(q.hook * 3.14159265))) }
+        let to = if side == holds { hold.sub(frame.mul_vec3(grip)) } else { w_rest.lerp(w_hook, q.hook).add(chest.mul_vec3(vec(sg * 0.05, 0.02, 0.10)).scale(std.f32.sin(q.hook * 3.14159265))) }
         let pole = if side == holds { chest.mul_vec3(vec(sg * 0.25, -0.55, -0.55)).lerp(up.scale(-0.75).add(chest.z_axis.scale(-0.65)), q.up) } else { chest.mul_vec3(vec(sg * 0.62, -0.42, -0.62)).lerp(aim.scale(-1.0).add(up.scale(mix(-0.30, 0.42, q.elbow))).add(chest.mul_vec3(vec(sg * 0.35, 0.0, 0.0))), q.up * q.hook) }
-        arm_set(d, mut m, side, Hand { wrist: to, turn: r_ha, pole, grip: if side == holds { grip_fist() } else { grip_mix(grip_easy(), grip_hook(), q.hook) } })
+        arm_set(d, mut m, side, Hand { wrist: to, turn: r_ha, pole, grip: if side == holds { grip_bow(him) } else { grip_mix(grip_easy(), grip_mix(grip_hook(), grip_open(), q.loose), q.hook) } })
         let spot = vec(q.x, 0.0, q.z).add(ahead.scale((if side == holds { 0.5 } else { -0.5 }) * q.wide)).add(pel.z_axis.scale(if side == holds { -0.035 } else { 0.03 }))
         leg_stand(d, mut m, side, vec(spot.x, run_ground(spot.x, spot.z), spot.z), hips + sg * mix(0.10, 0.22, if side == holds { 1.0 } else { 0.4 }), pel)
     }

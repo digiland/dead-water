@@ -65,6 +65,8 @@ pub struct Folk {
     /// Any number: people with different ones do not sway together.
     seed: f32 = 0.0
     detail: u32 = 0
+    /// Hands (and whatever else of the body is bare) against the face, by colour: where the two are seen side by side they can be matched.
+    bare: [f32; 3] = [1.0, 1.0, 1.0]
 }
 
 /// Where a person has got to: bones in the world, the face against the chest, the head's own space and the two grips.
@@ -402,7 +404,7 @@ pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l
         set("uDyeBV", g.b)
         set("uCutF", g.cut)
         set("uBend", w.posed[i].bend)
-        set("uTone", k.tone)
+        set("uTone", [k.tone[0] * f.bare[0], k.tone[1] * f.bare[1], k.tone[2] * f.bare[2], k.tone[3]])
         set("uMarks", w.posed[i].marks)
         set("uEdgeV", w.posed[i].edge)
         set1("uRow4", body_of(f).to_f32() * 1.37)

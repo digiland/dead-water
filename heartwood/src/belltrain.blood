@@ -25,6 +25,10 @@ fn train_meshes() needs { Gl } {
     for k in 0..21u32 { let y = 0.94 + 0.026 * k.to_f32(); put_turned(mut s, o, [y - 0.013, 0.119, y - 0.007, 0.131, y, 0.134, y + 0.007, 0.131, y + 0.013, 0.119], 28, OF_ROPE, tag_of(1, rand(k + 5))) }
     Gl.mesh(BELL_M_STAKE, s.v, s.t)
 
+    let k = works()
+    put_turned(mut k, o, [0.0, 0.0115, 0.004, 0.0125, 0.84, 0.0150, 0.895, 0.0165, 0.915, 0.0220, 0.935, 0.0245, 0.952, 0.0205, 0.962, 0.0110, 0.9625, 0.0], 14, OF_TIMBER, tag_of(1, 0.25))
+    Gl.mesh(BELL_M_CANE, k.v, k.t)
+
     // The pond: posts in the water, stones along its edge, and a landing of planks.
     let p = works()
     for n in 0..16u32 {
@@ -56,12 +60,6 @@ fn train_meshes() needs { Gl } {
         for k in 0..6u32 { if rand(i * 9 + k) > 0.55 { put_plain(mut r, c.add(vec((k.to_f32() - 2.5) * 2.3, -3.7, 3.62)), vec(0.55, 0.50, 0.03), OF_PAPER, tag_of(0, 0.5)) } }
     }
     Gl.mesh(BELL_M_ROOFS, r.v, r.t)
-
-    // A piece of cloth, a unit long and wide, for strips to be laid of.
-    let b = works()
-    for i in 0..2u32 { for j in 0..2u32 { let _ = run_point(mut b.v, vec(j.to_f32() - 0.5, 0.0, i.to_f32()), vec(0.0, 1.0, 0.0), 0.0, 0.0) } }
-    run_quad(mut b.t, 0, 1, 3, 2)
-    Gl.mesh(BELL_M_BAND, b.v, b.t)
 }
 
 /// What stands in these places.
@@ -70,11 +68,14 @@ fn train_things(s: Bells, lit: bool) needs { Gl } {
     place(mut one, moved(vec(0.0, 0.0, 0.0)))
     let pine: Vec<f32> = []
     let rock: Vec<f32> = []
+    if s.cane.w_axis.y > -40.0 { Gl.draw(BELL_M_CANE, floats(s.cane)) }
     if s.place == AT_YARD {
         let off: Vec<f32> = []
         place(mut off, moved(vec(0.0, 0.0, s.back)))
         Gl.draw(BELL_M_YARD, off)
-        Gl.draw(BELL_M_STAKE, one)
+        let stake: Vec<f32> = []
+        place(mut stake, s.stake)
+        Gl.draw(BELL_M_STAKE, stake)
         for p in [(8.8f32, 0.2f32, -10.4f32, 0.4f32, 1.15f32), (15.0, -0.6, -13.0, 2.1, 1.3), (2.9, -1.2, -13.5, 4.0, 1.25), (-19.5, 0.0, -9.6, 1.0, 1.2)] { place(mut pine, moved(vec(p.0, p.1, p.2)).mul(math.Mat4.from_rotation_y(p.3)).mul(math.Mat4.from_scale(math.Vec3.splat(p.4)))) }
         Gl.draw(BELL_M_PINE, pine)
     }
@@ -97,6 +98,15 @@ fn train_things(s: Bells, lit: bool) needs { Gl } {
     }
 }
 
+/// The staff as it stands.
+fn cane_place(lp: [f32], shot: u32, t: f32) -> math.Mat4 {
+    if !bout_has(lp, shot, BOUT_MASTER) { return moved(vec(0.0, -50.0, 0.0)) }
+    let c = cane_at(lp, shot, t)
+    let y = c[1].sub(c[0]).normalize_or_zero()
+    let x = y.cross(vec(0.0, 0.0, 1.0)).normalize_or_zero()
+    math.Mat4.from_cols(x.extend(0.0), y.extend(0.0), x.cross(y).extend(0.0), c[0].extend(1.0))
+}
+
 /// The places and lenses of the shots before the fight, and of the two where they only stand and look. Nothing for the others.
 fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<Bells> {
     if !(shot >= 601 && shot <= 608) && shot != 610 && shot != 616 { return .None }
@@ -104,7 +114,7 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
     let _ = d
     // Early light through cloud: cool from above, a little warmth low in the east.
     let grey = RunTake { key: vec(0.62, 0.50, -0.60).normalize_or_zero(), key_col: vec(7.6, 6.2, 4.9), fill: 0.55, air: [0.030, 0.06, 5.0, 1.0], air_col: [0.27, 0.30, 0.34, 0.0], rim: vec(-0.66, 0.42, -0.62), rim_col: vec(4.6, 5.4, 6.6), lit_at: vec(c.x, 0.9, c.z), lit_wide: 2.8, wet: 0.45, ..night.clone() }
-    let yard = Bells { m: grey.clone(), place: AT_YARD, day: true, zen: [0.15, 0.19, 0.25, 0.95], hor: [0.40, 0.41, 0.42, 3.0], disc: 0.0, glow: [0.95, 0.70, 0.50, 0.0], ridge: [1.1, 1.1, 0.0, 0.0], stars: 0.0, soak: 0.0, wet: 0.85, pools: 0.95, thick: [0.75, 4.5, 0.05, 1.05], leaves: 40, lying: 0.8, back: 4.4, glare: 0.10, edge: 1.0, face: 0.55, kind: 0.45 }
+    let yard = Bells { m: grey.clone(), place: AT_YARD, stake: train_stake(lp, shot, t), cane: cane_place(lp, shot, t), day: true, zen: [0.15, 0.19, 0.25, 0.95], hor: [0.40, 0.41, 0.42, 3.0], disc: 0.0, glow: [0.95, 0.70, 0.50, 0.0], ridge: [1.1, 1.1, 0.0, 0.0], stars: 0.0, soak: 0.0, wet: 0.85, pools: 0.95, thick: [0.75, 4.5, 0.05, 1.05], leaves: 40, lying: 0.8, back: 4.4, glare: 0.10, edge: 1.0, face: 0.55, kind: 0.45 }
     let last: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
     if shot == 601 {
         // Darkness; light comes across the eyes as they lift.
@@ -120,15 +130,17 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
         return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.0.distance(vec(-0.5, 1.1, 0.0)), lens: 0.022, ..grey.clone() }, ..yard })
     }
     if shot == 603 {
-        // Low, so that the stone he falls on fills the bottom of the picture; then along him to the old man who starts towards him.
+        // Low, so that the stone he falls on fills the bottom of the picture; close, his palm set down on the wet stone and the weight coming onto it; then along him to the old man who starts towards him.
         let jolt = if t > 1.0 { std.f32.exp((1.0 - t) * 16.0) * std.f32.sin((t - 1.0) * 46.0) * 0.022 } else { 0.0 }
-        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) { 0 => (vec(-0.15 - 0.04 * t, 0.34, 4.35), vec(-0.62 - 0.05 * t, 0.70, 0.0), 26.0, 4.4), _ => (vec(-3.30 + 0.03 * t, 0.50, 1.75), vec(-0.35, 0.74, -0.85), 30.0, mix(2.3, 5.4, smooth(4.7, 5.3, t))) }
-        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.3, lens: 0.022, lit_wide: 3.2, ..grey.clone() }, ..yard })
+        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) { 0 => (vec(-0.15 - 0.04 * t, 0.34, 4.35), vec(-0.62 - 0.05 * t, 0.70, 0.0), 26.0, 4.4), 1 => (vec(-0.92 - 0.03 * t, 0.235, 1.62), vec(-1.49, 0.095, 0.36), 14.0, 1.40), _ => (vec(-3.30 + 0.03 * t, 0.50, 1.75), vec(-0.35, 0.74, -0.85), 30.0, mix(2.3, 5.4, smooth(4.7, 5.3, t))) }
+        // The hand on the stone has the light of the open sky from the lens's side.
+        let near = v.3 < 1.5
+        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.3, lens: if near { 0.006 } else { 0.022 }, lit_wide: if near { 0.9 } else { 3.2 }, lit_at: if near { vec(-1.5, 0.1, 0.3) } else { grey.lit_at }, key: if near { vec(0.52, 0.56, 0.64).normalize_or_zero() } else { grey.key }, key_col: if near { vec(9.5, 9.6, 9.8) } else { grey.key_col }, wet: 0.9, ..grey.clone() }, wet: 1.0, pools: 0.7, ..yard })
     }
     if shot == 604 {
         // From where he lies: the old man against the sky.
         let e = vec(-1.07, 0.62, 0.95 - 0.02 * t)
-        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.50, 1.40, -1.0), fov: 21.0, focus: 2.05, lens: 0.016, key: vec(-0.82, 0.46, 0.34).normalize_or_zero(), key_col: vec(7.6, 6.6, 5.7), rim: vec(0.66, 0.50, -0.58), rim_col: vec(9.0, 9.6, 10.6), ..grey.clone() }, face: 0.70, ..yard })
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.52, 1.285, -1.0), fov: 27.5, focus: 2.05, lens: 0.016, key: vec(-0.82, 0.46, 0.34).normalize_or_zero(), key_col: vec(7.6, 6.6, 5.7), rim: vec(0.80, 0.42, -0.40), rim_col: vec(2.6, 2.8, 3.1), ..grey.clone() }, face: 0.70, ..yard })
     }
     if shot == 605 {
         // Heavy rain with the light behind it.
@@ -145,8 +157,8 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
     }
     if shot == 607 {
         // His hands, by one lamp.
-        let e = vec(0.40 - 0.03 * t, 1.38, 1.36 - 0.02 * t)
-        return .Some(Bells { m: RunTake { eye: e, aim: vec(0.02, 1.165, 0.28), fov: 21.0, lens: 0.012, focus: e.distance(vec(0.0, 1.12, 0.36)), key: vec(0.62, 0.46, 0.62).normalize_or_zero(), key_col: vec(7.8, 4.3, 1.9), rim: vec(-0.76, 0.30, -0.52), rim_col: vec(3.4, 4.6, 7.0), fill: 0.55, lit_at: vec(0.0, 1.1, 0.2), lit_wide: 0.9, ..night.clone() }, lamp: [0.0, 0.0, 1.0, 0.0, 0.0, 1.0], back: 2.0, leaves: 0, thick: [0.6, 5.0, 0.05, 1.0] })
+        let e = vec(0.34 - 0.022 * t, 1.43, 1.42 - 0.012 * t)
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.015, 1.20, 0.42), fov: 17.8, lens: 0.006, focus: e.distance(vec(0.0, 1.24, 0.46)), key: vec(-0.66, 0.44, 0.60).normalize_or_zero(), key_col: vec(12.5, 7.4, 3.6), rim: vec(0.76, 0.30, -0.52), rim_col: vec(3.4, 4.6, 7.0), fill: 0.55, lit_at: vec(0.0, 1.1, 0.3), lit_wide: 0.9, ..night.clone() }, lamp: [0.0, 0.0, 1.0, 0.0, 0.0, 1.0], back: 2.0, leaves: 0, thick: [0.6, 5.0, 0.05, 1.0] })
     }
     if shot == 608 {
         // Along with him, a little below the ridge, the moon behind.
@@ -156,9 +168,9 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
         return .Some(Bells { m, place: AT_ROOF, disc: 0.045, wet: 0.45, thick: [0.95, 8.0, 0.06, 1.10], leaves: 30, lying: 0.0, blow: vec(-0.4, -0.05, 0.1) })
     }
     if shot == 610 {
-        // Her whole stillness first, the cloth at her sleeve the one thing that moves; then the face that says it.
-        let v: (math.Vec3, math.Vec3, f32) = match bell_cut(shot, t) { 0 => (vec(0.55 + 0.02 * t, 1.18, -1.75), vec(1.30, 1.10, -5.2), 21.0), _ => (vec(0.98, 1.50, -3.30 - 0.03 * t), vec(1.29, 1.345, -5.2), 13.0) }
-        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.0.distance(vec(1.3, 1.45, -5.12)), lens: 0.020, key: vec(-0.84, 0.44, 0.32).normalize_or_zero(), key_col: vec(4.9, 5.7, 7.0), rim: vec(0.70, 0.30, -0.62), rim_col: vec(12.0, 6.2, 2.3), lit_at: vec(1.3, 0.9, -5.2), lit_wide: 2.4, ..night.clone() }
+        // Her whole stillness first, and a hand that finds the loose end at her sleeve; then near, as she tears it off; then the face, and the strip hanging from her fingers.
+        let v: (math.Vec3, math.Vec3, f32) = match bell_cut(shot, t) { 0 => (vec(0.55 + 0.02 * t, 1.18, -1.75), vec(1.30, 1.10, -5.2), 21.0), 1 => (vec(1.02 + 0.015 * t, 1.40, -3.45), vec(1.270, 1.085, -4.90), 15.5), _ => (vec(0.98, 1.47, -3.20 - 0.03 * t), vec(1.235, 1.300, -5.1), 18.5) }
+        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.0.distance(if bell_cut(shot, t) == 1 { vec(1.28, 1.14, -4.83) } else { vec(1.3, 1.45, -5.10) }), lens: 0.014, key: vec(-0.84, 0.44, 0.32).normalize_or_zero(), key_col: vec(4.9, 5.7, 7.0), rim: vec(0.70, 0.30, -0.62), rim_col: vec(12.0, 6.2, 2.3), lit_at: vec(1.3, 0.9, -5.2), lit_wide: 2.4, ..night.clone() }
         return .Some(Bells { m, lamp: last, leaves: 90, back: -3.0, face: 1.0, kind: 0.30 })
     }
     if shot == 616 {
@@ -173,50 +185,6 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
         return .Some(Bells { m, lamp: last, leaves: 40, thick: [0.75, 4.5, 0.05, 1.0], face: 1.0, kind: 0.30 })
     }
     .None
-}
-
-/// The red strip in shots 607 and 610, laid along a line of points.
-fn bell_strip(q: Files, shot: u32, t: f32, now: Posed) -> Vec<f32> {
-    let pts: Vec<math.Vec3> = []
-    let flat: Vec<math.Vec3> = []
-    let wide: f32 = if shot == 607 { 0.030 } else { 0.048 }
-    if shot == 607 {
-        // From the wrist it is wound on, over to the fingers that pull it, and the end hanging out of them.
-        let d = q.suit
-        let turns = clamp01(t / 4.0)
-        let l = now.bones[13].transform_point3(run_joint(d, 10).add(vec(-0.022 + 0.020 * turns, 0.0, 0.0)))
-        let r = now.bones[19].transform_point3(hand_hold(d, 1))
-        let fore = now.bones[12].transform_vector3(vec(1.0, 0.0, 0.0)).normalize_or_zero()
-        let way = r.sub(l)
-        let side = way.sub(fore.scale(way.dot(fore))).normalize_or_zero()
-        let from = l.add(side.scale(0.034))
-        let slack = 0.030 * (0.5 + 0.5 * std.f32.cos((t - 0.30) * 5.98))
-        for i in 0..15u32 { let u = i.to_f32() / 14.0; pts.push(from.lerp(r, u).add(vec(0.0, 0.0 - slack * std.f32.sin(u * 3.14159), 0.0))); flat.push(fore.lerp(vec(0.0, 1.0, 0.0), smooth(0.0, 0.35, u)).normalize_or_zero()) }
-        let long = mix(0.30, 0.12, turns)
-        for i in 1..14u32 { let u = i.to_f32() / 13.0; pts.push(r.add(vec(0.016 * std.f32.sin(t * 3.1 - u * 3.0) * u - 0.03 * u, 0.0 - long * u, 0.030 * std.f32.sin(t * 2.3 - u * 4.0 + 1.0) * u))); flat.push(fore.lerp(vec(0.92, 0.0, -0.38), 0.4 + 0.6 * u).normalize_or_zero()) }
-    } else {
-        // Hanging by a thread from her sleeve, until the wind has it.
-        let span = folk_span(q.folk, RIVAL)
-        let d = q.folk[span[0]..span[1]]
-        let root = now.bones[16].transform_point3(run_joint(d, 17).lerp(run_joint(d, 18), 0.62).add(vec(0.0, 0.035, 0.030)))
-        let off = std.f32.max(t - 3.05, 0.0)
-        let fly = vec(-0.85, 0.18, 0.42).scale(off * off * 0.9 + off * 0.5).add(vec(0.0, 0.10 * std.f32.sin(off * 5.0), 0.0))
-        let blow = vec(-0.80, -0.30 + 0.35 * std.f32.sin(t * 1.9), 0.42).normalize_or_zero()
-        for i in 0..26u32 {
-            let u = i.to_f32() / 25.0
-            let wave = std.f32.sin(u * 7.0 - t * 14.0) * 0.045 * u + std.f32.sin(u * 3.0 - t * 8.3) * 0.035 * u
-            pts.push(root.add(fly).add(blow.scale(0.50 * u)).add(vec(0.35, 0.85, 0.30).scale(wave * 1.3)))
-            flat.push(vec(0.15, 0.95, 0.25 * std.f32.sin(t * 6.0 - u * 4.0)).normalize_or_zero())
-        }
-    }
-    let v: Vec<f32> = []
-    for i in 0..pts.len() - 1 {
-        let z = pts[i + 1].sub(pts[i])
-        let x = flat[i].sub(z.scale(flat[i].dot(z) / std.f32.max(z.dot(z), 0.000001))).normalize_or_zero()
-        let y = z.cross(x).normalize_or_zero()
-        place(mut v, math.Mat4.from_cols(x.scale(wide).extend(0.0), y.extend(0.0), z.scale(1.12).extend(0.0), pts[i].extend(1.0)))
-    }
-    v
 }
 
 /// Water and rain, once everything that stands is in the picture.
@@ -248,3 +216,112 @@ fn train_rain(s: Bells, c: RunCam) needs { Gl } {
     Gl.points(s.rain.to_u32())
     Gl.state(1, OPAQUE)
 }
+
+/// The old man's stick: a plain staff, worn at the top, where his hands lie. Where it stands and where its knob is.
+const BELL_M_CANE: u32 = 2412
+const CANE_KNOB: f32 = 0.935
+fn cane_ahead(lp: [f32], p: Part, t: f32) -> math.Vec3 {
+    let s = bout_row(lp, p, t)
+    let f = s.turn[0].mul_vec3(vec(0.0, 0.0, 1.0))
+    let g = vec(f.x, 0.0, f.z).normalize_or_zero()
+    vec(s.hip.x, 0.0, s.hip.z).add(g.scale(0.335)).add(vec(0.0 - g.z, 0.0, g.x).scale(0.020))
+}
+fn cane_at(lp: [f32], shot: u32, t: f32) -> [math.Vec3; 2] {
+    let p = bout_part(lp, shot, BOUT_MASTER)
+    // It stands still on the stone; when he goes, it goes first, lifted a hand's breadth, and is set down again.
+    let go: [f32; 2] = match shot { 603 => [4.32, 4.86], 604 => [-0.12, 0.42], _ => [90.0, 91.0] }
+    let k = smooth(go[0], go[1], t)
+    let from = cane_ahead(lp, p, if shot == 603 { 3.5 } else if shot == 604 { -0.6 } else { 0.0 })
+    let to = cane_ahead(lp, p, if shot == 603 { 5.95 } else if shot == 604 { 2.0 } else { 0.0 })
+    let foot = from.lerp(to, k).add(vec(0.0, 0.065 * std.f32.sin(k * 3.1415927), 0.0))
+    // He leans on it, and it on him.
+    let s = bout_row(lp, p, t)
+    let back = vec(s.hip.x, 0.0, s.hip.z).sub(vec(foot.x, 0.0, foot.z))
+    let far = back.length()
+    let up = vec(0.0, 1.0, 0.0).add(back.normalize_or_zero().scale(std.f32.clamp((far - 0.27) * 0.9, -0.16, 0.30))).normalize_or_zero()
+    [foot, foot.add(up.scale(CANE_KNOB))]
+}
+fn cane_pose(d: [f32], lp: [f32], shot: u32, mut m: Vec<math.Mat4>, t: f32) {
+    let c = cane_at(lp, shot, t)
+    let f = m[0].transform_vector3(vec(0.0, 0.0, 1.0))
+    f = vec(f.x, 0.0, f.z).normalize_or_zero()
+    let l = vec(f.z, 0.0, 0.0 - f.x)
+    let up = c[1].sub(c[0]).normalize_or_zero()
+    // The left hand over the knob, the fingers down in front of it; the right on the back of the left.
+    let one = grip_ball(0.0265)
+    arm_put(d, mut m, 0, hand_touch(d, 0, one, 0.0), c[1], hand_way(0, f.scale(0.80).sub(l.scale(0.42)).sub(up.scale(0.42)), l.neg().sub(f.scale(0.4))), one, l.scale(0.75).sub(vec(0.0, 0.70, 0.0)).sub(f.scale(0.35)))
+    let two = grip_ball(0.052)
+    arm_put(d, mut m, 1, hand_touch(d, 1, two, 0.0), c[1].add(up.scale(0.004)), hand_way(1, f.scale(0.72).add(l.scale(0.52)).sub(up.scale(0.44)), l.sub(f.scale(0.5))), two, l.scale(-0.75).sub(vec(0.0, 0.70, 0.0)).sub(f.scale(0.35)))
+}
+
+/// 603: his palms meet the stone with him and slip on it; they lie there while he gets his breath, then stand by his shoulders and carry him up.
+fn stone_pose(d: [f32], mut m: Vec<math.Mat4>, t: f32) {
+    let k = smooth(0.58, 0.985, t)
+    if k <= 0.0 { return }
+    let slip = 1.0 - std.f32.exp(0.0 - std.f32.max(t - 1.0, 0.0) * 6.0)
+    for side in 0..2u64 {
+        let g: f32 = if side == 0 { -1.0 } else { 1.0 }
+        let hit = if side == 0 { vec(-1.30, 0.0, -0.44) } else { vec(-1.35, 0.0, 0.37) }
+        let lies = if side == 0 { vec(-1.37, 0.0, -0.61) } else { vec(-1.45, 0.0, 0.44) }
+        let prop = if side == 0 { vec(-1.655, 0.0, -0.235) } else { vec(-1.575, 0.0, 0.425) }
+        // One hand after the other is set where it can push.
+        let from = 3.02 + 0.20 * side.to_f32()
+        let u = smooth(from, from + 0.34, t)
+        let p = hit.lerp(lies, slip).lerp(prop, u).add(vec(0.0, STONE_PALM + 0.055 * std.f32.sin(u * 3.1415927), 0.0))
+        let along = vec(mix(0.45, -0.42, u), 0.46, g * mix(0.89, 0.91, u))
+        // Flat on the stone, the fingers a little spread; the weight comes onto the heel of the hand.
+        let way = hand_way(side, along, vec(along.z * g, 0.0, 0.0 - along.x * g).normalize_or_zero())
+        arm_to(d, mut m, side, p, way, grip_easy(), grip_flat(), k, vec(-0.45, 0.45, g * 0.75), k)
+    }
+}
+const STONE_PALM: f32 = 0.0260
+
+/// The post in the yard gives to every blow and comes back, trembling; it stands in stone, so it turns about its foot.
+fn train_stake(lp: [f32], shot: u32, t: f32) -> math.Mat4 {
+    let push = vec(0.0, 0.0, 0.0)
+    for h in bout_hits(lp, shot) {
+        let age = t - h[0]
+        if h[7] > 0.5 || age < 0.0 || age > 1.5 { continue }
+        // A fist moves its head by half a centimetre, a hard kick by two.
+        let far = std.f32.min(0.0020 + 0.00026 * vec(h[4], h[5], h[6]).length(), 0.022)
+        push = push.add(vec(h[4], 0.0, h[6]).normalize_or_zero().scale(far * std.f32.exp(0.0 - age * 6.5) * std.f32.sin(age * 58.0)))
+    }
+    moved(vec(0.0, 0.10, 0.0)).mul(math.Mat4.from_rotation_z(0.0 - push.x / 1.5)).mul(math.Mat4.from_rotation_x(push.z / 1.5)).mul(moved(vec(0.0, -0.10, 0.0)))
+}
+/// What comes off it: ends of rope and splinters that fall, and a breath of dust where it was struck.
+fn train_chips(lp: [f32], shot: u32, s: Bells, c: RunCam, px: f32) needs { Gl } {
+    if s.place != AT_YARD { return }
+    let v: Vec<f32> = []
+    let all = bout_hits(lp, shot)
+    for i in 0..all.len() {
+        let h = all[all.len() - 1 - i]
+        let age = s.m.time - h[0]
+        if h[7] > 0.5 || age < 0.0 || age > 1.2 || v.len() >= 32 { continue }
+        for x in [h[1], h[2], h[3], age, h[4], h[5], h[6], h[0] * 7.31] { v.push(x) }
+    }
+    if v.len() == 0 { return }
+    while v.len() < 32 { v.push(0.0) }
+    Gl.state(2, OVER)
+    Gl.use_program(BELL_P_CHIPS)
+    set_mat("uProj", c.vp)
+    set3("uEye", c.eye)
+    set1("uPx", px)
+    set("uBurstV", v)
+    set3("uLit", s.m.key_col.scale(0.17).add(vec(0.16, 0.17, 0.18)))
+    Gl.points(4 * 34)
+    Gl.state(1, OPAQUE)
+}
+const BELL_P_CHIPS: u32 = 2416
+const BELL_VS_CHIPS: str = r#"
+uniform mat4 uProj; uniform vec3 uEye; uniform vec4 uBurstV[8]; uniform float uPx; out vec2 q; flat out vec4 k0; out float thin;
+float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
+void main(){ int i=gl_VertexID/6,k=gl_VertexID%6; int w=i/34,j=i-w*34; vec4 a=uBurstV[w*2],b=uBurstV[w*2+1]; float n=float(j)+b.w+.37,t=a.w; float J=length(b.xyz); vec2 c=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.); q=c; vec3 d=b.xyz/max(J,1e-3); float hard=clamp(J/70.,0.,1.);
+  bool puff=j>=26; if(J<.01||(!puff&&float(j)>5.+22.*hard)){ gl_Position=vec4(2.,2.,2.,1.); k0=vec4(0.); thin=0.; return; }
+  float an=h1(n)*6.2832; vec3 side=vec3(0.,cos(an),sin(an)); vec3 p,s,e; vec3 m;
+  if(puff){ float r=.018+(.05+.09*hard)*(1.-exp(-t*5.))*(.6+.6*h1(n+.4)); p=a.xyz-d*.012+side*.03+(side*.16-d*.22)*(1.-exp(-t*4.5))*(.4+h1(n+.2))*(.5+.5*hard)+vec3(0.,-.03*t,0.); m=normalize(uEye-p); s=normalize(cross(vec3(0.,1.,0.),m)); e=cross(m,s)*r; s*=r; k0=vec4(1.,(.24+.22*hard)*exp(-t*2.4)*smoothstep(0.,.03,t),h1(n+.9),0.); thin=1.; }
+  else { vec3 v=-d*(.35+1.5*h1(n+.3))*(.5+.7*hard)+side*(.25+1.1*h1(n+.6))*(.4+.6*hard)+vec3(0.,.35+.8*h1(n+.8),0.); p=a.xyz+side*.035+v*t+vec3(0.,-4.905*t*t,0.); if(p.y<.004){ p.y=.004; } float l=.006+.019*h1(n+.5),g=.0010+.0018*h1(n+.7); float sp=an+t*(8.+14.*h1(n+.1))*step(.005,p.y); vec3 ax=normalize(vec3(cos(sp),sin(sp*1.3),sin(sp)*.8+.01)); m=uEye-p; float L=length(m); float wd=max(g,uPx*L*.5); s=normalize(cross(ax,m)+vec3(1e-5,0.,0.))*wd; e=ax*l; thin=g/wd; k0=vec4(0.,1.,h1(n+.9),0.); }
+  gl_Position=uProj*vec4(p+s*c.x+e*c.y,1.); }
+"#
+const BELL_FS_CHIPS: str = r#"
+in vec2 q; flat in vec4 k0; in float thin; out vec4 o; uniform vec3 uLit; void main(){ float r=dot(q,q); if(k0.x>.5){ float a=k0.y*max(1.-r,0.); a*=a>0.?1.-r*.5:0.; o=vec4(uLit*vec3(.62,.55,.45)*a,1.-a); return; } float a=thin*(1.-smoothstep(.75,1.,abs(q.y))); o=vec4(uLit*mix(vec3(.55,.40,.22),vec3(.78,.70,.52),k0.z)*a,1.-a); }
+"#
