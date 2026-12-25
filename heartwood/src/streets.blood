@@ -99,6 +99,16 @@ pub struct CityScene {
     clear: [f32; 2] = [0.0, 0.0]
     /// Dusk: the street lamps are lit up to here along z.
     lit_to: f32 = 99999.0
+    /// Every lamp within so far of a place along the avenue has gone out: where, and how far.
+    gone: [f32; 2] = [0.0, -1.0]
+    /// The lamp of the west side that stands here is drawn by whoever has driven into it.
+    felled: f32 = 99999.0
+    /// A place of a film stands where a block would be.
+    pitch: bool = false
+    /// Lamps that throw shadows. Each exposure sees by one of them, that much brighter; `lamp` is the one whose turn it is.
+    keys: Vec<CityLamp> = []
+    lamp_on: bool = false
+    lamp: CityLamp = CityLamp { at: math.Vec3.new(0.0, 0.0, 0.0), reach: 1.0, col: math.Vec3.new(0.0, 0.0, 0.0), size: 0.1, dir: math.Vec3.new(0.0, -1.0, 0.0), cone: -2.0 }
 }
 
 pub fn city_blank(t: f32) -> CityScene {
@@ -239,6 +249,7 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
             if b > s.eye.z - 330.0 && a < s.eye.z + 620.0 { for i in 0 - sides..sides {
                 // The hospital has its own ground.
                 if i == -1 && a < 440.0 && b > 366.0 { if b > 456.0 { city_block_at(mut s, CITY_HALF - CITY_X, 0.0 - CITY_HALF, 446.0, b, seed + 3) }; continue }
+                if s.pitch && i == -1 && a < 100.0 && b > 6.0 { continue }
                 city_block_at(mut s, i.to_f32() * CITY_X + CITY_HALF, (i + 1).to_f32() * CITY_X - CITY_HALF, a, b, seed * 7 + (i + 9).to_u32() * 3)
             } }
             for i in 1 - sides..sides { city_road(mut s, vec(i.to_f32() * CITY_X, 0.0, (a + b) * 0.5), 0.0, 2.0 * CITY_HALF, b - a, 1.0, 1.0, rand(seed + 2)) }
@@ -270,14 +281,15 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
             for side in [-1.0f32, 1.0f32] {
                 if side < 0.0 && z > 366.0 && z < 446.0 { continue }
                 let zz = z + side * 5.0
+                if side < 0.0 && (zz - s.felled).abs() < 0.6 { continue }
                 // A lamp comes on in a stutter.
-                let on = (if s.day { 0.0 } else { 1.0 }) * smooth(0.0, 26.0, s.lit_to - zz) * (0.8 + 0.2 * smooth(26.0, 60.0, s.lit_to - zz))
+                let on = (if s.day { 0.0 } else { 1.0 }) * smooth(0.0, 26.0, s.lit_to - zz) * (0.8 + 0.2 * smooth(26.0, 60.0, s.lit_to - zz)) * (if (zz - s.gone[0]).abs() < s.gone[1] { 0.0 } else { 1.0 })
                 city_add(mut s, CITY_M_LAMP, city_set(vec(side * (CITY_HALF + 0.55), 0.14, zz), if side > 0.0 { 3.14159265 } else { 0.0 }, vec(1.0, 1.0, 1.0)), 0.0, city_ink(on, 0.60 * on, 0.27 * on), 0.0)
                 if on > 0.0 { city_beam(mut s, vec(side * (CITY_HALF + 0.55 - 2.02), 8.38, zz), vec(0.0, -1.0, 0.0), city_amber().scale(230.0 * on), 34.0, 0.24, 0.05) }
                 if (z - s.eye.z).abs() > 150.0 { continue }
                 let q = seed * 13 + i * 5 + (if side > 0.0 { 2 } else { 0 })
                 if rand(q) > 0.30 { let g = 0.8 + 0.35 * rand(q + 1); city_add(mut s, if s.day { CITY_M_GREEN } else { CITY_M_TREE }, city_set(vec(side * (CITY_HALF + 1.2), 0.12, zz + 9.5), rand(q + 2) * TAU, vec(g, g * 1.1, g)), 0.0, 0.0, 0.0) }
-                if rand(q + 3) > 0.4 && s.day { city_bin(mut s, vec(side * (CITY_HALF + 0.9), 0.14, zz + 4.0)) } else if rand(q + 3) > 0.4 { city_box(mut s, vec(side * (CITY_HALF + 0.9), 0.60, zz + 4.0), vec(0.45, 0.92, 0.45), 1.0, 0.0, 0.0) }
+                if rand(q + 3) > 0.4 && (s.day || s.pitch) { city_bin(mut s, vec(side * (CITY_HALF + 0.9), 0.14, zz + 4.0)) } else if rand(q + 3) > 0.4 { city_box(mut s, vec(side * (CITY_HALF + 0.9), 0.60, zz + 4.0), vec(0.45, 0.92, 0.45), 1.0, 0.0, 0.0) }
                 if rand(q + 4) > 0.45 && city_hyp(side * 11.0 - s.eye.x, zz + 7.0 - s.eye.z) > s.empty * 2.0 { city_walker(mut s, vec(side * (CITY_HALF + 2.6 + 1.2 * rand(q + 5)), 0.14, zz + 3.0 + 9.0 * rand(q + 6)), if rand(q + 7) > 0.5 { 1.0 } else { -1.0 }, q) }
                 if s.round > 0.0 { for m in 0..3u32 {
                     let r = q * 11 + m * 17 + 300
@@ -323,11 +335,13 @@ fn city_walker(mut s: CityScene, from: math.Vec3, way: f32, q: u32) {
     let size = 0.94 + 0.12 * rand(q + 12)
     let k = rand(q + 13)
     let at = city_set(vec(from.x, from.y, z), if way > 0.0 { 0.0 } else { 3.14159265 }, vec(size, size, size))
-    if s.rain > 0.0 { city_add(mut s, CITY_M_WALKER, at, 11.0, if k < 0.45 { city_ink(0.015, 0.016, 0.02) } else if k < 0.65 { city_ink(0.12, 0.02, 0.02) } else if k < 0.85 { city_ink(0.02, 0.05, 0.10) } else { city_ink(0.16, 0.12, 0.03) }, 0.0) }
     // Whoever is near enough to be seen is a real person; the rest are a shape under the umbrella.
     let off = vec(from.x, 1.2, z).sub(s.eye)
     let far = off.length()
     let seen = s.inside || off.dot(s.aim.sub(s.eye).normalize_or_zero()) > -0.5
+    // In a film those nearby are told by name; the street fills itself only in the distance.
+    if s.pitch && far < 75.0 { return }
+    if s.rain > 0.0 { city_add(mut s, CITY_M_WALKER, at, 11.0, if k < 0.45 { city_ink(0.015, 0.016, 0.02) } else if k < 0.65 { city_ink(0.12, 0.02, 0.02) } else if k < 0.85 { city_ink(0.02, 0.05, 0.10) } else { city_ink(0.16, 0.12, 0.03) }, 0.0) }
     if far < (if s.round > 0.0 { 70.0 } else { 55.0 }) && seen && s.crowd.len() < (if s.round > 0.0 { 26 } else { 14 }) { s.crowd.push(CityWalk { at, gone: 1.25 * s.time / size, q, far }) } else if seen { city_add(mut s, CITY_M_MAN, at, 0.0, city_ink(0.03, 0.03, 0.035), 0.0) }
 }
 

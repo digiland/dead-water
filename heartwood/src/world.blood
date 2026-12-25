@@ -23,7 +23,7 @@ pub fn wood_world(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h:
             9 => folk_show(x, q, bin, topo, mut mem, mut own),
             6 => bells_draw(x, q, bin, topo, mut mem, mut own),
             7 => stag_draw(x, q, bin, topo, mut mem, mut own),
-            _ => {},
+            _ => if shot >= 1000 { city_draw(x, q, bin, topo, mut mem, mut own) },
         }
         expose_as(sub, subs, if shot / 100 == 8 { 2.0 + subs.to_f32() } else { 0.0 })
     }

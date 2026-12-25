@@ -7,7 +7,9 @@ pub const FALL_TRIP: u64 = 1
 pub const FALL_CRASH: u64 = 2
 pub const FALL_MATCH: u64 = 3
 pub const FALL_KEEPER: u64 = 4
-pub const FALLS: u64 = 5
+pub const FALL_SKID: u64 = 5
+pub const FALL_POUR: u64 = 6
+pub const FALLS: u64 = 7
 const FALL_RATE: f32 = 60.0
 
 /// Where a body of a crate has its middle above the crate's own foot, and how many mangoes go with it.
@@ -168,14 +170,82 @@ fn crash_goes(mut w: Weights, t: f32) {
     let _ = k
 }
 
+// ---- A van that has seen a child too late ----
+
+/// It comes along +z in its lane; at SKID_AT it is where the child stands. A parked car and a lamp post stand on its right.
+pub const SKID_AT: f32 = 1.30
+pub const SKID_VAN: u64 = 1
+pub const SKID_CAR: u64 = 2
+pub const SKID_POST: u64 = 3
+pub const SKID_DENTS: u64 = 4
+const SKID_FAST: f32 = 15.0
+const SKID_POLE: f32 = 7.0
+fn skid() -> Weights {
+    let w = weights()
+    let road = weigh_still(mut w, thing_box(vec(60.0, 0.5, 60.0)), sav_at(0.0, -0.5, 0.0))
+    w.bodies[road].rub = 0.6
+    let a = car_weigh(mut w, CITY_VAN, -1.75, 0.0 - SKID_FAST * SKID_AT, 0.0, SKID_FAST, 1950.0)
+    let b = car_weigh(mut w, CITY_HATCH, -7.35, SKID_POLE + 1.75, 0.0, 0.0, 1150.0)
+    w.carts[1].brake = 1.0
+    // The post in short lengths, so that it is felt all the way up.
+    let post: Vec<Lump> = [lump(thing_box(vec(0.17, 0.10, 0.17)), vec(0.0, -3.0, 0.0), rot_none())]
+    for i in 0..10u32 { post.push(lump(thing_can(0.075, 0.31), vec(0.0, -2.79 + 0.62 * i.to_f32(), 0.0), rot_none())) }
+    let p = weigh(mut w, post, 170.0, vec(0.30, 3.0, 0.30), vec(-9.05, 3.10, SKID_POLE), rot_none())
+    w.bodies[p].rub = 0.8
+    // Bolted down: it leans and shivers, and stays.
+    w.joints.push(Joint { a: road, b: p, pa: vec(-9.05, 0.5, SKID_POLE), pb: vec(0.0, -3.10, 0.0), axes: rot_none(), lo: vec(-0.45, -0.02, -0.45), hi: vec(0.45, 0.02, 0.45), pull: 42000.0, calm: 1700.0 })
+    w.bodies[road].team = 5
+    w.bodies[p].team = 5
+    w.bodies[p].bounce = 0.05
+    w.bodies[a].team = 8
+    w.bodies[b].team = 9
+    w
+}
+/// Both hands turn the wheel, both feet are on the brake.
+fn skid_goes(mut w: Weights, t: f32) {
+    let u = t - SKID_AT
+    let v = w.bodies[SKID_VAN]
+    w.carts[0].brake = if u < -0.80 { 0.0 } else if u < 0.85 { 0.10 } else { 0.55 }
+    w.carts[0].steer = -0.40 * smooth(-0.95, -0.72, u) + 0.24 * smooth(-0.30, 0.10, u)
+    let _ = v
+}
+
+// ---- A cupboard full of balls ----
+
+/// Nought is the threshold of a door over the pavement, +x the street; the floor behind it is 62 cm up, and steps lead down.
+pub const POUR_FIRST: u64 = 13
+pub const POUR_MANY: u32 = 96
+pub fn pour_size(i: u32) -> f32 { [0.110f32, 0.108, 0.100, 0.122, 0.034, 0.110, 0.095][(i * 5 % 7).to_u64()] }
+fn pour() -> Weights {
+    let w = weights()
+    // Pavement, floor, landing and three steps; the jambs; the walls of the hall and its back; and two who stand in the way.
+    let still: [[f32; 6]; 11] = [[10.0, -0.5, 0.0, 14.0, 0.5, 9.0], [-2.0, 0.31, 0.0, 2.14, 0.31, 1.2], [0.62, 0.31, 0.0, 0.48, 0.31, 0.75], [1.24, 0.2325, 0.0, 0.14, 0.2325, 0.75], [1.52, 0.155, 0.0, 0.14, 0.155, 0.75], [1.80, 0.0775, 0.0, 0.14, 0.0775, 0.75],
+        [0.0, 1.6, 1.0, 0.14, 1.6, 0.5], [0.0, 1.6, -1.0, 0.14, 1.6, 0.5], [-1.9, 1.6, 0.95, 1.9, 1.6, 0.2], [-1.9, 1.6, -1.35, 1.9, 1.6, 0.2], [-3.6, 1.6, 0.0, 0.1, 1.6, 1.4]]
+    for s in still { let b = weigh_still(mut w, thing_box(vec(s[3], s[4], s[5])), sav_at(s[0], s[1], s[2])); w.bodies[b].rub = 0.55 }
+    let _ = weigh_still(mut w, thing_can(0.17, 0.7), sav_at(2.55, 0.7, 0.30))
+    let _ = weigh_still(mut w, thing_can(0.17, 0.8), sav_at(-0.46, 1.42, -0.86))
+    for i in 0..POUR_MANY {
+        let r = pour_size(i)
+        let row = (i / 12).to_f32()
+        let n = i % 12
+        let at = vec(-0.75 - 0.27 * (n / 3).to_f32() - 0.03 * rand(i + 7), 0.62 + 0.14 + 0.27 * row, -0.30 + 0.27 * (n % 3).to_f32() + 0.05 * (rand(i + 8) - 0.5))
+        let b = weigh(mut w, [lump(thing_ball(vec(r, r, r)), vec(0.0, 0.0, 0.0), rot_none())], if r < 0.05 { 0.06 } else { 0.43 }, vec(r, r, r).scale(1.12), at, rot_about(vec(6.0 * rand(i + 9), 6.0 * rand(i + 10), 1.0)))
+        w.bodies[b].v = vec(1.5 + 1.5 * rand(i + 11) + 0.5 * row, 0.6 * rand(i + 12), 0.5 * (rand(i + 13) - 0.5))
+        w.bodies[b].bounce = 0.62
+        w.bodies[b].rub = 0.5
+        w.bodies[b].drag = 0.10
+    }
+    w
+}
+
 /// Runs fall `which` and writes it: how many bodies, moments and moments a second, how many knocks; then every body at every moment; then the knocks, five numbers each.
 @export("wood_fall")
 pub fn fall_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
     let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
     let men: Vec<Man> = []
-    let w = if which.to_u64() == FALL_TRIP { trip(q, mut men) } else if which.to_u64() == FALL_CRASH { crash() } else if which.to_u64() == FALL_MATCH { match_ball(q) } else if which.to_u64() == FALL_KEEPER { match_keeper(q, mut men) } else { spill() }
+    let w = if which.to_u64() == FALL_TRIP { trip(q, mut men) } else if which.to_u64() == FALL_CRASH { crash() } else if which.to_u64() == FALL_SKID { skid() } else if which.to_u64() == FALL_POUR { pour() } else if which.to_u64() == FALL_MATCH { match_ball(q) } else if which.to_u64() == FALL_KEEPER { match_keeper(q, mut men) } else { spill() }
     let ground = w.bodies[0].x.y + 0.5
-    let long: f32 = if which.to_u64() == FALL_MATCH { MATCH_LONG } else { 4.0 }
+    let long: f32 = if which.to_u64() == FALL_MATCH { MATCH_LONG } else if which.to_u64() == FALL_POUR { 7.0 } else { 4.0 }
     let many = (long * FALL_RATE).to_u32()
     let n = w.bodies.len()
     let o: u64 = 4
@@ -188,6 +258,7 @@ pub fn fall_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32],
         for k in 0..w.nets.len() { for i in 0..w.nets[k].x.len() { let p = w.nets[k].x[i]; for x in [p.x, p.y, p.z, 0.0, 0.0, 0.0, 1.0] { out[o] = x; o += 1 } } }
         if which.to_u64() == FALL_MATCH { match_kicks(q, mut w, f) }
         if which.to_u64() == FALL_CRASH { crash_goes(mut w, f.to_f32() / FALL_RATE) }
+        if which.to_u64() == FALL_SKID { skid_goes(mut w, f.to_f32() / FALL_RATE) }
         for i in 0..men.len() { let m = men[i].clone(); man_brace(mut w, mut m, f.to_f32() / FALL_RATE, 0.22, ground); men[i] = m }
         weights_go(mut w, 1.0 / FALL_RATE, 20, f.to_f32() / FALL_RATE)
     }

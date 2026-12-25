@@ -765,9 +765,9 @@ pub fn wood_plate(shot: u32, t: f32, frame: u32, w: u32, h: u32, data: [f32], mu
 
 /// Develops the exposed frame onto the screen.
 @export("wood_develop")
-pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
+pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32, films: [f32]) {
     provide { Gl, Page } {
-        let m = play(shot, pace(shot, t))
+        let m = if shot >= 1000 { reel_take(films, shot, t) } else { play(shot, pace(shot, t)) }
         Gl.state(0, OPAQUE)
         let from = R_SUM
         for i in 0..BLOOMS {
@@ -798,7 +798,7 @@ pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
         }
         Gl.state(0, OPAQUE)
         Gl.bind(0)
-        if m.card > 0.0 { Page.card(std.bytes.of_str(match shot / 100 { 3 => "0.22 LAST LIGHT", 4 => "0.22 SANDLIGHT", 5 => "0.22 MANGO SEASON", 6 => "0.22 NINE BELLS", _ => "0.22 HEARTWOOD" }).view_of()) }
+        if m.card > 0.0 { Page.card(std.bytes.of_str(match shot / 100 { 10 => "0.22 EXTRA TIME", 3 => "0.22 LAST LIGHT", 4 => "0.22 SANDLIGHT", 5 => "0.22 MANGO SEASON", 6 => "0.22 NINE BELLS", _ => "0.22 HEARTWOOD" }).view_of()) }
         Gl.use_program(P_FILM)
         tex("uTex", 2, R_SUM)
         tex("uBloom", 3, R_RISE)

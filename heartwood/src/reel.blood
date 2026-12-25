@@ -1,0 +1,1215 @@
+namespace wood
+
+// FILMS AS DATA (shots 1000 and up). A film is written in films/*.txt: who is there, where they go, what they look at, hold, feel and say, where the camera stands, what the light does.
+// cast/film.js packs it into web/films.bin, which lies behind the recordings in `leaps`. Here it is played: the same city, people, things and light as everywhere else.
+// Changing a film needs no new program.
+
+const REEL_MAGIC: f32 = 777001.0
+const REEL_HEAD: u64 = 20
+const REEL_ROW: u64 = 16
+/// The people of a film who walk by themselves are played once and kept under this number and their shot's.
+pub const PLAY_REEL: u32 = 10000
+const RK_CAM: u32 = 1
+const RK_WHO: u32 = 2
+const RK_AT: u32 = 3
+const RK_GO: u32 = 4
+const RK_LOOK: u32 = 5
+const RK_FEEL: u32 = 6
+const RK_SAYS: u32 = 7
+const RK_DOES: u32 = 8
+const RK_HAND: u32 = 9
+const RK_HOLD: u32 = 10
+const RK_THING: u32 = 11
+const RK_PLACE: u32 = 12
+const RK_BALL: u32 = 13
+const RK_CAR: u32 = 14
+const RK_DRIVE: u32 = 15
+const RK_LAMP: u32 = 16
+const RK_PART: u32 = 17
+const RK_CROWD: u32 = 18
+const RK_KEY: u32 = 19
+const RK_FALL: u32 = 20
+const RK_TEXT: u32 = 21
+const RK_AIR: u32 = 22
+const RK_POST: u32 = 23
+/// Things that weight has already moved (falls.blood), laid down anywhere: a car, a leaning post, a crate that empties itself; and sparks and steam.
+const RK_ROLLS: u32 = 24
+const RK_LEANS: u32 = 25
+const RK_SPILL: u32 = 26
+const RK_SPARKS: u32 = 27
+const RK_STEAM: u32 = 28
+const RK_POUR: u32 = 29
+/// The things only films have come after the savannah's.
+const RM_FIRST: u64 = 71
+
+/// One shot: where its rows are, how long it lasts, the place, the hour, and `opt`: wet, rain, lamps lit up to here, width of the shadows, seed, exposure, slowness, -, shake, lens, fade, title.
+pub struct Reel { on: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 12] = [0.0; 12] }
+
+fn reel_base(lp: [f32]) -> u64 {
+    let n = lp.len()
+    if n < 8 || lp[n - 1] != REEL_MAGIC { return 0 }
+    n - 2 - lp[n - 2].to_u64()
+}
+pub fn reel_many(lp: [f32]) -> u32 { let b = reel_base(lp); if b == 0 { 0 } else { lp[b].to_u32() } }
+fn reel_nth(lp: [f32], i: u64) -> Reel {
+    let b = reel_base(lp)
+    let h = b + 1 + i * REEL_HEAD
+    let r = Reel { on: true, shot: lp[h].to_u32(), at: b + lp[h + 1].to_u64(), n: lp[h + 2].to_u64(), long: lp[h + 3], set: lp[h + 4].to_u32(), hour: lp[h + 5].to_u32() }
+    for k in 0..12u64 { r.opt[k] = lp[h + 6 + k] }
+    r
+}
+pub fn reel_of(lp: [f32], shot: u32) -> Reel {
+    let b = reel_base(lp)
+    if b == 0 { return Reel {} }
+    for i in 0..lp[b].to_u64() { if lp[b + 1 + i * REEL_HEAD].to_u32() == shot { return reel_nth(lp, i) } }
+    Reel {}
+}
+/// Every row of a kind; `who` below nought takes everybody's.
+fn reel_rows(lp: [f32], r: Reel, kind: u32, who: i64) -> Vec<[f32; 16]> {
+    let v: Vec<[f32; 16]> = []
+    for i in 0..r.n {
+        let o = r.at + i * REEL_ROW
+        if lp[o] != kind.to_f32() { continue }
+        if who >= 0 && lp[o + 1] != who.to_f32() { continue }
+        let q: [f32; 16] = [0.0; 16]
+        for k in 0..16u64 { q[k] = lp[o + k] }
+        v.push(q)
+    }
+    v
+}
+/// Between its keys everything goes as a hand would lead it: from rest to rest, without a corner on the way. `still` rests at every key; a key whose last number is 1 is left at an even pace.
+fn reel_between(v: Vec<[f32; 16]>, t: f32, still: bool) -> [f32; 16] {
+    let n = v.len()
+    if t <= v[0][2] || n == 1 { return v[0] }
+    if t >= v[n - 1][2] { return v[n - 1] }
+    let i: u64 = 0
+    while i + 2 < n && v[i + 1][2] <= t { i += 1 }
+    let a = v[i]
+    let b = v[i + 1]
+    let d = std.f32.max(b[2] - a[2], 0.0001)
+    let u = (t - a[2]) / d
+    let o = a
+    for k in 3..16u64 {
+        if a[15] > 0.5 { o[k] = mix(a[k], b[k], u); continue }
+        let m0: f32 = if still || i == 0 { 0.0 } else { (b[k] - v[i - 1][k]) / (b[2] - v[i - 1][2]) * d }
+        let m1: f32 = if still || i + 2 >= n { 0.0 } else { (v[i + 2][k] - a[k]) / (v[i + 2][2] - a[2]) * d }
+        // A hand that leads does not swing past where it is going.
+        let go = b[k] - a[k]
+        if m0 * go <= 0.0 { m0 = 0.0 } else { m0 = go.signum() * std.f32.min(m0.abs(), 2.4 * go.abs()) }
+        if m1 * go <= 0.0 { m1 = 0.0 } else { m1 = go.signum() * std.f32.min(m1.abs(), 2.4 * go.abs()) }
+        let w = u * u
+        let c = w * u
+        o[k] = a[k] * (2.0 * c - 3.0 * w + 1.0) + m0 * (c - 2.0 * w + u) + b[k] * (3.0 * w - 2.0 * c) + m1 * (c - w)
+    }
+    o
+}
+/// The father's stall: striped cloth on four poles, one row of crates on the table with a gap in the middle where he builds a heap, more on the ground. Its front faces its own +z.
+fn reel_stall(mut m: SavTake, at: math.Mat4, seed: u32, heap: f32) {
+    let high: f32 = 2.20
+    for x in [-1.25f32, 1.25] { sav_put(mut m, MG_POLE, sav_size(at.mul(sav_at(x, 0.0, 1.15)), 1.0, high + 0.05, 1.0), 0.0, 0.0, 0.2); sav_put(mut m, MG_POLE, sav_size(at.mul(sav_at(x, 0.0, -1.05)), 1.0, high + 0.42, 1.0), 0.0, 0.0, 0.6) }
+    let tilt: f32 = 0.18
+    let cloth = at.mul(sav_at(0.0, high + 0.42, -1.15)).mul(math.Mat4.from_rotation_x(tilt)).mul(sav_at(0.0, 0.0, 1.275))
+    sav_cloth(mut m, sav_size(cloth, 2.85, 1.0, 2.55), SC_RED, SC_CREAM, 0.13, 0.045)
+    sav_put(mut m, MG_VALANCE, sav_size(cloth.mul(sav_at(0.0, 0.005, 1.275)).mul(math.Mat4.from_rotation_x(0.0 - tilt)), 2.85, 0.24, 1.0), SC_RED + 32.0 * SC_CREAM, 0.0, 0.0)
+    sav_put(mut m, MG_LIMB, at.mul(sav_at(-1.3, high, 1.15)).mul(math.Mat4.from_rotation_z(-1.5708)).mul(math.Mat4.from_scale(vec(0.022, 2.6, 0.022))), SC_BROWN, SC_BROWN, 0.0)
+    sav_put(mut m, MG_TABLE, sav_size(at.mul(sav_at(0.0, 0.0, 0.45)), 1.32, 1.0, 1.0), 0.0, 0.0, 0.4)
+    for i in 0..4u32 { if i == 2 { continue }; sav_crate(mut m, at.mul(sav_at(-0.87 + 0.58 * i.to_f32(), 0.795, 0.52)).mul(math.Mat4.from_rotation_x(0.16)), [SF_PINE, SF_MANGO, SF_MANGO, SF_TOMATO][i.to_u64()], seed * 131 + i * 17) }
+    sav_heap(mut m, at.mul(sav_at(0.30, 0.779, 0.45)), if heap > 0.5 { heap.to_u32() } else { 14 }, 0.0)
+    for i in 0..3u32 { sav_crate(mut m, at.mul(sav_at(-1.0 + 0.68 * i.to_f32(), 0.0, 1.18)).mul(math.Mat4.from_rotation_y(0.12 * i.to_f32() - 0.1)), [SF_MELON, SF_GREEN, SF_BANANA][i.to_u64()], seed * 77 + i * 31) }
+    for i in 0..2u32 { sav_put(mut m, MG_SACK, at.mul(sav_at(-1.62 - 0.1 * i.to_f32(), 0.0, 0.85 - 0.62 * i.to_f32())), 0.0, [SC_CREAM, SC_BROWN][i.to_u64()], rand(seed + i)) }
+    for i in 0..3u32 { sav_put(mut m, MG_BANANAS, at.mul(sav_at(-1.05 + 0.34 * i.to_f32(), high - 0.10, 1.13)).mul(math.Mat4.from_rotation_y(rand(seed * 5 + i) * 6.0)).mul(math.Mat4.from_scale(math.Vec3.splat(1.15))), 0.0, 0.0, rand(seed + i * 3)) }
+}
+/// The last row that has begun, or none.
+fn reel_last(v: Vec<[f32; 16]>, t: f32) -> i64 { let k: i64 = -1; for i in 0..v.len() { if v[i][2] <= t { k = i.to_i64() } }; k }
+
+/// The row that holds now: the last that has begun, or the first.
+fn reel_now(v: Vec<[f32; 16]>, t: f32) -> u64 { let k = reel_last(v, t); if k < 0 { 0 } else { k.to_u64() } }
+
+// ---- The ball ----
+
+struct ReelBall { on: bool, at: math.Mat4, flat: bool }
+fn reel_ball(q: Files, r: Reel, id: u32, t: f32) -> ReelBall {
+    let v = reel_rows(q.leaps, r, RK_BALL, id.to_i64())
+    if v.len() == 0 || t < v[0][2] - 0.001 { return ReelBall { on: false, at: sav_at(0.0, -9.0, 0.0), flat: false } }
+    let i = reel_now(v, t)
+    if v[i][6] > 2.5 { return ReelBall { on: true, at: sav_turn(vec(v[i][3], v[i][4], v[i][5]), v[i][7]).mul(fall_at(q.falls, FALL_MATCH, MATCH_BALL, t - v[i][2] + v[i][10])), flat: false } }
+    let at = vec(v[i][3], v[i][4], v[i][5])
+    let turn = math.Mat3.from_rotation_y(0.4)
+    // What it has rolled so far.
+    for k in 0..i { if v[k][8] <= 0.5 && v[k + 1][8] <= 0.5 { turn = reel_rolled(vec(v[k + 1][3] - v[k][3], 0.0, v[k + 1][5] - v[k][5]), v[k][7], 1.0).mul(turn) } }
+    if v[i][8] > 0.5 { let p = reel_place(q, r, v[i][8].to_u32(), t); return ReelBall { on: true, at: p.mul(sav_at(at.x, at.y, at.z)).mul(math.Mat4.from_mat3_translation(turn, vec(0.0, 0.0, 0.0))), flat: v[i][9] > 0.5 } }
+    if i + 1 < v.len() && v[i][6] < 1.5 && v[i + 1][8] <= 0.5 {
+        let b = vec(v[i + 1][3], v[i + 1][4], v[i + 1][5])
+        let d = std.f32.max(v[i + 1][2] - v[i][2], 0.001)
+        let e = std.f32.clamp(t - v[i][2], 0.0, d)
+        let go = b.sub(at)
+        turn = reel_rolled(vec(go.x, 0.0, go.z), v[i][7], e / d).mul(turn)
+        let y = if v[i][6] > 0.5 { at.y + (go.y / d + 4.905 * d) * e - 4.905 * e * e } else { mix(at.y, b.y, e / d) }
+        at = vec(mix(at.x, b.x, e / d), y, mix(at.z, b.z, e / d))
+    }
+    ReelBall { on: true, at: math.Mat4.from_mat3_translation(turn, at), flat: v[i][9] > 0.5 }
+}
+fn reel_rolled(go: math.Vec3, spin: f32, u: f32) -> math.Mat3 {
+    let l = go.length()
+    if l < 0.001 { return math.Mat3.from_rotation_y(0.0) }
+    let w = vec(go.z, 0.0, 0.0 - go.x).scale(1.0 / l)
+    rot_mat(rot_about(w.scale(std.f32.fract(l * u * spin / BALL_R / TAU) * TAU)))
+}
+
+// ---- People ----
+
+fn reel_walks(q: Files, r: Reel, id: u32) -> bool { reel_rows(q.leaps, r, RK_GO, id.to_i64()).len() > 0 }
+fn reel_line(q: Files, r: Reel, w: [f32; 16]) -> SavPerson {
+    let id = w[1].to_u32()
+    let p = sav_person(WHO_CROWD + 700 + id * 13 + (w[14] * 7.0).to_u32(), vec(0.0, 0.0, 0.0), 0.0)
+    p.face = (w[6] + 0.5).to_u64()
+    p.body = (w[7] + 0.5).to_u64()
+    p.dye = (w[8] + 0.5).to_u32()
+    p.hat = (w[9] + 0.5).to_u32()
+    p.tall = w[10]
+    reel_stand(mut p, sav_turn(vec(w[3], reel_floor(r, w[3], w[4]) + w[11], w[4]), w[5]))
+    p
+}
+/// Puts somebody down somewhere, arms hanging, looking ahead.
+fn reel_stand(mut p: SavPerson, at: math.Mat4) {
+    p.at = at
+    p.look = p.spot(0.0, p.tall * 0.90, 6.0)
+    for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; p.hands[s] = p.spot(g * 0.150 * p.tall, 0.50 * p.tall, 0.05 * p.tall) }
+    p.rest = p.hands
+}
+/// How far somebody led by keys has gone at a moment, and how fast.
+fn reel_gone(v: Vec<[f32; 16]>, t: f32) -> [f32; 2] {
+    let s: f32 = 0.0
+    let n: u32 = 40
+    let from = v[0][2]
+    let was = reel_between(v, from, false)
+    for i in 1..n + 1 { let k = reel_between(v, mix(from, t, i.to_f32() / n.to_f32()), false); s += city_hyp(k[3] - was[3], k[4] - was[4]); was = k }
+    let a = reel_between(v, t - 0.05, false)
+    let b = reel_between(v, t + 0.05, false)
+    [s, city_hyp(b[3] - a[3], b[4] - a[4]) * 10.0]
+}
+/// Which of those who walk by themselves somebody is.
+fn reel_nth_walker(q: Files, r: Reel, id: u32) -> u32 { let n: u32 = 0; for w in reel_rows(q.leaps, r, RK_WHO, -1) { if w[1] >= id.to_f32() { break }; if reel_walks(q, r, w[1].to_u32()) { n += 1 } }; n }
+/// Where somebody is: on their feet, facing their +z.
+fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
+    let who = reel_rows(q.leaps, r, RK_WHO, id.to_i64())
+    if who.len() == 0 {
+        for c in reel_rows(q.leaps, r, RK_CAR, id.to_i64()) { let (_, m) = city_frames(reel_car(q, r, c, t)); return m }
+        return sav_at(0.0, 0.0, 0.0)
+    }
+    let w = who[0]
+    for p in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= p[2] && t < p[12] {
+        let m = sav_turn(vec(p[5], reel_floor(r, p[5], p[6]) + w[11], p[6]), p[7])
+        let a = Acted { on: true, shot: p[3].to_u32(), who: p[4].to_u32(), t: p[9] + (t - p[2]) * p[8] }
+        let l = m.transform_point3(part_reach(q.leaps, a, 2))
+        let g = m.transform_point3(part_reach(q.leaps, a, 3))
+        return sav_turn(vec((l.x + g.x) * 0.5, m.w_axis.y, (l.z + g.z) * 0.5), p[7])
+    } }
+    if reel_walks(q, r, id) && bout_has(q.leaps, PLAY_REEL + r.shot, reel_nth_walker(q, r, id)) {
+        let g = went_at(q.leaps, Acted { on: true, shot: PLAY_REEL + r.shot, who: reel_nth_walker(q, r, id), t })
+        return sav_turn(vec(g.at.x, reel_floor(r, g.at.x, g.at.z), g.at.z), g.yaw)
+    }
+    let v = reel_rows(q.leaps, r, RK_AT, id.to_i64())
+    if v.len() > 0 { let k = reel_between(v, t, false); return sav_turn(vec(k[3], reel_floor(r, k[3], k[4]) + k[6], k[4]), k[5]) }
+    if w[15] > 0.5 { return reel_place(q, r, (w[15] - 1.0).to_u32(), t).mul(sav_turn(vec(w[3], w[11], w[4]), w[5])) }
+    sav_turn(vec(w[3], reel_floor(r, w[3], w[4]) + w[11], w[4]), w[5])
+}
+fn reel_floor(r: Reel, x: f32, z: f32) -> f32 { if r.set == 6 { 0.0 } else if x > -47.5 && x < -16.5 && z > 26.5 && z < 77.5 { 0.15 } else if x > -8.62 && x < 8.62 { alive_floor(x) } else { 0.14 } }
+/// Something to look at: the ball, the lens, a person's face, or a point.
+fn reel_seen(q: Files, r: Reel, k: [f32; 16], eye: math.Vec3, t: f32) -> math.Vec3 {
+    if k[3] < -1.5 { return eye }
+    if k[3] < -0.5 { return reel_ball(q, r, 0, t).at.w_axis.truncate() }
+    if k[3] > 0.5 {
+        let id = k[3].to_u32()
+        for w in reel_rows(q.leaps, r, RK_WHO, id.to_i64()) { let s = reel_does(q, r, id, t); return reel_place(q, r, id, t).transform_point3(vec(0.0, w[10] * k[8] - (if s[3] == 3.0 { 0.53 * w[10] - s[4] - 0.07 } else { (0.53 - s[8]) * w[10] }), 0.08)) }
+        for th in reel_rows(q.leaps, r, RK_THING, id.to_i64()) { return reel_thing(q, r, th, t).w_axis.truncate() }
+        return reel_place(q, r, id, t).transform_point3(vec(0.0, 1.0, 0.0))
+    }
+    vec(k[4], k[5], k[6])
+}
+/// What the body is about: what was begun last, and how much of it.
+fn reel_does(q: Files, r: Reel, id: u32, t: f32) -> [f32; 16] {
+    let v = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+    if v.len() == 0 { let o: [f32; 16] = [0.0; 16]; o[6] = 1.0; o[8] = 0.53; o[9] = 9.0; return o }
+    let i = reel_now(v, t)
+    let k = reel_between(v, t, true)
+    k[3] = v[i][3]
+    k[5] = v[i][5]
+    k
+}
+fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPerson {
+    let id = w[1].to_u32()
+    let p = reel_line(q, r, w)
+    p.detail = w[13].to_u32()
+    let at = reel_place(q, r, id, t)
+    let part = false
+    for m in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= m[2] && t < m[12] {
+        part = true
+        reel_stand(mut p, sav_turn(vec(m[5], reel_floor(r, m[5], m[6]) + w[11], m[6]), m[7]))
+        p.part = Acted { on: true, shot: m[3].to_u32(), who: m[4].to_u32(), t: m[9] + (t - m[2]) * m[8] }
+        if m[3] == 592.0 && m[4] == 4.0 && p.part.t > MATCH_DIVE { p.fall = Fallen { on: true, which: FALL_KEEPER, first: 3, t: p.part.t - MATCH_DIVE } }
+    } }
+    for m in reel_rows(q.leaps, r, RK_FALL, id.to_i64()) {
+        if m[6].to_u64() == FALL_TRIP {
+            // He comes running, does not see the crate, and goes down over it.
+            let home = reel_home(r, m, w[11]).mul(trip_place().try_inverse() ?? sav_id())
+            let h = trip_man(t - m[2] + TRIP_AT)
+            p.at = home.mul(h.at)
+            p.look = home.transform_point3(h.look)
+            for k in 0..2u64 { p.hands[k] = home.transform_point3(h.hands[k]) }
+            p.rest = p.hands
+            p.does = RUN
+            p.gone = h.gone
+            p.fall = h.fall
+            p.fall.home = home
+            part = true
+            continue
+        }
+        if t >= m[2] { reel_stand(mut p, sav_turn(vec(m[3], reel_floor(r, m[3], m[4]) + w[11], m[4]), m[5])); p.fall = Fallen { on: true, which: m[6].to_u64(), first: m[7].to_u64(), t: t - m[2] }; part = true }
+    }
+    if !part {
+        if reel_walks(q, r, id) && bout_has(q.leaps, PLAY_REEL + r.shot, reel_nth_walker(q, r, id)) {
+            let _ = sav_went(q, mut p, PLAY_REEL + r.shot, reel_nth_walker(q, r, id), t)
+            let up = reel_floor(r, p.at.w_axis.x, p.at.w_axis.z)
+            p.at.w_axis.y = up
+            for k in 0..2u64 { p.hands[k].y += up; p.rest[k].y += up }
+            p.look.y += up
+        } else {
+            reel_stand(mut p, at)
+            let v = reel_rows(q.leaps, r, RK_AT, id.to_i64())
+            if v.len() > 1 && reel_between(v, t, false)[7] > 0.5 {
+                let g = reel_gone(v, t)
+                sav_walk(mut p, g[0], 1.0, true)
+                if g[1] > 2.1 { p.does = RUN }
+                p.still = 1.0 - smooth(0.05, 0.75, g[1])
+            }
+        }
+        let d = reel_does(q, r, id, t)
+        if d[3] >= 3.0 { p.went = Acted {} }
+        if d[3] == 3.0 { sav_sit(mut p, d[4]); if d[9] < 1.0 { p.edge = [d[9], 0.05] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
+        else if d[3] > 3.5 { p.does = d[3].to_u32(); p.seat = d[4]; if d[3] == 8.0 { p.does = STAND; p.hip = 0.53 - 0.22 * d[4] } }
+        if d[3] != 3.0 && d[8] < 0.529 { p.hip = d[8] }
+        p.arms = d[5].to_u32()
+        p.arms_in = d[6]
+        p.lean = p.lean + d[7]
+    }
+    // Looks: from one thing to the next, the eyes a little ahead of the head.
+    let v = reel_rows(q.leaps, r, RK_LOOK, id.to_i64())
+    if v.len() > 0 {
+        let i = reel_now(v, t)
+        let to = reel_seen(q, r, v[i], eye, t)
+        if i > 0 {
+            let from = reel_seen(q, r, v[i - 1], eye, t)
+            let u = smooth(0.06, 0.62, t - v[i][2])
+            p.look = from.lerp(to, u)
+            if u < 1.0 { p.sees = from.lerp(to, smooth(0.0, 0.14, t - v[i][2])) }
+        } else { p.look = to }
+    }
+    let f = reel_rows(q.leaps, r, RK_FEEL, id.to_i64())
+    if f.len() > 0 {
+        let k = reel_between(f, t, true)
+        p.smile = k[3]
+        p.laugh = k[4]
+        p.brows = k[5]
+        p.shut = k[6]
+        p.nod = k[7]
+        p.tip = k[8]
+        p.mood[FEAR.to_u64()] = k[9]
+        p.mood[GRIEF.to_u64()] = k[10]
+        p.mood[WILL.to_u64()] = k[11]
+        p.mood[RELIEF.to_u64()] = k[12]
+        p.mood[STRAIN.to_u64()] = k[13]
+        p.mood[DREAD.to_u64()] = k[14]
+        p.open = k[15]
+    }
+    let s = reel_rows(q.leaps, r, RK_SAYS, id.to_i64())
+    if s.len() > 0 {
+        let i = reel_last(s, t + 0.3)
+        if i >= 0 {
+            let k = s[i.to_u64()]
+            p.line = 5000 + k[3].to_u32()
+            p.says_at = k[2]
+            let list = line(10000 + k[3].to_u32())
+            let ends = k[2] + (if list.len() > 2 { list[list.len() - 3] + list[list.len() - 2] } else { 2.0 })
+            p.talk = k[4] * smooth(k[2] - 0.25, k[2] + 0.35, t) * (1.0 - smooth(ends, ends + 0.7, t))
+            p.tells = k[5]
+        }
+    }
+    // A hand told where to be, in their own space.
+    for side in 0..2u64 {
+        let h = reel_rows(q.leaps, r, RK_HAND, id.to_i64() * 2 + side.to_i64())
+        if h.len() == 0 { continue }
+        let k = reel_between(h, t, true)
+        let on = clamp01(k[6])
+        if on <= 0.0 { continue }
+        let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let goal = vec(k[3], k[4], k[5])
+        let own = (p.at.try_inverse() ?? p.at).transform_point3(p.rest[side])
+        let along = vec(k[9], k[10], k[11]).normalize_or_zero()
+        let thumb = if k[12] > 8.0 { vec(0.0 - g * 0.55, 0.80, 0.10) } else { vec(k[12], k[13], k[14]) }
+        let grip = grip_mix(grip_open(), grip_fist(), k[7])
+        let key = SavKey { t, p: own.lerp(goal, on), along: vec(0.0, -1.0, 0.1).lerp(along, smooth(0.0, 0.8, on)).normalize_or_zero(), thumb: vec(0.0 - g * 0.3, 0.1, 1.0).lerp(thumb, smooth(0.0, 0.8, on)).normalize_or_zero(), grip: grip_mix(grip_easy(), grip, on) }
+        sav_hand_own(mut p, side, [key], vec(g * 0.50, -0.78, -0.30), t)
+    }
+    p
+}
+
+// ---- Things ----
+
+fn reel_laid(q: Files, r: Reel, k: [f32; 16], t: f32) -> math.Mat4 {
+    let m = sav_at(k[3], k[4], k[5]).mul(math.Mat4.from_rotation_y(k[6])).mul(math.Mat4.from_rotation_x(k[7])).mul(math.Mat4.from_rotation_z(k[8])).mul(math.Mat4.from_rotation_y(k[10]))
+    if k[9] > 0.5 { reel_place(q, r, k[9].to_u32(), t).mul(m) } else { m }
+}
+fn reel_thing(q: Files, r: Reel, th: [f32; 16], t: f32) -> math.Mat4 {
+    let v = reel_rows(q.leaps, r, RK_PLACE, th[1].to_i64())
+    if v.len() == 0 { return sav_at(0.0, -20.0, 0.0) }
+    let i = reel_now(v, t)
+    if i + 1 >= v.len() || t <= v[i][2] { return reel_laid(q, r, v[i], t) }
+    if v[i][9] == v[i + 1][9] { let k = reel_between(v, t, false); k[9] = v[i][9]; return reel_laid(q, r, k, t) }
+    // From one pair of hands into another, or from the ground into them.
+    sav_between(reel_laid(q, r, v[i], t), reel_laid(q, r, v[i + 1], t), sav_ease((t - v[i][2]) / std.f32.max(v[i + 1][2] - v[i][2], 0.01)))
+}
+/// Where a row lies: x, z and the way it looks, on whatever is the ground there.
+fn reel_home(r: Reel, k: [f32; 16], up: f32) -> math.Mat4 { sav_turn(vec(k[3], reel_floor(r, k[3], k[4]) + up, k[4]), k[5]) }
+fn reel_put(q: Files, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
+    let k = (th[3] + 0.5).to_u64()
+    if k == 120 { reel_stall(mut m, at, th[5].to_u32(), th[6]); return }
+    if k == 121 { goal_shown(q, mut m, at, std.f32.max(t - th[5], 0.0)); return }
+    if k == 123 { sav_mango(mut m, at, 0.052 * th[4], th[5], 0.0, 0.3 + th[1] * 0.37); return }
+    if k == 122 { sav_cart(mut m, at, th[6], th[5].to_u32(), th[7] > 0.5); return }
+    let big = sav_size(at, th[4] * th[9], th[4] * th[10], th[4] * th[11])
+    if k == MG_CRATE && th[8] > 0.0 { sav_crate(mut m, big, (th[8] - 0.5).to_u32(), 311 + th[1].to_u32() * 40); return }
+    sav_put(mut m, if k >= 100 { RM_FIRST + k - 100 } else { k }, big, th[5], th[6], th[7])
+}
+fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
+    for th in reel_rows(q.leaps, r, RK_THING, -1) { reel_put(q, mut m, reel_thing(q, r, th, t), th, t) }
+    for k in reel_rows(q.leaps, r, RK_SPILL, -1) {
+        let home = reel_home(r, k, 0.0).mul(trip_place().try_inverse() ?? sav_id())
+        let f = std.f32.max(t - k[2], 0.0)
+        sav_put(mut m, MG_CRATE, home.mul(fall_at(q.falls, FALL_TRIP, TRIP_CRATE, f)).mul(sav_at(0.0, 0.0 - SPILL_MID, 0.0)), 0.0, 0.0, 0.3)
+        for i in 0..TRIP_MANY { sav_mango(mut m, home.mul(fall_at(q.falls, FALL_TRIP, TRIP_CRATE + 1 + i.to_u64(), f)), spill_size(i), sav_heap_ripe(i), 0.0, rand(i + 350)) }
+    }
+    // Balls by the dozen, out of a door and down its steps.
+    for k in reel_rows(q.leaps, r, RK_POUR, -1) {
+        let u = t - k[2] + k[6]
+        if u < 0.0 { continue }
+        let home = sav_turn(vec(k[3], 0.14, k[4]), k[5])
+        for i in 0..POUR_MANY {
+            let at = home.mul(fall_at(q.falls, FALL_POUR, POUR_FIRST + i.to_u64(), u)).mul(math.Mat4.from_scale(math.Vec3.splat(pour_size(i))))
+            let kind = i * 5 % 7
+            sav_put(mut m, match kind { 0 | 5 => MG_FOOTBALL, 1 | 2 => RM_FIRST + 5, 3 => RM_FIRST + 17, 4 => RM_FIRST + 19, _ => RM_FIRST + 18 }, at, 0.0, 0.0, rand(i + 60))
+        }
+    }
+    // The two goals of the pitch, where it can be seen; the net of the one takes the recorded shot.
+    if r.set == 1 {
+        let hit: f32 = 0.0
+        for b in reel_rows(q.leaps, r, RK_BALL, -1) { if b[6] > 2.5 { hit = std.f32.max(t - b[2] + b[10], 0.0) } }
+        goal_shown(q, mut m, sav_turn(vec(PITCH_X, 0.15, 74.0), 0.0), hit)
+        goal_shown(q, mut m, sav_turn(vec(PITCH_X, 0.15, 30.0), 3.14159265), 0.0)
+    }
+    let done: Vec<f32> = []
+    for b in reel_rows(q.leaps, r, RK_BALL, -1) {
+        let seen = false
+        for d in done { if d == b[1] { seen = true } }
+        if seen { continue }
+        done.push(b[1])
+        let n = reel_ball(q, r, b[1].to_u32(), t)
+        if !n.on { continue }
+        if n.flat { sav_put(mut m, RM_FIRST + 6, n.at.mul(math.Mat4.from_scale(math.Vec3.splat(BALL_R))), 0.0, 0.0, b[1]) } else { sav_put(mut m, if b[1] > 0.5 { RM_FIRST + 5 } else { MG_FOOTBALL }, n.at.mul(math.Mat4.from_scale(math.Vec3.splat(BALL_R))), 0.0, 0.0, 0.3 + b[1]) }
+    }
+}
+/// Puts what somebody holds into their hands, as `eng_prop.blood` knows how.
+fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
+    let out = f.clone()
+    for h in reel_rows(q.leaps, r, RK_HOLD, id.to_i64()) {
+        if t < h[2] || t > h[5] + h[8] { continue }
+        let list = reel_rows(q.leaps, r, RK_THING, h[3].to_i64())
+        let at = if list.len() > 0 { reel_thing(q, r, list[0], t) } else { reel_ball(q, r, 0, t).at }
+        let home = f.at.try_inverse() ?? f.at
+        let k = f.at.x_axis.truncate().length()
+        let u = ease5((t - h[2]) / h[8]) * (1.0 - ease5((t - h[5]) / h[8]))
+        let c = ease5((t - h[2] - h[8] * 0.70) / 0.24) * (1.0 - ease5((t - h[5]) / 0.20))
+        let two = (h[6] + 0.5).to_u32()
+        let on: [f32; 2] = [if two % 2 == 1 { u } else { 0.0 }, if two >= 2 { u } else { 0.0 }]
+        let p = if h[7] > 0.5 { prop_flat(h[4].to_u32()) } else { prop(h[4].to_u32()) }
+        // What one takes in the right hand can be taken in the left as well.
+        if two == 1 && p.hold[0].kind == 0 { p.hold[0] = hold_other(p.hold[1]) }
+        out = prop_held(q, out, p, home.mul(at), k, on, [c, c], [], t)
+    }
+    out
+}
+
+// ---- Cars and light ----
+
+fn reel_car(q: Files, r: Reel, c: [f32; 16], t: f32) -> CityCar {
+    let v = reel_rows(q.leaps, r, RK_DRIVE, c[1].to_i64())
+    if v.len() == 0 { return city_other(0, 1, 0.0, 0) }
+    let k = reel_between(v, t, false)
+    let g = reel_gone([v[0]], v[0][2])
+    let way: f32 = 0.0
+    if v.len() > 1 { g = reel_gone(v, t) }
+    way = g[0]
+    let o = city_other(0, c[4].to_u32(), 0.0, c[3].to_u64())
+    o.who = 60 + c[1].to_u32()
+    o.pose = CityPose { x: k[3], z: k[4], yaw: k[5], steer: k[6], pitch: k[7], roll: k[8], y: k[9], spin: way / 0.33, speed: g[1] }
+    o.head = c[5] * k[10]
+    o.tail = c[6]
+    o.side = c[10]
+    o.blink = if c[11] > 0.5 && std.f32.fract(t * 1.5) < 0.5 { 1.0 } else { 0.0 }
+    if c[7] >= 0.0 { o.paint = vec(c[7], c[8], c[9]) }
+    o
+}
+
+/// A car from a run that weight has worked out.
+fn reel_rolls(q: Files, r: Reel, c: [f32; 16], t: f32) -> CityCar {
+    let which = c[6].to_u64()
+    let u = std.f32.max(t - c[2] + c[9], 0.0)
+    let home = sav_turn(vec(c[3], 0.0, c[4]), c[5])
+    let f = home.mul(fall_at(q.falls, which, c[7].to_u64(), u)).mul(sav_at(0.0, 0.0 - CAR_MID, 0.0))
+    let from = home.mul(fall_at(q.falls, which, c[7].to_u64(), 0.0)).w_axis.truncate()
+    let way = f.z_axis.truncate()
+    let at = f.w_axis.truncate()
+    let o = city_other(0, c[11].to_u32(), 0.0, c[10].to_u64())
+    o.who = 60 + c[1].to_u32()
+    o.pose = CityPose { x: at.x, z: at.z, yaw: std.f32.atan2(way.x, way.z), spin: at.distance(vec(from.x, 0.0, from.z)) / 0.33, speed: 0.0 }
+    // Which way the front wheels are turned comes from a `drive` of the same car, if there is one.
+    let turned = reel_rows(q.leaps, r, RK_DRIVE, c[1].to_i64())
+    if turned.len() > 0 { o.pose.steer = reel_between(turned, t, false)[6] }
+    o.free = true
+    o.frame = f
+    o.head = c[12]
+    o.tail = c[13]
+    o.dents = fall_dents(q.falls, which, c[8].to_u64(), u)
+    o
+}
+/// The car with this number, to ride in: its own space, if there is one.
+fn reel_ride(q: Files, r: Reel, id: i64, t: f32) -> [math.Mat4; 1] {
+    let c = reel_rows(q.leaps, r, RK_CAR, id)
+    if c.len() > 0 { return [city_sunk(reel_car(q, r, c[0], t))] }
+    let d = reel_rows(q.leaps, r, RK_ROLLS, id)
+    if d.len() > 0 { return [city_sunk(reel_rolls(q, r, d[0], t))] }
+    [math.Mat4.from_scale(vec(0.0, 0.0, 0.0))]
+}
+
+/// The cafe on the west pavement: a striped awning, a string of bulbs under it, a board with today's soup.
+fn cafe_set(mut s: CityScene) {
+    if (s.eye.z - 91.0).abs() > 90.0 { return }
+    let lean = math.Mat4.from_rotation_z(0.26)
+    city_add(mut s, CITY_M_BOX, math.Mat4.from_translation(vec(-12.15, 2.92, 91.3)).mul(lean).mul(math.Mat4.from_scale(vec(1.95, 0.05, 8.0))), 11.0, city_ink(0.42, 0.05, 0.04), 0.0)
+    city_box(mut s, vec(-11.21, 2.56, 91.3), vec(0.03, 0.22, 8.0), 11.0, city_ink(0.42, 0.05, 0.04), 0.0)
+    for g in [-1.0f32, 1.0] { city_box(mut s, vec(-11.26, 1.42, 91.3 + g * 3.9), vec(0.04, 2.56, 0.04), 1.0, 0.0, 0.0) }
+    let on: f32 = if (91.0 - s.gone[0]).abs() < s.gone[1] { 0.0 } else { 1.0 }
+    for i in 0..9u32 {
+        let z = 87.7 + 0.9 * i.to_f32()
+        let at = vec(-11.34, 2.46 - 0.10 * std.f32.sin(3.14159 * std.f32.fract(i.to_f32() / 4.0 + 0.001)), z)
+        city_box(mut s, at, vec(0.055, 0.07, 0.055), if on > 0.5 { 14.0 } else { 0.0 }, city_ink(1.0, 0.62, 0.30), 6.0)
+        if on > 0.5 && i % 2 == 0 { city_point(mut s, at.sub(vec(0.0, 0.12, 0.0)), vec(1.0, 0.60, 0.30).scale(3.4), 6.0, 0.06) }
+    }
+    city_box(mut s, vec(-10.7, 0.62, 94.9), vec(0.52, 0.86, 0.04), 9.0, city_ink(0.05, 0.05, 0.05), 0.0)
+}
+/// The hours of the film.
+fn reel_hour(mut s: CityScene, r: Reel) {
+    s.round = 1.0
+    s.clear = [20.0, 100.0]
+    s.parked = 150.0
+    s.lens = r.opt[9]
+    s.lit_to = r.opt[2] + r.opt[7] * s.time
+    s.air = [0.0014, 40.0, 0.8, 0.5]
+    s.rain = 0.0
+    s.drops = 0.0
+    match r.hour {
+        0 => {
+            // The last sun, over the roofs.
+            s.day = true
+            s.key = vec(-0.80, 0.42, 0.46).normalize_or_zero()
+            s.key_col = vec(7.6, 4.3, 2.0)
+            s.dusk = vec(0.20, 0.27, 0.46)
+            s.glow = [0.86, 0.55, 0.36, 0.5]
+            s.cloud = [1.0, 0.2, 0.0, 0.9]
+            s.walls = [13.0, 21.0, 0.25, 0.7]
+            s.wet = 0.0
+            s.air = [0.0012, 60.0, 0.3, 0.2]
+        },
+        1 => {
+            s.dusk = vec(0.125, 0.175, 0.330)
+            s.glow = [0.46, 0.255, 0.185, 1.2]
+            s.cloud = [1.0, 0.25, 0.0, 0.97]
+            s.walls = [13.0, 21.0, 0.40, 1.1]
+            s.wet = 0.0
+        },
+        2 => {
+            s.dusk = vec(0.060, 0.115, 0.270)
+            s.glow = [0.230, 0.150, 0.130, 0.35]
+            s.cloud = [0.9, -0.6, 0.0, 0.8]
+            s.walls = [13.0, 21.0, 0.50, 1.25]
+            s.wet = 0.0
+        },
+        3 => {
+            s.clear = [142.0, 176.0]
+            s.dusk = vec(0.034, 0.059, 0.120)
+            s.glow = [0.098, 0.054, 0.032, 0.0]
+            s.cloud = [0.95, 0.25, 0.0, 0.97]
+            s.walls = [13.0, 21.0, 0.50, 1.25]
+            s.wet = 0.85
+            s.rain = 4200.0
+            s.drops = 0.5
+            s.air = [0.0036, 26.0, 1.0, 1.0]
+        },
+        4 | 5 => {
+            // No lamp anywhere: what the sky has left.
+            let k: f32 = if r.hour == 4 { 1.0 } else { 1.2 }
+            s.dusk = vec(0.045, 0.072, 0.135).scale(k)
+            s.glow = [0.040, 0.050, 0.075, 0.0]
+            s.cloud = [0.9, 0.25, 0.0, 0.9]
+            s.walls = [13.0, 21.0, 0.0, 0.0]
+            s.wet = if r.hour == 4 { 0.9 } else { 0.75 }
+            s.rain = if r.hour == 4 { 3600.0 } else { 0.0 }
+            s.drops = if r.hour == 4 { 0.5 } else { 0.0 }
+            s.lit_to = -99999.0
+            s.clear = [142.0, 176.0]
+            s.air = [0.0030, 26.0, 1.0, 0.9]
+        },
+        _ => {
+            s.day = true
+            s.key = vec(0.80, 0.26, -0.34).normalize_or_zero()
+            s.key_col = vec(4.6, 2.9, 1.75)
+            s.dusk = vec(0.24, 0.32, 0.48)
+            s.glow = [0.95, 0.68, 0.52, 0.4]
+            s.cloud = [0.9, -0.9, 0.0, 0.5]
+            s.walls = [13.0, 21.0, 0.06, 0.2]
+            s.wet = 0.45
+            s.air = [0.0020, 30.0, 0.3, 0.2]
+        },
+    }
+    if r.opt[0] >= 0.0 { s.wet = r.opt[0] }
+    if r.opt[1] >= 0.0 { s.rain = r.opt[1] }
+    if !s.day { s.key_col = vec(0.0, 0.0, 0.0) }
+}
+
+/// The whole of a moment of a film, but its people.
+fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
+    let t = t0 * r.opt[6]
+    let s = city_blank(t)
+    s.open = open * r.opt[6]
+    reel_hour(mut s, r)
+    s.clock = t
+    let v = reel_rows(q.leaps, r, RK_CAM, -1)
+    if v.len() > 0 {
+        let k = reel_between(v, t, false)
+        let eye = vec(k[3], k[4], k[5])
+        let aim = vec(k[6], k[7], k[8])
+        if k[13] > 0.5 {
+            // Led by somebody: beside them, going where they go.
+            let i = reel_now(v, t)
+            let id = v[i][13].to_u32()
+            let p = math.Vec3.ZERO
+            let wide: f32 = 0.0
+            // Their steps are not the camera's.
+            for n in 0..9u32 { let u = n.to_f32() / 4.0 - 1.0; let c = 1.0 - 0.9 * u * u; p = p.add((if id == 99 { reel_ball(q, r, 0, std.f32.max(t + 0.28 * u, 0.0)).at } else { reel_place(q, r, id, std.f32.max(t + 0.28 * u, 0.0)) }).w_axis.truncate().scale(c)); wide += c }
+            p = p.scale(1.0 / wide)
+            if id == 99 { p.y = 0.14 }
+            let ride = reel_ride(q, r, id.to_i64(), t)[0]
+            let m = if ride.x_axis.length() > 0.5 { ride } else if v[i][14] > 0.5 { let z = reel_place(q, r, id, t).z_axis; sav_turn(p, std.f32.atan2(z.x, z.z)) } else { math.Mat4.from_translation(p) }
+            eye = m.transform_point3(eye)
+            aim = m.transform_point3(aim)
+        }
+        city_look(mut s, eye, aim, k[9])
+        s.focus = if k[10] > 0.0 { k[10] } else { std.f32.max(eye.distance(aim), 0.3) }
+        if k[11] >= 0.0 { s.lens = k[11] }
+        s.tilt = k[12]
+        if r.opt[8] > 0.0 { city_shake(mut s, r.opt[8], r.shot.to_f32() * 0.37) }
+        let d = aim.sub(eye)
+        let far = std.f32.min(d.length(), 14.0)
+        s.key_at = eye.add(d.normalize_or_zero().scale(far))
+        s.key_at.y = std.f32.clamp(s.key_at.y, 0.3, 3.0)
+        s.key_wide = if r.opt[3] > 0.0 { r.opt[3] } else { std.f32.clamp(far * 1.25, 2.6, 16.0) }
+    }
+    for c in reel_rows(q.leaps, r, RK_CAR, -1) {
+        let a = reel_car(q, r, c, t)
+        if c[13] > 0.5 { reel_driver(mut s, q, r, a, c[13].to_u32(), t) }
+        if !s.day { city_car_lamps(a, mut s) }
+        s.cars.push(a)
+    }
+    // Cars whose way has been worked out by weight: `rolls`, and what they have run into.
+    for c in reel_rows(q.leaps, r, RK_ROLLS, -1) {
+        let o = reel_rolls(q, r, c, t)
+        if c[14] > 0.5 { reel_driver(mut s, q, r, o, c[14].to_u32(), t) }
+        if !s.day { city_car_lamps(o, mut s) }
+        s.cars.push(o)
+    }
+    for c in reel_rows(q.leaps, r, RK_LEANS, -1) {
+        let m = sav_turn(vec(c[3], 0.14, c[4]), c[5]).mul(fall_at(q.falls, c[6].to_u64(), c[7].to_u64(), std.f32.max(t - c[2] + c[9], 0.0))).mul(sav_at(0.0, -3.10, 0.0))
+        let on: f32 = if t < c[8] { 1.0 } else if t < c[8] + 0.5 && rand((t * 34.0).to_u32() + 3) > 0.55 { 0.8 } else { 0.0 }
+        s.felled = c[4]
+        city_add(mut s, CITY_M_LAMP, m, 0.0, city_ink(on, 0.60 * on, 0.27 * on), 0.0)
+        if on > 0.0 { city_beam(mut s, m.transform_point3(vec(2.02, 8.24, 0.0)), m.y_axis.truncate().neg(), city_amber().scale(230.0 * on), 34.0, 0.24, 0.05) }
+    }
+    for c in reel_rows(q.leaps, r, RK_SPARKS, -1) { reel_sparks(mut s, vec(c[3], c[4], c[5]), vec(c[6], c[7], c[8]), c[9].to_u32(), t - c[2], (c[2] * 10.0).to_u32()) }
+    for c in reel_rows(q.leaps, r, RK_STEAM, -1) { reel_steam(mut s, vec(c[3], c[4], c[5]), c[6], t - c[2]) }
+    let air = reel_rows(q.leaps, r, RK_AIR, -1)
+    if air.len() > 0 {
+        let k = reel_between(air, t, false)
+        s.gone = [150.0, k[3]]
+        s.walls[2] *= 1.0 - smooth(30.0, 220.0, k[3])
+        s.walls[3] *= 1.0 - smooth(30.0, 220.0, k[3])
+        s.air[0] *= 1.0 + k[4]
+        if k[5] > 0.0 { s.dusk = s.dusk.add(vec(0.5, 0.6, 0.8).scale(k[5])) }
+    }
+    for l_ in reel_rows(q.leaps, r, RK_LAMP, -1) {
+        let l = l_
+        if (t > l[2] && l[2] > 0.0) || t < l[1] { continue }
+        let on = vec(l[6], l[7], l[8])
+        if l[15] > 0.5 {
+            // One that rides along in a car.
+            let ride = reel_ride(q, r, l[15].to_i64(), t)[0]
+            let a = ride.transform_point3(vec(l[3], l[4], l[5]))
+            let d = ride.transform_vector3(vec(l[11], l[12], l[13]))
+            l[3] = a.x; l[4] = a.y; l[5] = a.z; l[11] = d.x; l[12] = d.y; l[13] = d.z
+        }
+        if l[14] < -1.5 { city_point(mut s, vec(l[3], l[4], l[5]), on, l[9], l[10]) } else { city_beam(mut s, vec(l[3], l[4], l[5]), vec(l[11], l[12], l[13]).normalize_or_zero(), on, l[9], l[10], l[14]) }
+    }
+    for l in reel_rows(q.leaps, r, RK_KEY, -1) {
+        if t > l[2] || t < l[1] { continue }
+        let at = vec(l[3], l[4], l[5])
+        s.keys.push(CityLamp { at, reach: l[10], col: vec(l[6], l[7], l[8]).scale(l[9]), size: 0.25, dir: vec(l[11], l[12], l[13]).sub(at).normalize_or_zero(), cone: l[14] })
+    }
+    match r.set {
+        6 => {},
+        1 | 2 => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 330.0, 2, true) },
+        _ => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 620.0, 2, true) },
+    }
+    s
+}
+/// Sparks from a point, thrown `go` metres a second, `u` seconds ago.
+fn reel_sparks(mut s: CityScene, hit: math.Vec3, go: math.Vec3, many: u32, u: f32, seed: u32) {
+    if u < 0.0 || u > 1.2 { return }
+    for i in 0..many {
+        let n = seed + i * 7
+        let e = u - 0.12 * rand(n + 400)
+        let life = 0.15 + 0.6 * rand(n + 401)
+        if e < 0.0 || e > life { continue }
+        let v = go.add(vec(rand(n + 402) - 0.5, rand(n + 403) - 0.35, rand(n + 404) - 0.5).scale(5.0 + go.length()))
+        let at = hit.add(v.scale((1.0 - std.f32.exp(0.0 - e * 2.0)) / 2.0)).add(vec(0.0, 0.0 - 4.9 * e * e, 0.0))
+        if at.y < 0.01 { continue }
+        city_bead(mut s, at, v.scale(std.f32.exp(0.0 - e * 2.0)).add(vec(0.0, 0.0 - 9.8 * e, 0.0)).scale(s.open), 0.0035, vec(9.0, 5.0, 1.8), 1.0 - e / life, 2.0)
+    }
+}
+/// Steam that rises from a point, `much` of it, since `u` seconds ago.
+fn reel_steam(mut s: CityScene, from: math.Vec3, much: f32, u: f32) {
+    if u <= 0.0 { return }
+    let first = std.f32.max(u - 1.7, 0.0) / 0.075
+    for j in 0..25u32 {
+        let i = first.to_u32() + j
+        let e = u - 0.075 * i.to_f32()
+        if e < 0.0 || e > 1.7 { continue }
+        let r = i * 7 + 900
+        city_puff(mut s, from.add(vec(0.5 * (rand(r) - 0.5) + 0.25 * e, 0.55 * e + 0.15 * rand(r + 1), 0.8 * (rand(r + 2) - 0.5) + 0.12 * e)), 0.14 + 0.42 * std.f32.sqrt(e), rand(r + 3) * 7.0, vec(0.62, 0.66, 0.72), 0.26 * much * smooth(0.0, 0.12, e) * (1.0 - smooth(0.5, 1.7, e)), 3.0)
+    }
+}
+/// Somebody at the wheel.
+fn reel_driver(mut s: CityScene, q: Files, r: Reel, c: CityCar, id: u32, t: f32) {
+    let b = city_sunk(c)
+    let look = b.transform_point3(vec(0.36, 1.05, 20.0))
+    let v = reel_rows(q.leaps, r, RK_LOOK, id.to_i64())
+    if v.len() > 0 { let i = reel_now(v, t); look = reel_seen(q, r, v[i], s.eye, t); if i > 0 { look = reel_seen(q, r, v[i - 1], s.eye, t).lerp(look, smooth(0.05, 0.5, t - v[i][2])) } }
+    let w = CityWho { who: 0, at: b.mul(math.Mat4.from_translation(vec(0.36, 0.505, -0.10))), sits: true, look, turned: c.pose.steer * 1.19, hands: city_at_wheel(b, c.pose.steer) }
+    for k in reel_rows(q.leaps, r, RK_SAYS, id.to_i64()) { w.line = 7000 + k[3].to_u32(); w.doing = k[2] }
+    s.who.push(w)
+}
+
+/// The hour as things and people read it: by night the lamp that throws the shadows is theirs too.
+fn reel_light(mut m: SavTake, s: CityScene, v: CityView) {
+    if s.day { return }
+    m.sun_col = vec(0.0, 0.0, 0.0)
+    let k = city_folk_light(s, v, s.key_at)
+    m.zen = k.sky.scale(0.75)
+    m.mid = k.sky.scale(0.75)
+    m.hor = k.haze.scale(0.6)
+    m.glow = m.hor
+    m.gnd = k.ground
+    if s.lamp_on {
+        m.lamp = [s.lamp.at.x, s.lamp.at.y, s.lamp.at.z, 0.06]
+        m.lamp_col = [s.lamp.col.x, s.lamp.col.y, s.lamp.col.z, 1.0]
+    } else {
+        // Several lamps read as one, where it matters.
+        m.lamp = [s.key_at.x + k.key.x * 9.0, s.key_at.y + k.key.y * 9.0, s.key_at.z + k.key.z * 9.0, 0.06]
+        m.lamp_col = [k.key_col.x * 81.0, k.key_col.y * 81.0, k.key_col.z * 81.0, 0.0]
+    }
+}
+
+// ---- Those who fill a place ----
+
+/// Those at the wheel, with the faces and the words the film gives them.
+fn reel_drivers(q: Files, r: Reel, s: CityScene, t: f32) -> Vec<Folk> {
+    let all = city_cast(r.shot, s, q)
+    let i: u64 = 0
+    for c in reel_rows(q.leaps, r, RK_CAR, -1) { if c[13] > 0.5 && i < all.len() { let f = all[i].clone(); reel_drives(q, r, c[13].to_i64(), mut f, t); all[i] = f; i += 1 } }
+    for c in reel_rows(q.leaps, r, RK_ROLLS, -1) { if c[14] > 0.5 && i < all.len() { let f = all[i].clone(); reel_drives(q, r, c[14].to_i64(), mut f, t); all[i] = f; i += 1 } }
+    all
+}
+fn reel_drives(q: Files, r: Reel, id: i64, mut f: Folk, t: f32) {
+    let a = f.act.clone()
+    blink(mut a, blinked(t, 1.3) + blinked(t, 4.4) + blinked(t, 7.1))
+    breathe(mut a, t, 0.28, 0.4)
+    let v = reel_rows(q.leaps, r, RK_FEEL, id)
+    if v.len() > 0 {
+        let k = reel_between(v, t, true)
+        for (n, m) in [(9u64, FEAR), (10u64, GRIEF), (11u64, WILL), (12u64, RELIEF), (13u64, STRAIN), (14u64, DREAD)] { if k[n] > 0.0 { feel(mut a, m, k[n]) } }
+    }
+    for k in reel_rows(q.leaps, r, RK_SAYS, id) { speak(mut a, 10000 + k[3].to_u32(), t - k[2], 1.0) }
+    for w in reel_rows(q.leaps, r, RK_WHO, id) { f.detail = w[13].to_u32() }
+    f.act = a
+}
+fn reel_crowd(q: Files, r: Reel, mut m: SavTake, t: f32) -> Vec<Folk> {
+    let all: Vec<Folk> = []
+    for c in reel_rows(q.leaps, r, RK_CROWD, -1) {
+        if (c[9] - 1.0).abs() < 0.5 { continue }
+        let n = c[7].to_u32()
+        for i in 0..n {
+            let e = (c[1] * 100.0).to_u32() + i * 17 + 5
+            let u = (i.to_f32() + 0.5 + 0.7 * (rand(e) - 0.5)) / n.to_f32()
+            let x = mix(c[3], c[5], u) + 0.35 * (rand(e + 1) - 0.5)
+            let z = mix(c[4], c[6], u) + 0.35 * (rand(e + 2) - 0.5)
+            let see = if c[12] > 0.5 { reel_place(q, r, c[12].to_u32(), t).transform_point3(vec(0.0, 1.0, 0.0)) } else if c[12] < -1.5 { vec(-32.0, 1.0, 52.0) } else { reel_ball(q, r, 0, std.f32.max(t - 0.12 - 0.2 * rand(e + 9), 0.0)).at.w_axis.truncate() }
+            let p = sav_person(WHO_CROWD + 300 + e % 997, vec(x, reel_floor(r, x, z), z), if c[8] != 0.0 { c[8] + 0.7 * (rand(e + 3) - 0.5) } else { std.f32.atan2(mix(see.x, -32.0, 0.35) - x, mix(see.z, 52.0, 0.35) - z) })
+            if c[13] < 0.5 && p.face == SON { p.face = FATHER; p.tall = 1.7 }
+            p.look = vec(see.x, std.f32.clamp(see.y, 0.6, 9.0), see.z)
+            let up = t - c[11] - 0.45 * rand(e + 4)
+            if up > 0.0 && rand(e + 5) > 0.12 {
+                p.talk = smooth(0.0, 0.30, up)
+                p.tells = 6.35 + 0.36 * std.f32.sin(up * (4.6 + 1.8 * rand(e + 8)) + rand(e + 4) * 6.0) - t
+                p.laugh = 0.9 * smooth(0.0, 0.3, up)
+                if rand(e + 6) > 0.35 { let k = std.f32.fract(up / (0.62 + 0.12 * rand(e + 7))); p.at = p.at.mul(sav_at(0.0, 0.62 * std.f32.max(k * (1.0 - k) * 1.28 - 0.02, 0.0), 0.0)) }
+            } else { p.arms = [HIPS, FREE, CLASP, FREE][(rand(e + 7) * 3.99).to_u64()] }
+            if c[10] > 0.5 {
+                // Under an umbrella: one hand round its stem.
+                p.arms = FREE
+                let k = p.tall / 1.7
+                let own = sav_at(-0.13 * k, 1.16 * k, 0.24 * k).mul(math.Mat4.from_rotation_x(-0.10 + 0.12 * (rand(e + 11) - 0.5))).mul(math.Mat4.from_rotation_z(0.12 * (rand(e + 12) - 0.5))).mul(math.Mat4.from_rotation_y(rand(e + 13) * 6.0))
+                let b = p.at.mul(own)
+                sav_put(mut m, MG_UMBRELLA, b.mul(math.Mat4.from_scale(math.Vec3.splat(0.98))), 0.0, 0.9, rand(e + 10) * 40.0)
+                let f = sav_folk(q, m, p, t)
+                let home = f.at.try_inverse() ?? f.at
+                all.push(prop_held(q, f, prop(PROP_RAIL), home.mul(p.at.mul(sav_at(-0.13 * k, 1.16 * k, 0.24 * k)).mul(math.Mat4.from_rotation_x(-0.10))), f.at.x_axis.truncate().length(), [0.0, 1.0], [1.0, 1.0], [], t))
+                continue
+            }
+            all.push(sav_folk(q, m, p, t))
+        }
+    }
+    all
+}
+/// The passers-by of a street, who walk by themselves: number `i` of a crowd row.
+fn reel_passer(q: Files, c: [f32; 16], i: u32) -> SavPerson { let _ = q; let p = sav_person(WHO_CROWD + 300 + ((c[1] * 100.0).to_u32() + i * 17 + 5) % 997, vec(0.0, 0.0, 0.0), 0.0); if c[13] < 0.5 && p.face == SON { p.face = FATHER; p.tall = 1.7 }; p }
+pub fn reel_play(q: Files, k: u64) -> Play {
+    let r = reel_nth(q.leaps, k)
+    let w = play_empty(q, PLAY_REEL + r.shot, -1.5, r.long * r.opt[6] + 2.0)
+    for h in reel_rows(q.leaps, r, RK_WHO, -1) {
+        let id = h[1].to_u32()
+        let go_ = reel_rows(q.leaps, r, RK_GO, id.to_i64())
+        if go_.len() == 0 {
+            // Whoever stands there is in the way.
+            let at = reel_place(q, r, id, 1.0).w_axis
+            w.live.round.push([at.x, at.z, 0.30])
+            continue
+        }
+        let plan: Vec<Errand> = []
+        for g in go_ { plan.push(Errand { to: vec(g[3], 0.0, g[4]), fast: g[5], wait: g[6], face: g[7], near: g[9], not_before: g[10] }) }
+        play_who(q, mut w, reel_line(q, r, h), h[3], h[4], h[5], plan)
+        w.live.folks[w.live.folks.len() - 1].since = 0.0
+    }
+    for c in reel_rows(q.leaps, r, RK_CROWD, -1) {
+        if (c[9] - 1.0).abs() > 0.5 { continue }
+        for i in 0..c[7].to_u32() {
+            let e = (c[1] * 100.0).to_u32() + i * 17 + 5
+            let up = if c[8] != 0.0 { true } else { i % 2 == 0 }
+            let d: f32 = if up { 1.0 } else { -1.0 }
+            let x = mix(c[3], c[5], rand(e))
+            let z = mix(c[4], c[6], (i.to_f32() + rand(e + 1)) / c[7])
+            let fast = 1.05 + 0.40 * rand(e + 2)
+            play_who(q, mut w, reel_passer(q, c, i), x, z, if up { 0.0 } else { 3.14159 }, [go(x + 0.6 * (rand(e + 3) - 0.5), z + d * 60.0, fast)])
+        }
+    }
+    for p in reel_rows(q.leaps, r, RK_POST, -1) { w.live.round.push([p[3], p[4], p[5]]) }
+    if r.set == 0 || r.set == 2 {
+        for i in 0..14u32 { let l = 7.0 + 21.5 * i.to_f32(); w.live.round.push([-9.05, l, 0.16]); w.live.round.push([-9.7, l + 9.5, 0.28]); w.live.round.push([-9.4, l + 4.0, 0.36]) }
+        w.live.room = [[-12.95, 12.95, -330.0, 330.0]]
+    }
+    w
+}
+
+/// Everybody, ready to be drawn.
+fn reel_people(q: Files, r: Reel, s: CityScene, mut m: SavTake, t: f32) -> Vec<Folk> {
+    let all: Vec<Folk> = []
+    reel_things(q, r, mut m, t)
+    for w in reel_rows(q.leaps, r, RK_WHO, -1) {
+        let id = w[1].to_u32()
+        let p = reel_person(q, r, w, s.eye, t)
+        let f = sav_folk(q, m, p, t)
+        f.ease = w[12]
+        all.push(reel_held(q, r, id, f, t))
+    }
+    for f in reel_crowd(q, r, mut m, t) { all.push(f.clone()) }
+    let who: u32 = 0
+    for w in reel_rows(q.leaps, r, RK_WHO, -1) { if reel_walks(q, r, w[1].to_u32()) { who += 1 } }
+    for c in reel_rows(q.leaps, r, RK_CROWD, -1) {
+        if (c[9] - 1.0).abs() > 0.5 { continue }
+        for i in 0..c[7].to_u32() {
+            let p = reel_passer(q, c, i)
+            if bout_has(q.leaps, PLAY_REEL + r.shot, who) {
+                let _ = sav_went(q, mut p, PLAY_REEL + r.shot, who, t)
+                let up = reel_floor(r, p.at.w_axis.x, p.at.w_axis.z)
+                p.at.w_axis.y = up
+                for k in 0..2u64 { p.hands[k].y += up; p.rest[k].y += up }
+                p.look.y += up
+                all.push(sav_folk(q, m, p, t))
+            }
+            who += 1
+        }
+    }
+    all
+}
+
+pub fn reel_take(lp: [f32], shot: u32, t: f32) -> Take {
+    let r = reel_of(lp, shot)
+    let m = Take {}
+    m.exposure = r.opt[5] * (match r.hour { 0 => 1.05, 1 => 1.45, 2 => 1.35, 3 => 1.25, 4 | 5 => 1.7, _ => 1.05 })
+    if r.opt[10] == 1.0 || r.opt[10] == 3.0 { m.fade = smooth(0.0, 0.9, t) }
+    if r.opt[10] >= 2.0 { m.fade = 1.0 - smooth(r.long - 1.0, r.long - 0.1, t) }
+    if r.opt[11] > 0.0 { m.card = smooth(r.opt[11], r.opt[11] + 0.8, t) }
+    m
+}
+
+// ---- The corner pitch, and house number nine ----
+
+// It lies beside the avenue, where a block would be: 24 by 40 metres of packed earth, tall houses on three sides, a brick wall towards the street with a gate, four lamps on poles.
+const PITCH_X: f32 = -32.0
+const PITCH_Z: f32 = 52.0
+const PITCH_POLE: [[f32; 2]; 4] = [[-45.2, 37.0], [-45.2, 67.0], [-18.6, 37.0], [-18.6, 67.0]]
+const PITCH_HIGH: f32 = 8.6
+/// The front of number nine is at x = -13 towards the street; its door is at z = NINE_Z.
+const NINE_Z: f32 = 29.0
+const NINE_UP: f32 = 0.62
+
+fn pitch_wall(mut s: CityScene, a: math.Vec3, b: math.Vec3, high: f32) {
+    let d = b.sub(a)
+    let l = d.length()
+    let yaw = std.f32.atan2(d.x, d.z)
+    let mid = a.lerp(b, 0.5)
+    city_add(mut s, CITY_M_BOX, city_set(vec(mid.x, 0.14 + high * 0.5, mid.z), yaw, vec(0.26, high, l)), 8.0, city_ink(0.150, 0.072, 0.050), 0.0)
+    city_add(mut s, CITY_M_BOX, city_set(vec(mid.x, 0.14 + high + 0.035, mid.z), yaw, vec(0.36, 0.07, l + 0.04)), 7.0, city_ink(0.20, 0.19, 0.17), 0.3)
+}
+fn pitch_set(mut s: CityScene, r: Reel, t: f32) {
+    let _ = t
+    s.pitch = true
+    let day = s.day
+    // The ground of the block, its pavement, the earth.
+    city_box(mut s, vec(-59.0, 0.062, 55.0), vec(101.0, 0.124, 99.0), 17.0, 0.0, 0.3)
+    city_put(mut s.roads, city_set(vec(-59.0, 0.14, 55.0), 0.0, vec(101.0, 1.0, 99.0)), 4.0, 0.0, 0.37)
+    city_put(mut s.roads, city_set(vec(PITCH_X, 0.150, PITCH_Z), 0.0, vec(31.0, 1.0, 51.0)), 7.0, 0.0, 0.2)
+    let brick = city_ink(0.150, 0.072, 0.050)
+    // Houses round it.
+    let seed: u32 = 4100
+    let z: f32 = 24.0
+    for i in 0..4u32 { let w = 13.0 + 2.0 * rand(seed + i); city_house(mut s, vec(-55.0, 0.0, z + w * 0.5), vec(14.0, 15.0 + 9.0 * rand(seed + i + 9), w - 0.03), seed + i * 11, false, 1.0); z += w }
+    let x: f32 = -47.0
+    for i in 0..2u32 { let w: f32 = 14.0; city_house(mut s, vec(x + w * 0.5, 0.0, 85.2), vec(w - 0.03, 17.0 + 8.0 * rand(seed + i + 29), 14.0), seed + 60 + i * 11, false, 1.0); x += w }
+    x = -47.0
+    for i in 0..2u32 { let w: f32 = 13.5; city_house(mut s, vec(x + w * 0.5, 0.0, 18.4), vec(w - 0.03, 14.0 + 9.0 * rand(seed + i + 39), 15.0), seed + 90 + i * 11, false, 1.0); x += w }
+    // Along the avenue: shops to the north of the gate's corner, one house south of number nine.
+    city_house(mut s, vec(-16.4, 0.0, 85.6), vec(6.8 + 0.1, 13.5, 15.0), seed + 121, true, 1.0)
+    city_house(mut s, vec(-20.0, 0.0, 98.4), vec(14.0, 18.0, 10.4), seed + 137, true, 1.0)
+    city_house(mut s, vec(-19.9, 0.0, 16.0), vec(13.8, 15.5, 19.0), seed + 149, true, 1.0)
+    // The wall, and the gate in it.
+    pitch_wall(mut s, vec(-16.6, 0.0, 33.0), vec(-16.6, 0.0, 58.0), 2.5)
+    pitch_wall(mut s, vec(-16.6, 0.0, 61.2), vec(-16.6, 0.0, 78.0), 2.5)
+    for gz in [57.9f32, 61.3] { city_box(mut s, vec(-16.6, 1.60, gz), vec(0.46, 2.92, 0.46), 8.0, brick, 0.0); city_box(mut s, vec(-16.6, 3.10, gz), vec(0.56, 0.09, 0.56), 7.0, city_ink(0.20, 0.19, 0.17), 0.4) }
+    // The gate's two wings of iron stand open towards the street.
+    for g in [-1.0f32, 1.0] { for k in 0..11u32 { city_add(mut s, CITY_M_TUBE, city_set(vec(-16.45 + 0.14 * k.to_f32(), 0.20, 59.6 + g * 1.52), 0.0, vec(0.012, 2.1 + 0.10 * std.f32.sin(k.to_f32() * 0.31), 0.012)), 1.0, 0.0, 0.0) }; for h in [0.35f32, 1.95] { city_box(mut s, vec(-15.75, h, 59.6 + g * 1.52), vec(1.5, 0.035, 0.022), 1.0, 0.0, 0.0) } }
+    // Poles with their lamps, which look down to the middle.
+    for i in 0..4u64 {
+        let p = PITCH_POLE[i]
+        let to = vec(PITCH_X, 0.2, PITCH_Z).sub(vec(p[0], PITCH_HIGH, p[1])).normalize_or_zero()
+        city_add(mut s, CITY_M_TUBE, city_set(vec(p[0], 0.12, p[1]), 0.0, vec(0.075, PITCH_HIGH + 0.2, 0.075)), 1.0, 0.0, 0.0)
+        city_add(mut s, CITY_M_TUBE, city_set(vec(p[0], 0.12, p[1]), 0.0, vec(0.13, 0.9, 0.13)), 1.0, 0.0, 0.0)
+        let lit = pitch_lit(s, r, i)
+        let yaw = std.f32.atan2(to.x, to.z)
+        let head = math.Mat4.from_translation(vec(p[0], PITCH_HIGH + 0.1, p[1])).mul(math.Mat4.from_rotation_y(yaw)).mul(math.Mat4.from_rotation_x(0.55))
+        city_add(mut s, CITY_M_BOX, head.mul(sav_at(0.0, 0.0, 0.12)).mul(math.Mat4.from_scale(vec(0.62, 0.40, 0.18))), 1.0, 0.0, 0.0)
+        city_add(mut s, CITY_M_BOX, head.mul(sav_at(0.0, 0.0, 0.22)).mul(math.Mat4.from_scale(vec(0.54, 0.32, 0.02))), if lit > 0.0 { 14.0 } else { 15.0 }, city_ink(lit, 0.90 * lit, 0.68 * lit), 30.0)
+        if lit > 0.0 { s.keys.push(CityLamp { at: vec(p[0], PITCH_HIGH + 0.05, p[1]).add(to.scale(0.3)), reach: 64.0, col: vec(1.0, 0.86, 0.62).scale((if s.day { 120.0 } else if r.hour < 2 { 900.0 } else { 1100.0 }) * lit), size: 0.22, dir: to, cone: 0.30 }) }
+    }
+    let _ = day
+    nine_set(mut s, r)
+}
+/// How far a lamp of the pitch is on: they come on one after another in the first dusk, and go with the others.
+fn pitch_lit(s: CityScene, r: Reel, i: u64) -> f32 {
+    let _ = i
+    if r.hour == 0 || r.hour > 3 { return 0.0 }
+    if s.gone[1] > 0.0 && s.gone[1] > 150.0 - PITCH_POLE[i][1] { return 0.0 }
+    1.0
+}
+/// House number nine: narrow, brick, a door up four steps, one lit window with a box of flowers under it, and another towards the pitch.
+fn nine_set(mut s: CityScene, r: Reel) {
+    let wall = city_ink(0.105, 0.052, 0.042)
+    let trim = city_ink(0.30, 0.28, 0.24)
+    let x0: f32 = -19.6
+    let x1: f32 = -13.0
+    let z0: f32 = 25.7
+    let z1: f32 = 32.6
+    let high: f32 = 9.4
+    // Behind the two windows there are rooms, so the walls are laid round them: below, above, beside.
+    let win: [f32; 4] = [30.0, 31.5, 1.45, 3.15]
+    let mz = (z0 + z1) * 0.5
+    let mx = (x0 + x1) * 0.5
+    city_box(mut s, vec(x0 + 0.14, 0.14 + high * 0.5, mz), vec(0.28, high, z1 - z0), 8.0, wall, 0.0)
+    city_box(mut s, vec(mx, 0.14 + high * 0.5, z0 + 0.14), vec(x1 - x0, high, 0.28), 8.0, wall, 0.0)
+    // The side towards the pitch: a window upstairs, x from -17.6 to -16.2.
+    nine_holed(mut s, true, z1 - 0.14, x0, x1, [-18.6, -17.2, 4.9, 6.5], high, wall)
+    // The front: the door, and the window beside it.
+    nine_front(mut s, x1 - 0.14, z0, z1, win, high, wall)
+    city_box(mut s, vec(mx, 0.14 + high + 0.10, mz), vec(x1 - x0 + 0.5, 0.20, z1 - z0 + 0.4), 7.0, trim, 0.4)
+    for i in 0..3u32 { let h = 0.55 - 0.18 * i.to_f32(); city_box(mut s, vec(mx, 0.14 + high + 0.30 + 0.30 * i.to_f32(), mz), vec((x1 - x0) * (0.96 - 0.2 * i.to_f32()), h, (z1 - z0) * (0.96 - 0.2 * i.to_f32())), 7.0, city_ink(0.06, 0.05, 0.05), 0.4) }
+    city_box(mut s, vec(-18.4, 0.14 + high + 1.2, 27.0), vec(0.8, 1.7, 0.6), 8.0, wall, 0.0)
+    // Rooms: a floor and light walls, lit by a lamp of their own.
+    let warm: f32 = if r.hour == 0 || r.hour == 6 { 0.3 } else { 1.0 }
+    city_box(mut s, vec(mx, 0.14 + NINE_UP - 0.05, mz), vec(x1 - x0 - 0.5, 0.10, z1 - z0 - 0.5), 9.0, city_ink(0.13, 0.075, 0.040), 0.2)
+    city_box(mut s, vec(mx, 4.10, mz), vec(x1 - x0 - 0.5, 0.16, z1 - z0 - 0.5), 7.0, city_ink(0.42, 0.38, 0.31), 0.2)
+    city_box(mut s, vec(x0 + 0.32, 2.3, mz), vec(0.04, 3.4, z1 - z0 - 0.5), 7.0, city_ink(0.42, 0.33, 0.20), 0.2)
+    city_box(mut s, vec(mx, 5.8, z0 + 0.9), vec(x1 - x0 - 0.5, 3.2, 0.05), 7.0, city_ink(0.46, 0.36, 0.22), 0.2)
+    city_box(mut s, vec(mx, 2.3, z0 + 0.32), vec(x1 - x0 - 0.5, 3.4, 0.04), 7.0, city_ink(0.42, 0.33, 0.20), 0.2)
+    city_box(mut s, vec(mx, 2.3, z1 - 0.31), vec(x1 - x0 - 0.5, 3.4, 0.04), 7.0, city_ink(0.42, 0.33, 0.20), 0.2)
+    city_point(mut s, vec(-15.6, 3.1, 30.4), vec(1.0, 0.60, 0.28).scale(22.0 * warm), 8.0, 0.16)
+    city_point(mut s, vec(-17.9, 6.6, 30.6), vec(1.0, 0.60, 0.28).scale(26.0 * warm), 9.0, 0.16)
+    // A lamp beside the door; and under the stairs, a cupboard, dark inside.
+    if r.hour == 2 || r.hour == 5 { city_box(mut s, vec(-12.90, 2.98, 29.92), vec(0.14, 0.22, 0.12), 14.0, city_ink(1.0, 0.66, 0.34), 6.0); city_point(mut s, vec(-12.70, 2.95, 29.95), vec(1.0, 0.62, 0.32).scale(9.0), 9.0, 0.10) }
+    city_box(mut s, vec(-15.60, 1.48, 26.10), vec(0.80, 1.40, 0.02), 0.0, city_ink(0.004, 0.003, 0.003), 0.0)
+    for g in [-1.0f32, 1.0] { city_box(mut s, vec(-15.60 + g * 0.43, 1.50, 26.11), vec(0.07, 1.48, 0.06), 0.0, trim, 0.0) }
+    city_box(mut s, vec(-15.60, 2.22, 26.11), vec(0.94, 0.07, 0.06), 0.0, trim, 0.0)
+    city_add(mut s, CITY_M_BALL, city_set(vec(-15.6, 3.1, 29.9), 0.0, vec(0.11, 0.11, 0.11)), 14.0, city_ink(warm, 0.70 * warm, 0.40 * warm), 6.0)
+}
+fn nine_bit(mut s: CityScene, along: bool, at: f32, u0: f32, u1: f32, y0: f32, y1: f32, thick: f32, off: f32, made: f32, ink: f32) {
+    let u = (u0 + u1) * 0.5
+    let y = 0.14 + (y0 + y1) * 0.5
+    if along { city_box(mut s, vec(u, y, at + off), vec(u1 - u0, y1 - y0, thick), made, ink, 0.0) } else { city_box(mut s, vec(at + off, y, u), vec(thick, y1 - y0, u1 - u0), made, ink, 0.0) }
+}
+/// A wall along x with a hole in it (from, to, bottom, top), with sill, frame and cross bars.
+fn nine_holed(mut s: CityScene, along: bool, at: f32, a: f32, b: f32, h: [f32; 4], high: f32, wall: f32) {
+    let trim = city_ink(0.30, 0.28, 0.24)
+    nine_bit(mut s, along, at, a, h[0], 0.0, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, along, at, h[1], b, 0.0, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, along, at, h[0], h[1], 0.0, h[2], 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, along, at, h[0], h[1], h[3], high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, along, at, h[0] - 0.08, h[1] + 0.08, h[2] - 0.08, h[2], 0.44, 0.0, 7.0, trim)
+    nine_bit(mut s, along, at, h[0] - 0.06, h[1] + 0.06, h[3], h[3] + 0.16, 0.34, 0.0, 7.0, trim)
+    let mid = (h[0] + h[1]) * 0.5
+    nine_bit(mut s, along, at, mid - 0.022, mid + 0.022, h[2], h[3], 0.05, 0.0, 0.0, trim)
+    nine_bit(mut s, along, at, h[0], h[1], mix(h[2], h[3], 0.66) - 0.018, mix(h[2], h[3], 0.66) + 0.018, 0.05, 0.0, 0.0, trim)
+    for u in [h[0] + 0.03, h[1] - 0.03] { nine_bit(mut s, along, at, u - 0.03, u + 0.03, h[2], h[3], 0.07, 0.0, 0.0, trim) }
+}
+fn nine_front(mut s: CityScene, at: f32, z0: f32, z1: f32, h: [f32; 4], high: f32, wall: f32) {
+    let trim = city_ink(0.30, 0.28, 0.24)
+    let d0 = NINE_Z - 0.50
+    let d1 = NINE_Z + 0.50
+    let up = NINE_UP
+    let top = NINE_UP + 2.12
+    nine_bit(mut s, false, at, z0, d0, 0.0, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, d0, d1, 0.0, up, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, d0, d1, top, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, d1, h[0], 0.0, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, h[1], z1, 0.0, high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, h[0], h[1], 0.0, h[2], 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, h[0], h[1], h[3], high, 0.28, 0.0, 8.0, wall)
+    nine_bit(mut s, false, at, h[0] - 0.08, h[1] + 0.08, h[2] - 0.08, h[2], 0.44, 0.0, 7.0, trim)
+    nine_bit(mut s, false, at, h[0] - 0.06, h[1] + 0.06, h[3], h[3] + 0.16, 0.34, 0.0, 7.0, trim)
+    let mid = (h[0] + h[1]) * 0.5
+    nine_bit(mut s, false, at, mid - 0.022, mid + 0.022, h[2], h[3], 0.05, 0.0, 0.0, trim)
+    nine_bit(mut s, false, at, h[0], h[1], mix(h[2], h[3], 0.66) - 0.018, mix(h[2], h[3], 0.66) + 0.018, 0.05, 0.0, 0.0, trim)
+    for u in [h[0] + 0.03, h[1] - 0.03] { nine_bit(mut s, false, at, u - 0.03, u + 0.03, h[2], h[3], 0.07, 0.0, 0.0, trim) }
+    // The door's frame, its lintel, four steps, a rail, the number.
+    for u in [d0 - 0.05, d1 + 0.05] { nine_bit(mut s, false, at, u - 0.06, u + 0.06, up, top + 0.10, 0.34, 0.02, 0.0, trim) }
+    nine_bit(mut s, false, at, d0 - 0.16, d1 + 0.16, top, top + 0.16, 0.42, 0.04, 7.0, trim)
+    for i in 0..4u32 { let k = i.to_f32(); city_box(mut s, vec(at + 0.14 + (if i == 0 { 0.62 } else { 0.96 + 0.28 * k }), 0.14 + (up - 0.155 * k) * 0.5, NINE_Z), vec(0.28 + (if i == 0 { 0.68 } else { 0.0 }), up - 0.155 * k, 1.5), 7.0, city_ink(0.24, 0.23, 0.21), 0.3 + 0.1 * k) }
+    for g in [-1.0f32, 1.0] {
+        let zz = NINE_Z + g * 0.72
+        for q in [(0.30f32, up), (1.80f32, 0.155f32)] { city_add(mut s, CITY_M_TUBE, city_set(vec(at + 0.14 + q.0, 0.14 + q.1, zz), 0.0, vec(0.016, 0.90, 0.016)), 1.0, 0.0, 0.0) }
+        let a = vec(at + 0.44, 0.14 + up + 0.90, zz)
+        let b = vec(at + 1.94, 0.14 + 0.155 + 0.90, zz)
+        city_add(mut s, CITY_M_TUBE, math.Mat4.from_translation(a).mul(math.Mat4.from_rotation_z(0.0 - 1.5708 - std.f32.atan2(a.y - b.y, b.x - a.x))).mul(math.Mat4.from_scale(vec(0.020, a.distance(b), 0.020))), 1.0, 0.0, 0.0)
+    }
+    // The nine, in brass, beside the door.
+    let ring = vec(at + 0.155, 0.14 + 2.30, d1 + 0.30)
+    for i in 0..18u32 { let a = TAU * i.to_f32() / 18.0; city_box(mut s, ring.add(vec(0.0, 0.045 * std.f32.sin(a), 0.036 * std.f32.cos(a))), vec(0.012, 0.018, 0.018), 2.0, 0.0, 0.0) }
+    for i in 0..8u32 { let a = i.to_f32() / 7.0; city_box(mut s, ring.add(vec(0.0, 0.0 - 0.115 * a, -0.036 + 0.030 * a * a)), vec(0.012, 0.020, 0.018), 2.0, 0.0, 0.0) }
+}
+
+/// What only films need, in the savannah's way of making things.
+fn reel_make() needs { Gl } {
+    sav_make_cart()
+    sav_make_life()
+    umbrella_make()
+    // 0 a tin funnel, its mouth towards +y, the hand's place at nought.
+    let k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.016, -0.13), (0.018, -0.13), (0.021, -0.02), (0.030, 0.05), (0.085, 0.24), (0.094, 0.262), (0.098, 0.262), (0.098, 0.258), (0.088, 0.236), (0.026, 0.05), (0.016, -0.13)], 36, SM_TIN, 0.5)
+    sav_keep(RM_FIRST + 0, k)
+    // 1 a printed notice: paper, a few lines.
+    k = sav_kit()
+    sav_box(mut k, sav_id(), vec(0.21, 0.295, 0.0012), 0.0, SM_PAINT, SC_CREAM)
+    sav_box(mut k, sav_at(0.0, 0.20, 0.0016), vec(0.150, 0.030, 0.0006), 0.0, SM_PAINT, SC_RED)
+    for i in 0..7u32 { let w = 0.150 - 0.05 * rand(i + 5); sav_box(mut k, sav_at(w - 0.150, 0.115 - 0.050 * i.to_f32(), 0.0016), vec(w, 0.006, 0.0005), 0.0, SM_PAINT, SC_NAVY) }
+    sav_keep(RM_FIRST + 1, k)
+    // 2 a mug, as in the test set.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.002), (0.030, 0.001), (0.0365, 0.004), (0.0400, 0.012), (0.0410, 0.030), (0.0412, 0.090), (0.0406, 0.0935), (0.0392, 0.0945), (0.0378, 0.0930), (0.0374, 0.088), (0.0372, 0.020), (0.030, 0.010), (0.0, 0.009)], 40, SM_GLOSS, SC_CREAM)
+    sav_tube(mut k, [vec(-0.039, 0.080, 0.0), vec(-0.057, 0.084, 0.0), vec(-0.0695, 0.076, 0.0), vec(-0.0720, 0.058, 0.0), vec(-0.0720, 0.040, 0.0), vec(-0.0665, 0.024, 0.0), vec(-0.052, 0.017, 0.0), vec(-0.039, 0.018, 0.0)], [0.0058, 0.0055, 0.0052, 0.0052, 0.0052, 0.0052, 0.0055, 0.0058], 12, SM_GLOSS, SC_CREAM, SC_CREAM)
+    sav_lathe(mut k, sav_id(), [(0.0, 0.080), (0.0375, 0.080)], 30, SM_LACQUER, SC_BROWN)
+    sav_keep(RM_FIRST + 2, k)
+    // 3 a telephone.
+    k = sav_kit()
+    sav_box(mut k, sav_id(), PHONE_HALF, 0.0035, SM_GLOSS, SC_NAVY)
+    sav_box(mut k, sav_at(0.0, 0.0, 0.0 - PHONE_HALF.z), vec(PHONE_HALF.x - 0.0025, PHONE_HALF.y - 0.0025, 0.0004), 0.0, SM_LAMP, 0.35)
+    sav_keep(RM_FIRST + 3, k)
+    // 4 a torch.
+    k = sav_kit()
+    sav_lathe(mut k, math.Mat4.from_rotation_x(1.5708), [(0.0, -0.09), (0.016, -0.09), (0.017, 0.05), (0.024, 0.075), (0.025, 0.10), (0.022, 0.10)], 24, SM_STEELY, 0.3)
+    sav_lathe(mut k, math.Mat4.from_rotation_x(1.5708), [(0.0, 0.096), (0.022, 0.096)], 24, SM_LAMP, 1.0)
+    sav_keep(RM_FIRST + 4, k)
+    // 5 an old ball: brown leather in long panels, laced.
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), 0, 34, SM_LEATHER, 1.0)
+    for i in 0..3u32 { let ring: Vec<math.Vec3> = []; let thin: Vec<f32> = []; for n in 0..41u32 { let a = n.to_f32() * TAU / 40.0; let p = vec(std.f32.cos(a), std.f32.sin(a), 0.0).scale(1.002); ring.push(math.Mat3.from_rotation_y(i.to_f32() * 1.0472).mul_vec3(p)); thin.push(0.016) }; sav_tube(mut k, ring, thin, 6, SM_LEATHER, 1.0, 1.0) }
+    for i in 0..5u32 { sav_bar(mut k, vec(-0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), vec(0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), 0.018, 6, SM_WEAR, SC_CREAM) }
+    sav_keep(RM_FIRST + 5, k)
+    // 6 a ball without its air: a dish that has fallen in on itself.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, -0.02), (0.75, 0.0), (1.10, 0.10), (1.22, 0.24), (1.16, 0.38), (0.92, 0.44), (0.62, 0.34), (0.34, 0.20), (0.0, 0.16)], 40, SM_FOOTBALL, 0.0)
+    sav_keep(RM_FIRST + 6, k)
+    // 7 the city coat, on its hook: shoulders, a body that falls in folds, two sleeves.
+    k = sav_kit()
+    kit_rings(mut k, sav_at(0.0, 0.0, 0.0), [[0.03, 0.03, 0.02, 0.0], [0.13, 0.05, 0.04, -0.05], [0.20, 0.07, 0.05, -0.11], [0.21, 0.085, 0.05, -0.30], [0.195, 0.08, 0.05, -0.55], [0.225, 0.10, 0.06, -0.85], [0.245, 0.12, 0.06, -1.10]], 8, SM_WEAR, SC_NAVY)
+    for g in [-1.0f32, 1.0] { sav_tube(mut k, [vec(g * 0.19, -0.10, 0.0), vec(g * 0.25, -0.20, 0.0), vec(g * 0.27, -0.42, 0.02), vec(g * 0.265, -0.68, 0.05)], [0.055, 0.062, 0.058, 0.054], 14, SM_WEAR, SC_NAVY, SC_NAVY) }
+    sav_keep(RM_FIRST + 7, k)
+    // 8 a wooden box to stand on.
+    k = sav_kit()
+    for i in 0..5u32 { sav_box(mut k, sav_at(0.0, 0.34, -0.20 + 0.10 * i.to_f32()), vec(0.36, 0.011, 0.046), 0.003, SM_WOOD, 0.4 + 0.07 * i.to_f32()) }
+    for g in [-1.0f32, 1.0] { for i in 0..3u32 { sav_box(mut k, sav_at(0.0, 0.055 + 0.11 * i.to_f32(), g * 0.225), vec(0.35, 0.047, 0.010), 0.003, SM_WOOD, 0.6 + 0.1 * i.to_f32()); sav_box(mut k, sav_at(g * 0.345, 0.055 + 0.11 * i.to_f32(), 0.0), vec(0.010, 0.047, 0.215), 0.003, SM_WOOD, 0.3 + 0.1 * i.to_f32()) } }
+    sav_keep(RM_FIRST + 8, k)
+    // 9 a mango crate one can sit on: strong slats, a board on top. Its top is at nought, 0.52 above the ground when it stands on end.
+    k = sav_kit()
+    for g in [-1.0f32, 1.0] { for i in 0..4u32 { sav_box(mut k, sav_at(0.0, -0.065 - 0.130 * i.to_f32(), g * 0.170), vec(0.185, 0.050, 0.008), 0.003, SM_WOOD, 0.5 + 0.1 * i.to_f32()); sav_box(mut k, sav_at(g * 0.185, -0.065 - 0.130 * i.to_f32(), 0.0), vec(0.008, 0.050, 0.170), 0.003, SM_WOOD, 0.4 + 0.1 * i.to_f32()) } }
+    for x in [-1.0f32, 1.0] { for z in [-1.0f32, 1.0] { sav_box(mut k, sav_at(x * 0.168, -0.26, z * 0.153), vec(0.013, 0.255, 0.013), 0.003, SM_WOOD, 0.9) } }
+    sav_box(mut k, sav_at(0.0, -0.009, 0.0), vec(0.192, 0.009, 0.180), 0.003, SM_WOOD, 0.7)
+    sav_keep(RM_FIRST + 9, k)
+    // 10 a cafe's round table; 11 flowers in a window box; 12 a roll of paper; 13 a door leaf that turns about its edge at nought; 14 a cupboard's door; 15 a chair.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, 0.0), (0.21, 0.0), (0.215, 0.015), (0.06, 0.045), (0.028, 0.08), (0.026, 0.70), (0.08, 0.725), (0.0, 0.725)], 32, SM_STEELY, 0.4)
+    sav_lathe(mut k, sav_id(), [(0.0, 0.726), (0.32, 0.726), (0.325, 0.732), (0.325, 0.746), (0.32, 0.750), (0.0, 0.750)], 48, SM_GLOSS, SC_CREAM)
+    sav_keep(RM_FIRST + 10, k)
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, -0.09, 0.0), vec(0.62, 0.09, 0.10), 0.006, SM_PAINT, SC_GREEN)
+    for i in 0..70u32 { let x = -0.56 + 1.12 * rand(i * 5 + 1); let z = 0.16 * (rand(i * 5 + 2) - 0.5); let h = 0.05 + 0.15 * rand(i * 5 + 3); let l = vec(x + 0.10 * (rand(i * 5 + 4) - 0.5), h, z * 1.6 + 0.04); sav_bar(mut k, vec(x, -0.01, z), l, 0.0028, 4, SM_GREEN, 0.5); if i % 2 == 0 { sav_ball(mut k, math.Mat4.from_translation(l).mul(math.Mat4.from_scale(vec(0.026, 0.017, 0.026))), 0, 7, SM_FLOWER, if i % 6 == 0 { SC_WHITE } else { SC_RED }) } else { sav_ball(mut k, math.Mat4.from_translation(l).mul(math.Mat4.from_rotation_z(rand(i) * 3.0)).mul(math.Mat4.from_scale(vec(0.036, 0.006, 0.020))), 0, 6, SM_GREEN, 0.4) } }
+    sav_keep(RM_FIRST + 11, k)
+    k = sav_kit()
+    sav_lathe(mut k, math.Mat4.from_rotation_z(1.5708), [(0.0, -0.22), (0.022, -0.22), (0.024, 0.0), (0.022, 0.22), (0.0, 0.22)], 22, SM_PAINT, SC_CREAM)
+    sav_keep(RM_FIRST + 12, k)
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, 1.05, 0.49), vec(0.022, 1.05, 0.49), 0.003, SM_GLOSS, SC_TEAL)
+    for y in [0.42f32, 1.50] { for z in [0.27f32, 0.71] { sav_box(mut k, sav_at(0.0, y, z), vec(0.027, if y < 1.0 { 0.28 } else { 0.42 }, 0.15), 0.006, SM_GLOSS, SC_TEAL) } }
+    for g in [-1.0f32, 1.0] { sav_ball(mut k, sav_at(g * 0.060, 1.00, 0.90).mul(math.Mat4.from_scale(vec(0.026, 0.026, 0.026))), 0, 14, SM_STEELY, 0.6); sav_bar(mut k, vec(0.0, 1.00, 0.90), vec(g * 0.05, 1.00, 0.90), 0.010, 8, SM_STEELY, 0.6) }
+    sav_keep(RM_FIRST + 13, k)
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, 0.70, 0.40), vec(0.016, 0.70, 0.40), 0.003, SM_PAINT, SC_CREAM)
+    sav_ball(mut k, sav_at(0.04, 0.72, 0.74).mul(math.Mat4.from_scale(vec(0.018, 0.018, 0.018))), 0, 12, SM_STEELY, 0.6)
+    sav_keep(RM_FIRST + 14, k)
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, -0.016, -0.21), vec(0.21, 0.016, 0.21), 0.008, SM_WOOD, 0.5)
+    for x in [-0.18f32, 0.18] { sav_bar(mut k, vec(x, -0.03, -0.03), vec(x * 1.08, -0.455, 0.0), 0.014, 10, SM_WOOD, 0.4); sav_bar(mut k, vec(x * 1.02, 0.42, -0.45), vec(x, 0.0, -0.40), 0.014, 10, SM_WOOD, 0.4); sav_bar(mut k, vec(x, 0.0, -0.40), vec(x * 1.08, -0.455, -0.44), 0.014, 10, SM_WOOD, 0.4) }
+    for y in [0.16f32, 0.28, 0.40] { sav_box(mut k, sav_at(0.0, y, -0.425 - 0.03 * y), vec(0.185, 0.026, 0.008), 0.004, SM_WOOD, 0.6) }
+    sav_keep(RM_FIRST + 15, k)
+    // 16 a typewriter: its keys at the front, the roller behind, a sheet in it. Nought is the table under its middle, the front towards -z.
+    k = sav_kit()
+    sav_box(mut k, sav_at(0.0, 0.035, 0.02), vec(0.155, 0.032, 0.150), 0.012, SM_LACQUER, SC_TEAL)
+    sav_box(mut k, sav_at(0.0, 0.085, 0.085), vec(0.150, 0.030, 0.075), 0.014, SM_LACQUER, SC_TEAL)
+    sav_bar(mut k, vec(-0.19, 0.135, 0.10), vec(0.19, 0.135, 0.10), 0.019, 20, SM_RUBBER, 0.2)
+    for g in [-1.0f32, 1.0] { sav_bar(mut k, vec(g * 0.19, 0.135, 0.10), vec(g * 0.215, 0.135, 0.10), 0.016, 16, SM_STEELY, 0.6) }
+    for row in 0..4u32 { for i in 0..11u32 { let x = -0.120 + 0.0225 * i.to_f32() + 0.006 * row.to_f32(); let y = 0.072 + 0.010 * row.to_f32(); let z = -0.115 + 0.0225 * row.to_f32(); sav_bar(mut k, vec(x, y - 0.012, z), vec(x, y, z), 0.0082, 12, SM_GLOSS, SC_CREAM) } }
+    sav_box(mut k, sav_at(0.0, 0.080, -0.128), vec(0.075, 0.004, 0.007), 0.002, SM_GLOSS, SC_CREAM)
+    sav_box(mut k, sav_at(0.0, 0.235, 0.125).mul(math.Mat4.from_rotation_x(0.16)), vec(0.105, 0.110, 0.0006), 0.0, SM_GLOSS, SC_WHITE)
+    sav_keep(RM_FIRST + 16, k)
+    // 17 a striped beach ball, 18 a red rubber one, 19 a small yellow one.
+    k = sav_kit()
+    for i in 0..6u32 { let ring: Vec<(f32, f32)> = []; for n in 0..7u32 { let a = -1.5707 + 3.14159 * (i.to_f32() + n.to_f32() / 6.0) / 6.0; ring.push((std.f32.cos(a), std.f32.sin(a))) }; sav_lathe(mut k, sav_id(), ring, 34, SM_GLOSS, [SC_BLUE, SC_WHITE, SC_RED, SC_WHITE, SC_YELLOW, SC_WHITE][i.to_u64()]) }
+    sav_keep(RM_FIRST + 17, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), 0, 30, SM_GLOSS, SC_RED)
+    sav_keep(RM_FIRST + 18, k)
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), 0, 20, SM_GLOSS, SC_YELLOW)
+    sav_keep(RM_FIRST + 19, k)
+}
+
+// ---- Lamps that throw shadows ----
+
+const REEL_ON: u64 = 41
+/// Which lamp throws the shadows of this exposure. Of a picture made of many, each lamp has its share, that much stronger; what is left over shines without shadows.
+fn reel_lamp(mut s: CityScene, x: Expose) {
+    let n = s.keys.len()
+    if n == 0 || s.day { for k in s.keys { s.lamps.push(k.clone()) }; return }
+    let order: Vec<u64> = []
+    let left: Vec<bool> = Vec.filled(n, true)
+    for _ in 0..n {
+        let best: f32 = -1.0
+        let which: u64 = 0
+        for i in 0..n { if left[i] {
+            let l = s.keys[i]
+            let d = s.key_at.sub(l.at)
+            let r2 = d.dot(d)
+            let w = std.f32.max(1.0 - r2 / (l.reach * l.reach), 0.0)
+            let e = (l.col.x + l.col.y + l.col.z) * w * w / (r2 + 0.06) * (if l.cone > -1.5 { smooth(l.cone, mix(l.cone, 1.0, 0.55), d.normalize_or_zero().dot(l.dir)) } else { 1.0 })
+            if e > best { best = e; which = i }
+        } }
+        left[which] = false
+        if best > 0.0005 { order.push(which) } else { s.lamps.push(s.keys[which].clone()) }
+    }
+    if order.len() == 0 { return }
+    let many = order.len()
+    if many > 4 { many = 4 }
+    if many > x.subs.to_u64() { many = x.subs.to_u64() }
+    for i in many..order.len() { s.lamps.push(s.keys[order[i]].clone()) }
+    let mine = x.sub.to_u64() % many
+    let times: f32 = 0.0
+    for i in 0..x.subs.to_u64() { if i % many == mine { times += 1.0 } }
+    s.lamp = s.keys[order[mine]].clone()
+    s.lamp.col = s.lamp.col.scale(x.subs.to_f32() / times)
+    // The lamp is a disc: every exposure sees by another point of it.
+    let a = x.sub.to_f32() * 2.399963
+    let q = s.lamp.size * std.f32.sqrt((x.sub.to_f32() + 0.5) / x.subs.to_f32())
+    let side = s.lamp.dir.cross(vec(0.0, 1.0, 0.03)).normalize_or_zero()
+    s.lamp.at = s.lamp.at.add(side.scale(q * std.f32.cos(a))).add(side.cross(s.lamp.dir).scale(q * std.f32.sin(a)))
+    s.lamp_on = true
+}
+/// The picture the lamp takes of the place that matters.
+fn reel_from_lamp(s: CityScene) -> math.Mat4 {
+    let d = s.key_at.sub(s.lamp.at)
+    let l = std.f32.max(d.length(), 0.3)
+    let near = std.f32.clamp(l - s.key_wide * 1.7, 0.25, 60.0)
+    let half = std.f32.clamp(std.f32.atan2(s.key_wide, l), 0.10, 1.05)
+    math.Mat4.perspective_rh_no(2.0 * half, 1.0, near, l + s.key_wide * 3.0).mul(math.Mat4.look_to_rh(s.lamp.at, d.normalize_or_zero(), if d.normalize_or_zero().y.abs() > 0.97 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }))
+}
+fn reel_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
+    let was = CityScene { lamp_on: false, ..s.clone() }
+    let l = city_folk_light(was, v, at)
+    let d = s.lamp.at.sub(at)
+    let r2 = d.dot(d)
+    let w = std.f32.max(1.0 - r2 / (s.lamp.reach * s.lamp.reach), 0.0)
+    let e = d.normalize_or_zero()
+    let c = s.lamp.col.scale(w * w / (r2 + 0.06) * (if s.lamp.cone > -1.5 { smooth(s.lamp.cone, mix(s.lamp.cone, 1.0, 0.55), 0.0 - e.dot(s.lamp.dir)) } else { 1.0 }))
+    if c.x + c.y + c.z < 0.02 { return l }
+    // The lamp leads; what the others bring comes from the side they are on, softer.
+    let z = std.f32.sqrt(r2)
+    let near = std.f32.clamp(z - s.key_wide * 1.7, 0.25, 60.0)
+    let far = z + s.key_wide * 3.0
+    let deep = z * z * (far - near) / (near * far)
+    let more = if l.key_col.x + l.key_col.y > l.rim_col.x + l.rim_col.y { l.key_col } else { l.rim_col }
+    let from = if l.key_col.x + l.key_col.y > l.rim_col.x + l.rim_col.y { l.key } else { l.rim }
+    FolkLight { key: e, key_col: c, rim: from, rim_col: more.scale(0.8), sky: l.sky.add(c.scale(0.030)), haze: l.haze.add(c.scale(0.045)), ground: l.ground.add(c.scale(0.075)), fill: 1.0, kind: 0.12, shade: CITY_R_FAR + DEPTH, shade_m: v.light, shade_deep: deep, shade_gap: 0.05, ..l }
+}

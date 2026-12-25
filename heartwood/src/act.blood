@@ -66,6 +66,8 @@ pub struct Act {
     /// Wears the ninja's hood: only the eyes show.
     hood: bool = false
     who: u64 = 0
+    /// How many years are laid on the face: lines and grey hair, 0 to 1.
+    old: f32 = 0.0
     face: [f32; 64] = [0.0; 64]
     yaw: f32 = 0.0
     pitch: f32 = 0.0

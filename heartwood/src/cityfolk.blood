@@ -24,6 +24,7 @@ fn city_tap(t: f32, at: f32) -> f32 { smooth(at, at + 0.09, t) - smooth(at + 0.1
 
 /// What the driver goes through, shot by shot. `t` is story time in the shot.
 fn city_driver_act(shot: u32, t: f32, mut a: Act) {
+    if shot >= 1000 { return }
     match shot {
         302 => { feel(mut a, HEED, 0.8); blink(mut a, blinked(t, 1.6) + blinked(t, 4.4)) },
         303 => {
@@ -158,6 +159,7 @@ fn city_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
     let to = v.eye.sub(at).normalize_or_zero()
     let front = s.key.scale(s.key_col.x + s.key_col.y + s.key_col.z)
     let front_col = s.key_col
+    if s.lamp_on { return reel_folk_light(s, v, at) }
     let behind = vec(0.0, 0.0, 0.0)
     let behind_col = vec(0.0, 0.0, 0.0)
     if s.key.dot(to) < -0.35 { behind = front; behind_col = front_col; front = vec(0.0, 0.0, 0.0); front_col = vec(0.0, 0.0, 0.0) }

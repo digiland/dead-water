@@ -3,7 +3,7 @@ const fs = require('fs'), d = __dirname + '/../web/', which = +(process.argv[2] 
 (async () => {
   const mod = await WebAssembly.compile(fs.readFileSync(d + 'wood.wasm')), env = {}; for (const i of WebAssembly.Module.imports(mod)) env[i.name] = () => {};
   const ex = (await WebAssembly.instantiate(mod, { env })).exports; ex.__wasm_call_ctors?.(); const f = (p, n) => new Float32Array(ex.memory.buffer, p >>> 0, n);
-  const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = fs.readFileSync(d + n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
+  const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = require(__dirname + "/../cast/files.js")(n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
   const names = ['runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin'], files = names.map(file), leaps = files[4], live = room(4e6), keys = room(16);
   const was = Float32Array.from(f(...leaps)), E = was[3], open = () => { f(...leaps).set(was); f(...live).fill(0); return ex.wood_live_open(which, ...files.flat(), ...live); };
   const step = (...k) => { f(...keys).set([...k, ...Array(16 - k.length).fill(0)]); return ex.wood_live_step(...keys, ...leaps, ...live); };

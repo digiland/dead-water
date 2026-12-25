@@ -1,0 +1,56 @@
+# Films written as text
+
+A film is a text file in this folder. The engine reads it, plays it and draws it; the program is not built again.
+
+    ./make.sh films                       # after a change: packs the films, lets the walkers walk
+    GPU=1 ./make.sh extratime 4           # draws extratime.txt and makes the video
+    SHOTS=1069 GPU=1 ./make.sh extratime  # one shot
+
+West is -x, north is +z, metres and seconds. `#` begins a remark. Every line acts from the moment it names; between two keys of the same thing the engine leads it softly from one to the other.
+
+## Who, what, where
+
+| line | what it does |
+| --- | --- |
+| `cast NAME face= body= dye= hat= tall= detail=` | somebody of the film: a face, whose body, which colours |
+| `let NAME number` | a name for a number |
+| `do NAME` ... `done`, `use NAME a b key=v` | lines used again and again; `$1` and `$key` are filled in |
+| `shot N seconds SET HOUR wet= rain= lit= exposure= slow= shake= fade= title=` | begins a shot. Sets: street pitch van blank. Hours: gold dusk evening rain dark wet dawn |
+| `who NAME x z yaw y=` | they are in the shot, standing there |
+| `thing NAME MESH a= b= size=` and `place NAME t x y z yaw= pitch= roll= own=WHO` | a thing and its keys; `own=` is measured from that person, so it goes where they go |
+| `car NAME KIND ink= who=`, `drive NAME t x z yaw= steer=` | a car, its way, and who drives it |
+
+## What people do
+
+| line | what it does |
+| --- | --- |
+| `go NAME x z fast= wait= face=` | they walk or run there by themselves, round each other and round what stands about |
+| `does NAME t sit/kneel/crouch amount= lean= arms=` | a way of being; `amount` of sit is the height of the seat |
+| `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
+| `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
+| `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |
+| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball crate typing ear phone note wheel); 1 left, 2 right, 3 both |
+| `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left |
+| `part NAME SHOT who x= z= yaw= late=` | they do what a recorded person did |
+| `crowd x0,z0 x1,z1 n yaw seed= does=1 rain=1 cheer= look=` | people in a row: standing, walking with `does=1`, under umbrellas with `rain=1` |
+
+## What weight does
+
+Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a film wants them.
+
+| line | what it does |
+| --- | --- |
+| `fall NAME t x z yaw trip` with `spill t x z yaw` | runs, trips over a crate of mangoes at `t`, goes down |
+| `rolls NAME t x z KIND which=skid body= dents= from=` | a car from a crash, dents and all; `leans` is the lamp post it hit |
+| `pour t x z yaw from=` | a cupboard full of balls, out of a door and down its steps |
+| `sparks t x,y,z vx,vy,vz`, `steam t x,y,z` | |
+| `ball t x y z roll/fly/still/match` | the ball: rolled, thrown, lying, or as in the recorded attack |
+
+## Camera and light
+
+| line | what it does |
+| --- | --- |
+| `cam t ex,ey,ez ax,ay,az fov focus= lens= on=` | where from, where to; `on=` rides with a person, a car, or 99 for the ball |
+| `lamp until x y z r= g= b= reach= from= on=` | a lamp, `on=` a person or a car carries it |
+| `key x y z tox toy toz r= g= b= much= reach= cone= from= until=` | a strong lamp that throws shadows |
+| `air t dark= haze= flash=` | `dark` metres of street without current |

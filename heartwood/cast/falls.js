@@ -3,7 +3,7 @@ const fs = require('fs'), d = __dirname + '/../web/';
 (async () => {
   const mod = await WebAssembly.compile(fs.readFileSync(d + 'wood.wasm')), env = {}; for (const i of WebAssembly.Module.imports(mod)) env[i.name] = () => {};
   const ex = (await WebAssembly.instantiate(mod, { env })).exports; ex.__wasm_call_ctors?.(); const f = (p, n) => new Float32Array(ex.memory.buffer, p >>> 0, n);
-  const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = fs.readFileSync(d + n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
+  const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = require(__dirname + "/../cast/files.js")(n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
   const none = room(4), files = ['runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin'].map(file).flat(), out = room(6e6), many = ex.wood_falls(), head = [many], all = []; let at = 1 + many * 4;
   for (let w = 0; w < many; w++) {
     const s = Date.now(); ex.wood_fall(w, ...files, ...none, ...out); const o = f(...out), n = o[0] * o[1] * 7;

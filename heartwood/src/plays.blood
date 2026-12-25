@@ -36,6 +36,8 @@ fn play_who(q: Files, mut p: Play, who: SavPerson, x: f32, z: f32, yaw: f32, pla
 fn play_laid(q: Files, mut p: Play, who: SavPerson, trail: Vec<[f32; 4]>) { let g = goer(trail[0][1], trail[0][2], trail[0][3], who.who.to_f32(), []); g.size = play_size(q, who); g.trail = trail.clone(); p.live.folks.push(g) }
 
 fn play_of(which: u32, q: Files) -> Play {
+    // From 1000 on: the shots of the written films, one after another.
+    if which >= 1000 { return reel_play(q, (which - 1000).to_u64()) }
     if which == 8 { return alive_play(q) }
     let zero = vec(0.0, 0.0, 0.0)
     if which == 1 {

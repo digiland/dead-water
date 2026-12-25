@@ -289,12 +289,13 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     a.face[BROW_L] = a.face[BROW_L] + p.brows
     a.face[BROW_R] = a.face[BROW_R] + p.brows * 0.86
     breathe(mut a, t + p.who.to_f32(), 1.5, 0.45)
-    if p.line < 99 { speak(mut a, 5000 + p.line, t - p.says_at, 1.0) }
-    if p.line2 < 99 { speak(mut a, 5000 + p.line2, t - p.says2_at, 1.0) }
+    if p.line != 99 { speak(mut a, 5000 + p.line, t - p.says_at, 1.0) }
+    if p.line2 != 99 { speak(mut a, 5000 + p.line2, t - p.says2_at, 1.0) }
     // Everybody blinks, each at their own times.
     let beat = 2.3 + 1.4 * rand(p.who * 5 + 3)
     let u = (t + 9.0 * rand(p.who * 5 + 4)) / beat
     blink(mut a, std.f32.max(p.shut, blinked(std.f32.fract(u) * beat, 0.4 + rand(u.to_u32() + p.who) * (beat - 1.0))))
+    if p.dye == STAGE + 2 { a.old = 1.0 }
     f.act = a
     f
 }

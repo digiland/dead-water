@@ -3,6 +3,8 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 globalThis.CUT=process.env.CUT;const [W,H,N,me,all,first=0,last=1e9]=process.argv.slice(2).map(Number),dir=__dirname+'/web',out=__dirname+'/'+(process.env.OUT||(process.env.CUT?'frames-'+process.env.CUT:'frames'))+'/',EVERY=+(process.env.EVERY||1),FPS=24,{pick,length}=new Function(fs.readFileSync(dir+'/edit.js','utf8').replace(/export /g,'')+';return {pick,length}')(),END=Math.round(length*FPS),RUN=12*EVERY;
 fs.mkdirSync(out,{recursive:true});const name=k=>out+String(k).padStart(5,'0')+'.jpg',todo=[];
+// node farm.js long: how many seconds the cut lasts.
+if(process.argv[2]==='long'){console.log(END/24);process.exit(0)}
 // node farm.js check: says which frames are missing, and fails if any are.
 if(process.argv[2]==='check'){const gone=[];for(let k=0;k<END;k++)if(!fs.existsSync(name(k))||fs.statSync(name(k)).size<1000)gone.push(k);if(gone.length)console.log(`${gone.length} of ${END} frames missing, first: ${gone.slice(0,8).join(' ')}`);process.exit(gone.length?1:0)}
 // SHOTS=30,33 node farm.js clear: removes the finished frames of those shots, and no others, so they are drawn again.

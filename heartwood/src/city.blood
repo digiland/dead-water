@@ -1364,6 +1364,11 @@ pub fn city_shine(s: CityScene, v: CityView, mine: f32, indoors: bool, wet: f32)
     set3("uEye", v.eye)
     set("uKey", [s.key.x, s.key.y, s.key.z, 0.022 / s.key_wide])
     set("uKeyCol", [s.key_col.x, s.key_col.y, s.key_col.z, 0.0])
+    if s.lamp_on {
+        set("uKeyCol", [s.lamp.col.x, s.lamp.col.y, s.lamp.col.z, 0.0])
+        set("uKeyP", [s.lamp.at.x, s.lamp.at.y, s.lamp.at.z, s.lamp.reach])
+        set("uKeyD", [s.lamp.dir.x, s.lamp.dir.y, s.lamp.dir.z, s.lamp.cone])
+    } else { set("uKeyP", [0.0, 0.0, 0.0, 0.0]); set("uKeyD", [0.0, 0.0, 0.0, -2.0]) }
     set("uDusk", [s.dusk.x, s.dusk.y, s.dusk.z, 0.0])
     set("uGlow", s.glow)
     set("uWhen", [s.time, v.jit, v.glow, 0.0])
@@ -1582,6 +1587,18 @@ fn city_shadow(s: CityScene, v: CityView, crowd: Crowd, with: SavTake) needs { G
         Gl.state(1, OPAQUE)
         return
     }
+    if s.lamp_on {
+        // Twice: people read theirs from a map that does not compare.
+        for r in [CITY_R_SHADE, CITY_R_FAR] {
+            Gl.bind(r)
+            Gl.clear(1.0, 1.0, 1.0, 1.0)
+            city_casters(s, v.light, s.key_wide + 30.0, true)
+            alive_shade(with)
+            if r == CITY_R_SHADE { folk_shadow(crowd, v.light) }
+        }
+        Gl.state(1, OPAQUE)
+        return
+    }
     if s.key_col.y <= 0.0 { return }
     if s.inside { city_cabin(s, v, true); folk_shadow(crowd, v.light); return }
     folk_shadow(crowd, v.light)
@@ -1610,7 +1627,9 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let t0 = x.t - x.sub.to_f32() * gap(x)
     let quick = city_shutter(x.shot)
     let x = Expose { t: t0 + (x.t - t0) * quick, ..x }
-    let s = city_scene(x.shot, x.t, gap(x) * quick)
+    let film = x.shot >= 1000
+    let r_ = if film { reel_of(q.leaps, x.shot) } else { Reel {} }
+    let s = if film { reel_scene(q, r_, x.t, gap(x) * quick) } else { city_scene(x.shot, x.t, gap(x) * quick) }
     if x.shot == 390 { city_wrecks(q.falls, mut s, x.t) }
     // A street whose people were played: the things they have with them, and they themselves.
     let alive = x.shot >= 340 && x.shot <= 349
@@ -1629,9 +1648,18 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         let people = alive_scene(q, x.shot, s, now, mut with)
         for p in people { guests.push(sav_folk(q, with, p, now)) }
     }
+    if film {
+        alive_make(mut own)
+        if own[REEL_ON] < 0.5 { own[REEL_ON] = 1.0; reel_make() }
+        reel_lamp(mut s, x)
+        with = alive_light(s, s.time)
+        for f in reel_people(q, r_, s, mut with, s.time) { guests.push(f.clone()) }
+        for f in reel_drivers(q, r_, s, s.time) { guests.push(f.clone()) }
+        s.who = []
+    }
     // Cars' own parts, and the plain figures that stand in for people.
     for i in 0..s.cars.len() { if i == 0 && s.inside { continue }; let c = s.cars[i]; city_car_things(c, mut s, !c.slim) }
-    if !s.inside { city_drivers(mut s) }
+    if !s.inside && !film { city_drivers(mut s) }
     let v = city_camera(s, x, 0.0)
     city_choose(s, mut v)
     city_stand(s, mut v)
@@ -1655,6 +1683,8 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         v.open = city_from(s, v.sky, CITY_OPEN_WIDE)
     }
     v.light = math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 6.0 * r).mul(math.Mat4.look_to_rh(s.key_at.add(s.key.scale(3.0 * r)), s.key.neg(), up))
+    if s.lamp_on { v.light = reel_from_lamp(s) }
+    if film { reel_light(mut with, s, v) }
     // The people: where they are, and how the light finds them.
     let cast = city_cast(x.shot, s, q)
     let see = city_run_cam(v)
@@ -1662,8 +1692,10 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let crowd = folk_gather(x, q, bin, topo, mut mem, cast, shine, see)
     // By day the people of the street throw shadows; nobody else is about then.
     // Whoever plays comes before whoever only passes: there is an end to how many fit into a picture.
-    let bright: Vec<Folk> = guests.clone()
-    if s.day { for f in city_crowd(s, q) { bright.push(f.clone()) } }
+    let bright: Vec<Folk> = []
+    let rest: Vec<Folk> = []
+    for i in 0..guests.len() { if i < 32 { bright.push(guests[i].clone()) } else { rest.push(guests[i].clone()) } }
+    if s.day && !film { for f in city_crowd(s, q) { bright.push(f.clone()) } }
     let noon = city_folk_light(s, v, s.key_at)
     if bright.len() > 0 { crowd = folk_gather(x, q, bin, topo, mut mem, bright, noon, see) }
     city_shadow(s, v, crowd, with)
@@ -1684,6 +1716,14 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         folk_draw(plain, x, bin, topo, mut mem, shine, city_run_cam(u))
         u.folk = true
     }
+    if film && bright.len() > 0 && s.wet > 0.25 {
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 1.0)
+        alive_things(with, u, x)
+        let plain = Crowd { folk: crowd.folk.clone(), posed: crowd.posed.clone(), near: Vec.filled(crowd.folk.len(), false), fine: crowd.fine.clone(), cast: crowd.cast.clone(), t: crowd.t }
+        folk_draw(plain, x, bin, topo, mut mem, noon, city_run_cam(u))
+        u.folk = true
+    }
     Gl.bind(CITY_R_MIRROR)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     city_world(s, u)
@@ -1699,9 +1739,14 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     Gl.bind(R_SCENE)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     if !s.inside && cast.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, shine, see); v.folk = true }
-    if alive { alive_things(with, v, x) }
+    if alive || film { alive_things(with, v, x); v.folk = true }
     if bright.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, noon, see); v.folk = true }
-    let street = if s.day { Vec<Folk>.new() } else { city_crowd(s, q) }
+    for i in 0..(rest.len() + 31) / 32 {
+        let some: Vec<Folk> = []
+        for k in i * 32..i * 32 + 32 { if k < rest.len() { some.push(rest[k].clone()) } }
+        folk_draw(folk_gather(x, q, bin, topo, mut mem, some, noon, see), x, bin, topo, mut mem, noon, see)
+    }
+    let street = if s.day || film { Vec<Folk>.new() } else { city_crowd(s, q) }
     if street.len() > 0 {
         let near: u64 = 0
         for i in 0..street.len() { if s.crowd[i].far < s.crowd[near].far { near = i } }
@@ -1742,8 +1787,8 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         // Each streak covers the whole open shutter, so every exposure draws the same ones.
         let first = t0
         let whole = gap(x) * x.subs.to_f32() * quick
-        let a = city_scene(x.shot, first, gap(x))
-        let b = city_scene(x.shot, first + whole, gap(x))
+        let a = if film { reel_scene(q, r_, first, gap(x)) } else { city_scene(x.shot, first, gap(x)) }
+        let b = if film { reel_scene(q, r_, first + whole, gap(x)) } else { city_scene(x.shot, first + whole, gap(x)) }
         let long = std.f32.max(b.time - a.time, 0.0005)
         let y = Expose { sub: 0, subs: 1, ..x }
         let e = city_camera(a, y, 0.0)

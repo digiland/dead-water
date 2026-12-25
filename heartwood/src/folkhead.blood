@@ -100,7 +100,7 @@ fn folk_shine(l: FolkLight, c: FolkCast, to: math.Mat4, unit: f32, gap: f32) nee
 
 fn folk_person(m: Take, t: f32) needs { Gl } {
     let a = m.act
-    let k = look_of(a.who)
+    let k = look_aged(a.who, a.old)
     set("uTone", k.tone)
     set("uAge", [k.age[0], k.age[1], 9.0, a.who.to_f32()])
     set("uWet", [a.sweat, a.rain, t, clamp01(std.f32.max(a.rain, a.wet - 0.3) * 0.9)])
@@ -122,7 +122,7 @@ fn folk_person(m: Take, t: f32) needs { Gl } {
 /// One pass over a person's short hair.
 fn folk_fibres(m: Take, mem: [f32], px: f32, sky: Sky, eye: math.Vec3, t: f32, jit: f32, vp: math.Mat4, lit_: bool, l: FolkLight, c: FolkCast, neck: math.Mat4, near: bool, covered: bool) needs { Gl, Skin } {
     let a = m.act
-    let k = look_of(a.who)
+    let k = look_aged(a.who, a.old)
     Gl.use_program(if lit_ { FOLK_P_FUR } else { P_FURDEPTH })
     shine(m, sky, eye, t, jit)
     if lit_ { folk_shine(l, c, neck, 0.1, 0.30) }
@@ -162,8 +162,8 @@ fn folk_pieces(who: u64, hat: u32) -> Vec<u32> {
     out
 }
 
-fn folk_hat_paint(who: u64, piece: u32) needs { Gl } {
-    let k = look_of(who)
+fn folk_hat_paint(who: u64, old: f32, piece: u32) needs { Gl } {
+    let k = look_aged(who, old)
     if piece == KNOT {
         set("uHat", [1.0, 0.0, 0.42, 0.0])
         set("uHatA", [k.hair[0] * 1.5, k.hair[1] * 1.5, k.hair[2] * 1.5, 0.0])
@@ -291,7 +291,7 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
         shine(light, sky, eye, x.t, jit)
         folk_shine(l, cast_, neck, 0.1, 0.30)
         set_mat("uProj", vp)
-        for p in worn { folk_hat_paint(a.who, p); Gl.draw(base + p, tilt) }
+        for p in worn { folk_hat_paint(a.who, a.old, p); Gl.draw(base + p, tilt) }
     }
     let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else { 0.0 }, 0.0]
     Gl.use_program(FOLK_P_NEAR)
@@ -322,7 +322,7 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
     shine(light, sky, eye, x.t, jit)
     folk_shine(l, cast_, neck, 0.1, 0.30)
     set_mat("uProj", vp)
-    let k = look_of(a.who)
+    let k = look_aged(a.who, a.old)
     set("uIris", k.iris)
     set("uIris2", k.iris2)
     set1("uPupil", a.pupil)

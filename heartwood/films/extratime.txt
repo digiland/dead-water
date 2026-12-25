@@ -1,0 +1,1632 @@
+# EXTRA TIME: ten minutes, one evening on one street. How such a film is written is told in README.md.
+# West is -x, north is +z. The pitch lies from x -44 to -20 and z 30 to 74; its wall to the street at x -16.6 has a gate at z 58 to 61; number nine has its door at x -13, z 29.
+
+cast fan  face=seller dye=2000005 hat=cap tall=1.72 detail=1
+cast boy  face=son tall=1.34 detail=1
+cast dad  face=father tall=1.77 detail=1
+cast man  face=officer body=doctor dye=2000001 tall=1.79 detail=1
+cast red  face=captain body=father dye=1000003 tall=1.80 detail=1
+cast blue face=explorer dye=1000104 tall=1.70 detail=1
+cast van  face=driver tall=1.76 detail=1
+cast cafe face=customer dye=2000003 tall=1.68 detail=1
+cast doc  face=doctor tall=1.70 detail=1
+cast nine face=doctor body=customer dye=2000002 tall=1.58 detail=1
+cast guest face=officer body=father dye=1000412 tall=1.78 detail=1
+cast guest2 face=explorer body=explorer dye=1000527 tall=1.69
+cast porter face=captain body=father dye=1000633 tall=1.78 detail=1
+cast r2   face=driver body=father dye=1000011 tall=1.76
+cast r3   face=rival  body=explorer dye=1000015 tall=1.68
+cast r4   face=father body=father dye=1000022 tall=1.82
+cast r5   face=rookie body=father dye=1000031 tall=1.74
+cast b2   face=rookie body=father dye=1000112 tall=1.79
+cast b3   face=customer body=explorer dye=1000117 tall=1.71
+cast b4   face=seller body=father dye=1000126 tall=1.70
+cast b5   face=officer body=father dye=1000135 tall=1.83
+cast goalie face=father body=father dye=1000205 hat=cap tall=1.80
+let west -1.571
+let east 1.571
+let north 0
+let south 3.142
+
+# What always stands beside the line: the stall, the crate, the commentator's box.
+do line
+thing stall1 stall a=22 b=20
+place stall1 0 -17.75,.15,50.4 yaw=west
+thing seat goodcrate
+place seat 0 -19.35,.67,47.2 yaw=west
+thing podium box
+place podium 0 -18.9,.15,54.6 yaw=west
+done
+do home
+use line
+who dad -17.60 50.70 west
+use speaker
+done
+# The commentator on his box with the funnel at his mouth.
+do speaker
+who fan -18.9 54.6 west y=.341
+thing funnel funnel
+place funnel 0 -.03,1.545,.305 pitch=1.45 own=fan
+hold fan funnel rail -2 999 hands=2
+hand fan left 0 .27,.98,.10 curl=.3 ay=-.7 az=.6
+done
+# Daniel on his crate; the feet hang free.
+do perch
+who boy -19.26 47.2 west
+does boy 0 sit amount=.52 front=.19
+hand boy left 0 .205,.565,.13 curl=.45 ay=-.75 az=.6 px=-.3 py=.2 pz=.9
+hand boy right 0 -.205,.565,.13 curl=.45 ay=-.75 az=.6 px=.3 py=.2 pz=.9
+done
+# The recorded attack on the north goal, from `$late` of its seconds on.
+do attack
+part red 592 0 x=-32 z=74 late=$late until=$end
+part r2 592 1 x=-32 z=74 late=$late until=$end
+part blue 592 2 x=-32 z=74 late=$late until=$end
+part b2 592 3 x=-32 z=74 late=$late until=$end
+part goalie 592 4 x=-32 z=74 late=$late until=$end
+who red -32 60 north
+who r2 -34 62 north
+who blue -30 62 north
+who b2 -30 64 north
+who goalie -32 73 south
+ball 0 -32,.15,74 match late=$late
+done
+# Those who wait for it at the other end.
+do others
+who r3 -37 44 north
+who b3 -26.5 47 north
+who b4 -35 38 north
+who r4 -29 40 north
+who b5 -32 31.5 north
+done
+do watchers
+crowd -19.0,36 -19.0,44 6 west seed=1.1 look=0
+crowd -19.0,63.5 -19.0,71 6 west seed=2.3 look=0
+crowd -45.6,38 -45.6,66 12 east seed=3.7 look=0
+done
+
+# The father lays mangoes on the heap, one after another, whatever he is saying.
+do sorts
+thing mg fruit a=.75
+place mg 0 -.56,1.01,.60 own=dad
+place mg .8 -.56,1.01,.60 own=dad
+place mg 1.3 -.28,1.14,.56 own=dad
+place mg 1.8 .00,.925,.60 own=dad
+hand dad right 0 -.56,1.06,.53 curl=.40 ay=-.75 az=.6
+hand dad right .8 -.56,1.06,.53 curl=.40 ay=-.75 az=.6
+hand dad right 1.3 -.28,1.19,.49 curl=.40 ay=-.65 az=.7
+hand dad right 1.8 .00,.98,.53 curl=.38 ay=-.75 az=.6
+hand dad right 2.4 -.12,1.12,.47 curl=.18 ay=-.6 az=.75
+hand dad right 3.3 -.54,1.07,.53 curl=.30 ay=-.75 az=.6
+hand dad right 3.8 -.54,1.05,.53 curl=.40 ay=-.75 az=.6
+hand dad right 4.8 .03,1.00,.54 curl=.38 ay=-.75 az=.6
+hand dad right 5.6 -.08,1.04,.46 curl=.22 ay=-.6 az=.75
+hand dad left 0 .20,.98,.50 curl=.25 ay=-.5 az=.8 px=-.6 py=.7
+hand dad left 5 .18,.99,.52 curl=.28 ay=-.5 az=.8 px=-.6 py=.7
+done
+do notice
+thing sheet notice
+place sheet 0 -16.735,1.60,44 yaw=west
+done
+do smooths
+hand man right 0 -.10,1.78,.44 curl=.05 point=0 ay=.95 az=.25 px=.95 py=.1 pz=0
+hand man right 1.2 -.17,1.80,.46 curl=.05 ay=.8 az=.2 px=.95 py=.1 pz=0
+hand man right 2.2 -.15,1.42,.46 curl=.05 ay=.8 az=.2 px=.95 py=.1 pz=0
+hand man right 4.0 -.15,1.40,.46 curl=.05 ay=.8 az=.2 px=.95 py=.1 pz=0
+hand man right 5.4 -.25,1.15,.30 curl=.2 ay=.2 az=.6 px=.95 py=.1 pz=0
+hand man left 0 .13,1.76,.46 curl=.05 ay=.8 az=.2 px=-.95 py=.1 pz=0
+hand man left 2.4 .15,1.78,.46 curl=.05 ay=.8 az=.2 px=-.95 py=.1 pz=0
+hand man left 3.6 .15,1.42,.46 curl=.05 ay=.8 az=.2 px=-.95 py=.1 pz=0
+hand man left 5.4 .14,1.42,.46 curl=.05 ay=.8 az=.2 px=-.95 py=.1 pz=0
+done
+# Somebody types behind the upper window of number nine.
+do typist
+who nine -17.9 30.7 east y=4.04
+does nine 0 sit amount=.46
+hand nine left 0 .10,.80,.38 curl=.35 ay=-.3 az=.95
+hand nine right 0 -.10,.80,.38 curl=.35 ay=-.3 az=.95
+look nine 0 -17.3,5.0,30.7
+done
+do ninefront
+thing wbox flower
+place wbox 0 -12.80,1.52,30.75 yaw=1.571
+thing leaf door
+place leaf 0 -13.12,.76,28.5
+done
+
+# ---- 1. The last match ----
+
+shot 1000 9 street gold lit=-60 litgo=52 fade=1 shake=0
+cam 0 6,58,-150 -30,16,90 34 lens=0
+cam 9 -2,49,-118 -34,12,90 34 lens=0
+thing bird bird size=1.6
+place bird 1 22,52,-96 yaw=-1.2
+place bird 8 -44,57,-52 yaw=-1.2
+
+shot 1001 8 pitch dusk shake=0
+cam 0 -6,33,18 -32,0,54 44 lens=0
+cam 8 -10,27,24 -32,0,54 44 lens=0
+use home
+use perch
+use watchers
+use attack late=0 end=6.6
+use others
+
+shot 1002 7 pitch dusk shake=.5 slow=.85
+cam 0 2.6,.30,-3.0 -.2,.50,.4 36 on=99 lens=.010
+cam 7 1.9,.42,-3.6 .1,.62,.6 36 on=99 lens=.010
+use attack late=.35 end=6.2
+crowd -45.6,38 -45.6,66 12 east seed=3.7 look=0
+
+shot 1003 6 pitch dusk
+cam 0 -21.5,1.45,56.0 -18.95,1.72,54.65 34 lens=.012
+cam 6 -21.1,1.60,55.8 -18.95,1.78,54.65 34 lens=.012
+use home
+crowd -19.0,63.5 -19.0,71 6 west seed=2.3 look=0
+says fan 1.0 2 talk=0
+look fan 0 -30,.6,56
+look fan 3.4 -30,.3,58
+feel fan 0 brows=.3
+feel fan 1.2 brows=.7 smile=.6
+feel fan 3.6 brows=.5 smile=.8 laugh=.5
+ball 0 -30,.26,64 still
+
+shot 1004 6 pitch dusk
+cam 0 -22.1,.62,45.9 -19.3,.74,47.2 32 lens=.012
+cam 6 -21.6,.66,46.2 -19.3,.78,47.2 32 lens=.012
+use home
+use perch
+look boy 0 -32,1,56
+look boy 2.6 -34,1,62
+look boy 4.4 -30,1,66
+feel boy 0 smile=.3 brows=.2
+feel boy 3 smile=.6 brows=.4 open=.2
+feel boy 5 smile=.4 brows=.3
+
+shot 1005 7 pitch dusk
+cam 0 -23.8,.75,45.6 -20.6,.55,47.9 36 lens=.010
+cam 7 -23.2,1.0,46.0 -20.6,.75,48.2 36 lens=.010
+use home
+part boy 592 1 x=-14.9 z=53.6 yaw=-1.2 late=.35 until=9
+who boy -19.6 47.2 west
+ball 0 -26,.26,51 -26 roll
+ball 1.0 -21.2,.26,48.2 roll
+ball 3.0 -29,.26,50 roll
+
+shot 1006 6 pitch dusk
+cam 0 -21.25,1.12,46.0 -18.6,1.10,48.7 38 lens=.014 focus=2.4
+cam 6 -21.1,1.12,46.1 -18.6,1.12,48.6 38 lens=.014 focus=2.3
+use home
+use perch
+says boy 1.2 3 talk=.3
+look boy 0 -32,1,58
+look boy .9 dad
+feel boy 0 smile=.2 brows=.3
+feel boy 1.4 smile=.3 brows=.8 grief=.15
+look dad 0 -18.25,.95,50.9
+use sorts from=0
+
+shot 1007 8 pitch dusk
+cam 0 -20.55,1.42,49.6 -17.75,1.36,50.6 34 lens=.012 focus=2.6
+cam 8 -20.35,1.44,49.7 -17.75,1.38,50.6 34 lens=.012 focus=2.5
+use home
+use perch
+says dad 1.2 4 talk=0
+look dad 0 -18.25,.95,50.9
+look dad 5.8 boy
+feel dad 0 smile=.1
+feel dad 5.6 smile=.1
+feel dad 6.6 smile=.55 brows=.3
+use sorts from=0
+
+shot 1008 5 pitch dusk shake=.2
+cam 0 -20.75,.34,46.55 -19.62,.40,47.2 30 lens=.010
+cam 5 -20.65,.28,46.60 -19.62,.33,47.2 30 lens=.010
+use home
+use perch
+look boy 0 -19.9,.2,47.2 
+
+shot 1009 9 pitch dusk
+cam 0 -23.4,1.25,47.9 -18.5,1.10,49.0 36 lens=.010 focus=4.6
+cam 9 -22.8,1.25,48.0 -18.5,1.10,49.0 36 lens=.010 focus=4.2
+use home
+use perch
+says boy .8 5 talk=.4
+says dad 4.2 6 talk=.3
+look boy 0 dad
+look boy 7.6 -19.9,.3,47.2
+look dad 0 -18.25,.95,50.9
+look dad 2.9 boy
+feel boy 0 smile=.3 brows=.4
+feel boy 2.4 smile=.7 brows=.7
+feel boy 6 smile=.4 laugh=.3
+feel dad 2.8 smile=0
+feel dad 4 smile=.6 brows=.3
+feel dad 7.4 smile=.8 laugh=.3
+
+shot 1010 7 pitch dusk
+cam 0 -23.4,1.3,49.5 -20.2,1.40,41 26 lens=.010 focus=8
+cam 7 -22.8,1.35,49.0 -19.9,1.35,44.4 28 lens=.010 focus=5
+use line
+who man -20.1 35.5 north
+go man -20.1 60 fast=1.25
+thing roll roll
+place roll 0 .245,.86,.05 roll=.2 own=man
+who r3 -28 44 south
+who b3 -26.5 41 east
+who r4 -30 38 east
+who b4 -33 45 east
+look r3 0 man
+look b3 0 man
+look r4 0 man
+look b4 0 man
+does b3 0 stand arms=hips
+does r4 0 stand arms=hips
+crowd -45.6,38 -45.6,66 12 east seed=3.7 look=0
+ball 0 -29.2,.26,42.2 roll
+ball 4 -28.3,.26,43 roll
+
+shot 1011 6 pitch dusk shake=.25
+cam 0 -17.75,1.62,43.05 -16.80,1.60,44.0 36 lens=.012 focus=1.2
+cam 6 -17.70,1.60,43.15 -16.80,1.58,44.0 36 lens=.012 focus=1.2
+use notice
+who man -17.33 44 east
+look man 0 -16.75,1.6,44
+use smooths
+
+shot 1012 6 pitch dusk
+cam 0 -16.92,1.58,45.05 -18.00,1.58,44.13 40 lens=.012 focus=1.4
+cam 6 -16.92,1.60,45.0 -17.98,1.60,44.13 38 lens=.012 focus=1.38
+use notice
+who blue -17.95 44.1 east
+says blue 1.6 7 talk=0
+look blue 0 -16.76,1.68,44
+look blue .8 -16.76,1.55,44
+feel blue 0 brows=-.1 will=.3
+feel blue 1.5 brows=.5 dread=.3 grief=.2
+feel blue 4 brows=.2 grief=.5
+who r3 -20.2 42.6 east
+who b2 -20.6 45.8 east
+look r3 0 blue
+look b2 0 -16.76,1.6,44
+
+shot 1013 10 pitch dusk
+cam 0 -19.6,1.55,41.7 -19.1,1.52,44.1 38 lens=.010 focus=2.5
+cam 10 -19.3,1.55,41.9 -19.0,1.54,44.1 38 lens=.010 focus=2.3
+use notice
+who man -18.35 44.1 west
+who red -19.75 44.2 east
+says man .8 8 talk=.35
+says red 5.4 9 talk=.5
+look man 0 red
+look man 7.8 -26,.2,46
+look red 0 man
+feel man 0 brows=.1
+feel man 8 grief=.4 brows=.2
+feel red 0 will=.3
+feel red 5 grief=.5 brows=.4
+who b2 -22.3 47.2 south
+look b2 0 man
+does b2 0 stand arms=hips
+
+shot 1014 6 pitch dusk
+cam 0 -19.9,1.66,43.3 -18.4,1.62,44.2 26 lens=.016 focus=1.75
+cam 6 -19.85,1.66,43.35 -18.4,1.62,44.2 24 lens=.016 focus=1.72
+who man -18.4 44.2 west
+look man 0 -32,1,56
+look man 3.6 -30,.3,52
+says man 2.6 10 talk=0
+feel man 0 grief=.2
+feel man 2.4 grief=.55 brows=.3
+feel man 5 grief=.6 shut=.35
+
+shot 1015 7 pitch dusk
+cam 0 -21.3,1.62,53.2 -18.95,1.78,54.6 32 lens=.012
+cam 7 -20.8,1.66,53.5 -18.95,1.80,54.6 32 lens=.012
+use line
+who fan -18.9 54.6 west y=.341
+thing funnel funnel
+place funnel 0 -.03,1.545,.305 pitch=1.45 own=fan
+place funnel .2 -.03,1.545,.305 pitch=1.45 own=fan
+place funnel 1.2 -.10,1.20,.33 pitch=1.0 own=fan
+place funnel 4.6 -.10,1.20,.33 pitch=1.0 own=fan
+place funnel 5.6 -.03,1.545,.305 pitch=1.45 own=fan
+hold fan funnel rail -2 999 hands=2
+says fan 1.6 11 talk=0
+look fan 0 -19,1.4,44
+look fan 2.4 -30,1.2,56
+feel fan 0 brows=.4 grief=.3
+feel fan 2 brows=.5 grief=.6
+feel fan 5.4 will=.4 grief=.3
+
+# ---- 2. Over the wall ----
+
+shot 1016 6 pitch dusk
+cam 0 -31.4,.34,56.4 -31.9,.95,53.6 40 lens=.010 focus=2.8
+cam 6 -31.3,.60,56.2 -31.9,1.30,53.6 40 lens=.010 focus=2.6
+who blue -31.9 53.4 north
+does blue 0 stand arms=hips
+ball 0 -29.6,.26,54.2 roll
+ball 1.0 -31.80,.26,53.72 roll
+says blue 1.4 12 talk=0
+look blue 0 0
+look blue .9 -30,1.6,57
+feel blue 0 will=.4
+feel blue 3 will=.6 smile=.35
+who r2 -35 48 north
+who b2 -28.6 47.5 north
+who r3 -33.6 45 north
+look r2 0 blue
+look b2 0 blue
+look r3 0 blue
+
+shot 1017 8 pitch dusk shake=.5
+cam 0 -25.5,1.35,54 -33,1.0,61 38 lens=.010
+cam 3 -25.9,1.35,57 -32,1.0,67 38 lens=.010
+cam 8 -26.4,1.45,59 -31.4,1.2,73 36 lens=.010
+use attack late=0 end=6.6
+use others
+crowd -45.6,38 -45.6,66 12 east seed=3.7 look=0 cheer=3.6
+
+shot 1018 5 pitch dusk slow=.30 shake=0
+cam 0 -29.9,1.05,65.4 -32.0,1.95,67.0 36 lens=.016
+cam 5 -29.7,1.15,65.7 -31.8,2.25,67.1 36 lens=.016
+who red -32 67 east y=.22
+does red 0 jump amount=.8
+who b2 -32.9 67.7 east y=.1
+does b2 0 jump amount=.55
+look red 0 0
+look b2 0 0
+feel red 0 strain=.6 will=.5
+feel b2 0 strain=.7
+ball 0 -27.4,2.9,66.0 fly spin=1.2
+ball .66 -31.72,2.28,66.98 fly
+ball 2.2 -20,8,55 fly
+
+shot 1019 7 pitch dusk shake=0
+cam 0 -33,1.2,63 -30.5,4.2,60.5 46 lens=0
+cam 1.6 -33,1.2,63 -26.0,9.8,55.5 46 lens=0
+cam 3.2 -33,1.2,63 -21.5,8.4,46.0 46 lens=0
+cam 7 -33,1.2,63 -14.5,1.5,31.0 46 lens=0
+ball 0 -31.7,2.3,63 fly spin=.6
+ball 3.6 -13.0,1.7,30.8 fly
+says fan 1.0 13
+
+shot 1020 5 pitch dusk shake=.2
+cam 0 -26.6,1.35,47.2 -31.0,1.62,53.6 40 lens=.006 focus=8
+cam 5 -26.6,1.40,47.4 -30.6,1.62,53.6 40 lens=.006 focus=8
+who red -31.4 53.2 south
+who blue -29.8 54.0 south
+who r2 -33.2 55.0 south
+who b2 -28.4 56.4 south
+who r3 -34.6 52.6 south
+who b3 -31.0 57.2 south
+who r4 -27.2 53.0 south
+who b4 -35.6 57.0 south
+look red 0 0
+look blue 0 0
+look r2 0 0
+look b2 0 0
+look r3 0 0
+look b3 0 0
+look r4 0 0
+look b4 0 0
+feel red 0 brows=.5 open=.3
+feel blue 0 brows=.6
+feel b2 0 brows=.5 open=.2
+does r2 0 stand arms=hips
+does blue 0 stand arms=free
+does r4 0 stand arms=hips
+ball 0 -28,8.5,56 fly
+ball 2.6 -13.0,1.7,30.8 still
+crowd -45.6,38 -45.6,66 12 east seed=3.7 look=0 still=1
+
+shot 1021 5 pitch dusk
+cam 0 -20.35,1.86,53.5 -18.95,1.92,54.55 24 lens=.016
+cam 5 -20.25,1.88,53.6 -18.95,1.93,54.55 24 lens=.016
+use line
+who fan -18.9 54.6 west y=.341
+says fan 1.4 14 talk=0
+look fan 0 -16,4,36
+look fan 3.6 -30,1,50
+feel fan 0 dread=.6 brows=.7
+feel fan 1.6 dread=.8 fear=.4 brows=.6
+
+shot 1022 8 pitch evening shake=.15
+cam 0 -25.6,1.50,50.6 -19.2,4.6,33 32 lens=.006 focus=18
+cam 8 -25.0,1.55,48.6 -18.9,4.9,33 32 lens=.006 focus=16
+use typist
+who red -24.2 47.4 south
+who blue -25.6 46.6 south
+look red 0 -18,5.5,33
+look blue 0 -18,5.5,33
+look red 1.8 blue
+look blue 2.6 red
+look red 5.6 -18,5.5,33
+says red 2.2 15 talk=0
+
+shot 1023 6 pitch evening shake=.2
+cam 0 -15.6,1.30,46 -12.9,1.25,30.6 24 lens=.006 focus=15
+cam 6 -14.9,1.30,45 -11.6,.75,30.6 24 lens=.006 focus=14
+use ninefront
+ball 0 -15.3,5.6,36.2 fly
+ball .55 -12.86,1.86,30.75 fly
+ball 1.1 -11.6,.92,30.0 fly
+ball 1.6 -11.1,.26,29.7 fly
+ball 2.05 -10.6,.26,30.6 fly
+ball 5.5 -8.9,.26,39.5 roll
+
+shot 1024 5 pitch dusk
+cam 0 -21.5,.42,46.0 -19.7,.55,47.2 40 lens=.010
+cam 1.2 -21.5,.42,46.0 -19.9,.60,47.3 40 lens=.010
+cam 5 -22.1,.75,46.6 -19.5,.95,53 40 lens=.010
+use line
+who boy -19.75 47.2 west
+says boy 1.4 16 talk=.4
+go boy -19.9 47.4 fast=.6 wait=.9 face=0
+go boy -19.8 56.5 fast=3.6
+go boy -17.4 59.6 fast=3.4
+look boy 0 -16,2,34
+feel boy 0 will=.7 brows=.3
+feel boy 1.6 will=.8 open=.2
+
+shot 1025 5 pitch dusk
+cam 0 -20.4,1.42,51.9 -17.7,1.45,50.75 32 lens=.012
+cam 5 -20.1,1.42,51.8 -17.7,1.47,50.75 32 lens=.012
+use line
+who dad -17.60 50.70 west
+says dad .8 17 talk=0
+look dad 0 -19.6,1.1,54
+look dad 1.6 -18,1.1,59
+feel dad 0 brows=.7 fear=.3
+feel dad 1 brows=.8 fear=.4 open=.1
+thing ma fruit a=.8
+thing mb fruit a=.6
+place ma 0 .22,1.05,.36 own=dad
+place mb 0 -.22,1.08,.36 own=dad
+hand dad left 0 .22,.99,.28 curl=.42 ay=.35 az=.9 px=-.2 py=.9 pz=-.3
+hand dad right 0 -.22,1.02,.28 curl=.42 ay=.35 az=.9 px=.2 py=.9 pz=-.3
+
+shot 1026 7 pitch dusk
+cam 0 -23.8,1.05,56.6 -18.95,1.95,54.6 34 lens=.008
+cam 7 -22.6,1.15,56.2 -18.95,1.92,54.6 34 lens=.008
+use home
+crowd -19.0,63.5 -19.0,71 6 west seed=2.3 look=0
+says fan 1.0 18 talk=0
+look fan 0 -30,1.2,56
+look fan 3.5 -34,1.2,62
+feel fan 0 brows=.5
+feel fan 2 brows=.7 smile=.4
+
+# ---- 3. Downhill ----
+
+# The cafe: two tables on the west pavement, somebody at the first.
+do cafe
+thing tab ctable
+place tab 0 -11.35,.14,90
+thing tab2 ctable
+place tab2 0 -12.15,.14,93.2
+thing ch chair
+place ch 0 -11.87,.597,90.05 yaw=east
+thing ch2 chair
+place ch2 0 -11.15,.597,93.3 yaw=west
+who guest -12.03 90.05 east
+does guest 0 sit amount=.457 lean=.08
+who guest2 -10.99 93.3 west
+does guest2 0 sit amount=.457 lean=.08
+post -11.4 90 1.3
+post -11.9 93.2 1.3
+done
+do walkers
+crowd -9.6,$1 -9.9,$2 $3 north seed=$4 does=1
+crowd -12.5,$1 -12.2,$2 $3 south seed=$5 does=1
+done
+
+shot 1027 7 street evening shake=.25 open=.006
+cam 0 -.55,.62,-3.1 .15,.42,2.5 36 lens=.008 on=99
+cam 7 .70,.60,-2.9 -.15,.42,2.5 36 lens=.008 on=99
+ball 0 -11.9,.25,40 roll
+ball 2.4 -12.5,.25,54 roll
+ball 4.6 -11.9,.25,66.5 roll
+ball 7 -12.4,.25,78 roll
+use walkers 42 92 8 4.1 5.3
+
+shot 1028 6 street evening shake=.3
+cam 0 1.1,1.05,4.4 0,.85,0 36 lens=.010 on=boy
+cam 6 -.7,1.0,4.0 0,.88,0 36 lens=.010 on=boy
+who boy -11.9 46 north
+go boy -12.6 54 fast=4.3
+go boy -11.3 61 fast=4.3
+go boy -12.4 72 fast=4.3
+go boy -12.0 82 fast=4.3
+look boy 0 -12,.5,90
+feel boy 0 will=.8 open=.25
+use walkers 52 96 7 6.2 7.7
+
+shot 1029 5 street evening
+cam 0 -10.62,1.20,89.30 -11.55,1.00,90.00 30 lens=.016
+cam 5 -10.72,1.22,89.38 -11.78,1.14,90.02 30 lens=.016
+use cafe
+thing cup mug
+place cup 0 -.13,.75,.55 own=guest
+place cup 1.5 -.13,.75,.55 own=guest
+place cup 2.6 -.10,.92,.36 own=guest
+place cup 3.4 -.035,1.035,.215 pitch=-.42 own=guest
+place cup 5 -.035,1.035,.215 pitch=-.42 own=guest
+hold guest cup mug .3 999 hands=2 ease=.9
+look guest 0 -12.7,.9,90.2
+look guest 2.6 -11.5,.8,86
+
+shot 1030 5 street evening slow=.42 shake=.2
+cam 0 -9.95,.80,88.75 -11.45,.74,90.05 38 lens=.010
+cam 5 -10.05,.78,88.85 -11.45,.72,90.05 36 lens=.010
+use cafe
+ball 0 -10.5,.25,86.2 roll
+ball .62 -11.2,.25,89.72 roll
+ball 2.2 -9.8,.25,93.5 roll
+thing cup mug
+place cup 0 .10,.75,.62 own=guest
+place cup .64 .10,.75,.62 own=guest
+place cup .84 .13,.756,.70 roll=-.25 own=guest
+place cup 1.04 .17,.72,.80 roll=-.9 own=guest
+place cup 1.24 .22,.54,.80 roll=-.35 own=guest
+place cup 1.42 .24,.50,.72 roll=-.05 own=guest
+place cup 2.2 .24,.62,.60 own=guest
+hold guest cup mug .95 999 hands=1 ease=.32
+look guest 0 -11.6,.5,86
+look guest .7 cup
+feel guest .6 brows=.2
+feel guest 1.0 brows=.9 fear=.3 open=.3
+
+shot 1031 8 street evening exposure=1.25
+cam 0 -8.9,1.35,87.2 -10.8,1.12,90.6 38 lens=.010 focus=3.6
+cam 8 -9.2,1.38,87.5 -10.8,1.18,90.6 38 lens=.010 focus=3.2
+use cafe
+who boy -10.4 82.5 north
+go boy -10.45 88.4 fast=3.9 face=.35
+who cafe -10.15 91.4 south
+does cafe 0 stand arms=hips
+says cafe .8 19
+says boy 4.0 20 talk=.3
+look cafe 0 boy
+look boy 0 -11.5,.9,95
+look boy 1.6 cafe
+look boy 6.4 -11,.4,98
+feel cafe 0 brows=.3 smile=.2
+feel boy 1.6 strain=.4 open=.3
+use walkers 95 104 2 2.2 3.7
+
+shot 1032 5 street evening exposure=1.4
+cam 0 -9.75,1.42,89.75 -10.2,1.32,91.3 38 lens=.014 focus=1.5
+cam 5 -9.80,1.44,89.85 -10.2,1.34,91.3 38 lens=.014 focus=1.4
+use cafe
+who cafe -10.15 91.4 2.95
+thing ph phone
+place ph 0 -.10,1.21,.29 pitch=.55 own=cafe
+hold cafe ph phone -2 999 hands=2
+hand cafe left 0 .22,.92,.20 on=0
+hand cafe left 1.0 .62,1.32,-.02 on=1 curl=.75 point=1 ax=.92 ay=.12 az=-.25
+hand cafe left 3.0 .62,1.32,-.02 on=1 curl=.75 point=1 ax=.92 ay=.12 az=-.25
+hand cafe left 4.2 .22,.92,.20 on=0
+says cafe .9 21 talk=0
+look cafe 0 ph
+feel cafe 0 smile=.3
+feel cafe 1.4 smile=.7 laugh=.15
+
+shot 1033 6 street evening exposure=1.35 shake=.3
+cam 0 -8.95,.85,101.6 -11.6,.85,95.4 40 lens=.006
+cam 6 -8.95,.70,102.2 -11.6,.55,99.2 40 lens=.006
+who porter -11.5 96 north
+fall porter 1.9 -11.5 98.4 west trip
+spill 1.9 -11.5 98.4 west
+ball 0 -11.0,.25,88.5 roll
+ball 1.9 -11.3,.25,98.0 roll
+ball 6 -10.4,.25,109 roll
+feel porter 1.7 brows=.2
+feel porter 2.0 brows=1 fear=.7 open=.6
+
+shot 1034 6 street evening exposure=1.35 slow=.62 open=.006
+cam 0 -10.1,.30,101.6 -11.5,.24,98.9 42 lens=.008 focus=2.8
+cam 6 -9.9,.34,102.2 -11.4,.22,99.4 42 lens=.008 focus=2.9
+who porter -11.5 96 north
+fall porter .15 -11.5 98.4 west trip
+spill .15 -11.5 98.4 west
+ball 0 -11.2,.25,97.4 roll
+ball 3.8 -10.6,.25,105.6 roll
+
+shot 1035 7 street evening exposure=1.35
+cam 0 -10.05,.75,103.4 -11.4,.72,101.6 38 lens=.012
+cam 7 -10.15,.78,103.2 -11.4,.82,101.6 34 lens=.012
+who boy -11.45 101.6 .72
+does boy 0 kneel amount=1
+thing round fruit a=.7 size=1.15
+place round 0 .02,.16,.42 own=boy
+place round 1.2 .02,.16,.42 own=boy
+place round 2.5 .0,.60,.36 own=boy
+place round 7 .0,.60,.36 own=boy
+hold boy round fruit .5 999 hands=3 ease=.7
+look boy 0 round
+look boy 5.4 -10.5,.3,112
+says boy 3.6 22 talk=0
+feel boy 0 will=.5
+feel boy 2.0 smile=.5 brows=.3
+feel boy 3.2 smile=0 brows=-.3 grief=.25
+spill -6 -11.5 98.4 west
+
+shot 1036 6 pitch evening
+cam 0 -11.15,2.10,30.1 -13.9,1.80,30.80 38 lens=.010 focus=3.0
+cam 6 -11.35,2.08,30.2 -13.9,1.80,30.80 38 lens=.010 focus=2.8
+who nine -14.52 30.75 east y=.62
+does nine 0 sit amount=.46
+thing desk table size=.8
+place desk 0 -13.95,.76,30.75 yaw=1.571
+thing tw typewriter
+place tw 0 -13.98,1.50,30.75 yaw=east
+hand nine left 0 .10,.88,.42 curl=.40 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .22 .08,.86,.43 curl=.46 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .5 .11,.88,.42 curl=.38 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .8 .07,.86,.43 curl=.46 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left 1.1 .10,.88,.42 curl=.38 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left 1.4 .09,.86,.43 curl=.46 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left 1.9 .10,.89,.40 curl=.35 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine right 0 -.09,.86,.43 curl=.46 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right .3 -.11,.88,.42 curl=.38 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right .62 -.07,.86,.43 curl=.46 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right .95 -.10,.88,.42 curl=.38 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right 1.25 -.08,.86,.43 curl=.46 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right 1.9 -.10,.89,.40 curl=.35 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+look nine 0 tw
+look nine 2.3 -12.8,1.55,30.7
+feel nine 0 brows=0
+feel nine 2.8 brows=-.5 grief=.3
+thing wbox flower
+place wbox 0 -12.80,1.40,30.85 yaw=1.571 roll=.28
+lamp 0 -14.3,2.55,31.3 r=5.0 g=3.0 b=1.5 reach=6 size=.12
+
+shot 1037 6 street evening
+cam 0 -8.2,.26,98.6 -4.9,.36,95.4 36 lens=.006 focus=5.5
+cam 6 -8.3,.28,101.6 -4.7,.38,103.2 36 lens=.006 focus=5.5
+car c1 saloon ink=4
+drive c1 0 -4.9 101.4
+car c2 hatch ink=9
+drive c2 0 -4.9 95.6
+car c3 estate ink=2
+drive c3 0 -1.75 100.2
+ball 0 -5.0,.11,91.5 roll
+ball 2.7 -5.0,.11,99.2 roll
+ball 6 -4.6,.11,106.5 roll
+
+shot 1038 8 van rain exposure=1.35
+cam 0 -.46,1.22,.64 .32,1.14,-.12 46 lens=.004 focus=1.1 on=v1
+cam 8 -.42,1.22,.62 .32,1.14,-.12 46 lens=.004 focus=1.1 on=v1
+car v1 van ink=1 r=.62 g=.60 b=.55 who=van
+drive v1 0 -1.75 60 steer=.02
+drive v1 2.6 -1.75 88.6 steer=-.03
+drive v1 5.2 -1.75 117.2 steer=.03
+drive v1 8 -1.75 148 steer=0
+who van -1.4 60 north
+says van 2.6 23
+look van 0 -1.5,1.3,900
+lamp 0 .30,.98,.52 r=.5 g=1.3 b=.9 reach=2.2 size=.12 on=v1
+lamp 0 -.2,1.55,.9 r=1.2 g=.8 b=.45 reach=3 size=.3 on=v1
+
+shot 1039 6 street rain
+cam 0 -4.5,6.5,64 -2.5,1.5,100 34 lens=0
+cam 6 -4.5,5.2,69 -2.5,1.5,104 34 lens=0
+crowd -10.6,78 -10.6,140 14 north seed=2.7 rain=1
+crowd 10.8,80 10.8,140 12 south seed=5.1 rain=1
+car c1 saloon ink=4
+drive c1 0 -4.9 78
+drive c1 6 -4.9 132
+car c2 hatch ink=9
+drive c2 0 1.75 160
+drive c2 6 1.75 100
+car c3 bus ink=2
+drive c3 0 4.9 178
+drive c3 6 4.9 128
+
+shot 1040 7 street rain
+cam 0 1.0,.40,151.0 -7.6,.92,153.2 28 lens=.008 focus=9
+cam 7 .5,.36,151.2 -7.6,.92,153.2 26 lens=.008 focus=8.6
+who boy -9.1 153 east
+look boy 0 -1.75,.2,153
+look boy 2.6 -3,1.0,190
+look boy 5.4 -1.75,.2,153
+feel boy 0 will=.5 open=.2
+ball 0 -1.95,.11,152.7 still
+
+shot 1041 4 street rain
+cam 0 -2.4,.55,157.6 -5.2,.85,153 40 lens=.008
+cam 4 -1.9,.55,157.4 -3.4,.85,153 40 lens=.008
+who boy -8.9 153 east
+go boy -2.55 153 fast=1.9
+look boy 0 -1.95,.15,152.7
+ball 0 -1.95,.11,152.7 still
+car v1 van ink=1 r=.62 g=.60 b=.55
+drive v1 0 -1.75 88
+drive v1 4 -1.75 142
+
+shot 1042 5 street rain slow=.22 exposure=1.3
+cam 0 -.30,1.36,-.42 .30,1.05,.55 58 lens=.003 focus=1.0 on=v1
+cam 1.1 -.30,1.36,-.42 .30,1.05,.55 58 lens=.003 focus=1.0 on=v1
+car v1 van ink=1 r=.62 g=.60 b=.55 who=van
+drive v1 0 -1.75 135.3 steer=0
+drive v1 .30 -1.75 139.6 steer=0
+drive v1 .62 -1.80 144.0 yaw=-.06 steer=-.42
+drive v1 1.1 -1.95 150.5 yaw=-.14 steer=-.55
+who van -1.4 135 north
+who boy -1.95 153.0 west
+look boy 0 v1
+feel boy 0 fear=.9 brows=.9 open=.5
+look van 0 -1.5,1.3,900
+look van .12 -2.2,1.0,153
+lamp 0 .30,.98,.52 r=.5 g=1.3 b=.9 reach=2.2 size=.12 on=v1
+
+shot 1043 6 street rain slow=.62 shake=.4
+cam 0 5.6,.95,161.5 -3.0,.9,152 40 lens=.004 focus=12
+cam 1.6 5.6,.95,161.5 -5.0,1.0,155 40 lens=.004 focus=12
+cam 3.8 5.2,1.05,162.5 -8.3,1.7,159 40 lens=.004 focus=13
+rolls v1 0 0 153 van from=.35 r=1 ink=1 tail=2
+rolls h1 0 0 153 hatch body=2 dents=12 from=.35 ink=9 head=0 tail=0
+leans 0 0 153 body=3 from=.35 out=1.95
+sparks 1.90 -9.0,1.0,159.8 0,3,2 many=90
+steam 2.0 -9.0,.9,159.2 much=1
+who boy -1.95 153.0 west
+does boy .5 crouch amount=.4
+look boy 0 v1
+feel boy 0 fear=.9 brows=.9 open=.5
+ball 0 -1.95,.11,152.4 still
+
+shot 1044 6 street rain slow=.3 shake=.3
+cam 0 -3.6,.9,157.6 -8.7,1.7,159.8 44 lens=.008
+cam 1.8 -3.9,.9,157.4 -9.0,2.6,160.0 44 lens=.008
+rolls v1 0 0 153 van from=2.12 ink=1 tail=2
+rolls h1 0 0 153 hatch body=2 dents=12 from=2.12 ink=9 head=0 tail=0
+leans 0 0 153 body=3 from=2.12 out=.18
+sparks .10 -9.0,1.0,159.8 0,3,2 many=120
+sparks .9 -7.4,8.0,160.0 .6,1.5,0 many=60
+steam .14 -9.0,.9,159.2 much=1
+
+shot 1045 8 street rain
+cam 0 2,30,214 -4,2,130 40 lens=0
+cam 8 0,40,206 -8,4,96 40 lens=0
+air 0 dark=0
+air .8 dark=0
+air 1.6 dark=20
+air 6.5 dark=130
+air 8 dark=170
+rolls v1 0 0 153 van from=3.9 ink=1 tail=1
+rolls h1 0 0 153 hatch body=2 dents=12 from=3.9 ink=9 head=0 tail=0
+leans 0 0 153 body=3 from=3.9 out=0
+
+shot 1046 6 pitch dark exposure=2.2
+cam 0 -25.6,1.5,57.5 -18.95,1.72,54.6 36 lens=.006
+cam 6 -24.4,1.5,57.0 -18.95,1.74,54.6 36 lens=.006
+use home
+crowd -19.0,63.5 -19.0,71 6 west seed=2.3
+says fan 2.2 24
+look fan 0 -34,2.5,60
+look fan 1.8 -28,1.3,54
+feel fan 0 fear=.4 brows=.6
+
+# ---- 4. Both ways ----
+
+# What the skid has left. A car has stopped behind the boy; the one lamp it has left shines up the street.
+do wreck
+rolls v1 0 0 153 van from=3.98 ink=1 tail=1 head=0
+rolls h1 0 0 153 hatch body=2 dents=12 from=3.98 ink=9 head=0 tail=0
+leans 0 0 153 body=3 from=3.98 out=0
+car c5 hatch ink=6
+drive c5 0 -1.75 140.6 head=.35
+key -1.15,.70,142.8 -2.9,.75,154 r=1 g=.90 b=.74 much=420 reach=70 cone=.86
+done
+do sitsdown
+who boy -2.3 153.2 north
+does boy 0 sit amount=.17
+hand boy left 0 .22,.10,-.06 curl=.1 ay=-.5 az=-.7 px=.2 py=.9 pz=.2
+hand boy right 0 -.22,.10,-.06 curl=.1 ay=-.5 az=-.7 px=-.2 py=.9 pz=.2
+done
+do gathered
+crowd -5.6,149.6 -.3,149.4 6 north seed=3.1 rain=1 look=boy
+crowd .3,150.6 .5,156.0 5 west seed=8.3 rain=1 look=boy
+done
+
+shot 1047 7 street dark exposure=1.35
+cam 0 -4.3,.62,158.2 -2.3,.62,153.2 38 lens=.010
+cam 7 -3.6,.66,156.6 -2.3,.70,153.2 38 lens=.010
+use wreck
+use sitsdown
+look boy 0 -2,.1,154
+look boy 3.4 -5.6,1.2,156.6
+feel boy 0 fear=.8 brows=.9 open=.35
+feel boy 4 fear=.6 brows=.8 open=.2
+
+shot 1048 5 street dark exposure=1.7
+cam 0 -6.4,.42,157.5 -7.7,.12,158.75 30 lens=.012
+cam 5 -6.5,.36,157.6 -7.7,.10,158.75 28 lens=.012
+use wreck
+ball 0 -7.66,.05,158.72 still flat=1
+lamp 0 -5.6,1.5,157.0 r=2.6 g=2.4 b=2.0 reach=6 size=.2
+
+shot 1049 8 street dark exposure=1.5
+cam 0 -3.3,1.35,156.6 -6.5,1.30,157.9 38 lens=.012
+cam 8 -3.2,1.35,155.6 -6.0,1.25,157.2 38 lens=.012
+use wreck
+who van -6.7 158.2 .84
+go van -5.7 156.5 fast=.7 wait=.9 face=2.6
+hand van right 0 -.02,1.14,.19 curl=.25 ax=.8 ay=.2 az=.2 px=.1 py=.9 pz=.3
+look van 0 -5,.4,157
+look van 1.0 -2.3,.8,153.2
+says van 1.8 25
+says boy 6.0 26
+use sitsdown
+feel van 0 fear=.8 brows=.9 strain=.3
+feel boy 0 fear=.7
+
+shot 1050 5 street dark exposure=1.5
+cam 0 -4.4,1.10,155.9 -6.4,1.00,157.7 34 lens=.012
+cam 5 -4.4,1.00,155.9 -6.4,.82,157.7 34 lens=.012
+use wreck
+who van -6.62 158.02 .84
+does van 0 sit amount=.80
+does van .5 sit amount=.76
+does van 1.5 sit amount=.38 lean=.10
+does van 3 sit amount=.38 lean=.30
+look van 0 -2.3,.8,153.2
+look van 1.8 -5.2,.1,157
+feel van 0 grief=.4 brows=.8
+feel van 2.2 grief=.8 brows=.9 shut=.5
+thing sbox box
+place sbox 0 0,0,-.06 own=van
+
+shot 1051 7 street dark exposure=1.35
+cam 0 -3.95,.86,152.1 -2.0,.82,153.6 34 lens=.012
+cam 7 -3.75,.88,152.2 -2.0,.84,153.6 34 lens=.012
+use wreck
+use sitsdown
+use gathered
+who doc -2.05 154.35 south
+does doc 0 kneel amount=1
+hand doc right 0 -.10,.90,.34 curl=.85 point=1 ay=1 az=.1 px=.3 pz=-.9 py=0
+hand doc right 1.4 .10,.92,.36 curl=.85 point=1 ay=1 az=.1 px=.3 pz=-.9 py=0
+hand doc right 2.8 -.22,.92,.36 curl=.85 point=1 ay=1 az=.1 px=.3 pz=-.9 py=0
+hand doc right 4.2 -.05,.70,.40 curl=.3 ay=.2 az=.9
+hand doc left 0 .14,.62,.44 curl=.3 ay=-.2 az=.9
+says doc 1.0 27 talk=0
+look doc 0 boy
+look boy 0 -2,.9,154
+look boy 1.2 -2.2,.95,154
+look boy 2.7 -1.8,.95,154
+look boy 4.2 doc
+feel doc 0 smile=.25
+feel boy 0 fear=.4 brows=.6
+
+shot 1052 8 street dark exposure=1.6
+cam 0 -5.15,1.02,156.0 -6.4,1.00,157.75 30 lens=.016
+cam 8 -5.30,1.02,156.2 -6.4,1.00,157.75 30 lens=.016
+use wreck
+who van -6.62 158.02 .84
+does van 0 sit amount=.38 lean=.22
+says van 1.6 28 talk=.2
+look van 0 -5.0,.2,156.8
+look van 5.0 -2.3,.6,153.2
+feel van 0 grief=.7 brows=.8 dread=.3
+thing sbox box
+place sbox 0 0,0,-.06 own=van
+
+shot 1053 8 street dark exposure=1.35
+cam 0 -3.2,1.55,157.6 -1.3,1.35,151.0 40 lens=.008 focus=5.4
+cam 8 -3.0,1.55,157.0 -1.3,1.35,151.0 38 lens=.008 focus=5.0
+use wreck
+use gathered
+use sitsdown
+who cafe -3.15 151.7 north
+does cafe 0 stand arms=clasp
+who man -.9 148.0 north
+go man -1.35 152.2 fast=1.2 wait=.8 face=-.35
+thing tor torch
+place tor 0 -.16,1.12,.40 pitch=.25 own=man
+hold man tor rail -2 999 hands=2
+lamp 0 -.16,1.14,.52 r=30 g=28 b=22 reach=12 size=.03 dy=-.30 dz=1 cone=.90 on=man
+says cafe 1.0 29
+says man 4.0 30 talk=.3
+look cafe 0 -5,.3,158
+look cafe 3.4 man
+look man 0 boy
+look man 4.6 cafe
+feel man 0 brows=-.5 will=.6
+feel cafe 0 brows=.8 fear=.3
+
+shot 1054 8 street dark exposure=1.6
+cam 0 -3.4,1.15,148.6 -7.7,.75,146.5 38 lens=.012
+cam 8 -3.8,1.12,148.2 -7.7,.75,146.5 36 lens=.012
+use wreck
+car c6 saloon ink=4
+drive c6 0 -7.3 150.0
+car c7 estate ink=2
+drive c7 0 -7.3 143.0
+who boy -7.55 146.6 east
+does boy 0 crouch amount=.5
+ball 0 .02,.52,.24 still flat=1 own=boy
+look boy 0 -3,1.2,152
+look boy 3.0 -13,1.0,145
+look boy 6.0 ball
+feel boy 0 fear=.7 brows=.8
+lamp 0 -6.2,1.9,147.4 r=.30 g=.32 b=.38 reach=6 size=.3
+
+shot 1055 5 street dark exposure=1.6
+cam 0 -6.75,.86,146.4 -7.35,.68,146.6 40 lens=.016
+cam 5 -6.80,.84,146.4 -7.35,.68,146.6 38 lens=.016
+use wreck
+who boy -7.55 146.6 east
+does boy 0 crouch amount=.5
+thing fb flatball size=.112
+place fb 0 .0,.66,.27 pitch=-.5 own=boy
+place fb 2.4 .0,.66,.27 pitch=-.5 own=boy
+place fb 3.4 .0,.70,.24 pitch=-.7 own=boy
+hold boy fb ball -2 999 hands=3
+look boy 0 fb
+feel boy 0 grief=.4 brows=.7
+lamp 0 -6.2,1.9,147.4 r=1.2 g=1.2 b=1.3 reach=6 size=.3
+
+shot 1056 11 street dark exposure=1.4
+cam 0 -3.4,1.05,155.6 -2.7,.95,150.8 36 lens=.012 focus=4.6
+cam 11 -3.2,1.05,154.7 -2.7,1.00,151.6 32 lens=.012 focus=3.1
+use wreck
+who boy -4.2 149.0 north
+go boy -2.75 151.6 fast=.8 wait=.3 face=-.1
+thing fb flatball size=.112
+place fb 0 .0,.78,.24 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=3
+crowd -5.9,150.4 -4.6,148.4 4 north seed=3.1 rain=1 look=boy
+crowd -.9,148.6 .3,152.0 5 west seed=8.3 rain=1 look=boy
+says boy 3.0 31 talk=0
+look boy 0 -4,.2,153
+look boy 2.8 -3.4,1.4,157
+look boy 8.6 fb
+feel boy 0 fear=.5 brows=.8
+feel boy 3 fear=.3 will=.6 brows=.7
+feel boy 8.6 grief=.5 brows=.8
+
+shot 1057 10 street dark exposure=1.45
+cam 0 -3.7,1.15,156.6 -6.05,.95,158.35 38 lens=.010 focus=2.9
+cam 10 -3.9,1.12,156.8 -6.05,.95,158.35 38 lens=.010 focus=2.7
+use wreck
+who van -6.62 158.02 .84
+does van 0 sit amount=.38 lean=.22
+who boy -5.60 158.75 -2.25
+thing fb flatball size=.112
+place fb 0 .0,.74,.24 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=3
+says van 1.4 32 talk=.2
+says boy 5.4 33 talk=0
+look van 0 boy
+look boy 0 van
+look boy 4.8 -5.8,.3,157
+look boy 6.6 van
+feel van 0 smile=.25 brows=.4
+feel boy 0 grief=.4 brows=.8
+thing sbox box
+place sbox 0 0,0,-.06 own=van
+
+shot 1058 5 street dark exposure=1.5
+cam 0 -5.0,1.06,156.4 -6.45,1.0,157.85 25 lens=.014
+cam 5 -5.0,1.06,156.4 -6.45,1.0,157.85 25 lens=.014
+use wreck
+who van -6.62 158.02 .84
+does van 0 sit amount=.38 lean=.18
+hand van right 0 -.16,.74,.24 curl=.3
+hand van right 1.7 -.03,.76,.18 curl=.25 ax=.8 ay=.2 az=.2 px=.1 py=.9 pz=.3
+look van 0 -5.4,1.0,156.0
+look van 2.6 -5.0,.3,157.4
+feel van 0 smile=.3
+feel van .8 smile=.9 laugh=.9 open=.3
+feel van 1.9 smile=.5 laugh=.2 strain=.7 brows=.6 shut=.5
+feel van 4 smile=.6 strain=.2
+thing sbox box
+place sbox 0 0,0,-.06 own=van
+
+shot 1059 11 street dark exposure=1.4
+cam 0 -5.0,1.25,153.6 -3.0,1.05,151.8 38 lens=.012
+cam 5 -4.7,.95,153.5 -3.0,.88,151.9 34 lens=.012
+cam 11 -4.4,.92,153.3 -3.0,.86,151.9 32 lens=.012
+use wreck
+who boy -3.0 152.35 south
+who dad -2.4 146.6 north
+go dad -2.95 151.35 fast=1.9 wait=.2 face=0
+does dad 0 stand
+does dad 4.4 kneel amount=1
+hand dad left 0 .2,.9,.1 on=0
+hand dad left 4.4 .26,.95,.34 on=0
+hand dad left 5.4 .05,.86,1.06 on=1 curl=.2 ax=-.9 ay=.1 az=.1 px=0 py=.9 pz=.2
+hand dad right 0 -.2,.9,.1 on=0
+hand dad right 4.4 -.26,.95,.34 on=0
+hand dad right 5.6 -.06,.70,1.04 on=1 curl=.2 ax=.9 ay=.1 az=.1 px=0 py=.9 pz=.2
+crowd .1,150.0 .5,154.6 5 west seed=8.3 rain=1 look=boy
+look dad 0 boy
+look boy 0 dad
+look boy 5.4 -3.2,.9,148
+says dad 6.0 34 talk=0
+feel dad 0 fear=.7 brows=.9 open=.3
+feel dad 5 grief=.5 relief=.6 brows=.8 shut=.6
+feel boy 0 fear=.4 brows=.8
+feel boy 5 grief=.7 relief=.4 brows=.9 shut=.7
+
+shot 1060 9 street dark exposure=1.45
+cam 0 -4.7,1.22,156.6 -3.4,1.15,153.4 32 lens=.012 focus=3.2
+cam 9 -4.6,1.22,156.3 -3.4,1.18,153.4 32 lens=.012 focus=2.9
+use wreck
+who dad -3.35 153.3 -.45
+who boy -3.75 153.6 -.45
+hand dad right 0 -.36,1.10,.18 curl=.15 ay=-.3 az=.7
+says dad 1.0 35 talk=.35
+look dad 0 -6.4,1.0,157.7
+look boy 0 -5,.2,156
+look boy 5 dad
+crowd -1.2,150.4 -.2,153.2 5 -.5 seed=8.3 rain=1 look=dad
+feel dad 0 grief=.3 brows=.6 will=.4
+feel boy 0 grief=.5 brows=.7
+
+shot 1061 7 street dark exposure=1.5
+cam 0 -5.0,1.06,156.4 -6.4,1.02,157.75 30 lens=.014
+cam 7 -5.1,1.06,156.5 -6.4,1.02,157.75 30 lens=.014
+use wreck
+who van -6.62 158.02 .84
+does van 0 sit amount=.38 lean=.16
+says van 1.4 36 talk=.35
+look van 0 -4.2,1.5,154.4
+look van 4.8 -4.4,1.0,154.6
+feel van 0 smile=.3 relief=.4
+feel van 4.6 smile=.6 relief=.5
+thing sbox box
+place sbox 0 0,0,-.06 own=van
+
+shot 1062 9 pitch dark exposure=3
+cam 0 -22.4,1.35,59.4 -27.4,1.15,56.2 36 lens=.006 focus=2.9
+cam 9 -22.6,1.35,59.2 -27.4,1.15,56.4 34 lens=.006 focus=2.7
+who red -28.4 55.0 2.2
+does red 0 sit amount=.17
+who blue -29.4 56.0 1.9
+does blue 0 sit amount=.17
+who r2 -31.6 53.2 1.7
+does r2 0 sit amount=.17 lean=.15
+who b2 -30.6 50.4 .9
+does b2 0 sit amount=.17
+who r3 -33.6 56.4 2.3
+does r3 0 sit amount=.17
+who fan -25.0 58.3 1.75
+says fan 3.4 37 talk=.2
+look fan 0 -21,1.0,58
+look fan 2.8 -22.5,1.4,59
+look fan 7 -20,.4,58
+look red 0 fan
+look blue 0 -28,.2,57
+feel fan 0 grief=.5 brows=.7
+
+# ---- 5. Number nine ----
+
+do door
+use ninefront
+who nine -13.75 28.95 east y=.62
+done
+do wbroken
+thing wbox flower
+place wbox 0 -12.80,1.40,30.85 yaw=1.571 roll=.28
+done
+do doorwide
+use wbroken
+thing leaf door
+place leaf 0 -13.12,.76,28.5 yaw=-1.75
+lamp 0 -14.0,2.7,29.2 r=12 g=7.4 b=3.6 reach=11 size=.12
+lamp 0 -11.6,3.0,30.2 r=5 g=3.4 b=2.0 reach=9 size=.25
+done
+do steps
+who boy -11.05 29.05 west
+thing fb flatball size=.112
+place fb 0 .0,.74,.24 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=1
+done
+
+shot 1063 8 pitch wet exposure=1.5
+cam 0 -8.4,1.25,31.4 -12.6,1.45,28.9 36 lens=.008
+cam 8 -9.0,1.25,30.9 -12.6,1.45,28.9 36 lens=.008
+use ninefront
+who boy -12.35 29.05 west y=.62
+thing fb flatball size=.112
+place fb 0 .08,.74,.22 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=1
+hand boy right 0 -.18,.66,.10 on=0
+hand boy right 1.6 -.09,1.14,.40 on=1 curl=.9 ay=.7 az=.6
+hand boy right 2.6 -.09,1.14,.40 on=1 curl=.9 ay=.7 az=.6
+hand boy right 3.8 -.16,.80,.16 on=1 curl=.6 ay=.2 az=.8
+hand boy right 5.2 -.09,1.14,.42 on=1 curl=.95 ay=.7 az=.6
+hand boy right 5.45 -.09,1.16,.51 on=1 curl=.95 ay=.7 az=.6
+hand boy right 5.65 -.09,1.14,.44 on=1 curl=.95 ay=.7 az=.6
+hand boy right 5.85 -.09,1.16,.51 on=1 curl=.95 ay=.7 az=.6
+hand boy right 6.05 -.09,1.14,.44 on=1 curl=.95 ay=.7 az=.6
+hand boy right 6.25 -.09,1.16,.51 on=1 curl=.95 ay=.7 az=.6
+hand boy right 7.2 -.16,.80,.16 on=1 curl=.5 ay=.2 az=.8
+look boy 0 -13.1,1.9,29
+look boy 3.2 fb
+look boy 5.0 -13.1,1.9,29
+lamp 0 -9.6,4.2,32.6 r=9 g=6 b=3.6 reach=12 size=.15
+
+shot 1064 5 pitch wet exposure=1.2
+cam 0 -11.35,2.08,30.2 -13.9,1.80,30.80 32 lens=.010 focus=2.8
+cam 5 -11.45,2.08,30.25 -13.9,1.80,30.80 32 lens=.010 focus=2.7
+use ninefront
+who nine -14.52 30.75 east y=.62
+does nine 0 sit amount=.46
+thing desk table size=.8
+place desk 0 -13.95,.76,30.75 yaw=1.571
+thing tw typewriter
+place tw 0 -13.98,1.50,30.75 yaw=east
+hand nine left 0 .10,.88,.42 curl=.40 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .22 .08,.86,.43 curl=.46 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .5 .11,.88,.42 curl=.38 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left .8 .07,.86,.43 curl=.46 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine left 1.4 .10,.89,.40 curl=.35 ay=-.35 az=.95 px=-.1 py=.95 pz=.2
+hand nine right 0 -.09,.86,.43 curl=.46 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right .3 -.11,.88,.42 curl=.38 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right .62 -.07,.86,.43 curl=.46 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+hand nine right 1.4 -.10,.89,.40 curl=.35 ay=-.35 az=.95 px=.1 py=.95 pz=.2
+look nine 0 tw
+look nine 1.7 -13.4,1.9,28.6
+feel nine 0 brows=0
+feel nine 2.2 brows=.6
+lamp 0 -14.3,2.55,31.3 r=5.0 g=3.0 b=1.5 reach=6 size=.12
+
+shot 1065 8 pitch wet exposure=1.3
+cam 0 -10.0,1.55,29.7 -13.2,1.75,29.0 34 lens=.010
+cam 8 -10.3,1.60,29.6 -13.2,1.82,29.0 32 lens=.010
+thing leaf door
+place leaf 0 -13.12,.76,28.5
+place leaf .5 -13.12,.76,28.5
+place leaf 1.9 -13.12,.76,28.5 yaw=-1.75
+use wbroken
+who nine -13.72 29.02 east y=.62
+says nine 2.4 38 talk=.2
+look nine 0 -11.0,1.4,29
+feel nine 0 brows=-.3
+feel nine 5.6 brows=.4
+lamp 0 -14.4,2.6,29.2 r=9 g=5.4 b=2.6 reach=7 size=.12
+
+shot 1066 8 pitch wet exposure=1.3
+cam 0 -13.3,2.02,28.62 -11.9,1.72,29.1 38 lens=.012
+cam 8 -13.1,2.00,28.66 -11.9,1.72,29.1 36 lens=.012
+who boy -11.85 29.10 west y=.62
+thing fb flatball size=.112
+place fb 0 .0,.74,.24 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=3
+says boy 1.0 39 talk=0
+look boy 0 -13.7,2.2,29
+look boy 5.4 fb
+feel boy 0 fear=.4 brows=.8
+lamp 0 -13.4,2.5,29.3 r=6 g=3.6 b=1.8 reach=7 size=.12
+
+shot 1067 8 pitch wet exposure=1.3
+cam 0 -12.05,2.00,29.35 -13.7,2.08,29.0 36 lens=.012
+cam 8 -12.20,2.02,29.30 -13.7,2.10,29.0 34 lens=.012
+thing leaf door
+place leaf 0 -13.12,.76,28.5 yaw=-1.75
+who nine -13.72 29.02 east y=.62
+says nine 3.4 40 talk=.1
+look nine 0 -11.85,1.85,29.1
+feel nine 0 brows=-.2
+feel nine 3.2 brows=.6 smile=.1
+feel nine 6.6 brows=.5 smile=.4
+lamp 0 -13.0,2.75,29.5 r=5 g=3 b=1.5 reach=7 size=.12
+
+shot 1068 5 pitch wet exposure=1.3
+cam 0 -13.7,1.95,28.9 -15.7,1.50,26.5 40 lens=.010
+cam 5 -13.8,1.95,28.8 -15.7,1.45,26.5 38 lens=.010
+who nine -15.75 27.0 south y=.62
+thing cup1 cupboard
+place cup1 0 -15.20,.78,26.15 yaw=-1.571
+place cup1 1.6 -15.20,.78,26.15 yaw=-1.571
+place cup1 3.0 -15.20,.78,26.15 yaw=-.15
+hand nine left 0 .20,.9,.1 on=0
+hand nine left 1.2 .20,.80,.68 on=1 curl=.6 ay=.1 az=1
+hand nine left 1.6 .20,.80,.68 on=1 curl=.6 ay=.1 az=1
+hand nine left 3.0 -.20,.84,.32 on=1 curl=.6 ay=.1 az=1
+look nine 0 cup1
+feel nine 0 smile=.3
+lamp 0 -14.6,2.9,29.6 r=8 g=5 b=2.5 reach=7 size=.12
+
+shot 1069 9 pitch wet exposure=1.35 shake=.2
+cam 0 -8.3,1.05,31.6 -12.4,1.15,29.1 40 lens=.006 focus=4.6
+cam 3 -7.6,.75,31.8 -11.8,.75,29.2 42 lens=.006 focus=4.6
+cam 9 -6.6,.70,32.4 -10.8,.60,29.6 42 lens=.006 focus=4.6
+use doorwide
+pour .9 -13.0 29.0
+who nine -13.46 28.20 .9 y=.62
+who boy -10.45 29.30 west
+thing fb flatball size=.112
+place fb 0 .08,.74,.22 pitch=-.6 own=boy
+hold boy fb ball -2 999 hands=1
+look boy 0 -13.4,1.6,29
+look nine 0 boy
+feel boy 1.0 brows=.8 open=.5 smile=.2
+feel boy 3 brows=.9 open=.4 smile=.9 laugh=.7
+feel nine 0 smile=.4
+
+shot 1070 10 pitch wet exposure=1.4
+cam 0 -8.0,1.20,30.7 -11.4,1.15,29.1 36 lens=.010 focus=2.9
+cam 10 -8.4,1.22,30.5 -11.4,1.25,29.1 34 lens=.010 focus=2.6
+use doorwide
+pour 0 -13.0 29.0 from=5
+who nine -12.55 29.0 east y=.62
+who boy -10.45 29.30 .5
+says boy 1.6 41 talk=.4
+says nine 5.4 42 talk=0
+look boy 0 -10,.2,31
+look boy 2.4 nine
+look nine 0 boy
+feel boy 0 smile=.8 laugh=.6 brows=.8 open=.3
+feel nine 4.6 smile=.5 brows=.3
+
+shot 1071 8 pitch wet exposure=1.6
+cam 0 -8.3,.40,30.6 -7.2,.30,33.6 36 lens=.010
+cam 3.0 -8.3,.40,30.6 -7.2,.30,33.6 36 lens=.010
+cam 4.4 -8.4,1.30,30.8 -7.2,1.55,33.6 36 lens=.010
+cam 8 -8.4,1.30,30.9 -7.2,1.58,33.6 34 lens=.010
+who man -7.2 33.7 -2.8
+ball 0 -10.4,.25,29.9 roll id=1
+ball 2.4 -7.35,.25,33.36 roll id=1
+ball 8 -7.35,.25,33.36 still id=1
+says nine 3.4 43
+use doorwide
+who nine -12.55 29.0 east y=.62
+look man 0 -11,.8,29.4
+look man 1.6 -7.35,.2,33.3
+look man 4.2 nine
+feel man 0 brows=-.2
+feel man 4.0 brows=.8 open=.2 grief=.3
+lamp 0 -8.9,2.9,31.0 r=14 g=9.6 b=5.6 reach=12 size=.2
+
+shot 1072 10 pitch wet exposure=1.45
+cam 0 -8.1,1.45,32.5 -7.3,1.38,33.5 34 lens=.014 focus=1.2
+cam 10 -8.0,1.48,32.6 -7.25,1.46,33.55 32 lens=.014 focus=1.15
+who man -7.2 33.7 -2.8
+thing ob oldball size=.105
+place ob 0 .0,1.16,.33 own=man
+place ob 2.8 .0,1.18,.33 yaw=1.6 pitch=.5 own=man
+place ob 10 .0,1.18,.33 yaw=1.7 pitch=.5 own=man
+hold man ob ball -2 999 hands=3
+says man 3.4 44 talk=0
+says nine 6.6 45
+use doorwide
+who nine -12.55 29.0 east y=.62
+look man 0 ob
+look man 3.8 nine
+look man 7.8 ob
+feel man 0 brows=.3
+feel man 2.6 grief=.6 brows=.9
+feel man 7 grief=.8 brows=.9 smile=.2 shut=.3
+lamp 0 -8.9,2.9,31.0 r=14 g=9.6 b=5.6 reach=12 size=.2
+
+shot 1073 11 street wet exposure=1.45
+cam 0 -3.7,1.30,159.3 -5.95,1.18,157.5 38 lens=.010 focus=3.4
+cam 11 -3.6,1.30,159.5 -5.95,1.18,157.6 38 lens=.010 focus=3.6
+rolls v1 0 0 153 van from=3.98 ink=1 tail=1 head=0
+rolls h1 0 0 153 hatch body=2 dents=12 from=3.98 ink=9 head=0 tail=0
+leans 0 0 153 body=3 from=3.98 out=0
+who boy -5.30 156.95 -.85
+who van -6.25 157.75 1.7
+says boy .8 46 talk=.2
+says van 6.2 47 talk=.4
+look boy 0 van
+look van 0 boy
+look van 4.4 -8,1,159
+look van 6.0 boy
+feel van 0 brows=.2
+feel van 6 smile=.8 laugh=.2 brows=.3
+feel boy 0 smile=.2 brows=.5
+feel boy 5 smile=.7 brows=.7
+lamp 0 -3.4,3.2,157.0 r=9 g=8 b=6.6 reach=9 size=.25
+lamp 0 -9.3,.9,159.9 from=8.0 r=30 g=27 b=22 reach=16 size=.1
+
+shot 1074 10 street wet exposure=1.5
+cam 0 -9.55,1.44,89.9 -10.15,1.34,91.3 38 lens=.014 focus=1.4
+cam 10 -9.60,1.44,90.0 -10.15,1.40,91.3 36 lens=.014 focus=1.35
+who cafe -10.15 91.4 2.85
+thing ph phone
+place ph 0 .0,1.19,.30 pitch=.55 own=cafe
+place ph 4.3 .0,1.19,.30 pitch=.55 own=cafe
+place ph 5.0 -.092,1.50,.060 pitch=.10 yaw=-1.35 roll=-.32 own=cafe
+hold cafe ph typing -2 4.2 hands=3 ease=.3
+hold cafe ph ear 4.2 999 hands=2 ease=.7
+says cafe 5.2 48 talk=0
+look cafe 0 ph
+look cafe 4.8 -9,1.5,86
+feel cafe 0 smile=.2
+feel cafe 4.6 smile=.6 brows=.5
+lamp 0 -.02,1.30,.16 r=.35 g=.45 b=.65 reach=1.2 size=.05 on=cafe
+
+# ---- 6. Extra time ----
+
+# Cars at the edge of the pitch, their lamps on the wet ground.
+do carlights
+car k1 saloon ink=4
+drive k1 0 -45.4 46 yaw=east
+car k2 estate ink=9
+drive k2 0 -45.4 60 yaw=east
+car k3 hatch ink=6
+drive k3 0 -25.0 76.0 yaw=south
+key -43.0,.72,46 -30,.4,52 r=1 g=.91 b=.76 much=1000 reach=80 cone=.80 from=$1
+key -43.0,.72,60 -30,.4,55 r=1 g=.91 b=.76 much=1000 reach=80 cone=.80 from=$2
+key -25.0,.72,73.6 -30,.4,52 r=1 g=.91 b=.76 much=1000 reach=80 cone=.80 from=$3
+car k4 hatch ink=2
+drive k4 0 -18.4 59.6 yaw=-2.1
+key -20.6,.74,58.4 -31,.6,49 r=1 g=.93 b=.80 much=800 reach=80 cone=.72 from=$2
+done
+
+shot 1075 10 pitch wet exposure=1.35
+cam 0 -20.8,1.65,41.5 -36,1.0,58 40 lens=.006 focus=14
+cam 3.6 -20.8,1.65,41.5 -36,1.0,58 40 lens=.006 focus=14
+cam 5.0 -20.6,1.62,42.4 -17.2,1.50,44.1 36 lens=.008 focus=3.2
+cam 5.6 -20.6,1.62,42.5 -17.2,1.50,44.1 36 lens=.008 focus=3.2
+cam 10 -20.2,1.62,42.6 -17.2,1.55,44.1 32 lens=.008 focus=2.9
+use carlights .6 1.6 2.6
+who man -17.35 44.05 east
+who red -31 57 south
+who blue -33 55 east
+who r2 -36 58 south
+who b2 -30 60 south
+thing sheet notice
+place sheet 0 -16.735,1.60,44 yaw=west
+place sheet 5.4 -16.735,1.60,44 yaw=west
+place sheet 6.6 -16.95,1.35,44 yaw=west pitch=.4
+hand man right 0 -.12,1.45,.30 curl=.2 ay=.8 az=.4
+hand man right 4.6 -.15,1.62,.52 curl=.4 ay=.8 az=.4 px=.9 py=.1
+hand man right 5.4 -.15,1.62,.52 curl=.6 ay=.8 az=.4 px=.9 py=.1
+hand man right 6.6 -.15,1.36,.32 curl=.6 ay=.7 az=.5 px=.9 py=.1
+hand man left 0 .12,1.2,.25 curl=.3
+hand man left 5.4 .15,1.58,.52 curl=.6 ay=.8 az=.4 px=-.9 py=.1
+hand man left 6.6 .15,1.32,.32 curl=.6 ay=.7 az=.5 px=-.9 py=.1
+says man 4.6 49 talk=0
+look man 0 -16.7,1.7,44
+look man 6.8 -17,1.2,44.1
+feel man 0 brows=.4 grief=.2
+feel man 6 smile=.3 brows=.4 relief=.4
+
+shot 1076 8 pitch wet exposure=1.3
+cam 0 -21.4,1.35,56.6 -18.95,1.90,54.6 32 lens=.010
+cam 8 -21.2,1.35,56.4 -18.95,1.94,54.6 32 lens=.010
+use line
+use carlights 0 0 0
+use watchers
+who fan -18.9 54.6 west y=.341
+thing funnel funnel
+place funnel 0 -.10,1.18,.32 pitch=1.2 own=fan
+place funnel 1.5 -.10,1.18,.32 pitch=1.2 own=fan
+place funnel 2.3 -.03,1.545,.305 pitch=1.45 own=fan
+hold fan funnel rail -2 999 hands=2
+hand fan left 0 .02,1.24,.38 curl=.4 ay=.1 az=.8
+hand fan left .7 -.02,1.28,.38 curl=.4 ay=.1 az=.8
+hand fan left 1.4 .27,.98,.10 curl=.3 ay=-.7 az=.6
+says fan 2.6 50 talk=0
+look fan 0 funnel
+look fan 1.6 -34,2.2,58
+feel fan 0 smile=.3
+feel fan 2.2 smile=.8 brows=.8
+
+shot 1077 6 pitch wet exposure=1.3
+cam 0 -22.0,1.45,49.4 -24.6,1.42,50.8 34 lens=.012
+cam 6 -22.1,1.46,49.4 -24.6,1.45,50.8 32 lens=.012
+use carlights 0 0 0
+who blue -24.6 50.8 2.0
+who b2 -26.6 51.6 2.2
+who b3 -26.2 53.0 2.2
+hand blue right 0 -.10,1.30,.42 on=1 curl=.8 point=1 ay=.1 az=1
+hand blue right 1.0 .14,1.30,.42 on=1 curl=.8 point=1 ax=.3 ay=.1 az=.9
+hand blue right 3.0 -.06,1.26,.46 on=1 curl=.8 point=1 ay=-.1 az=1
+says blue 1.4 51 talk=0
+look blue 0 -26,1.5,46
+look blue 1.0 -24,1.5,46
+look blue 2.8 -19.3,1.1,47.2
+feel blue 0 brows=-.1
+feel blue 3 smile=.6 brows=.5
+
+shot 1078 6 pitch wet exposure=1.35
+cam 0 -26.6,1.60,52.6 -19.3,1.0,47.3 30 lens=.010 focus=9
+cam 6 -25.6,1.50,51.8 -19.3,1.0,47.3 28 lens=.010 focus=7.8
+use home
+use perch
+use carlights 0 0 0
+who blue -23.8 51.4 2.1
+who red -24.6 49.4 1.9
+look boy 0 -24,1.5,50.5
+look dad 0 boy
+look fan 0 boy
+look blue 0 boy
+look red 0 boy
+feel boy 0 brows=.6 smile=.2
+feel boy 3 brows=.9 smile=.5 open=.3
+
+shot 1079 11 pitch wet exposure=1.3
+cam 0 -22.6,1.10,46.0 -19.4,.78,47.7 40 lens=.010
+cam 11 -22.0,1.02,46.2 -19.4,.80,47.6 38 lens=.010
+use carlights 0 0 0
+thing stall1 stall a=22 b=20
+place stall1 0 -17.75,.15,50.4 yaw=west
+thing seat goodcrate
+place seat 0 -19.35,.67,47.2 yaw=west
+place seat 1.4 -19.35,.67,47.2 yaw=west
+place seat 3.0 -19.35,.335,46.94 yaw=west roll=1.571
+who dad -19.45 48.05 south
+does dad 0 crouch amount=1 lean=.5
+does dad 3.2 crouch amount=1 lean=.5
+does dad 4.6 crouch amount=.6 lean=.10
+hand dad left 0 .20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad left 1.4 .20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad left 3.0 .20,.40,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad left 4.6 .2,.8,.2 on=0
+hand dad right 0 -.20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad right 1.4 -.20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad right 3.0 -.20,.40,.62 on=1 curl=.4 ay=-.3 az=.9
+hand dad right 4.6 -.2,.8,.2 on=0
+who boy -19.55 47.20 west
+does boy 0 stand
+does boy 3.9 sit amount=.64
+does boy 4.1 sit amount=.64
+does boy 5.1 sit amount=.37
+says dad 6.2 52 talk=.2
+look dad 0 seat
+look dad 4.2 -19.8,.2,46.9
+look dad 7.4 boy
+look boy 0 seat
+look boy 4.8 -19.9,.2,46.9
+look boy 8 dad
+feel dad 4 smile=.4 brows=.5
+feel boy 5 smile=.8 brows=.7
+
+shot 1080 6 pitch wet exposure=1.7
+cam 0 -30.6,1.35,68.8 -34.0,1.35,73.6 38 lens=.008
+cam 6 -30.9,1.35,69.2 -34.0,1.35,73.6 36 lens=.008
+use carlights 0 0 0
+thing coat coat
+place coat 0 -34.60,1.74,73.92 yaw=2.4
+who man -33.2 73.2 2.7 dye=2000004 body=officer
+does man 0 stand
+does man 2.4 crouch amount=.25 lean=.15
+hand man right 0 -.2,.9,.2 on=0
+hand man right 2.4 -.38,1.05,.36 on=1 curl=.15 ay=.2 az=.8
+hand man left 0 .2,.9,.2 on=0
+hand man left 2.4 .38,1.05,.36 on=1 curl=.15 ay=.2 az=.8
+says fan 1.0 53
+look man 0 -30,1.2,62
+feel man 0 will=.5
+feel man 3 will=.6 smile=.4
+
+shot 1081 9 pitch wet exposure=1.6 shake=.35
+cam 0 -25.0,1.15,62.5 -31,.95,67 40 lens=.006 focus=7.5
+cam 9 -26.0,1.05,66.5 -31.5,.95,71 38 lens=.006 focus=7
+use carlights 0 0 0
+part red 592 0 x=-32 z=74 late=0 until=6.6
+part r2 592 1 x=-32 z=74 late=0 until=6.6
+part blue 592 2 x=-32 z=74 late=0 until=6.6
+part b2 592 3 x=-32 z=74 late=0 until=6.6
+part man 592 4 x=-32 z=74 late=0 until=6.6
+who red -32 60 north
+who r2 -34 62 north
+who blue -30 62 north
+who b2 -30 64 north
+who man -32 73 south dye=2000004 body=officer
+who boy -28.4 57 north
+go boy -29.0 63 fast=3.6
+go boy -31.0 68 fast=3.8
+go boy -30.4 71 fast=3.0
+look boy 0 ball
+feel boy 0 will=.8 smile=.4 open=.3
+ball 0 -32,.15,74 match
+says fan 3.0 54 talk=0
+use watchers
+
+shot 1082 5 pitch wet exposure=1.6 slow=.35
+cam 0 -30.6,.72,39.4 -31.4,1.45,42 40 lens=.012 focus=2.8
+cam 1.75 -30.5,.72,39.6 -31.4,1.40,42 38 lens=.012 focus=2.6
+use carlights 0 0 0
+who boy -31.4 42 south
+does boy 0 stand
+hand boy left 0 .42,.86,-.05 on=1 curl=.2 ax=.6 ay=-.3 az=.5
+hand boy right 0 -.42,.86,-.05 on=1 curl=.2 ax=-.6 ay=-.3 az=.5
+ball 0 -29.6,5.2,40.6 fly
+ball 1.0 -30.95,1.72,41.45 fly
+ball 1.75 -31.35,1.42,41.72 fly
+look boy 0 ball
+feel boy 0 will=.8 brows=.6 open=.3
+
+shot 1083 7 pitch wet exposure=1.8
+cam 0 -34.6,1.35,38.6 -30.4,1.45,31.4 44 lens=.005 focus=8
+cam 1.0 -34.6,1.35,38.6 -30.4,1.75,30.6 44 lens=.005 focus=8
+cam 2.6 -34.4,1.35,38.4 -21.0,6.4,31.0 44 lens=.005 focus=14
+cam 7 -34.4,1.35,38.4 -18.0,5.4,33.0 40 lens=.005 focus=16
+use carlights 0 0 0
+who boy -31.4 40.4 south
+part man 592 4 x=-32 z=30 yaw=3.142 late=2.2 until=4
+who man -32 31 north dye=2000004 body=officer
+ball 0 -31.4,1.42,39.8 fly
+ball .75 -30.4,2.56,30.2 fly
+ball 2.5 -15.5,3.6,34.5 fly
+look boy 0 ball
+feel boy 0 will=.7 open=.3
+feel boy 1.6 brows=1 fear=.4 open=.5
+
+shot 1084 6 pitch wet exposure=1.8
+cam 0 -26.6,1.55,45.6 -22.4,3.0,34.6 46 lens=.006 focus=8
+cam 6 -25.8,1.60,44.4 -20.4,4.0,33.6 42 lens=.006 focus=9
+use carlights 0 0 0
+who blue -25.0 41.4 2.3
+who red -23.4 40.2 2.3
+who r2 -26.4 39.4 2.2
+who boy -24.0 39.0 2.3
+who man -28.0 38.4 2.2 dye=2000004 body=officer
+look blue 0 -17.9,5.6,32.6
+look red 0 -17.9,5.6,32.6
+look r2 0 -17.9,5.6,32.6
+look boy 0 -17.9,5.6,32.6
+look man 0 -17.9,5.6,32.6
+
+shot 1085 7 pitch wet exposure=1.35
+cam 0 -20.6,3.2,43.4 -17.9,5.45,32.6 22 lens=.006
+cam 7 -20.4,3.3,42.8 -17.9,5.45,32.6 21 lens=.006
+use carlights 0 0 0
+who nine -17.80 32.22 north y=4.04
+hand nine right 0 -.2,.9,.1 on=0
+hand nine right .8 -.24,1.55,.0 on=1 curl=.3 ay=.8 az=-.2
+hand nine right 1.4 -.18,1.35,.55 on=1 curl=.2 ay=.1 az=.9
+hand nine right 2.6 -.22,1.0,.34 on=1 curl=.4 ay=0 az=1
+ball 1.35 -17.7,5.72,32.8 fly
+ball 2.7 -21.6,.26,41.5 fly
+says nine 2.4 55 talk=.2
+look nine 0 -22,1,42
+feel nine 0 smile=.6 brows=.4
+feel nine 2.6 smile=.9 laugh=.5 brows=.6
+
+shot 1086 11 pitch wet exposure=1.3
+cam 0 -27.8,1.75,49.4 -30.4,1.92,52.4 38 lens=.010
+cam 11 -28.2,1.70,49.2 -30.4,1.95,52.4 36 lens=.010
+use carlights 0 0 0
+who dad -30.4 52.4 2.4
+who boy -30.36 52.36 2.4 y=1.16
+does boy 0 sit amount=.32 front=.12
+hand boy left 0 .10,.62,.16 on=1 curl=.4 ay=-.6 az=.6
+hand boy left 1.0 .32,1.12,.10 on=1 curl=.9 ay=1 az=.1
+hand boy right 0 -.10,.62,.16 on=1 curl=.4 ay=-.6 az=.6
+hand boy right 1.4 -.32,1.10,.10 on=1 curl=.9 ay=1 az=.1
+hand dad left 0 .12,1.20,.27 on=1 curl=.55 ay=.5 az=.6
+hand dad right 0 -.12,1.20,.27 on=1 curl=.55 ay=.5 az=.6
+crowd -34.5,55.5 -27.5,56.5 9 2.6 seed=2.2 cheer=0 look=boy
+who blue -32.2 53.6 2.2
+who red -28.8 54.0 2.8
+who man -33.0 52.2 1.9 dye=2000004 body=officer
+says dad 3.4 56 talk=0
+says boy 7.4 57 talk=0
+look dad 0 -28,1.6,49
+look dad 3.2 boy
+look boy 0 -28,1.8,49
+look boy 6.8 dad
+feel dad 0 smile=.9 laugh=.6 brows=.5
+feel boy 0 smile=1 laugh=.8 brows=.7 open=.3
+feel blue 0 smile=.8 laugh=.6
+feel red 0 smile=.8 laugh=.6
+
+shot 1087 12 pitch dawn title=7
+cam 0 -21.6,1.10,45.6 -19.0,.72,47.4 38 lens=.006
+cam 5 -21.8,1.15,45.4 -19.4,.85,47.6 38 lens=.006
+cam 12 -23.4,2.2,40.4 -30,5.6,66 42 lens=.002
+thing stall1 stall a=22 b=9
+place stall1 0 -17.75,.15,50.4 yaw=west
+thing seat goodcrate
+place seat 0 -19.18,.335,47.20 yaw=west roll=1.571
+who man -18.95 47.46 west dye=2000004 body=officer
+does man 0 sit amount=.36 lean=.22
+thing ob oldball size=.105
+place ob 0 .0,.62,.24 own=man
+hold man ob ball -2 999 hands=3
+feel man 0 shut=1 smile=.2
+look man 0 -20.4,.2,47.4
+thing bird bird size=1.4
+place bird 4 -46,9,78 yaw=1.2
+place bird 12 -14,13,60 yaw=1.2

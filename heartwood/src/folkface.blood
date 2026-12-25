@@ -70,6 +70,20 @@ fn look_of(who: u64) -> Look {
     }
 }
 
+/// The same person with years laid on them: the lines deeper, the hair grey to white.
+fn look_aged(who: u64, old: f32) -> Look {
+    let k = look_of(who)
+    if old <= 0.0 { return k }
+    let o = clamp01(old)
+    k.age[0] = mix(k.age[0], 1.0, o)
+    k.lip[3] = k.lip[3] * (1.0 - 0.5 * o)
+    k.grey = mix(k.grey, 0.95, o)
+    let hair: [f32; 3] = [0.40, 0.385, 0.36]
+    let root: [f32; 3] = [0.29, 0.26, 0.23]
+    for i in 0..3u64 { k.hair[i] = mix(k.hair[i], hair[i], 0.85 * o); k.root[i] = mix(k.root[i], root[i], 0.85 * o) }
+    k
+}
+
 /// How far a resting point lies above a person's hairline.
 fn above_line(p: math.Vec3, k: Look) -> f32 {
     let az = std.f32.atan2(p.x.abs(), p.z + 0.65)
@@ -254,7 +268,7 @@ float relief(vec3 p){ const float e=.34/64.; return .25*(texture(uNoise,p+vec3(e
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec4 noise(vec3 p){ vec3 x=p*64.-.5,i=floor(x),f=x-i; f=f*f*(3.-2.*f); return texture(uNoise,(i+f+.5)/64.); }
 // How much of the strong light other things let through. `uCastA`: is there a map of the people, and of the world, and how far behind counts.
-float cast_(sampler2D m,mat4 M,vec3 p,float gap,float r){ vec3 s=(M*vec4(p,1.)).xyz*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.; vec2 px=1./vec2(textureSize(m,0)); float v=0.; for(int k=0;k<5;k++){ float a=r*6.2832+float(k)*2.4; v+=step(s.z-gap,textureLod(m,s.xy+vec2(cos(a),sin(a))*px*(.6+float(k)*.45),0.).r); } return v*.2; }
+float cast_(sampler2D m,mat4 M,vec3 p,float gap,float r){ vec4 s4=M*vec4(p,1.); if(s4.w<=0.) return 1.; vec3 s=s4.xyz/s4.w*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.; vec2 px=1./vec2(textureSize(m,0)); float v=0.; for(int k=0;k<5;k++){ float a=r*6.2832+float(k)*2.4; v+=step(s.z-gap,textureLod(m,s.xy+vec2(cos(a),sin(a))*px*(.6+float(k)*.45),0.).r); } return v*.2; }
 float dapple(vec3 p){ float r=fract(hash(gl_FragCoord.yx+3.)+uJit),v=1.; if(uCastA.x>.5) v*=cast_(uCast,uCastM,p,uCastA.z,r); if(uCastA.y>.5) v*=cast_(uWorld,uWorldM,p,uCastA.w,r); return v; }
 float behind(int i,vec3 p,vec2 off){
   vec3 s=(uSM[i]*vec4(p,1.)).xyz*.5+.5; vec2 t=s.xy+off; if(t.x<.003||t.y<.003||t.x>.997||t.y>.997) return -1.;

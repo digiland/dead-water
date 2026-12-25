@@ -35,6 +35,8 @@ fn dye(mut d: Dyes, m: u64, a: [f32; 4], b: [f32; 4]) { for i in 0..4u64 { d.a[m
 /// The clothes of body `who`. `change` other than nothing gives the same cut in other colours, for a crowd.
 /// `dye` from here on is a side's shirts: a hundred numbers each for red, blue and the yellow of a keeper.
 pub const SIDES: u32 = 1000000
+/// From here on: the costumes of the written films.
+pub const STAGE: u32 = 2000000
 fn dyes_of(who: u64, change: u32) -> Dyes {
     let d = Dyes { a: [0.0; 48], b: [0.0; 48], cut: [0.0, 0.0, 0.0, 0.0] }
     for m in 0..12u64 { dye(mut d, m, [0.3, 0.3, 0.3, PLAIN], [0.2, 0.2, 0.2, 0.85]) }
@@ -133,6 +135,42 @@ fn dyes_of(who: u64, change: u32) -> Dyes {
             dye(mut d, 11, [0.030, 0.034, 0.050, KNIT], [0.0, 0.0, 0.0, 0.92])
             d.cut = [1.0, 1.0, 0.0, 0.0]
         },
+    }
+    if change >= STAGE {
+        match change - STAGE {
+            // 1 the coat from the city (over the doctor's cut), its trousers and shirt.
+            1 => {
+                dye(mut d, 1, [0.013, 0.015, 0.021, TWILL], [0.03, 0.03, 0.035, 0.90])
+                dye(mut d, 7, [0.013, 0.015, 0.021, TWILL], [0.03, 0.03, 0.035, 0.90])
+                dye(mut d, 2, [0.022, 0.024, 0.030, TWILL], [0.05, 0.05, 0.05, 0.90])
+                dye(mut d, 11, [0.480, 0.470, 0.440, PLAIN], [0.48, 0.47, 0.44, 0.90])
+            },
+            // 2 number nine: heather wool.
+            2 => {
+                dye(mut d, 1, [0.105, 0.072, 0.098, KNIT], [0.17, 0.13, 0.16, 0.94])
+                dye(mut d, 7, [0.105, 0.072, 0.098, KNIT], [0.17, 0.13, 0.16, 0.94])
+                dye(mut d, 6, [0.330, 0.270, 0.190, LINEN], [0.0, 0.0, 0.0, 0.90])
+            },
+            // 3 the cafe's: deep green linen, a cream sash.
+            3 => {
+                dye(mut d, 1, [0.028, 0.120, 0.082, LINEN], [0.05, 0.17, 0.12, 0.90])
+                dye(mut d, 7, [0.028, 0.120, 0.082, LINEN], [0.05, 0.17, 0.12, 0.90])
+                dye(mut d, 6, [0.560, 0.500, 0.390, LINEN], [0.0, 0.0, 0.0, 0.88])
+            },
+            // 4 in shirtsleeves (over the officer's cut).
+            4 => {
+                dye(mut d, 1, [0.500, 0.490, 0.460, PLAIN], [0.52, 0.50, 0.46, 0.90])
+                dye(mut d, 2, [0.024, 0.026, 0.032, TWILL], [0.05, 0.05, 0.05, 0.90])
+                dye(mut d, 11, [0.480, 0.470, 0.440, PLAIN], [0.48, 0.47, 0.44, 0.90])
+            },
+            // 5 the commentator: a shirt nobody overlooks.
+            _ => {
+                dye(mut d, 1, [0.560, 0.270, 0.030, LINEN], [0.60, 0.36, 0.10, 0.92])
+                dye(mut d, 8, [0.300, 0.040, 0.034, LINEN], [0.30, 0.10, 0.06, 0.92])
+                dye(mut d, 11, [0.500, 0.240, 0.030, LINEN], [0.50, 0.30, 0.10, 0.92])
+            },
+        }
+        return d
     }
     // A side's colours: shirts alike, trousers nearly so.
     if change >= SIDES {

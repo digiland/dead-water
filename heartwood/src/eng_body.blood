@@ -226,12 +226,13 @@ pub fn man_brace(mut w: Weights, mut man: Man, t: f32, hurry: f32, ground: f32) 
 }
 
 /// Who is in which fall: its number and the first of the person's bodies in it, and how many seconds into it they are. Before 0 they still move by themselves.
-pub struct Fallen { on: bool = false, which: u64 = 0, first: u64 = 0, t: f32 = 0.0 }
+/// `home`: where in the world the fall's own space lies.
+pub struct Fallen { on: bool = false, which: u64 = 0, first: u64 = 0, t: f32 = 0.0, home: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)) }
 
 /// The bones of someone whom weight has: `bones` come in as they last moved by themselves and go out as they fell.
 fn man_bones(d: [f32], falls: [f32], f: Fallen, k: f32, grip: [Grip; 2], mut bones: Vec<math.Mat4>) {
     let seg: Vec<math.Mat4> = []
-    for i in 0..MAN_PARTS { seg.push(fall_at(falls, f.which, f.first + i, f.t).mul(math.Mat4.from_scale(math.Vec3.splat(k))).mul(math.Mat4.from_translation(man_mid(d, i).neg()))) }
+    for i in 0..MAN_PARTS { seg.push(f.home.mul(fall_at(falls, f.which, f.first + i, f.t)).mul(math.Mat4.from_scale(math.Vec3.splat(k))).mul(math.Mat4.from_translation(man_mid(d, i).neg()))) }
     let turn: Vec<math.Mat3> = []
     for m in seg { turn.push(sav_turned(m)) }
     let pel = turn[0]
