@@ -1,0 +1,73 @@
+namespace wood
+
+// Nobody stands still. Two people were recorded in talk: one mostly listens, the other explains with his hands (`trailers/bout/life.py`). What they do beyond
+// how they stand on average (weight that goes from leg to leg, a back that turns, shoulders, a hand that lifts) is laid over whatever pose somebody has. Feet stay
+// where they are, and hands that hold or work stay at their work: only the body behind them lives. `talk` gives someone the teller's own arms.
+
+const LIFE_SHOT: u32 = 9000
+
+struct LifeRow { now: BoutRow, mid: BoutRow }
+/// From one pose to another.
+fn life_mix(a: BoutRow, b: BoutRow, k: f32) -> BoutRow {
+    let c = a.clone()
+    c.hip = a.hip.lerp(b.hip, k)
+    for j in 0..21u64 { c.turn[j] = turn_mix(a.turn[j], b.turn[j], k) }
+    c
+}
+/// Where one of the two is `t` seconds in; at the end it goes over into the beginning.
+fn life_row(lp: [f32], who: u32, t: f32) -> LifeRow {
+    let p = bout_part(lp, LIFE_SHOT, who)
+    let long = std.f32.max((p.rows - 2.0) / p.rate, 0.1)
+    let over: f32 = 1.1
+    let u = std.f32.fract(t / (long - over)) * (long - over)
+    let now = bout_row(lp, p, u)
+    if u < over { now = life_mix(bout_row(lp, p, u + long - over), now, smooth(0.0, over, u)) }
+    LifeRow { now, mid: bout_row(lp, bout_part(lp, LIFE_SHOT, who + 10), 0.0) }
+}
+/// How a joint is turned against how it usually is, `much` of it.
+fn LifeRow.off(r: LifeRow, j: u64, much: f32) -> math.Mat3 { turn_mix(no_turn(), r.now.turn[j].mul(r.mid.turn[j].transpose()), much) }
+/// The wrist from the shoulder, as a share of the arm.
+fn life_wrist(r: BoutRow, side: u64) -> math.Vec3 {
+    let out = vec(if side == 0 { 0.99 } else { -0.99 }, -0.14, 0.0)
+    r.turn[6 + side * 8].mul_vec3(out).scale(0.53).add(r.turn[7 + side * 8].mul_vec3(out).scale(0.47))
+}
+
+/// Left for right.
+fn life_mirror(a: BoutRow) -> BoutRow {
+    let f = math.Mat3.from_cols(vec(-1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))
+    let b = a.clone()
+    b.hip.x = 0.0 - a.hip.x
+    for j in 0..21u64 { b.turn[j] = f.mul(a.turn[if j < 5 { j } else if j < 13 { j + 8 } else { j - 8 }]).mul(f) }
+    b
+}
+
+/// Lays it over a stance. `much` is how strongly (1 as recorded), `talk` how far the hands tell something; `seed` keeps people apart, unless `from` says where
+/// in the recording they are at the shot's beginning.
+fn stance_lives(lp: [f32], mut z: Stance, m: Frame, t: f32, seed: f32, much: f32, talk: f32, from: f32) {
+    if !bout_has(lp, LIFE_SHOT, 0) { return }
+    let r = life_row(lp, if talk > 0.0 { 1 } else { 0 }, t + (if from >= 0.0 { from } else { 40.0 + std.f32.fract((seed * 0.619).abs()) * 23.0 }))
+    // Half of those who listen do it the other way round.
+    if talk <= 0.0 && std.f32.fract((seed * 0.377).abs() + 0.13) > 0.5 { r = LifeRow { now: life_mirror(r.now), mid: life_mirror(r.mid) } }
+    z.hip = z.hip.add(r.now.hip.sub(r.mid.hip).scale(much * m.leg / BOUT_LEG))
+    // Never higher than the legs reach.
+    z.hip.y = std.f32.min(z.hip.y, m.ankle + m.leg * 0.992)
+    z.pel = r.off(0, much).mul(z.pel)
+    z.low = r.off(1, much).mul(z.low)
+    z.chest = r.off(2, much).mul(z.chest)
+    // The face stays with what it looks at; the head only follows a little.
+    z.head = r.off(4, 0.35 * much).mul(z.head)
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let now = life_wrist(r.now, side)
+        z.wrist[side] = z.wrist[side].add(now.sub(life_wrist(r.mid, side)).scale(much * 0.45 * (1.0 - talk)))
+        if talk > 0.0 {
+            z.wrist[side] = z.wrist[side].lerp(now, talk)
+            let up = r.now.turn[6 + side * 8].mul_vec3(vec(sg * 0.99, -0.14, 0.0))
+            let along = now.normalize_or_zero()
+            z.elbow[side] = z.elbow[side].normalize_or_zero().lerp(up.sub(along.scale(up.dot(along))).normalize_or_zero(), talk)
+            let h = turn_mix(r.now.turn[7 + side * 8], r.now.turn[8 + side * 8], 0.6)
+            z.hand[side] = turn_mix(z.hand[side], hand_way(side, h.mul_vec3(vec(sg, 0.0, 0.0)), h.mul_vec3(vec(0.0, 0.0, 1.0))), talk)
+            z.grip[side] = grip_mix(z.grip[side], grip_mix(grip_easy(), grip_flat(), 0.45 + 0.35 * idle(t * 1.3, seed + sg)), talk)
+        }
+    }
+}

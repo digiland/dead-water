@@ -151,7 +151,11 @@ fn dyes_of(who: u64, change: u32) -> Dyes {
         let downs: [(f32, f32, f32); 5] = [(0.040, 0.050, 0.075), (0.100, 0.080, 0.058), (0.035, 0.033, 0.032), (0.150, 0.130, 0.100), (0.060, 0.070, 0.055)]
         let k = tops[(rand(r) * 7.99).to_u64()]
         let j = downs[(rand(r + 1) * 4.99).to_u64()]
-        for m in [1u64, 7] { if d.a[m * 4 + 3] != PRINT { for i in 0..3u64 { d.a[m * 4 + i] = [k.0, k.1, k.2][i] } } else { for i in 0..3u64 { d.a[m * 4 + i] = [k.0, k.1, k.2][i] * 0.6; d.b[m * 4 + i] = [k.2, k.0, k.1][i] + 0.15 } } }
+        // Printed cloth: ground and disc; the third colour and the size of the pattern go with them (`gold` and `fine` in the shader), hence the hundredths.
+        let prints: [([f32; 3], [f32; 3]); 8] = [([0.030, 0.045, 0.160], [0.560, 0.200, 0.040]), ([0.190, 0.020, 0.030], [0.020, 0.090, 0.110]), ([0.020, 0.110, 0.060], [0.500, 0.060, 0.045]), ([0.130, 0.030, 0.120], [0.060, 0.260, 0.250]),
+            ([0.030, 0.150, 0.230], [0.030, 0.045, 0.130]), ([0.420, 0.330, 0.200], [0.055, 0.040, 0.034]), ([0.045, 0.040, 0.042], [0.360, 0.045, 0.060]), ([0.340, 0.085, 0.025], [0.045, 0.030, 0.090])]
+        let p = (rand(r + 2) * 7.99).to_u64()
+        for m in [1u64, 7] { if d.a[m * 4 + 3] != PRINT { for i in 0..3u64 { d.a[m * 4 + i] = [k.0, k.1, k.2][i] } } else { for i in 0..3u64 { d.a[m * 4 + i] = prints[p].0[i]; d.b[m * 4 + i] = prints[p].1[i] }; d.a[m * 4 + 3] = PRINT + 0.01 * (p + 1).to_f32() } }
         for i in 0..3u64 { d.a[8 + i] = [j.0, j.1, j.2][i] }
     }
     d
@@ -201,7 +205,9 @@ fn folk_body_ready(folk: [f32], who: u64) needs { Skin } {
         let limb: u32 = if b < 8 { 0 } else { if b < 20 { 1 + (b - 8) / 6 } else { if b < 28 { 3 + (b - 20) / 4 } else { if b >= 33 && b < 61 { 1 + (b - 33) / 14 } else { 5 } } } }
         if limb == 5 { limb = if b == 29 || b == 31 { 1 } else { 2 }; if b >= 31 { limb += 2 } }
         let mat = std.f32.floor(d[o + 5]).to_u32()
-        let k = ((d[o] / cube + 64.0).to_u32().wrapping_mul(73856093u32)) ^ ((d[o + 1] / cube + 8.0).to_u32().wrapping_mul(19349663u32)) ^ ((d[o + 2] / cube + 64.0).to_u32().wrapping_mul(83492791u32)) ^ (mat * 8 + limb).wrapping_mul(2654435761u32)
+        // The inside of a skirt is not its outside.
+        let inner: u32 = if mat == 7 && n[i].x * d[o] + n[i].z * d[o + 2] < 0.0 { 256 } else { 0 }
+        let k = ((d[o] / cube + 64.0).to_u32().wrapping_mul(73856093u32)) ^ ((d[o + 1] / cube + 8.0).to_u32().wrapping_mul(19349663u32)) ^ ((d[o + 2] / cube + 64.0).to_u32().wrapping_mul(83492791u32)) ^ (mat * 8 + limb + inner).wrapping_mul(2654435761u32)
         let s = (k ^ (k >> 15u32)).to_u64() % slots
         let c = first[s]
         while c > 0 && key[c.to_u64() - 1] != k { c = next[c.to_u64() - 1] }
@@ -399,7 +405,7 @@ void main(){
   vec3 N=normalize(wn),V=normalize(uEye-wp); int m=int(floor(tg.x+.001)); { // Where cloth has been pulled so far that its old direction says nothing any more, the surface itself is asked.
     vec3 g=cross(dFdx(wp),dFdy(wp)); float f=dot(N,V),l=length(g); g=l>1e-12?g/l:V; g*=dot(g,V)<0.?-1.:1.; if(!gl_FrontFacing&&f<0.) N=-N; else if(f<.12&&(m==1||m==2||m==7||m==8)) N=normalize(mix(N,g,1.-smoothstep(-.25,.12,f))+V*1e-3); } float u=tg.y,a=tg.z; vec3 q=rp; if(m==1||m==2) a=atan(rd.y,rd.x+1e-6); if(m==1&&u>7.&&u<16.6){ u=1.; a=atan(q.x,q.z+.01); } bool left=rp.x>0.;
   float wpx=max(length(dFdx(wp))+length(dFdy(wp)),1e-5); float px=length(dFdx(rp))+length(dFdy(rp)),near=clamp(1.6-px*1300.,0.,1.),mid=clamp(1.5-px*95.,0.,1.); vec4 n1=noise(q*2.1),n2=noise(q*7.3+.3),n3=noise(q*23.+.7);
-  vec4 A=uDyeAV[m],B=uDyeBV[m]; vec3 c=A.rgb; float ro=B.a,f0=.032,h=0.,ao=1.,thin=0.,fuzz=.30,k=A.a,sew=0.; bool arm=u>10.&&m==1; float U=arm?u-20.:u;
+  vec4 A=uDyeAV[m],B=uDyeBV[m]; vec3 c=A.rgb; float ro=B.a,f0=.032,h=0.,ao=1.,thin=0.,fuzz=.30,k=A.a,sew=0.,pk=0.; if(k>3.004&&k<3.5){ pk=floor((k-3.)*100.+.5); k=3.; } bool arm=u>10.&&m==1; float U=arm?u-20.:u;
   // The way the cloth lies on this part of the body, for threads and prints.
   vec2 t=arm?vec2(a*.055,U*.1):vec2(a*.17,q.y); if(m==1&&!arm&&k==1.) t=vec2(atan(q.x,q.z+.01)*.17,u<0.?uMarks.z+u*.1:q.y); if(m==2) t=vec2(a*.085,q.y); if(m==7) t=vec2(a*(.17+.012*u),q.y); if(m==9||m==11) t=q.xy; if(m==8) t=vec2(a*.17,q.y);
   if(m==0){
@@ -425,8 +431,8 @@ void main(){
     if(k==3.){ // A bold print: rows of leaves and discs that meet all round.
       // The back is nearly flat: there it is counted from side to side, not round the middle.
       float a3=a>3.14159?a-6.28319:a,gx=m==7?(a3+.10*sin(a3))*(.150+.022*u)*17.:a3*24./6.2831853*(arm?.42:1.); if(m==1&&!arm) gx=mix(gx,(q.x>0.?1.:-1.)*(12.-abs(q.x)*25.),smoothstep(-.1,.8,-cos(a3)));
-      vec2 g=vec2(gx,(arm?U*.1:q.y)*15.5); float row=floor(g.y); g.x+=.5*mod(row,2.); vec2 f=fract(g)-.5; float ed=clamp(px*15.,.02,.4); float r=length(f*vec2(1.,1.05)); float disc=1.-smoothstep(.30-ed,.30+ed,r),ring=1.-smoothstep(.055-ed*.4,.055+ed*.6,abs(r-.375)); float th=atan(f.y,f.x+1e-6); float petal=1.-smoothstep(-ed,ed,r-.24*abs(cos(th*3.))-.02); vec2 f2=fract(g+.5)-.5; float lz=1.-smoothstep(.13-ed,.13+ed,abs(f2.x)*1.3+abs(f2.y));
-      vec3 gold=vec3(.80,.52,.11); c=mix(c,B.rgb,disc); c=mix(c,gold,ring); c=mix(c,gold,petal*disc); c=mix(c,A.rgb*1.6,(1.-smoothstep(.05,.05+ed,r))*disc); c=mix(c,gold*.9,lz); if(m==7){ float b=q.y-uMarks.z+.0; c=mix(c,B.rgb,0.*b); } }
+      float fine=pk<.5?1.:pk<4.5?1.:pk<7.5?1.5:.67; vec2 g=vec2(gx*(fine>1.2?1.5:fine<.8?.5:1.),(arm?U*.1:q.y)*15.5*fine); float row=floor(g.y); g.x+=.5*mod(row,2.); vec2 f=fract(g)-.5; float ed=clamp(px*15.*fine,.02,.4); float r=length(f*vec2(1.,1.05)); float disc=1.-smoothstep(.30-ed,.30+ed,r),ring=1.-smoothstep(.055-ed*.4,.055+ed*.6,abs(r-.375)); float th=atan(f.y,f.x+1e-6); float petal=1.-smoothstep(-ed,ed,r-.24*abs(cos(th*3.))-.02); vec2 f2=fract(g+.5)-.5; float lz=1.-smoothstep(.13-ed,.13+ed,abs(f2.x)*1.3+abs(f2.y));
+      vec3 gold=pk<.5?vec3(.80,.52,.11):pk<1.5?vec3(.70,.62,.46):pk<2.5?vec3(.78,.42,.07):pk<3.5?vec3(.62,.70,.66):pk<4.5?vec3(.80,.60,.30):pk<5.5?vec3(.74,.70,.62):pk<6.5?vec3(.72,.20,.10):pk<7.5?vec3(.80,.50,.36):vec3(.76,.68,.40); c=mix(c,B.rgb,disc); c=mix(c,gold,ring); c=mix(c,gold,petal*disc); c=mix(c,A.rgb*1.6,(1.-smoothstep(.05,.05+ed,r))*disc); c=mix(c,gold*.9,lz); c=mix(c,A.rgb*.50+B.rgb*.25+gold*.25,smoothstep(.22,.55,px*15.*fine)); }
     if(m==7&&uCutF.x<3.5) h+=(uEdgeV[0].w<.15?.45:1.)*(.003+.0016*min(u,6.))*sin(a*13.+.35*sin(a*3.)); c*=.90+.20*n1.r; h+=(relief(vec3(q.x*1.5,q.y*.7,q.z*1.5)*1.1+.2)-.5)*.0030*mid+(relief(vec3(q.x*2.,q.y*1.1,q.z*2.)*2.3)-.5)*.0014*mid;
     float w1=n1.r-.5,some=smoothstep(.25,.65,n2.g),v=0.; float az=atan(q.x,q.z+.01);
     // Creases only where something bends or holds the cloth: elbow, armpit, knee, groin, and a few above a belt.

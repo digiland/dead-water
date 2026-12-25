@@ -64,6 +64,11 @@ pub struct Folk {
     wind: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
     /// Any number: people with different ones do not sway together.
     seed: f32 = 0.0
+    /// How strongly somebody who stands or sits lives (eng_life.blood; 1 as recorded), and how far their hands tell something.
+    life: f32 = 0.0
+    talk: f32 = 0.0
+    /// Where in the recording they are at the beginning of the shot; below 0 it is anywhere.
+    tells: f32 = -1.0
     detail: u32 = 0
     /// Hands (and whatever else of the body is bare) against the face, by colour: where the two are seen side by side they can be matched.
     bare: [f32; 3] = [1.0, 1.0, 1.0]
@@ -99,6 +104,10 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     // A moment ago, for cloth that trails: only what repeats is known of it.
     let z = stance_of(d, q.moves, m, body, f.does, f.phase - folk_round(f.does) * ago, f.amount, t - ago, seed)
     if f.blend > 0.0 { z = stance_mix(z, stance_of(d, q.moves, m, body, f.next, f.next_phase - folk_round(f.next) * ago, f.next_amount, t - ago, seed), f.blend) }
+    if f.life > 0.0 || f.talk > 0.0 {
+        let still = (if f.does == WALK || f.does == RUN { f.blend } else { 1.0 }) * (if f.does == SIT { 0.6 } else { 1.0 })
+        if still > 0.0 { stance_lives(q.leaps, mut z, m, t - ago, seed, f.life * still, f.talk * still, f.tells) }
+    }
     if f.does == GUARD { stance_arms(mut z, m, FISTS, 0.0, 1.0 - f.blend, t - ago, seed) }
     stance_arms(mut z, m, f.arms, f.reach, f.arms_in, t - ago, seed)
     if f.lean[0] != 0.0 || f.lean[1] != 0.0 || f.lean[2] != 0.0 {

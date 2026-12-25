@@ -29,6 +29,7 @@ pub const CITY_M_BLADE: u32 = 2622
 pub const CITY_M_TRIM: u32 = 2623
 /// The handle of the case: a rubber bar on two steel feet, a hand's breadth above the lid.
 pub const CITY_M_HOLD: u32 = 2624
+pub const CITY_M_GREEN: u32 = 2625
 /// The five bodies follow one another from here.
 pub const CITY_M_BODY: u32 = 2630
 
@@ -470,6 +471,57 @@ fn city_pipe(mut v: Vec<f32>, mut t: Vec<u32>, path: Vec<math.Vec3>, r0: f32, r1
     for i in 0..(count - 1).to_u32() { for j in 0..n { let q = first + i * (n + 1) + j; run_quad(mut t, q, q + n + 1, q + n + 2, q + 1) } }
 }
 
+/// A leaf that takes its light as part of a crown: its normal leans to `out`.
+fn city_leaf(mut v: Vec<f32>, mut t: Vec<u32>, c: math.Vec3, u: math.Vec3, w: math.Vec3, out: math.Vec3, k: f32) {
+    let f = u.cross(w).normalize_or_zero()
+    let n = (if f.dot(out) < 0.0 { f.neg() } else { f }).scale(0.75).add(out.scale(0.65)).normalize_or_zero()
+    let a = run_point(mut v, c.sub(u), n, 12.0, k)
+    let b = run_point(mut v, c.sub(w.scale(0.62)).add(u.scale(0.12)), n, 12.0, k)
+    let d = run_point(mut v, c.add(u), n, 12.0, k)
+    let e = run_point(mut v, c.add(w.scale(0.62)).add(u.scale(0.12)), n, 12.0, k)
+    run_quad(mut t, a, b, d, e)
+}
+/// A tree in full leaf: a trunk that forks, forks again, and carries a cloud of leaves at the end of every branch. `k` of a leaf is 2 and how open it lies.
+fn city_green() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    city_pipe(mut v, mut t, [vec(0.0, 0.0, 0.0), vec(0.05, 1.1, 0.03), vec(0.02, 2.3, 0.0), vec(0.06, 3.0, 0.04)], 0.175, 0.125, 12, 13.0, 0.0)
+    let mid = vec(0.0, 5.0, 0.0)
+    for i in 0..7u32 {
+        let a = i.to_f32() * 2.399963 + rand(i + 160) * 0.5
+        let up = if i == 6 { 2.9 } else { 1.2 + 1.3 * rand(i + 170) }
+        let far = if i == 6 { 0.3 } else { 1.25 + 0.55 * rand(i + 180) }
+        let from = vec(0.04, 2.3 + 0.7 * rand(i + 190), 0.02)
+        let e = vec(std.f32.cos(a) * far, 3.0 + up, std.f32.sin(a) * far)
+        let bend = from.lerp(e, 0.5).add(vec(0.0, -0.12, 0.0))
+        city_pipe(mut v, mut t, [from, bend, e], 0.075, 0.034, 7, 13.0, 0.0)
+        for j in 0..6u32 {
+            let q = i * 40 + j * 5 + 2000
+            let b = a + (rand(q) - 0.5) * 3.4
+            let l = 0.55 + 0.65 * rand(q + 1)
+            let root = bend.lerp(e, 0.25 + 0.75 * rand(q + 2))
+            let tip = root.add(vec(std.f32.cos(b) * l, l * (0.15 + 0.9 * rand(q + 3)), std.f32.sin(b) * l))
+            city_pipe(mut v, mut t, [root, root.lerp(tip, 0.5).add(vec(0.0, 0.05, 0.0)), tip], 0.026, 0.009, 5, 13.0, 0.0)
+            let wide = 0.50 + 0.32 * rand(q + 4)
+            for m in 0..135u32 {
+                let s = i * 9000 + j * 1100 + m * 8 + 30000
+                let g = rand(s) * TAU
+                let h = rand(s + 1) * 2.0 - 1.0
+                let r = std.f32.sqrt(1.0 - h * h)
+                let d = 0.30 + 0.70 * std.f32.sqrt(rand(s + 2))
+                let dir = vec(r * std.f32.cos(g), h * 0.72, r * std.f32.sin(g))
+                let c = tip.add(dir.scale(wide * d))
+                let u = vec(rand(s + 3) - 0.5, rand(s + 4) - 0.72, rand(s + 5) - 0.5).normalize_or_zero()
+                let w = u.cross(vec(rand(s + 6) - 0.5, 0.7, rand(s + 7) - 0.5)).normalize_or_zero()
+                let out = c.sub(mid).normalize_or_zero().scale(0.6).add(dir.scale(0.6)).normalize_or_zero()
+                let open = clamp01(0.25 + 0.34 * c.sub(mid).length() + 0.18 * dir.y) * mix(0.55, 1.0, d)
+                city_leaf(mut v, mut t, c, u.scale(0.098 + 0.03 * rand(s + 6)), w.scale(0.092), out, 2.0 + 0.98 * open)
+            }
+        }
+    }
+    Gl.mesh(CITY_M_GREEN, v, t)
+}
+
 /// A leaf or a scrap of cloth: a square with its own direction.
 fn city_card(mut v: Vec<f32>, mut t: Vec<u32>, c: math.Vec3, u: math.Vec3, w: math.Vec3, m: f32, k: f32) {
     let n = u.cross(w).normalize_or_zero()
@@ -524,6 +576,7 @@ fn city_simple() needs { Gl } {
 }
 
 fn city_furniture() needs { Gl } {
+    city_green()
     // A street lamp: a tapered post on a foot, an arm that leans out over the road, a flat head with its light below.
     let v: Vec<f32> = []
     let t: Vec<u32> = []

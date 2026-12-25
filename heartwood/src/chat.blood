@@ -1,0 +1,37 @@
+namespace wood
+
+// A place to look at people who only stand and talk (shot 594): one tells, three listen, late in the day under a tree. Shot 595 is the same with the living layer off.
+
+fn chat_scene(q: Files, shot: u32, mut m: SavTake, t: f32) -> Vec<SavPerson> {
+    m.time = 340.0 + t
+    sav_late(mut m, 292.0, 15.0)
+    m.land = [0.7, 0.0, 0.0, 0.0]
+    m.flat = [0.0, 0.0, 14.0, 0.0]
+    m.clear = [0.0, 0.0, 0.0, 3.2]
+    m.grass = [0.95, 0.75, 0.0, 0.0]
+    m.litter = 0.8
+    sav_plain(mut m, 23, 200, 420, 60.0, 500.0)
+    sav_tree(mut m, 3.4, 5.6, 1.15, 0.7)
+    sav_tree(mut m, -9.0, 14.0, 0.95, 2.1)
+    m.eye = vec(mix(-0.55, -0.15, smooth(0.0, 8.0, t)), 1.34, -4.6)
+    m.aim = vec(0.05, 1.02, 0.0)
+    m.fov = 31.0
+    m.focus = 4.5
+    m.lens = 0.006
+    m.near = vec(0.0, 0.9, 0.0)
+    m.near_r = 2.2
+    let cast: Vec<SavPerson> = []
+    // Who, where, and which way they face.
+    let stands: [(u32, math.Vec3, f32); 4] = [(0, vec(-0.92, 0.0, 0.05), 1.75), (2, vec(0.95, 0.0, 0.10), -1.95), (3, vec(0.05, 0.0, 0.75), 3.05), (WHO_CROWD + 5, vec(1.42, 0.0, -0.62), -1.25)]
+    for i in 0..4u64 {
+        let s = stands[i]
+        let p = sav_person(s.0, s.1, s.2)
+        p.look = if i == 0 { vec(mix(0.95, 0.05, smooth(3.0, 3.4, t) * (1.0 - smooth(6.0, 6.4, t))), 1.55, mix(0.10, 0.75, smooth(3.0, 3.4, t))) } else { vec(-0.92, 1.58, 0.05) }
+        if i == 0 { p.talk = 1.0; p.tells = 0.0; p.line = 3; p.says_at = 0.4 }
+        if i == 2 { p.smile = 0.35 }
+        if i == 3 { p.arms = HIPS }
+        if shot == 595 { p.life = 0.0; p.talk = 0.0 }
+        cast.push(p)
+    }
+    cast
+}

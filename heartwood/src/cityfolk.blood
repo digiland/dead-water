@@ -143,7 +143,7 @@ fn city_crowd(s: CityScene, q: Files) -> Vec<Folk> {
         a.pitch = 0.16 + 0.10 * rand(r + 23)
         blink(mut a, 0.25)
         let up = vec(-0.115, 1.300, 0.262)
-        all.push(Folk { who, body, dye: 1 + r % 40, hat: BARE, at: w.at, does: WALK, phase: w.gone / folk_cycle(q.folk, body, 0.0) + rand(r + 24), held: [0.0, 1.0], hold: [vec(0.0, 0.0, 0.0), up], act: a, seed: rand(r + 25) * 9.0 })
+        all.push(Folk { who, body, dye: 1 + r % 40, hat: BARE, at: w.at, does: WALK, phase: w.gone / folk_cycle(q.folk, body, 0.0) + rand(r + 24), held: [0.0, if s.rain <= 0.0 { 0.0 } else { 1.0 }], hold: [vec(0.0, 0.0, 0.0), up], act: a, seed: rand(r + 25) * 9.0 })
     }
     all
 }
@@ -151,6 +151,10 @@ fn city_crowd(s: CityScene, q: Files) -> Vec<Folk> {
 /// The lamps of the street as people see them: what falls on the side turned to us, and what comes from behind.
 /// Both are sums over all lamps, so nothing jumps when one of them passes.
 fn city_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
+    if s.day {
+        let low = vec(s.glow[0], s.glow[1], s.glow[2])
+        return FolkLight { key: s.key, key_col: s.key_col, sky: s.dusk.scale(0.9), haze: low.scale(0.75), ground: low.scale(0.22).add(s.key_col.scale(0.022)), shade: CITY_R_FAR + DEPTH, shade_m: v.far, shade_deep: 6.0 * CITY_FAR_WIDE, shade_gap: 0.22, kind: 0.0 }
+    }
     let to = v.eye.sub(at).normalize_or_zero()
     let front = s.key.scale(s.key_col.x + s.key_col.y + s.key_col.z)
     let front_col = s.key_col

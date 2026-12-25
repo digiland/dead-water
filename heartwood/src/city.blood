@@ -385,6 +385,8 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
     match shot {
         330 => city_turn(mut s, t),
         390 => city_crash(mut s, t),
+        391 | 392 => city_noon(mut s, shot, t),
+        393 => city_blue(mut s, t),
         300 | 320 => city_above(mut s, shot, t),
         301 | 303 | 304 | 308 | 314 | 319 => city_inside(mut s, shot, t),
         302 | 305 => city_waiting(mut s, shot, t),
@@ -392,6 +394,75 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
         _ => city_chase(mut s, shot, t),
     }
     s
+}
+
+/// Traffic on the avenue. `lit` is how far their lamps are on.
+fn city_drive(mut s: CityScene, t: f32, lit: f32) {
+    // What drives by: on the right, at a steady pace, one behind the other.
+    for i in 0..12u32 {
+        let way: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let v = 10.5 + 1.6 * rand(i + 700)
+        let z = (if way > 0.0 { 20.0 } else { 100.0 }) + (i / 2).to_f32() * (31.0 + 9.0 * rand(i + 710)) + way * v * t
+        let k = rand(i + 720)
+        let kind = if i == 5 { CITY_BUS } else if k < 0.35 { CITY_SALOON } else if k < 0.65 { CITY_HATCH } else if k < 0.85 { CITY_ESTATE } else { CITY_VAN }
+        let pose = CityPose { x: 0.0 - way * (if i % 3 == 0 { 4.9 } else { 1.75 }), z, yaw: if way > 0.0 { 0.0 } else { 3.14159265 }, spin: v * t / 0.33, speed: v }
+        s.cars.push(CityCar { pose, head: mix(0.04, 1.0, lit), tail: mix(0.25, 1.0, lit), ..city_other(0, i + 100, 0.0, kind) })
+    }
+    if lit > 0.5 { for i in 0..s.cars.len() { let c = s.cars[i]; city_car_lamps(c, mut s) } }
+}
+
+/// The same avenue when the lamps have just come on, after rain: what the shops and windows give the street.
+fn city_blue(mut s: CityScene, t: f32) {
+    s.round = 1.0
+    s.dusk = vec(0.060, 0.115, 0.270)
+    s.glow = [0.230, 0.150, 0.130, 0.35]
+    s.cloud = [0.9, -0.6, 0.0, 0.8]
+    s.key_col = vec(0.0, 0.0, 0.0)
+    s.walls = [13.0, 21.0, 0.50, 1.25]
+    s.rain = 0.0
+    s.drops = 0.0
+    s.wet = 0.62
+    s.air = [0.0020, 30.0, 1.0, 0.8]
+    s.parked = 150.0
+    s.lens = 0.006
+    city_look(mut s, vec(-9.9, 1.66, 63.0 + 0.6 * t), vec(-7.0, 3.5, 100.0), 44.0)
+    s.focus = 14.0
+    s.key_at = vec(-8.0, 1.0, 79.0)
+    city_drive(mut s, t, 1.0)
+    city_shake(mut s, 0.35, 5.0)
+    city_avenue(mut s, -110.0, 620.0, 2, true)
+}
+
+/// To try light: the avenue in the late sun (391), and across it to the houses (392).
+fn city_noon(mut s: CityScene, shot: u32, t: f32) {
+    s.day = true
+    s.round = 1.0
+    s.key = vec(0.56, 0.62, 0.42).normalize_or_zero()
+    s.key_col = vec(8.6, 7.0, 5.0)
+    s.dusk = vec(0.24, 0.44, 0.86)
+    s.glow = [0.98, 0.95, 0.88, 0.0]
+    s.cloud = [1.0, 0.0, 0.0, 1.0]
+    s.walls = [13.0, 21.0, 0.05, 0.30]
+    s.rain = 0.0
+    s.wet = 0.0
+    s.drops = 0.0
+    s.echo = 1.0
+    s.air = [0.00085, 60.0, 0.0, 0.0]
+    s.key_wide = 18.0
+    s.parked = 170.0
+    s.lens = 0.004
+    if shot == 391 {
+        city_look(mut s, vec(-9.9, 1.66, 63.0 + 0.6 * t), vec(-7.4, 3.9, 100.0), 44.0)
+        s.focus = 15.0
+        s.key_at = vec(-8.0, 1.0, 79.0)
+    } else {
+        city_look(mut s, vec(10.4, 3.1, 73.0 + 0.35 * t), vec(-12.5, 6.6, 97.0), 42.0)
+        s.focus = 26.0
+        s.key_at = vec(-6.0, 1.0, 94.0)
+    }
+    city_drive(mut s, t, 0.0)
+    city_shake(mut s, 0.35, 5.0)
+    city_avenue(mut s, -110.0, 620.0, 2, true)
 }
 
 /// To try weight: a crossing, late, in the rain. One of them had red.
@@ -1145,6 +1216,11 @@ const CITY_R_MAIN: u32 = 3072
 const CITY_R_AIR: u32 = 3073
 const CITY_R_COPY: u32 = 3074
 const CITY_R_SHADE: u32 = 3075
+/// The sun's wide map (everything, houses too), and one drawn from another part of the sky for every exposure.
+pub const CITY_R_FAR: u32 = 3076
+const CITY_R_OPEN: u32 = 3077
+pub const CITY_FAR_WIDE: f32 = 120.0
+const CITY_OPEN_WIDE: f32 = 24.0
 const CITY_NEAR: f32 = 0.12
 const CITY_FAR: f32 = 1600.0
 
@@ -1165,6 +1241,8 @@ fn city_ready() needs { Gl } {
     program(CITY_P_BACKWARD, CITY_VS, "$CITY_LIGHT$CITY_FS_BACKWARD")
     city_make()
     Gl.target(CITY_R_SHADE, 2048, 2048, SHADOW)
+    Gl.target(CITY_R_FAR, 4096, 4096, COLOR_DEPTH)
+    Gl.target(CITY_R_OPEN, 1024, 1024, SHADOW)
 }
 fn city_size(w: u32, h: u32) needs { Gl } {
     Gl.target(CITY_R_MIRROR, w, h, COLOR_DEPTH)
@@ -1182,6 +1260,7 @@ pub struct CityView {
     flat: math.Mat4
     clip: [f32; 4]
     light: math.Mat4
+    far: math.Mat4, open: math.Mat4, sky: math.Vec3
     lamps: Vec<f32>, count: f32
     boxes: Vec<f32>, stood: f32
     jit: f32, glow: f32, w: f32, h: f32, px: f32, sharp: f32
@@ -1210,7 +1289,7 @@ fn city_camera(s: CityScene, x: Expose, open: f32) -> CityView {
     let slide = math.Mat4.from_translation(vec(0.0 - look.dot(right) / (high * aspect) + jx, 0.0 - look.dot(up) / high + jy, 0.0))
     let vp = slide.mul(math.Mat4.perspective_rh_no(s.fov * DEG, aspect, CITY_NEAR, CITY_FAR)).mul(math.Mat4.look_to_rh(eye, dir, up))
     let px = 2.0 * std.f32.tan(s.fov * DEG * 0.5) / x.h.to_f32()
-    CityView { eye, dir, right, up, proj: vp, flat: vp, clip: [0.0, 0.0, 0.0, 1.0], light: vp, lamps: [], count: 0.0, boxes: [], stood: 0.0, jit: std.f32.fract(k * 0.618034 + x.frame.to_f32() * 0.137), glow: 1.0, w: x.w.to_f32(), h: x.h.to_f32(), px, sharp: 1.0 / px, under: false, all: true }
+    CityView { eye, dir, right, up, proj: vp, flat: vp, clip: [0.0, 0.0, 0.0, 1.0], light: vp, far: vp, open: vp, sky: vec(0.0, 1.0, 0.0), lamps: [], count: 0.0, boxes: [], stood: 0.0, jit: std.f32.fract(k * 0.618034 + x.frame.to_f32() * 0.137), glow: 1.0, w: x.w.to_f32(), h: x.h.to_f32(), px, sharp: 1.0 / px, under: false, all: true }
 }
 
 /// Chooses the forty lamps that matter most to this picture. One that is about to be left out has already faded.
@@ -1297,6 +1376,12 @@ pub fn city_shine(s: CityScene, v: CityView, mine: f32, indoors: bool, wet: f32)
     set_mat("uFlat", v.flat)
     set("uClip", v.clip)
     set("uRoof", s.roof)
+    set("uDay", [if s.day { 1.0 } else { 0.0 }, s.round, 0.0, 0.16 / (6.0 * CITY_FAR_WIDE)])
+    set("uOpenD", [v.sky.x, v.sky.y, v.sky.z, if s.round > 0.0 { 1.0 } else { 0.0 }])
+    set_mat("uFarM", v.far)
+    set_mat("uOpenM", v.open)
+    tex("uFarT", 6, CITY_R_FAR + DEPTH)
+    tex("uOpenT", 7, CITY_R_OPEN + DEPTH)
     tex("uShade", 1, CITY_R_SHADE + DEPTH)
     tex("uNoise", 2, T_NOISE)
     tex("uWords", 3, CITY_T_WORDS)
@@ -1450,11 +1535,49 @@ fn city_cabin(s: CityScene, v: CityView, shadow: bool) needs { Gl } {
     Gl.draw(CITY_M_BODY + c.kind.to_u32(), one)
 }
 
+/// Everything that stands in the way of light, drawn into a map: things, cars, and houses if they are asked for.
+fn city_casters(s: CityScene, m: math.Mat4, wide: f32, houses: bool) needs { Gl } {
+    Gl.state(1, OPAQUE)
+    Gl.use_program(CITY_P_DEPTH)
+    set_mat("uProj", m)
+    set("uClip", [0.0, 0.0, 0.0, 1.0])
+    if houses && s.houses.len() > 0 { Gl.draw(CITY_M_HOUSE, s.houses) }
+    for i in 2..27u64 { if s.things[i].len() > 0 { Gl.draw(CITY_M_HOUSE + i.to_u32(), s.things[i]) } }
+    for c in s.cars {
+        if city_hyp(c.pose.x - s.key_at.x, c.pose.z - s.key_at.z) > wide + 5.0 { continue }
+        let (_, f) = city_frames(c)
+        let one: Vec<f32> = []
+        city_put(mut one, f, 0.0, 0.0, 0.0)
+        Gl.draw(CITY_M_BODY + c.kind.to_u32(), one)
+    }
+}
+/// A light far away in direction `d`, over `wide` metres each way round the place that matters.
+fn city_from(s: CityScene, d: math.Vec3, wide: f32) -> math.Mat4 {
+    let up = if d.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+    math.Mat4.orthographic_rh_no(0.0 - wide, wide, 0.0 - wide, wide, 0.0, 6.0 * wide).mul(math.Mat4.look_to_rh(s.key_at.add(d.scale(3.0 * wide)), d.neg(), up))
+}
+
 /// The far key and what stands in its way.
 fn city_shadow(s: CityScene, v: CityView, crowd: Crowd) needs { Gl, Skin } {
     Gl.bind(CITY_R_SHADE)
     Gl.clear(1.0, 1.0, 1.0, 1.0)
     Gl.state(1, OPAQUE)
+    if s.round > 0.0 {
+        Gl.bind(CITY_R_OPEN)
+        Gl.clear(1.0, 1.0, 1.0, 1.0)
+        city_casters(s, v.open, CITY_OPEN_WIDE, false)
+        folk_shadow(crowd, v.open)
+    }
+    if s.day {
+        Gl.bind(CITY_R_FAR)
+        Gl.clear(1.0, 1.0, 1.0, 1.0)
+        city_casters(s, v.far, CITY_FAR_WIDE, true)
+        Gl.bind(CITY_R_SHADE)
+        city_casters(s, v.light, s.key_wide, true)
+        folk_shadow(crowd, v.light)
+        Gl.state(1, OPAQUE)
+        return
+    }
     if s.key_col.y <= 0.0 { return }
     if s.inside { city_cabin(s, v, true); folk_shadow(crowd, v.light); return }
     folk_shadow(crowd, v.light)
@@ -1493,12 +1616,33 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     city_stand(s, mut v)
     let up = if s.key.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
     let r = s.key_wide
+    if s.day {
+        // The sun is a disc: every exposure sees another point of it, and shadows grow soft with distance by themselves.
+        let k = x.sub.to_f32()
+        let a = k * 2.399963
+        let q = 0.0055 * std.f32.sqrt((k + 0.5) / x.subs.to_f32())
+        let side = s.key.cross(up).normalize_or_zero()
+        s.key = s.key.add(side.scale(q * std.f32.cos(a))).add(side.cross(s.key).scale(q * std.f32.sin(a))).normalize_or_zero()
+        v.far = city_from(s, s.key, CITY_FAR_WIDE)
+    }
+    if s.round > 0.0 {
+        let k = x.sub.to_f32()
+        let high = 0.06 + 0.94 * std.f32.fract(0.5 + (k + 0.5) / x.subs.to_f32())
+        let a = TAU * std.f32.fract(0.31 + k * 0.6180340)
+        let flat = std.f32.sqrt(1.0 - high * high)
+        v.sky = vec(flat * std.f32.cos(a), high, flat * std.f32.sin(a))
+        v.open = city_from(s, v.sky, CITY_OPEN_WIDE)
+    }
     v.light = math.Mat4.orthographic_rh_no(0.0 - r, r, 0.0 - r, r, 0.0, 6.0 * r).mul(math.Mat4.look_to_rh(s.key_at.add(s.key.scale(3.0 * r)), s.key.neg(), up))
     // The people: where they are, and how the light finds them.
     let cast = city_cast(x.shot, s, q)
     let see = city_run_cam(v)
     let shine = city_folk_light(s, v, if cast.len() > 0 { cast[0].at.transform_point3(vec(0.0, if s.who[0].sits { 1.12 } else { 1.55 }, 0.10)) } else { s.eye.add(v.dir.scale(8.0)) })
     let crowd = folk_gather(x, q, bin, topo, mut mem, cast, shine, see)
+    // By day the people of the street throw shadows; nobody else is about then.
+    let bright = if s.day { city_crowd(s, q) } else { Vec<Folk>.new() }
+    let noon = city_folk_light(s, v, s.key_at)
+    if bright.len() > 0 { crowd = folk_gather(x, q, bin, topo, mut mem, bright, noon, see) }
     city_shadow(s, v, crowd)
     // The world turned over in the wet road; or, for the shot of the mirror, turned round in that.
     let g = if s.mirror { city_in_car(s, vec(0.0, 1.318, 0.304)) } else { vec(0.0, s.level, 0.0) }
@@ -1532,7 +1676,8 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     Gl.bind(R_SCENE)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     if !s.inside && cast.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, shine, see); v.folk = true }
-    let street = city_crowd(s, q)
+    if bright.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, noon, see); v.folk = true }
+    let street = if s.day { Vec<Folk>.new() } else { city_crowd(s, q) }
     if street.len() > 0 {
         let near: u64 = 0
         for i in 0..street.len() { if s.crowd[i].far < s.crowd[near].far { near = i } }
@@ -1675,7 +1820,7 @@ fn city_close(s: CityScene, v0: CityView, x: Expose, q: Files, bin: [f32], topo:
 /// How its frames are developed: exposure, fade, title.
 pub fn city_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, _ => 1.18 }
+    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, 391 | 392 => 0.86, 393 => 1.30, _ => 1.18 }
     if shot == 300 { m.fade = smooth(0.0, 0.9, t) }
     if shot == 320 { m.card = smooth(0.3, 0.9, t); m.fade = 1.0 - smooth(5.2, 6.0, t) }
     m

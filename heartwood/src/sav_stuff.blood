@@ -242,7 +242,7 @@ void main(){
   // Small stones.
   vec2 cq=p*7.,id=floor(cq); vec2 r=vec2(h21(id),h21(id+17.)); vec2 q=fract(cq)-.3-.4*r; float R=.05+.12*r.x*r.x,sd=length(q)/R; if(r.y>.66&&sd<1.&&foot<.05){ N=unit(N0+vec3(q.x,0.,q.y)/R*.9); m.alb=mix(vec3(.30,.17,.11),vec3(.50,.36,.27),r.x); }
   cq=p*23.; id=floor(cq); r=vec2(h21(id+5.),h21(id+31.)); q=fract(cq)-.3-.4*r; R=.09+.16*r.x*r.x; sd=length(q)/R; if(r.y>.70&&sd<1.&&foot<.014){ N=unit(N0+vec3(q.x,0.,q.y)/R*.8); m.alb=mix(vec3(.26,.14,.085),vec3(.58,.42,.31),r.x*r.x); }
-  if(uWet.x>0.){ float low=smoothstep(.56,.70,nz(vec3(p*.16,.9),0.).r*.55+rut*.34+clear*.10+.08)*uWet.y; m.alb*=1.-.45*uWet.x; m.rough=mix(m.rough,.55,uWet.x*.6); if(low>0.){ m.alb=mix(m.alb,m.alb*.45,low); m.rough=mix(m.rough,.045,low); m.spec=mix(m.spec,.06,low); m.coat=low; vec2 k=vec2(nz(vec3(p*1.7+uTime*.12,uTime*.05),1.).r,nz(vec3(p*1.7-uTime*.1,.5+uTime*.05),1.).r)-.5; N=unit(mix(N,vec3(k.x*.05*uWet.z,1.,k.y*.05*uWet.z),low)); N0=vec3(0.,1.,0.); } }
+  if(uWet.x>0.){ float low=smoothstep(.56,.70,nz(vec3(p*.16,.9),0.).r*.55+rut*.34*smoothstep(.40,.66,nz(vec3(p.x*.2,p.y*.23,.35),0.).g+.35*(nz(vec3(p*1.9,.15),0.).r-.5))+clear*.10+.08+.10*(nz(vec3(p*2.6,.55),0.).g-.5))*uWet.y; m.alb*=1.-.45*uWet.x; m.rough=mix(m.rough,.55,uWet.x*.6); if(low>0.){ m.alb=mix(m.alb,m.alb*.45,low); m.rough=mix(m.rough,.045,low); m.spec=mix(m.spec,.06,low); m.coat=low; vec2 k=vec2(nz(vec3(p*1.7+uTime*.12,uTime*.05),1.).r,nz(vec3(p*1.7-uTime*.1,.5+uTime*.05),1.).r)-.5; N=unit(mix(N,vec3(k.x*.05*uWet.z,1.,k.y*.05*uWet.z),low)); N0=vec3(0.,1.,0.); } }
   o=vec4(air(lit(m,N,V,vW,N0),vW),1.);
 }
 "#

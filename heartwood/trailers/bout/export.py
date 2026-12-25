@@ -13,15 +13,15 @@ def write(shots):
     if a[3]>0:
         E=int(a[3])
         for i in range(int(a[E])):
-            s,w,t0,r,n,o=a[E+1+i*6:E+7+i*6]; have[int(s),int(w)]=(t0,a[E+int(o):E+int(o)+int(n)*101].reshape(-1,101).copy())
+            s,w,t0,r,n,o=a[E+1+i*6:E+7+i*6]; have[int(s),int(w)]=(t0,int(r),a[E+int(o):E+int(o)+int(n)*101].reshape(-1,101).copy())
         a=a[:E].copy()
     for s,men in shots.items():
         for k in [k for k in have if k[0]==s]: del have[k]
-        for nm,m in men.items(): have[s,WHO[nm]]=(m.t[0],rows(m))
+        for nm,m in men.items(): have[s,WHO[nm]]=(m.t[0],getattr(m,'rate',60),rows(m))
         ev=[(b['t'],*b['p'],*(b['d']*b['J']),0.) for m in men.values() for b in getattr(m,'blows',[])]+[(t,*p,*j,1.) for m in men.values() for t,p,j in getattr(m,'floor',[])]
-        if ev: ev=np.array(sorted(ev),np.float32); e=np.zeros((len(ev),101),np.float32); e[:,:8]=ev; have[s,8]=(0.,e)
+        if ev: ev=np.array(sorted(ev),np.float32); e=np.zeros((len(ev),101),np.float32); e[:,:8]=ev; have[s,8]=(0.,60,e)
     a[3]=len(a); K=sorted(have); head=[len(K)]; at=1+6*len(K); body=[]
-    for k in K: t0,r=have[k]; head+=[k[0],k[1],t0,60,len(r),at]; at+=r.size; body.append(r.ravel())
+    for k in K: t0,hz,r=have[k]; head+=[k[0],k[1],t0,hz,len(r),at]; at+=r.size; body.append(r.ravel())
     np.concatenate([a,np.array(head,np.float32)]+body).tofile(F); print(K,'%.1f MB'%((len(a)+at)*4/1e6))
 if __name__=='__main__':
     out={}

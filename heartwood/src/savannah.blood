@@ -484,11 +484,12 @@ fn sav_505(t: f32) -> SavScene {
     let q = fruit.w_axis.truncate()
     sav_mango(mut m, fruit, one.size, one.ripe, one.wet, one.seed)
     let ball = thing_ball(SAV_MANGO_SIZE.scale(one.size))
-    a.works[0] = 1.0
-    // Open hands while he talks, in two beats.
-    let beat = 0.5 + 0.5 * std.f32.sin((t - 0.25) * 5.2)
-    let calm = smooth(4.7, 5.3, t)
-    a.hands[0] = a.spot(0.36, 1.27, 0.24).lerp(a.spot(0.42, 1.37, 0.24), beat * smooth(0.0, 0.5, t) * (1.0 - smooth(1.5, 2.1, t))).lerp(a.spot(0.26, 1.02, 0.22), calm)
+    // His hands tell what he says, until one goes for the mango and the other comes to rest.
+    a.talk = 1.0
+    a.tells = 9.55 + 0.70 * sav_ease(t / 1.6) - t
+    a.led = true
+    a.works[0] = smooth(1.05, 1.65, t)
+    a.hands[0] = a.spot(0.36, 1.27, 0.24).lerp(a.spot(0.26, 1.02, 0.22), smooth(4.7, 5.3, t))
     a.ease[0] = [vec(0.30, 0.34, 0.88), vec(-0.10, 0.86, -0.40)]
     a.curl[0] = -0.35
     a.jobs.push(Job { side: 0, thing: ball.clone(), by: HoldBy { along: vec(-0.10, -0.24, 0.96), palm: vec(-0.36, -0.90, -0.24), at: vec(0.0, 0.0, 0.0), room: 0.008 }, from: 1.70, on: SAV_TASTE[0], off: SAV_TASTE[2], free: 5.75, now: if t < SAV_TASTE[2] { fruit } else { given }, start: one.at, end: given, away: 0.08, easy: 0.8 })
@@ -496,9 +497,8 @@ fn sav_505(t: f32) -> SavScene {
     f.works[1] = smooth(3.10, 3.45, t)
     f.hands[1] = f.spot(-0.21, 0.94, 0.16)
     f.jobs.push(Job { side: 1, thing: ball, by: HoldBy { along: vec(0.46, 0.34, 0.82), palm: vec(0.52, 0.72, -0.46), at: vec(0.0, 0.0, 0.0), room: 0.004 }, from: 3.38, on: SAV_TASTE[1], off: 99.0, free: 100.0, now: fruit, start: given, end: kept, back: 0.03, away: 0.08, easy: 0.4 })
-    a.works[1] = 1.0
-    let beat2 = 0.5 + 0.5 * std.f32.sin((t - 0.45) * 5.2)
-    a.hands[1] = a.spot(-0.34, 1.25, 0.24).lerp(a.spot(-0.42, 1.36, 0.23), beat2 * smooth(0.1, 0.6, t) * (1.0 - smooth(1.4, 2.0, t))).lerp(a.spot(-0.27, 1.06, 0.24), smooth(1.9, 2.7, t))
+    a.works[1] = smooth(1.2, 2.1, t)
+    a.hands[1] = a.spot(-0.27, 1.06, 0.24)
     a.ease[1] = [vec(-0.30, 0.34, 0.88), vec(0.10, 0.86, -0.40)]
     a.curl[1] = -0.35
     a.smile = 0.85 - 0.45 * smooth(4.2, 5.0, t)
@@ -1702,11 +1702,9 @@ fn sav_518(t: f32) -> SavScene {
         let x = -3.72 + 0.10 * u + 0.30 * (rand(i + 60) - 0.5) + 0.012 * u * u
         let z = 0.10 - 0.70 * u + 0.18 * (rand(i + 61) - 0.5)
         let p = sav_person(if i == 0 { WHO_CROWD + 71 } else { WHO_CROWD + 71 + i }, if i == 0 { sav_stall_at().transform_point3(SAV_BUYS) } else { vec(x, 0.0, z) }, if i == 0 { -1.5708 } else { -0.10 + 0.5 * (rand(i + 62) - 0.5) - (if i % 4 == 2 { 1.0 } else { 0.0 }) })
-        let sway = 0.016 * std.f32.sin(t * (1.2 + rand(i)) + rand(i + 5) * 6.0)
-        p.at = p.at.mul(sav_at(sway, 0.0, 0.0))
         p.look = if i % 3 == 1 { p.spot(-1.0, 1.4, 0.8) } else { st.transform_point3(vec(0.0, 1.2, 0.4)) }
         p.smile = 0.6 * rand(i + 63)
-        if i % 3 == 1 { p.arms = TALK; p.arms_in = 0.5 + 0.5 * std.f32.sin(t * 0.9 + rand(i + 64) * 6.0) } else if i % 6 == 2 { p.arms = HIPS }
+        if i % 3 == 1 { p.talk = 0.8 } else if i % 6 == 2 { p.arms = HIPS }
         if i % 5 == 3 { p.arms = CARRY; p.reach = 0.40; p.arms_in = 1.0; p.hands = [p.spot(0.22, 0.92, 0.33), p.spot(-0.18, 0.92, 0.33)]; sav_put(mut m, MG_BASKET, sav_size(sav_turn(p.spot(0.02, 0.86, 0.33), 0.0), 0.8, 0.8, 0.8), 0.0, 0.0, rand(i)) }
         p.doing = "waiting in the queue"
         cast.push(p)
@@ -1937,6 +1935,7 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
     let size = (x.w * 10000 + x.h).to_f32()
     if own[1] != size { own[1] = size; sav_sizes(x.w, x.h) }
     if x.shot == 592 || x.shot == 593 { let m = sav_blank(); let cast = match_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
+    if x.shot == 594 || x.shot == 595 { let m = sav_blank(); let cast = chat_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 591 { let m = sav_blank(); let cast = sav_591(q, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 590 { let m = sav_blank(); sav_590(q, mut m, x.t); sav_show(m, [], x, q, bin, topo, mut mem); return }
     let s = sav_scene(x.shot, x.t)

@@ -294,8 +294,9 @@ fn match_scene(q: Files, shot: u32, mut m: SavTake, t: f32) -> Vec<SavPerson> {
         p.look = vec(see.x, 0.9, see.z)
         let up = t - 3.02 - 0.45 * rand(r + 2)
         if up > 0.0 && rand(r + 3) > 0.12 {
-            p.arms = if rand(r + 4) > 0.4 { SPREAD } else { WAVE }
-            p.arms_in = smooth(0.0, 0.28, up)
+            // Arms thrown up, as the storyteller of eng_life.blood throws his, each to their own beat.
+            p.talk = smooth(0.0, 0.30, up)
+            p.tells = 6.35 + 0.36 * std.f32.sin(up * (4.6 + 1.8 * rand(r + 8)) + rand(r + 4) * 6.0) - t
             p.laugh = 0.9 * smooth(0.0, 0.3, up)
             if rand(r + 5) > 0.35 { let beat = 0.62 + 0.12 * rand(r + 6); let u = std.f32.fract(up / beat); p.at = p.at.mul(sav_at(0.0, 0.62 * std.f32.max(u * (1.0 - u) * 4.0 * 0.32 - 0.02, 0.0), 0.0)) }
         } else { p.arms = if rand(r + 7) > 0.7 { HIPS } else { FREE } }
