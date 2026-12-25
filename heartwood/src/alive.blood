@@ -1,0 +1,247 @@
+namespace wood
+
+// THE LIVING STREET (340 to 349). The city of the first trailer by day, with people of the savannah's making and its motorbikes in it: nobody has a path drawn for them. They have
+// errands; the engine walks them, lets them make way for each other, carry things and wait; the rider brakes for whoever crosses. Played once (`node cast/play.js 8`), filmed from anywhere.
+
+pub const PLAY_STREET: u32 = 9340
+const ALIVE_Z: f32 = 77.6
+/// Who is who in it: the one with the crates, the one who crosses, those who pass, the rider last.
+const ALIVE_PASS: u32 = 11
+const ALIVE_RIDER: u32 = 13
+const ALIVE_GOODS: u32 = 2
+const ALIVE_BIKE: math.Vec3 = math.Vec3.new(-4.7, 0.0, 34.0)
+
+/// How high the ground is: road, kerb, pavement.
+fn alive_floor(x: f32) -> f32 { 0.14 * smooth(8.36, 8.62, x.abs()) }
+fn alive_who(i: u32) -> SavPerson {
+    let zero = vec(0.0, 0.0, 0.0)
+    if i == 0 { return sav_person(WHO_SELLER, zero, 0.0) }
+    if i == 1 { return sav_person(WHO_CUSTOMER, zero, 0.0) }
+    if i == ALIVE_RIDER { let p = sav_person(WHO_CROWD + 143, zero, 0.0); p.face = FATHER; p.body = FATHER; p.hat = HELMET; p.dye = 14; p.tall = 1.74; return p }
+    sav_person(WHO_CROWD + 150 + i, zero, 0.0)
+}
+
+fn alive_play(q: Files) -> Play {
+    let w = play_empty(q, PLAY_STREET, 0.0, 26.0)
+    let z = ALIVE_Z
+    let zero = vec(0.0, 0.0, 0.0)
+    // Two crates have been set down at the kerb; he takes them in, one after the other.
+    let take = 1.5708
+    let shop: f32 = -1.5708
+    let kerb = -9.35
+    let wall = -12.50
+    w.live.goods.push(Good { at: [kerb, 0.14 + 0.265, z, take] })
+    w.live.goods.push(Good { at: [kerb, 0.14, z, take] })
+    let plan: Vec<Errand> = [
+        Errand { to: vec(kerb - 0.43, 0.0, z), fast: 1.35, wait: 1.75, face: take, near: 0.13, good: 1 },
+        Errand { to: vec(wall + 0.43, 0.0, z + 1.5), fast: 1.15, wait: 1.85, face: shop, near: 0.13, good: 1, puts: [wall, 0.14, z + 1.5, shop] },
+        Errand { to: vec(kerb - 0.43, 0.0, z), fast: 1.35, wait: 1.75, face: take, near: 0.13, good: 2 },
+        Errand { to: vec(wall + 0.43, 0.0, z + 1.5), fast: 1.15, wait: 60.0, face: shop, near: 0.13, good: 2, puts: [wall, 0.14 + 0.265, z + 1.5, shop] },
+    ]
+    play_who(q, mut w, alive_who(0), -11.9, z + 2.4, 2.2, plan)
+    // She crosses the avenue, well before him, she thinks.
+    play_who(q, mut w, alive_who(1), 3.6, z + 6.5, -1.5708, [go(-8.0, z + 8.0, 1.35), go(-10.6, z + 9.5, 1.3), go(-11.2, z + 40.0, 1.3)])
+    for i in 0..ALIVE_PASS {
+        let k = i * 7 + 400
+        let up = i % 2 == 0
+        let d: f32 = if up { 1.0 } else { -1.0 }
+        let x = -10.4 - 1.7 * rand(k)
+        let from = (if up { z - 21.0 } else { z + 27.0 }) + d * 27.0 * rand(k + 1)
+        let fast = 1.05 + 0.40 * rand(k + 2)
+        // Somebody here and there has a look at a window.
+        let stops = rand(k + 3) > 0.62
+        // Not where the crates are put down.
+        let look_ = from + d * (5.0 + 5.0 * rand(k + 4))
+        if (look_ - z - 1.5).abs() < 2.4 { look_ += d * 4.8 }
+        let plan: Vec<Errand> = if stops { [go_stay(-12.2, look_, fast, 2.5 + 2.0 * rand(k + 5), -1.5708), go(x, from + d * 60.0, fast)] } else { [go(x, from + d * 60.0, fast)] }
+        play_who(q, mut w, alive_who(i + 2), x, from, if up { 0.0 } else { 3.14159 }, plan)
+    }
+    // Two of them belong together.
+    w.live.folks[5].beside = 4
+    w.live.folks[5].off = [0.62, 0.0]
+    w.live.folks[5].at = w.live.folks[3].at.add(vec(-0.62, 0.0, 0.0))
+    w.live.folks[5].yaw = w.live.folks[3].yaw
+    // The scooter: up the avenue, and round the corner to its right.
+    let g = goer(ALIVE_BIKE.x, ALIVE_BIKE.z, 0.0, 77.0, [])
+    g.rides = true
+    g.wide = 0.55
+    w.live.folks.push(g)
+    w.live.rides.push(Ride { who: ALIVE_RIDER.to_u64(), fast: 7.5, way: [[-4.7, 60.0, 8.6], [-4.7, 97.0, 8.6], [-6.4, 105.6, 4.6], [-12.0, 107.8, 5.2], [-60.0, 107.8, 9.0]] })
+    // Lamps, trees and bins along the kerb; the front of the shops.
+    for i in 0..5u32 {
+        let l = 7.0 + 21.5 * i.to_f32()
+        w.live.round.push([-9.05, l, 0.16])
+        w.live.round.push([-9.7, l + 9.5, 0.28])
+        w.live.round.push([-9.4, l + 4.0, 0.36])
+    }
+    w.live.round.push([kerb, z, 0.34])
+    w.live.round.push([wall, z + 1.5, 0.34])
+    // The avenue between the shop fronts, and the two streets across it.
+    w.live.room = [[-12.95, 12.95, -330.0, 330.0], [-104.0, 104.0, 100.6, 119.4], [-104.0, 104.0, -9.4, 9.4]]
+    w.live.eyes.push(Eye { who: 0 })
+    let _ = zero
+    w
+}
+
+/// The hour as the savannah's things and people read it.
+fn alive_light(s: CityScene, t: f32) -> SavTake {
+    let m = sav_blank()
+    let low = vec(s.glow[0], s.glow[1], s.glow[2])
+    m.time = 700.0 + t
+    m.sun = s.key
+    m.sun_col = s.key_col
+    m.zen = s.dusk
+    m.mid = s.dusk.lerp(low, 0.45)
+    m.hor = low
+    m.glow = low.scale(1.05)
+    m.gnd = low.scale(0.16).add(s.key_col.scale(0.020))
+    m.fog = [0.0, 0.05, 0.0, 0.0]
+    m.beam = [0.0, 40.0, 0.6, 0.0]
+    m.wind = [0.5, 0.86, 0.4, 3.0]
+    m.eye = s.eye
+    m.aim = s.aim
+    m.fov = s.fov
+    m.near = s.key_at
+    m.near_r = s.key_wide
+    m
+}
+
+/// A crate that somebody goes for, has, and puts down: where it is, and what that asks of the body.
+fn alive_carries(mut p: SavPerson, g: Good, t: f32) -> math.Mat4 {
+    let stood = sav_turn(vec(g.at[0], g.at[1], g.at[2]), g.at[3])
+    if g.who == 0 { return stood }
+    let put = sav_turn(vec(g.to[0], g.to[1], g.to[2]), g.to[3])
+    let floor = alive_floor(p.at.w_axis.x)
+    // How deep down it is: a crate on the ground takes the knees, one on another less.
+    let d0 = std.f32.clamp(1.0 - (g.at[1] - floor) / 0.62, 0.0, 1.0)
+    let d1 = std.f32.clamp(1.0 - (g.to[1] - floor) / 0.62, 0.0, 1.0)
+    let down = d0 * smooth(g.from + 0.10, g.on - 0.10, t) * (1.0 - smooth(g.on + 0.06, g.on + 0.80, t)) + (if g.off < 9999.0 { d1 * smooth(g.off - 0.85, g.off - 0.05, t) * (1.0 - smooth(g.off + 0.12, g.free + 0.15, t)) } else { 0.0 })
+    p.hip = 0.53 - 0.215 * down
+    p.lean = 0.50 * down - 0.05 * smooth(g.on, g.on + 0.7, t) * (1.0 - down)
+    let held = p.at.mul(sav_at(0.0, 0.545 * p.tall - (0.53 - p.hip) * p.tall * 0.4, 0.185 * p.tall + 0.03))
+    let c = if t < g.on { stood } else { sav_between(stood, held, sav_ease((t - g.on) / 0.85)) }
+    if g.off < 9999.0 { c = sav_between(c, put, sav_ease((t - g.off + 0.92) / 0.90)) }
+    let on = smooth(g.from + 0.05, g.on - 0.12, t) * (1.0 - smooth(g.off + 0.04, g.free, t))
+    let shut = smooth(g.on - 0.16, g.on, t) * (1.0 - smooth(g.off, g.off + 0.12, t))
+    p.swing = true
+    for i in 0..2u64 { sav_on_crate(mut p, i, c, true, 0.0, on, shut) }
+    if on > 0.02 && on < 1.0 || down > 0.1 { p.look = c.transform_point3(vec(0.0, 0.2, 0.0)) }
+    p.doing = "carrying a crate"
+    c
+}
+
+fn alive_scene(q: Files, shot: u32, s: CityScene, t: f32, mut m: SavTake) -> Vec<SavPerson> {
+    let cast: Vec<SavPerson> = []
+    for i in 0..ALIVE_RIDER {
+        let p = alive_who(i)
+        let _ = sav_went(q, mut p, PLAY_STREET, i, t)
+        let up = alive_floor(p.at.w_axis.x)
+        p.at.w_axis.y = up
+        for k in 0..2u64 { p.hands[k].y += up; p.rest[k].y += up }
+        p.look.y += up
+        cast.push(p)
+    }
+    // Whoever is met is looked at for a moment, the scooter too.
+    let r = ride_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER, t })
+    let bike = r.at.add(vec(0.0, 1.15, 0.0))
+    let hers = cast[1].spot(0.0, 1.5, 0.0)
+    let near = smooth(13.0, 7.0, bike.distance(hers)) * smooth(-0.6, 0.1, cast[1].at.z_axis.truncate().dot(bike.sub(hers).normalize_or_zero()))
+    cast[1].look = cast[1].look.lerp(bike, near)
+    for n in 0..ALIVE_GOODS {
+        let g = good_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER + 1 + n, t })
+        let c = if g.who > 0 { alive_carries(mut cast[g.who - 1], g, t) } else { sav_turn(vec(g.at[0], g.at[1], g.at[2]), g.at[3]) }
+        sav_crate(mut m, c, if n == 0 { SF_MANGO } else { SF_GREEN }, 811 + n * 40)
+    }
+    cast.push(alive_rider(mut m, r, t))
+    cast
+}
+
+/// The scooter and whoever sits on it: the body goes with the machine and a little further into the bend, the hands stay on the bars.
+fn alive_rider(mut m: SavTake, r: RideNow, t: f32) -> SavPerson {
+    let floor = alive_floor(r.at.x)
+    let half = r.nose * 0.53
+    let b = Bike { kind: BIKE_SMALL, at: sav_turn(vec(r.at.x, floor, r.at.z), r.yaw), paint: 3.0, lean: 0.0 - r.lean + 0.10 * r.foot, steer: r.steer, dive: half - r.lift, squat: 0.0 - half - r.lift, roll: r.roll, glow: 1.2, shut: 0.0, wet: 0.0, seed: 3.0, up: 1.0 }
+    let n = bike_put(mut m, b)
+    let p = alive_who(ALIVE_RIDER)
+    p.at = n.body.mul(sav_at(0.0, 0.253, -0.27))
+    sav_sit(mut p, 0.455)
+    p.lean = 0.10 + 0.10 * smooth(2.0, 9.0, r.fast) - 0.9 * r.nose
+    let bars = n.bars.mul(sav_at(0.0, 0.2, -0.074)).mul(sav_at(0.0, 0.0 - SAV_BAR.y, 0.0 - SAV_BAR.z))
+    for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; sav_on_bar(mut p, s, bars, g * 0.262, 1.0) }
+    p.look = r.at.add(vec(std.f32.sin(r.yaw + r.steer * 2.2), 0.075, std.f32.cos(r.yaw + r.steer * 2.2)).scale(14.0))
+    p.doing = "riding"
+    p
+}
+
+/// The street itself, and who looks at it from where.
+fn city_alive(mut s: CityScene, shot: u32, t: f32) {
+    s.day = true
+    s.round = 1.0
+    // Late morning: the sun over the roofs across the way, a little behind us, so that faces have light.
+    s.key = vec(0.52, 0.66, -0.50).normalize_or_zero()
+    s.key_col = vec(9.4, 7.9, 5.9)
+    s.dusk = vec(0.27, 0.48, 0.90)
+    s.glow = [1.05, 1.01, 0.94, 0.0]
+    s.cloud = [1.0, 0.0, 0.0, 1.0]
+    s.walls = [13.0, 21.0, 0.05, 0.30]
+    s.rain = 0.0
+    s.wet = 0.0
+    s.drops = 0.0
+    s.echo = 1.0
+    s.air = [0.00085, 60.0, 0.0, 0.0]
+    s.key_wide = 16.0
+    s.parked = 170.0
+    s.lens = 0.004
+    s.clear = [60.0, 104.0]
+    city_look(mut s, vec(-11.7, 1.66, ALIVE_Z - 9.6 + 0.12 * t), vec(-7.7, 1.05, ALIVE_Z + 5.0), 46.0)
+    s.focus = 10.0
+    s.key_at = vec(-8.4, 0.8, ALIVE_Z + 3.0)
+}
+/// The looks that follow somebody.
+fn alive_look(q: Files, mut s: CityScene, shot: u32, t: f32) {
+    if shot == 341 {
+        // From the back of a car in front of the scooter.
+        let r = ride_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER, t })
+        let side = sav_turn(r.at, r.yaw * 0.7)
+        city_look(mut s, side.transform_point3(vec(1.5, 1.10, 3.3)), side.transform_point3(vec(0.0, 0.86, 0.0)), 36.0)
+        s.focus = 3.7
+        s.key_wide = 9.0
+        s.key_at = r.at
+    } else if shot == 342 {
+        let p = went_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: 0, t }).at
+        city_look(mut s, vec(-11.9, 1.40, ALIVE_Z - 3.9), vec(mix(-10.4, p.x, 0.5), 0.80, ALIVE_Z + 0.6), 44.0)
+        s.focus = s.eye.distance(vec(p.x, 1.0, p.z))
+        s.key_wide = 7.0
+        s.key_at = vec(p.x, 0.9, p.z)
+    } else if shot == 343 {
+        // As it was seen while it was played.
+        let e = eye_now(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER + ALIVE_GOODS + 1, t })
+        city_look(mut s, e.at, e.aim, e.fov)
+        s.focus = std.f32.max(e.focus, 1.0)
+        s.key_wide = 9.0
+        s.key_at = e.at.lerp(e.aim, 0.6)
+        s.key_at.y = 0.9
+    }
+}
+const ALIVE_ON: u64 = 2
+fn alive_make(mut own: [f32]) needs { Gl } {
+    if own[ALIVE_ON] > 0.5 { return }
+    own[ALIVE_ON] = 1.0
+    program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
+    sav_make_fruit()
+    sav_make_market()
+    bike_make()
+}
+/// The things, into the picture their people are drawn into.
+fn alive_things(m: SavTake, v: CityView, x: Expose) needs { Gl } {
+    let c = SavCam { eye: v.eye, dir: v.dir, right: v.right, up: v.up, vp: v.proj, px: v.px, tall: v.px * v.h * 0.5, aspect: v.w / v.h, jit: v.jit }
+    Gl.state(1, OPAQUE)
+    Gl.use_program(SAV_P_THING)
+    sav_shine(m, c, SavSun { near: v.light, wide: v.light, down: math.Mat4.from_translation(vec(9.0, 9.0, 9.0)) }, x)
+    tex("uShA", 1, CITY_R_SHADE + DEPTH)
+    tex("uShB", 3, CITY_R_SHADE + DEPTH)
+    tex("uShC", 4, CITY_R_SHADE + DEPTH)
+    for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+}
+/// And into whatever the light is kept from.
+fn alive_shade(m: SavTake) needs { Gl } { for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } } }

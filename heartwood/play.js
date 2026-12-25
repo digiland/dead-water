@@ -1,0 +1,6 @@
+// node play.js : opens the street to be played in a browser. What is kept there with K goes into the film with `node cast/keep.js FILE`.
+const http = require('http'), fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'web'), kind = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
+const age = f => fs.existsSync(dir + f) ? fs.statSync(dir + f).mtimeMs : 0;
+if (age('/ready.wasm') > age('/wood.wasm')) fs.copyFileSync(dir + '/ready.wasm', dir + '/wood.wasm');
+http.createServer((q, r) => { const f = path.join(dir, decodeURIComponent(q.url.slice(1).split('?')[0]) || 'play.html'); if (!f.startsWith(dir + path.sep) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': kind[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); })
+  .listen(+(process.env.PORT || 8080), '127.0.0.1', function () { const u = `http://localhost:${this.address().port}/`; console.log('Play at ' + u + '  (Ctrl+C ends it)'); if (!process.env.STAY) require('child_process').spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [u], { stdio: 'ignore', detached: true }).on('error', () => {}); });

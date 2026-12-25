@@ -1,0 +1,67 @@
+<!doctype html><meta charset=utf-8><title>Play</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0d0f;color:#e9e6df;font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;margin:auto;width:100vw;height:auto;max-height:100vh;aspect-ratio:2.39;object-fit:contain;cursor:crosshair}
+#bar{position:fixed;left:16px;right:16px;bottom:14px;display:flex;gap:18px;align-items:baseline;text-shadow:0 1px 3px #000}#bar b{font-weight:600}#say{flex:1}#t{font-variant-numeric:tabular-nums}
+#keys{position:fixed;left:16px;top:14px;text-shadow:0 1px 3px #000;opacity:.9}#keys div{margin:.1em 0}kbd{font:12px Mono,monospace;border:1px solid #e9e6df66;border-radius:4px;padding:1px 6px;margin-right:.5em;display:inline-block;min-width:26px;text-align:center}
+</style>
+<canvas id=c></canvas>
+<div id=keys><div><kbd>W A S D</kbd>walk, or ride</div><div><kbd>Shift</kbd>faster</div><div><kbd>E</kbd>pick up, put down</div><div><kbd>Tab</kbd>the man, the scooter</div><div><kbd>Mouse</kbd>drag to look round</div><div><kbd>1 2 3 4</kbd>cameras</div><div><kbd>Space</kbd>stop time</div><div><kbd>R</kbd>play it back</div><div><kbd>F</kbd>this moment at full quality</div><div><kbd>K</kbd>keep it, to film it</div><div><kbd>H</kbd>hide this</div></div>
+<div id=bar><span id=say>Loading…</span><span id=t></span></div>
+<script type=module>
+// The street, played. Every thirtieth of a second the engine moves everybody on and writes them into the recording; the picture shows the recording. Nothing else is kept, so what is
+// played can be filmed: K saves it, `node cast/keep.js FILE` puts it into the film's data, and any of the shots 340 to 343 then shows it at whatever size and quality is wanted.
+import { open } from './shell.js';
+const $ = i => document.getElementById(i), q = new URLSearchParams(location.search), which = +(q.get('scene') ?? 8), shot0 = 9340, minutes = +(q.get('minutes') ?? 3), R = 101, RATE = 30;
+const get = async f => { const r = await fetch(f); return r.ok ? r.arrayBuffer() : null; }, say = s => $('say').textContent = s;
+const names = ['frogs', 'sky', 'runner', 'huntress', 'moves', 'ninja', 'leaps', 'folk', 'takes', 'falls'];
+// The scene gets room for a few minutes in the recording.
+function roomy(b) {
+  const a = new Float32Array(b), E = a[3], n = a[E], rows = minutes * 60 * RATE, head = [n], parts = []; let at = 1 + 6 * n;
+  for (let i = 0; i < n; i++) { const [s, w, t, r, m, o] = a.subarray(E + 1 + i * 6, E + 7 + i * 6), k = s === shot0 ? rows : m; head.push(s, w, t, r, k, at); parts.push([at, a.subarray(E + o, E + o + m * R)]); at += k * R; }
+  const out = new Float32Array(E + at); out.set(a.subarray(0, E)); out.set(head, E); for (const [k, v] of parts) out.set(v, E + k); return out.buffer;
+}
+const boot = async () => {
+  for (const [n, f] of [['Anton', 'anton'], ['Inter', 'inter'], ['Mono', 'mono']]) document.fonts.add(await new FontFace(n, `url(${f}.woff2)`).load());
+  const [wasm, people, ...extra] = await Promise.all([get('wood.wasm'), get('people.bin'), ...names.map(n => get(n + '.bin'))]);
+  extra[6] = roomy(extra[6]);
+  const film = await open($('c'), wasm, people, extra), { ex, f32 } = film, room = n => { const p = ex.blood_alloc(n * 4, 16) >>> 0; f32(p, n).fill(0); return [p, n]; };
+  const F = k => film.file(k), leaps = F(6), live = room(600000), keys = room(16), rowsAll = minutes * 60 * RATE;
+  let row = 0, over = 0, who = 0, shot = 343, held = {}, act = 0, turn = 0, down = 0, still = false, back = -1, wide = +(q.get('w') ?? 960), busy = false, ms = 30;
+  ex.wood_live_open(which, ...F(2), ...F(3), ...F(4), ...F(5), ...leaps, ...F(7), ...F(8), ...live);
+  const size = (w, h = Math.round(w / 2.39 / 2) * 2) => film.resize(w, h, 512);
+  const step = () => {
+    const x = (held.KeyA || held.ArrowLeft ? 1 : 0) - (held.KeyD || held.ArrowRight ? 1 : 0), z = (held.KeyW || held.ArrowUp ? 1 : 0) - (held.KeyS || held.ArrowDown ? 1 : 0), fast = held.ShiftLeft || held.ShiftRight, l = Math.hypot(x, z) || 1, v = fast ? 2.4 : 1.35;
+    f32(...keys).set([who, 1, x / l * v, z / l * v, act, z > 0 ? (fast ? 13 : 7.5) : 0, x * .85, turn, down]); act = turn = down = 0; ex.wood_live_step(...keys, ...leaps, ...live); row++;
+  };
+  // The part of the recording that has been played, with where it belongs.
+  const kept = () => { const a = f32(...leaps), E = a[3], out = []; for (let i = 0; i < a[E]; i++) { const [s, w, , r, , o] = a.subarray(E + 1 + i * 6, E + 7 + i * 6); if (s === shot0) out.push([w, r, a.slice(E + o, E + o + (row + 1) * R)]); }
+    const r = new Float32Array(4 + out.length * (row + 1) * R); r.set([shot0, out.length, row + 1, RATE]); out.forEach(([w, , v]) => r.set(v, 4 + w * (row + 1) * R)); return r; };
+  const time = () => Math.max(row - 1, 0) / RATE, draw = (t, n = 1) => film.frame(shot, t, n);
+  const fine = () => { busy = true; say('Drawing this moment at full quality…'); setTimeout(() => { const t = back >= 0 ? back : time(); film.resize(1920, 804, 1024); draw(t, 16); film.gl.finish(); busy = false; still = true; frozen = true; say('Full quality. Space goes on.'); }, 30); };
+  let frozen = false; const go = () => { if (frozen) { size(wide); frozen = false; } };
+  const text = () => still ? 'Time stands still.' : back >= 0 ? 'Playing back. R goes on playing.' : who ? 'You ride the scooter.' : 'You are the shopkeeper. There are crates to bring in.';
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; held[e.code] = true;
+    if (e.code === 'KeyE') act = 1; if (e.code === 'Tab') who = who ? 0 : 13; if (/^Digit[1-4]$/.test(e.code)) { shot = [343, 340, 341, 342][e.code[5] - 1]; go(); }
+    if (e.code === 'Space') { still = !still; go(); } if (e.code === 'KeyR') { back = back >= 0 ? -1 : 0; still = false; go(); } if (e.code === 'KeyF') { fine(); return; } if (e.code === 'KeyH') $('keys').hidden = $('bar').hidden = !$('keys').hidden;
+    if (e.code === 'KeyK') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kept()])); a.download = 'street.play'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); say('Saved as street.play. Put it into the film with: node cast/keep.js street.play'); return; }
+    say(text());
+  });
+  addEventListener('keyup', e => held[e.code] = false); addEventListener('blur', () => held = {});
+  $('c').addEventListener('pointerdown', e => $('c').setPointerCapture(e.pointerId)); $('c').addEventListener('pointermove', e => { if (e.buttons) { turn -= e.movementX * .0042; down += e.movementY * .0032; } });
+  size(wide); say(text()); let last = performance.now();
+  const loop = now => {
+    const dt = Math.min((now - last) / 1e3, .25); last = now;
+    if (!busy && !frozen) {
+      if (back >= 0) { if (!still) back += dt; if (back > time()) back = 0; draw(back); }
+      else { if (!still) { over += dt * RATE; while (over >= 1 && row < rowsAll - 2) { step(); over--; } if (row >= rowsAll - 2) { still = true; say('The recording is full. R plays it back, K keeps it.'); } } draw(Math.max(row - 1 + Math.min(over, 1), 0) / RATE); }
+      ms += (dt * 1e3 - ms) * .08; $('t').textContent = `${(back >= 0 ? back : time()).toFixed(1)} s   ${Math.round(1e3 / Math.max(ms, 1))} pictures a second`;
+    }
+    requestAnimationFrame(loop);
+  };
+  // For checks without a screen: no clock, only steps.
+  window.play = { film, step, draw, kept, size, hold: k => held = k, set: o => { if ('who' in o) who = o.who; if ('shot' in o) shot = o.shot; if ('act' in o) act = o.act; if ('turn' in o) turn = o.turn; }, time, live: () => f32(...live), text }; if (!q.has('check')) requestAnimationFrame(loop); return 1;
+};
+window.boot = boot().catch(e => { say('It did not start: ' + e.message); throw e; });
+</script>

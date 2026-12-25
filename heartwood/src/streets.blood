@@ -267,7 +267,7 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
                 if (z - s.eye.z).abs() > 150.0 { continue }
                 let q = seed * 13 + i * 5 + (if side > 0.0 { 2 } else { 0 })
                 if rand(q) > 0.30 { let g = 0.8 + 0.35 * rand(q + 1); city_add(mut s, if s.day { CITY_M_GREEN } else { CITY_M_TREE }, city_set(vec(side * (CITY_HALF + 1.2), 0.12, zz + 9.5), rand(q + 2) * TAU, vec(g, g * 1.1, g)), 0.0, 0.0, 0.0) }
-                if rand(q + 3) > 0.4 { city_box(mut s, vec(side * (CITY_HALF + 0.9), 0.60, zz + 4.0), vec(0.45, 0.92, 0.45), 1.0, 0.0, 0.0) }
+                if rand(q + 3) > 0.4 && s.day { city_bin(mut s, vec(side * (CITY_HALF + 0.9), 0.14, zz + 4.0)) } else if rand(q + 3) > 0.4 { city_box(mut s, vec(side * (CITY_HALF + 0.9), 0.60, zz + 4.0), vec(0.45, 0.92, 0.45), 1.0, 0.0, 0.0) }
                 if rand(q + 4) > 0.45 && city_hyp(side * 11.0 - s.eye.x, zz + 7.0 - s.eye.z) > s.empty * 2.0 { city_walker(mut s, vec(side * (CITY_HALF + 2.6 + 1.2 * rand(q + 5)), 0.14, zz + 3.0 + 9.0 * rand(q + 6)), if rand(q + 7) > 0.5 { 1.0 } else { -1.0 }, q) }
                 if s.round > 0.0 { for m in 0..3u32 {
                     let r = q * 11 + m * 17 + 300
@@ -285,6 +285,19 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
             s.cars.push(CityCar { pose, head: 0.0, tail: 0.0, slim: (z - s.eye.z).abs() > 22.0, ..city_other(0, q % 97 + 100, 0.0, if k < 0.40 { CITY_SALOON } else if k < 0.70 { CITY_HATCH } else if k < 0.90 { CITY_ESTATE } else { CITY_VAN }) })
         } }
     }
+}
+
+/// A litter bin: a drum inside, upright slats round it on two hoops, a lid on four feet above the opening.
+fn city_bin(mut s: CityScene, at: math.Vec3) {
+    city_add(mut s, CITY_M_TUBE, city_set(at.add(vec(0.0, 0.05, 0.0)), 0.0, vec(0.185, 0.74, 0.185)), 1.0, 0.0, 0.0)
+    for h in [0.14f32, 0.72] { city_add(mut s, CITY_M_TUBE, city_set(at.add(vec(0.0, h, 0.0)), 0.0, vec(0.212, 0.030, 0.212)), 1.0, 0.0, 0.0) }
+    for i in 0..22u32 {
+        let a = TAU * i.to_f32() / 22.0
+        city_add(mut s, CITY_M_BOX, city_set(at.add(vec(0.222 * std.f32.sin(a), 0.44, 0.222 * std.f32.cos(a))), a, vec(0.040, 0.78, 0.014)), 4.0, 0.0, 0.0)
+    }
+    for i in 0..4u32 { let a = TAU * (i.to_f32() + 0.5) / 4.0; city_add(mut s, CITY_M_BOX, city_set(at.add(vec(0.200 * std.f32.sin(a), 0.90, 0.200 * std.f32.cos(a))), a, vec(0.022, 0.20, 0.022)), 1.0, 0.0, 0.0) }
+    city_add(mut s, CITY_M_TUBE, city_set(at.add(vec(0.0, 0.985, 0.0)), 0.0, vec(0.245, 0.030, 0.245)), 1.0, 0.0, 0.0)
+    city_add(mut s, CITY_M_TUBE, city_set(at.add(vec(0.0, 1.012, 0.0)), 0.0, vec(0.200, 0.022, 0.200)), 1.0, 0.0, 0.0)
 }
 
 /// Someone under an umbrella, on their way.

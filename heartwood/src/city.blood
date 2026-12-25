@@ -387,6 +387,7 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
         390 => city_crash(mut s, t),
         391 | 392 => city_noon(mut s, shot, t),
         393 => city_blue(mut s, t),
+        340 | 341 | 342 | 343 => city_alive(mut s, shot, t),
         300 | 320 => city_above(mut s, shot, t),
         301 | 303 | 304 | 308 | 314 | 319 => city_inside(mut s, shot, t),
         302 | 305 => city_waiting(mut s, shot, t),
@@ -1558,7 +1559,7 @@ fn city_from(s: CityScene, d: math.Vec3, wide: f32) -> math.Mat4 {
 }
 
 /// The far key and what stands in its way.
-fn city_shadow(s: CityScene, v: CityView, crowd: Crowd) needs { Gl, Skin } {
+fn city_shadow(s: CityScene, v: CityView, crowd: Crowd, with: SavTake) needs { Gl, Skin } {
     Gl.bind(CITY_R_SHADE)
     Gl.clear(1.0, 1.0, 1.0, 1.0)
     Gl.state(1, OPAQUE)
@@ -1566,14 +1567,17 @@ fn city_shadow(s: CityScene, v: CityView, crowd: Crowd) needs { Gl, Skin } {
         Gl.bind(CITY_R_OPEN)
         Gl.clear(1.0, 1.0, 1.0, 1.0)
         city_casters(s, v.open, CITY_OPEN_WIDE, false)
+        alive_shade(with)
         folk_shadow(crowd, v.open)
     }
     if s.day {
         Gl.bind(CITY_R_FAR)
         Gl.clear(1.0, 1.0, 1.0, 1.0)
         city_casters(s, v.far, CITY_FAR_WIDE, true)
+        alive_shade(with)
         Gl.bind(CITY_R_SHADE)
         city_casters(s, v.light, s.key_wide, true)
+        alive_shade(with)
         folk_shadow(crowd, v.light)
         Gl.state(1, OPAQUE)
         return
@@ -1608,6 +1612,22 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let x = Expose { t: t0 + (x.t - t0) * quick, ..x }
     let s = city_scene(x.shot, x.t, gap(x) * quick)
     if x.shot == 390 { city_wrecks(q.falls, mut s, x.t) }
+    // A street whose people were played: the things they have with them, and they themselves.
+    let alive = x.shot >= 340 && x.shot <= 349
+    let guests: Vec<Folk> = []
+    let with = sav_blank()
+    if alive {
+        alive_make(mut own)
+        alive_look(q, mut s, x.shot, x.t)
+        city_avenue(mut s, -110.0, 620.0, 2, true)
+        // Those who merely fill the street stay out of the way of those who live in it.
+        let far: Vec<CityWalk> = []
+        for w in s.crowd { if (w.at.w_axis.z - ALIVE_Z).abs() > 34.0 || w.at.w_axis.x > 0.0 { far.push(w.clone()) } }
+        s.crowd = far
+        with = alive_light(s, x.t)
+        let people = alive_scene(q, x.shot, s, x.t, mut with)
+        for p in people { guests.push(sav_folk(q, with, p, x.t)) }
+    }
     // Cars' own parts, and the plain figures that stand in for people.
     for i in 0..s.cars.len() { if i == 0 && s.inside { continue }; let c = s.cars[i]; city_car_things(c, mut s, !c.slim) }
     if !s.inside { city_drivers(mut s) }
@@ -1640,10 +1660,12 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let shine = city_folk_light(s, v, if cast.len() > 0 { cast[0].at.transform_point3(vec(0.0, if s.who[0].sits { 1.12 } else { 1.55 }, 0.10)) } else { s.eye.add(v.dir.scale(8.0)) })
     let crowd = folk_gather(x, q, bin, topo, mut mem, cast, shine, see)
     // By day the people of the street throw shadows; nobody else is about then.
-    let bright = if s.day { city_crowd(s, q) } else { Vec<Folk>.new() }
+    // Whoever plays comes before whoever only passes: there is an end to how many fit into a picture.
+    let bright: Vec<Folk> = guests.clone()
+    if s.day { for f in city_crowd(s, q) { bright.push(f.clone()) } }
     let noon = city_folk_light(s, v, s.key_at)
     if bright.len() > 0 { crowd = folk_gather(x, q, bin, topo, mut mem, bright, noon, see) }
-    city_shadow(s, v, crowd)
+    city_shadow(s, v, crowd, with)
     // The world turned over in the wet road; or, for the shot of the mirror, turned round in that.
     let g = if s.mirror { city_in_car(s, vec(0.0, 1.318, 0.304)) } else { vec(0.0, s.level, 0.0) }
     let n = if s.mirror { s.glass } else { vec(0.0, 1.0, 0.0) }
@@ -1676,6 +1698,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     Gl.bind(R_SCENE)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     if !s.inside && cast.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, shine, see); v.folk = true }
+    if alive { alive_things(with, v, x) }
     if bright.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, noon, see); v.folk = true }
     let street = if s.day { Vec<Folk>.new() } else { city_crowd(s, q) }
     if street.len() > 0 {
@@ -1820,7 +1843,7 @@ fn city_close(s: CityScene, v0: CityView, x: Expose, q: Files, bin: [f32], topo:
 /// How its frames are developed: exposure, fade, title.
 pub fn city_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, 391 | 392 => 0.86, 393 => 1.30, _ => 1.18 }
+    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, 340 | 341 | 342 | 343 => 1.02, 391 | 392 => 0.86, 393 => 1.30, _ => 1.18 }
     if shot == 300 { m.fade = smooth(0.0, 0.9, t) }
     if shot == 320 { m.card = smooth(0.3, 0.9, t); m.fade = 1.0 - smooth(5.2, 6.0, t) }
     m

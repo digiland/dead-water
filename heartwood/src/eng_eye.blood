@@ -1,0 +1,89 @@
+namespace wood
+
+// ENGINE: the camera of a played scene. It goes after somebody the way an operator on foot would: a little late, at a shoulder, never through a wall, further back when they ride.
+// It is written down with everybody else, so what was seen while playing is a shot like any other, and the same scene can be filmed from other places too.
+
+pub struct Eye {
+    who: u64
+    /// Which way it looks, and how steeply down.
+    yaw: f32 = 0.0
+    down: f32 = 0.10
+    /// What it looks at, and how that moves.
+    aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    aim_v: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    far: f32 = 0.0
+    side: f32 = 0.34
+    fov: f32 = 46.0
+    /// Seconds since somebody turned it by hand.
+    left: f32 = 9.0
+}
+/// Where one may be in a scene: rectangles, x and z from and to. The nearest place in them.
+fn room_in(room: Vec<[f32; 4]>, p: math.Vec3, edge: f32) -> math.Vec3 {
+    let best: f32 = 1.0e9
+    let to = p
+    for r in room {
+        let q = vec(std.f32.clamp(p.x, r[0] + edge, r[1] - edge), p.y, std.f32.clamp(p.z, r[2] + edge, r[3] - edge))
+        let d = q.distance(p)
+        if d < best { best = d; to = q }
+    }
+    to
+}
+fn eye_ahead(e: Eye) -> math.Vec3 { vec(std.f32.sin(e.yaw) * std.f32.cos(e.down), 0.0 - std.f32.sin(e.down), std.f32.cos(e.yaw) * std.f32.cos(e.down)) }
+fn eye_at(e: Eye, room: Vec<[f32; 4]>) -> math.Vec3 {
+    let side = way_turn(e.yaw).mul_vec3(vec(0.0 - e.side, 0.0, 0.0))
+    room_in(room, e.aim.add(side).sub(eye_ahead(e).scale(e.far)), 0.22)
+}
+/// `turn` and `down`: by how much a hand turned it just now.
+fn eye_step(e_: Eye, all: Vec<Goer>, room: Vec<[f32; 4]>, turn: f32, down: f32, dt: f32) -> Eye {
+    let e = e_.clone()
+    let g = all[e.who]
+    let fast = g.going.length()
+    let to = g.at.add(vec(0.0, (if g.rides { 1.12 } else { 1.36 * g.size }) + alive_floor(g.at.x), 0.0)).add(g.going.scale(if g.rides { 0.10 } else { 0.22 }))
+    if e.far < 0.1 { e.aim = to; e.far = 2.6; if g.rides { e.yaw = g.yaw } }
+    e.left = if turn.abs() + down.abs() > 0.0001 { 0.0 } else { e.left + dt }
+    e.yaw = way_even(e.yaw + turn)
+    e.down = std.f32.clamp(e.down + down, -0.25, 0.85)
+    // Behind a rider it comes round by itself; behind somebody on foot only slowly, while they walk.
+    let back = way_even(g.yaw - e.yaw)
+    let come = smooth(0.8, 2.2, e.left) * (if g.rides { 2.6 * smooth(0.5, 3.0, fast) } else { 0.45 * smooth(0.6, 1.2, fast) * smooth(2.4, 1.4, back.abs()) })
+    e.yaw = way_even(e.yaw + back * (1.0 - std.f32.exp(0.0 - dt * come)))
+    let k: f32 = if g.rides { 90.0 } else { 42.0 }
+    let c: f32 = if g.rides { 19.0 } else { 13.0 }
+    e.aim_v = e.aim_v.add(to.sub(e.aim).scale(k).add(g.going.sub(e.aim_v).scale(c)).scale(dt))
+    e.aim = e.aim.add(e.aim_v.scale(dt))
+    // How far back: as far as nobody else stands in the way.
+    let want: f32 = if g.rides { 4.2 + 0.07 * fast } else { 2.75 }
+    let dir = eye_ahead(e)
+    let side = way_turn(e.yaw).mul_vec3(vec(0.0 - e.side, 0.0, 0.0))
+    for j in 0..all.len() {
+        if j == e.who { continue }
+        let d = e.aim.add(side).sub(all[j].at)
+        let along = d.x * dir.x + d.z * dir.z
+        let off = vec(d.x - dir.x * along, 0.0, d.z - dir.z * along).length()
+        if along > 0.5 && along < want + 0.5 && off < 0.42 { want = std.f32.max(std.f32.min(want, along - 0.55), 1.1) }
+    }
+    e.far += (want - e.far) * (1.0 - std.f32.exp(0.0 - dt * (if want < e.far { 7.0 } else { 2.0 })))
+    e.fov += ((if g.rides { 46.0 + 0.9 * std.f32.min(fast, 12.0) } else { 46.0 }) - e.fov) * (1.0 - std.f32.exp(0.0 - dt * 2.0))
+    e
+}
+fn eye_write(e: Eye, room: Vec<[f32; 4]>, mut out: [f32], o: u64) {
+    for i in 0..101u64 { out[o + i] = 0.0 }
+    let at = eye_at(e, room)
+    watch_put(mut out, o, at)
+    watch_put(mut out, o + 3, e.aim.add(way_turn(e.yaw).mul_vec3(vec(0.0 - e.side, 0.0, 0.0))).add(eye_ahead(e).scale(4.0)))
+    out[o + 6] = e.fov
+    out[o + 7] = at.distance(e.aim)
+    out[o + 87] = 999.0
+    out[o + 88] = 999.0
+    out[o + 99] = 1.0
+    out[o + 100] = -3.0
+}
+struct EyeNow { at: math.Vec3, aim: math.Vec3, fov: f32, focus: f32 }
+fn eye_now(lp: [f32], a: Acted) -> EyeNow {
+    let p = bout_part(lp, a.shot, a.who)
+    let x = std.f32.clamp((a.t - p.from) * p.rate, 0.0, std.f32.max(p.rows - 1.001, 0.0))
+    let f = std.f32.fract(x)
+    let u = p.at + x.to_u64() * BOUT_ROW
+    let v = if p.rows > 1.5 { u + BOUT_ROW } else { u }
+    EyeNow { at: get3(lp, u).lerp(get3(lp, v), f), aim: get3(lp, u + 3).lerp(get3(lp, v + 3), f), fov: mix(lp[u + 6], lp[v + 6], f), focus: mix(lp[u + 7], lp[v + 7], f) }
+}

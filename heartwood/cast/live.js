@@ -1,0 +1,17 @@
+// node cast/live.js [WHICH] : a scene stepped live with nobody at the keys must move exactly as `cast/play.js` recorded it. Then somebody takes the keys: what happens?
+const fs = require('fs'), d = __dirname + '/../web/', which = +(process.argv[2] ?? 8);
+(async () => {
+  const mod = await WebAssembly.compile(fs.readFileSync(d + 'wood.wasm')), env = {}; for (const i of WebAssembly.Module.imports(mod)) env[i.name] = () => {};
+  const ex = (await WebAssembly.instantiate(mod, { env })).exports; ex.__wasm_call_ctors?.(); const f = (p, n) => new Float32Array(ex.memory.buffer, p >>> 0, n);
+  const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = fs.readFileSync(d + n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
+  const names = ['runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin'], files = names.map(file), leaps = files[4], live = room(4e6), keys = room(16);
+  const was = Float32Array.from(f(...leaps)), E = was[3], open = () => { f(...leaps).set(was); f(...live).fill(0); return ex.wood_live_open(which, ...files.flat(), ...live); };
+  const step = (...k) => { f(...keys).set([...k, ...Array(16 - k.length).fill(0)]); return ex.wood_live_step(...keys, ...leaps, ...live); };
+  const used = open(), shot = f(...live)[6], part = who => { const n = was[E]; for (let i = 0; i < n; i++) { const [s, w, t, r, m, o] = was.subarray(E + 1 + i * 6, E + 7 + i * 6); if (s === shot && w === who) return { t, r, m, o: E + o }; } };
+  let all = 0; while (part(all)) all++; const rows = part(0).m; let s = performance.now(), slow = 0; for (let i = 1; i < rows; i++) { const a = performance.now(); step(0, 0); slow = Math.max(slow, performance.now() - a); }
+  const ms = (performance.now() - s) / (rows - 1); let off = 0, at = ''; const now = f(...leaps); for (let w = 0; w < all; w++) { const p = part(w); for (let i = 0; i < p.m * 101; i++) { const k = i % 101, e = now[p.o + i - k + 100] >= 0 && k < 84 ? Math.min(Math.abs(now[p.o + i] - was[p.o + i]), Math.abs(now[p.o + i] + was[p.o + i])) : Math.abs(now[p.o + i] - was[p.o + i]); /* a turn may be told in two ways */ if (!(e <= off)) off = e, at = `entity ${w} row ${i / 101 | 0} number ${i % 101}`; } }
+  console.log(`scene ${shot}: kept in ${used} numbers; ${ms.toFixed(2)} ms a step, at worst ${slow.toFixed(1)}; furthest from the recording ${off} ${at}`);
+  if (which !== 8) return; open(); const L = () => f(...live), pos = (w, r) => { const p = part(w), o = p.o + r * 101, a = f(...leaps); return a[o + 100] === -2 ? [...a.subarray(o, o + 5)] : [a[o + 87], a[o + 88], a[o + 89], a[o + 90]]; };
+  const say = (what, r) => console.log(what.padEnd(34), (r / 30).toFixed(1) + ' s', 'man', pos(0, r).map(x => x.toFixed(2)).join(' '), '| crate', [...L().subarray(64 + 420 * 14 + 64, 64 + 420 * 14 + 64 + 9)].map(x => x.toFixed(2)).join(' ')); let r = 0;
+  const go = (n, ...k) => { for (let i = 0; i < n; i++) { step(...k); r++; } }; say('begins', r); go(45, 0, 1, 0, 1.4); say('walks away from them', r); go(20, 0, 1, 0, 0); say('stands', r); go(75, 0, 1, .9, -1.0); say('walks to the crates', r); go(1, 0, 1, 0, 0, 1); go(120, 0, 1, 0, 0); say('picked one up', r); go(60, 0, 1, -.8, .8); say('carries it off', r); go(1, 0, 1, 0, 0, 1); go(100, 0, 1, 0, 0); say('put it down', r); go(60, 0, 1, 0, -1); say('walks on', r);
+})();

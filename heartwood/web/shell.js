@@ -128,7 +128,7 @@ export async function open(canvas, wasm, people, extra = []) {
   // Three more keep the first film's places, with new acting: 706 the two walking, 709 and 714 her face.
   const face = shot => shot === 709 || shot === 714;
   const film = {
-    gl, errors, ex, all, skip, scenes, f32,
+    gl, errors, ex, all, skip, scenes, f32, file,
     resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
     length, pick,
     sub(shot, t, frame, i, n) { if (again[shot]) { const s = i / n * .5 / 24; return film.sub(again[shot][0], again[shot][1](t + s) - s, frame, i, n); } if (shot >= 300 && shot !== 706 && !face(shot)) ex.wood_world(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...world(shot / 100 | 0)); else if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50 || shot === 706) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { if (i === 0 && (shot < 9 || shot > 700)) ex.wood_plate(shot, t, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },

@@ -1,0 +1,293 @@
+namespace wood
+
+// ENGINE: playing live. The same scene that `cast/play.js` plays by itself can be stepped a thirtieth of a second at a time with somebody at the keys. Between steps everything about it
+// is kept in a list of numbers that belongs to the page (`live`), and every step is written into the recording itself. So the picture on the screen is already the film's: it shows the
+// row just written; filming means drawing the same rows again, as large and as fine as wanted.
+
+const KEEP_HEAD: u64 = 64
+const KEEP_GOER: u64 = 420
+const KEEP_RIDE: u64 = 64
+const KEEP_GOOD: u64 = 16
+const KEEP_EYE: u64 = 16
+const KEEP_PLAN: u64 = 8
+
+/// Where the next number goes to or comes from.
+struct Pen { at: u64 }
+fn Pen.put(mut p: Pen, mut o: [f32], x: f32) { o[p.at] = x; p.at += 1 }
+fn Pen.put3(mut p: Pen, mut o: [f32], v: math.Vec3) { p.put(mut o, v.x); p.put(mut o, v.y); p.put(mut o, v.z) }
+fn Pen.get(mut p: Pen, o: [f32]) -> f32 { let x = o[p.at]; p.at += 1; x }
+fn Pen.get3(mut p: Pen, o: [f32]) -> math.Vec3 { let x = p.get(o); let y = p.get(o); let z = p.get(o); vec(x, y, z) }
+fn Pen.count(mut p: Pen, o: [f32]) -> u64 { (p.get(o) + 0.5).to_u64() }
+
+fn keep_goer(g: Goer, mut o: [f32], from: u64) {
+    let p = Pen { at: from }
+    p.put3(mut o, g.at)
+    for x in [g.yaw, g.size, g.beside.to_f32(), g.off[0], g.off[1], g.seed, g.wide, g.now.to_f32(), g.since] { p.put(mut o, x) }
+    p.put3(mut o, g.going)
+    for x in [g.piece.to_f32(), g.row, g.look, g.age] { p.put(mut o, x) }
+    p.put3(mut o, g.speed)
+    p.put3(mut o, g.drift)
+    p.put3(mut o, g.steer)
+    for i in 0..2u64 { p.put3(mut o, g.held[i]); p.put3(mut o, g.stood[i]); p.put(mut o, g.twist[i]); p.put(mut o, g.touch[i].to_f32()) }
+    for b in [g.ready, g.rides, g.led] { p.put(mut o, if b { 1.0 } else { 0.0 }) }
+    p.put3(mut o, g.asks)
+    let n: u64 = if g.plan.len() > KEEP_PLAN { KEEP_PLAN } else { g.plan.len() }
+    p.put(mut o, n.to_f32())
+    for i in 0..n {
+        let e = g.plan[i]
+        p.put3(mut o, e.to)
+        for x in [e.fast, e.wait, e.face, e.not_before, e.near, e.good.to_f32(), e.puts[0], e.puts[1], e.puts[2], e.puts[3]] { p.put(mut o, x) }
+    }
+    p.put(mut o, g.rest.len().to_f32())
+    for r in g.rest { p.put3(mut o, r.x); p.put3(mut o, r.v) }
+}
+fn kept_goer(o: [f32], from: u64) -> Goer {
+    let p = Pen { at: from }
+    let at = p.get3(o)
+    let yaw = p.get(o)
+    let g = Goer { at, yaw, plan: [] }
+    g.size = p.get(o)
+    g.beside = p.count(o)
+    let left = p.get(o)
+    let ahead = p.get(o)
+    g.off = [left, ahead]
+    g.seed = p.get(o)
+    g.wide = p.get(o)
+    g.now = p.count(o)
+    g.since = p.get(o)
+    g.going = p.get3(o)
+    g.piece = p.count(o).to_u32()
+    g.row = p.get(o)
+    g.look = p.get(o)
+    g.age = p.get(o)
+    g.speed = p.get3(o)
+    g.drift = p.get3(o)
+    g.steer = p.get3(o)
+    for i in 0..2u64 { g.held[i] = p.get3(o); g.stood[i] = p.get3(o); g.twist[i] = p.get(o); g.touch[i] = p.count(o) }
+    g.ready = p.get(o) > 0.5
+    g.rides = p.get(o) > 0.5
+    g.led = p.get(o) > 0.5
+    g.asks = p.get3(o)
+    let n = p.count(o)
+    for _ in 0..n {
+        let to = p.get3(o)
+        let e = Errand { to }
+        e.fast = p.get(o)
+        e.wait = p.get(o)
+        e.face = p.get(o)
+        e.not_before = p.get(o)
+        e.near = p.get(o)
+        e.good = p.count(o)
+        for k in 0..4u64 { e.puts[k] = p.get(o) }
+        g.plan.push(e)
+    }
+    let m = p.count(o)
+    for _ in 0..m { let x = p.get3(o); let v = p.get3(o); g.rest.push(Rest { x, v }) }
+    g
+}
+fn keep_ride(r: Ride, mut o: [f32], from: u64) {
+    let p = Pen { at: from }
+    for x in [r.who.to_f32(), r.now.to_f32(), r.gas, r.turn, r.fast, r.lean, r.lean_v, r.nose, r.nose_v, r.lift, r.lift_v, r.steer, r.roll, r.brake, r.foot, r.long, r.wheel, r.way.len().to_f32()] { p.put(mut o, x) }
+    for w in r.way { for k in 0..3u64 { p.put(mut o, w[k]) } }
+}
+fn kept_ride(o: [f32], from: u64) -> Ride {
+    let p = Pen { at: from }
+    let r = Ride { who: p.count(o) }
+    r.now = p.count(o)
+    r.gas = p.get(o)
+    r.turn = p.get(o)
+    r.fast = p.get(o)
+    r.lean = p.get(o)
+    r.lean_v = p.get(o)
+    r.nose = p.get(o)
+    r.nose_v = p.get(o)
+    r.lift = p.get(o)
+    r.lift_v = p.get(o)
+    r.steer = p.get(o)
+    r.roll = p.get(o)
+    r.brake = p.get(o)
+    r.foot = p.get(o)
+    r.long = p.get(o)
+    r.wheel = p.get(o)
+    let n = p.count(o)
+    for _ in 0..n { let a = p.get(o); let b = p.get(o); let c = p.get(o); r.way.push([a, b, c]) }
+    r
+}
+fn keep_good(g: Good, mut o: [f32], from: u64) {
+    let p = Pen { at: from }
+    for k in 0..4u64 { p.put(mut o, g.at[k]) }
+    for k in 0..4u64 { p.put(mut o, g.to[k]) }
+    for x in [g.who.to_f32(), g.from, g.on, g.off, g.free] { p.put(mut o, x) }
+}
+fn kept_good(o: [f32], a: u64) -> Good {
+    Good { at: [o[a], o[a + 1], o[a + 2], o[a + 3]], to: [o[a + 4], o[a + 5], o[a + 6], o[a + 7]], who: (o[a + 8] + 0.5).to_u64(), from: o[a + 9], on: o[a + 10], off: o[a + 11], free: o[a + 12] }
+}
+fn keep_eye(e: Eye, mut o: [f32], from: u64) {
+    let p = Pen { at: from }
+    p.put3(mut o, e.aim)
+    p.put3(mut o, e.aim_v)
+    for x in [e.who.to_f32(), e.yaw, e.down, e.far, e.side, e.fov, e.left] { p.put(mut o, x) }
+}
+fn kept_eye(o: [f32], a: u64) -> Eye { Eye { aim: get3(o, a), aim_v: get3(o, a + 3), who: (o[a + 6] + 0.5).to_u64(), yaw: o[a + 7], down: o[a + 8], far: o[a + 9], side: o[a + 10], fov: o[a + 11], left: o[a + 12] } }
+/// Everything, one after the other. What people can do (the library) is kept too, so that it is worked out once.
+fn keep_all(w: Live, mut o: [f32], shot: u32) {
+    o[1] = w.t
+    o[2] = w.folks.len().to_f32()
+    o[3] = w.rides.len().to_f32()
+    o[4] = w.goods.len().to_f32()
+    o[6] = shot.to_f32()
+    o[10] = w.eyes.len().to_f32()
+    let a = KEEP_HEAD
+    for i in 0..w.folks.len() { keep_goer(w.folks[i], mut o, a); a += KEEP_GOER }
+    for i in 0..w.rides.len() { keep_ride(w.rides[i], mut o, a); a += KEEP_RIDE }
+    for i in 0..w.goods.len() { keep_good(w.goods[i], mut o, a); a += KEEP_GOOD }
+    for i in 0..w.eyes.len() { keep_eye(w.eyes[i], mut o, a); a += KEEP_EYE }
+}
+fn keep_rest(w: Live, mut o: [f32]) {
+    let a = KEEP_HEAD + w.folks.len() * KEEP_GOER + w.rides.len() * KEEP_RIDE + w.goods.len() * KEEP_GOOD + w.eyes.len() * KEEP_EYE
+    let p = Pen { at: a }
+    p.put(mut o, w.room.len().to_f32())
+    for r in w.room { for k in 0..4u64 { p.put(mut o, r[k]) } }
+    p.put(mut o, w.round.len().to_f32())
+    for r in w.round { for k in 0..3u64 { p.put(mut o, r[k]) } }
+    p.put(mut o, w.ways.part.len().to_f32())
+    p.put(mut o, w.ways.piece.len().to_f32())
+    for q in w.ways.part { p.put(mut o, q.at.to_f32()); p.put(mut o, q.rows); p.put(mut o, q.from); p.put(mut o, q.rate) }
+    for x in w.ways.first { p.put(mut o, x.to_f32()) }
+    for x in w.ways.piece { p.put(mut o, x.to_f32()) }
+    for x in w.ways.more { p.put(mut o, x) }
+    for x in w.ways.tell { p.put(mut o, x) }
+    for g in w.folks { p.put(mut o, g.trail.len().to_f32()); for r in g.trail { for k in 0..4u64 { p.put(mut o, r[k]) } } }
+    o[7] = p.at.to_f32()
+}
+fn kept_all(o: [f32]) -> Live {
+    let nf = (o[2] + 0.5).to_u64()
+    let nr = (o[3] + 0.5).to_u64()
+    let ng = (o[4] + 0.5).to_u64()
+    let w = Live { ways: Ways { part: [], piece: [], more: [], first: [], tell: [] }, folks: [], round: [], t: o[1] }
+    let a = KEEP_HEAD
+    for _ in 0..nf { w.folks.push(kept_goer(o, a)); a += KEEP_GOER }
+    for _ in 0..nr { w.rides.push(kept_ride(o, a)); a += KEEP_RIDE }
+    for _ in 0..ng { w.goods.push(kept_good(o, a)); a += KEEP_GOOD }
+    let ne = (o[10] + 0.5).to_u64()
+    for _ in 0..ne { w.eyes.push(kept_eye(o, a)); a += KEEP_EYE }
+    let p = Pen { at: a }
+    let rooms = p.count(o)
+    for _ in 0..rooms { let x0 = p.get(o); let x1 = p.get(o); let z0 = p.get(o); let z1 = p.get(o); w.room.push([x0, x1, z0, z1]) }
+    let n = p.count(o)
+    for _ in 0..n { let x = p.get(o); let y = p.get(o); let z = p.get(o); w.round.push([x, y, z]) }
+    let parts = p.count(o)
+    let many = p.count(o)
+    for _ in 0..parts { let at = p.count(o); let rows = p.get(o); let from = p.get(o); let rate = p.get(o); w.ways.part.push(Part { at, rows, from, rate }) }
+    for _ in 0..parts { w.ways.first.push(p.count(o)) }
+    for _ in 0..many { w.ways.piece.push(p.count(o).to_u32()) }
+    for _ in 0..many { w.ways.more.push(p.get(o)) }
+    for _ in 0..many * WAY_TELLS { w.ways.tell.push(p.get(o)) }
+    for i in 0..nf { let n = p.count(o); for _ in 0..n { let a = p.get(o); let b = p.get(o); let c = p.get(o); let d = p.get(o); w.folks[i].trail.push([a, b, c, d]) } }
+    w
+}
+
+/// What the one at the keys wants: who they are, whether they are there at all, to the left and ahead in metres a second as the camera looks, whether to pick up what is near or put down
+/// what is held, for a rider how fast and how sharply to the left, and by how much the camera is turned round and down.
+fn live_keys(mut w: Live, keys: [f32]) {
+    let who = keys[0].to_u64()
+    if keys[1] < 0.5 || who >= w.folks.len() { return }
+    // Whoever was led before stands, or rolls to a stop.
+    for i in 0..w.folks.len() { if i != who && w.folks[i].led { w.folks[i].asks = vec(0.0, 0.0, 0.0) } }
+    for r in 0..w.rides.len() { if w.rides[r].who != who && w.rides[r].way.len() == 0 { w.rides[r].gas = 0.0; w.rides[r].turn = 0.0 } }
+    let looks: f32 = 0.0
+    if w.eyes.len() > 0 { w.eyes[0].who = who; looks = w.eyes[0].yaw }
+    for r in 0..w.rides.len() {
+        if w.rides[r].who == who { w.rides[r].way = []; w.rides[r].now = 0; w.rides[r].gas = keys[5]; w.rides[r].turn = keys[6]; return }
+    }
+    let g = w.folks[who].clone()
+    let has: u64 = 0
+    let busy = false
+    for i in 0..w.goods.len() { if w.goods[i].who == who + 1 { has = i + 1; if w.t < w.goods[i].on + 0.5 || w.goods[i].off < 9999.0 { busy = true } } }
+    if busy { return }
+    let asks = way_turn(looks).mul_vec3(vec(keys[2], 0.0, keys[3]))
+    // Not into a wall.
+    if w.room.len() > 0 { asks = room_in(w.room, g.at.add(asks.scale(0.45)), 0.35).sub(g.at).scale(1.0 / 0.45) }
+    if keys[4] > 0.5 {
+        let plan: Vec<Errand> = []
+        if has > 0 {
+            // On to something else that can be carried, if one stands before them; otherwise onto the ground.
+            let to = g.at.add(way_turn(g.yaw).mul_vec3(vec(0.0, 0.0, 0.43)))
+            let high = alive_floor(to.x)
+            let turn = g.yaw
+            for o in w.goods { let d = vec(o.at[0], 0.0, o.at[2]).distance(to); if o.who == 0 && d < 0.55 { to = vec(o.at[0], 0.0, o.at[2]); high = std.f32.max(high, o.at[1] + 0.265); turn = o.at[3] + 3.14159 * std.f32.round((g.yaw - o.at[3]) / 3.14159) } }
+            plan.push(Errand { to: to.sub(way_turn(turn).mul_vec3(vec(0.0, 0.0, 0.43))), fast: 0.8, wait: 1.85, face: turn, near: 0.14, good: has, puts: [to.x, high, to.z, turn] })
+        } else {
+            let best: f32 = 1.9
+            let n: u64 = 0
+            for i in 0..w.goods.len() {
+                let o = w.goods[i]
+                // The top one of those that stand on each other.
+                let d = vec(o.at[0], 0.0, o.at[2]).distance(g.at) - 0.3 * o.at[1]
+                if o.who == 0 && d < best { best = d; n = i + 1 }
+            }
+            if n > 0 {
+                // From whichever long side they are on.
+                let o = w.goods[n - 1]
+                let c = vec(o.at[0], 0.0, o.at[2])
+                let ahead = way_turn(o.at[3]).mul_vec3(vec(0.0, 0.0, 1.0))
+                let turn = if ahead.dot(c.sub(g.at)) >= 0.0 { o.at[3] } else { o.at[3] + 3.14159 }
+                plan.push(Errand { to: c.sub(way_turn(turn).mul_vec3(vec(0.0, 0.0, 0.43))), fast: 1.2, wait: 1.75, face: turn, near: 0.14, good: n })
+            }
+        }
+        if plan.len() > 0 { w.folks[who].plan = plan; w.folks[who].now = 0; w.folks[who].since = 0.0; w.folks[who].led = false; w.folks[who].beside = 0; return }
+    }
+    // Keys end whatever they were about; without keys an errand goes on until it is done.
+    let about = !g.led && g.now < g.plan.len() && g.plan[g.now].good > 0 && g.since < g.plan[g.now].wait
+    if about && asks.length() < 0.1 { return }
+    w.folks[who].led = true
+    w.folks[who].asks = asks
+    w.folks[who].beside = 0
+}
+
+/// Begins a scene: sets it up in `live` and writes its first moment into the recording.
+@export("wood_live_open")
+pub fn live_open(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], mut leaps: [f32], folk: [f32], takes: [f32], mut live: [f32]) -> f32 {
+    let p = play_of(which, Files { man, woman, moves, suit, leaps, folk, takes, falls: takes })
+    // The recording begins after the first step too.
+    live_step(leaps, mut p.live, 1.0 / LIVE_RATE)
+    keep_all(p.live, mut live, p.shot)
+    keep_rest(p.live, mut live)
+    live[5] = 0.0
+    live[8] = p.from
+    live[9] = p.long
+    live_note(p.live, mut leaps, p.shot, 0)
+    live[7]
+}
+/// One thirtieth of a second. Gives the time that can be drawn now.
+@export("wood_live_step")
+pub fn live_once(keys: [f32], mut leaps: [f32], mut live: [f32]) -> f32 {
+    let w = kept_all(live)
+    let shot = (live[6] + 0.5).to_u32()
+    live_keys(mut w, keys)
+    live_step(leaps, mut w, 1.0 / LIVE_RATE)
+    if keys[1] > 0.5 { for i in 0..w.eyes.len() { w.eyes[i] = eye_step(w.eyes[i], w.folks, w.room, keys[7], keys[8], 0.0001) } }
+    let row = (live[5] + 1.5).to_u64()
+    keep_all(w, mut live, shot)
+    live[5] = row.to_f32()
+    live_note(w, mut leaps, shot, row)
+    live[8] + row.to_f32() / LIVE_RATE
+}
+/// Writes how everybody is now into the recording a film reads.
+fn live_note(w: Live, mut leaps: [f32], shot: u32, row: u64) {
+    let n = w.folks.len()
+    let of = w.goods.len()
+    let seen = w.eyes.len()
+    for i in 0..n + of + seen {
+        let p = bout_part(leaps, shot, i.to_u32())
+        if row.to_f32() >= p.rows { return }
+        let o = p.at + row * BOUT_ROW
+        if i >= n + of { eye_write(w.eyes[i - n - of], w.room, mut leaps, o); continue }
+        if i >= n { good_write(w.goods[i - n], mut leaps, o); leaps[o + 100] = -2.0; continue }
+        if w.folks[i].rides { for r in w.rides { if r.who == i { ride_write(r, w.folks[i], mut leaps, o); leaps[o + 100] = -1.0 } }; continue }
+        let one: Vec<f32> = Vec.filled(3 * BOUT_ROW, 0.0)
+        if row > 0 { for k in 0..BOUT_ROW { one[BOUT_ROW + k] = leaps[o - BOUT_ROW + k] } }
+        goer_write(leaps, w.ways, w.folks[i], mut one, 2 * BOUT_ROW)
+        for k in 0..BOUT_ROW { leaps[o + k] = one[2 * BOUT_ROW + k] }
+    }
+}

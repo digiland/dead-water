@@ -203,7 +203,7 @@ void main(){
   else if(kind<1.5||kind>4.5){ // asphalt
     c=mix(vec3(.026,.027,.030),vec3(.050,.050,.052),d.r*.6+e.g*.5)*(.72+.55*a.r); float ln_=3.4; float x=l.x/ln_; float tr=abs(abs(fract(x)-.5)-.24); float rut=down(.03,.13,tr)*step(.5,kind); c*=1.-.18*rut; low=rut*.13;
     // Seams, patches and cracks.
-    vec2 pq=vec2(l.x/3.1,l.y/7.3); vec3 pr=h3(floor(pq)+own.z); float patch_=step(.86,pr.x)*inside(rect((fract(pq)-.5)*vec2(3.1,7.3),vec2(.55+.8*pr.y,1.+1.6*pr.z)),foot); c=mix(c,c*.62,patch_); low+=patch_*.05; float cr=abs(nz(vec3(g*.33,.9),wl-1.6).r-.5); c*=1.-.5*down(0.,.012+foot*.3,cr)*fineL*step(.52,b.g);
+    vec2 pq=vec2(l.x/3.1,l.y/7.3); vec3 pr=h3(floor(pq)+own.z); float patch_=step(.86,pr.x)*inside(rect((fract(pq)-.5)*vec2(3.1,7.3),vec2(.55+.8*pr.y,1.+1.6*pr.z)),foot); c=mix(c,c*.80,patch_); low+=patch_*.05; float cr=abs(nz(vec3(g*.33,.9),wl-1.6).r-.5); c*=1.-.5*down(0.,.012+foot*.3,cr)*fineL*step(.52,b.g);
     slope=(vec2(e.r,e.g)-.5)*.10*fineL+(vec2(d.r,d.g)-.5)*.035;
     if(kind>.5&&kind<1.5){ float half_=W*.5; float worn=.55+.45*smoothstep(.35,.62,d.g*.6+b.r*.5); float lines=0.; float cx=abs(l.x); lines=max(lines,inside(abs(cx-.14)-.05,fw.x)); if(W>9.) for(int i=1;i<3;i++){ float xx=float(i)*ln_; if(xx<half_-1.) lines=max(lines,inside(abs(cx-xx)-.06,fw.x)*inside(abs(fract(l.y/9.)-.5)*9.-1.5,foot)); } lines=max(lines,inside(abs(cx-half_+.35)-.05,fw.x)); float endd=dim.z*.5-abs(l.y); 
       // Zebra and stop line at the ends of the block.

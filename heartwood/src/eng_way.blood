@@ -26,8 +26,9 @@ const REST_DIES: f32 = 12.0
 const REST_HIP: u64 = 21
 const REST_FOOT: u64 = 22
 
+/// `good` above 0 is something to pick up there, or with `puts` (x, height, z, turn) to put down (eng_ride.blood).
 /// One errand. `face` is which way they stand there (radians; 99 leaves it), `wait` how long, `not_before` when it may begin at the earliest.
-pub struct Errand { to: math.Vec3, fast: f32 = 1.25, wait: f32 = 0.0, face: f32 = 99.0, not_before: f32 = 0.0, near: f32 = 0.24 }
+pub struct Errand { to: math.Vec3, fast: f32 = 1.25, wait: f32 = 0.0, face: f32 = 99.0, not_before: f32 = 0.0, near: f32 = 0.24, good: u64 = 0, puts: [f32; 4] = [0.0, 0.0, 0.0, 99.0] }
 /// Somebody on the way. `beside` above 0 keeps them at `off` (left, ahead) of number `beside - 1`.
 pub struct Goer {
     at: math.Vec3
@@ -62,9 +63,14 @@ pub struct Goer {
     touch: [u64; 2] = [0, 0]
     stood: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
     ready: bool = false
+    /// Rides, or is ridden: its place comes from a `Ride`, not from legs.
+    rides: bool = false
+    /// Somebody is at the keys for them (eng_live.blood): `asks` is the speed and the way they want.
+    led: bool = false
+    asks: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
 }
 /// A place that is played: people, and round things that are in the way (x, z, how wide).
-pub struct Live { ways: Ways, folks: Vec<Goer>, round: Vec<[f32; 3]>, t: f32 }
+pub struct Live { ways: Ways, folks: Vec<Goer>, round: Vec<[f32; 3]>, t: f32, rides: Vec<Ride> = [], goods: Vec<Good> = [], eyes: Vec<Eye> = [], room: Vec<[f32; 4]> = [] }
 
 fn way_turn(y: f32) -> math.Mat3 { math.Mat3.from_rotation_y(y) }
 fn way_even(a: f32) -> f32 { let x = std.f32.fract(a / TAU + 0.5); (if x < 0.0 { x + 1.0 } else { x }) * TAU - TAU * 0.5 }
@@ -159,6 +165,7 @@ fn trail_at(v: Vec<[f32; 4]>, t: f32) -> math.Vec3 {
 /// Where somebody wants to go now: the speed and the way, before anyone is in it.
 fn goer_wants(all: Vec<Goer>, i: u64, at: math.Vec3, t: f32) -> math.Vec3 {
     let g = all[i]
+    if g.led { return g.asks }
     if g.trail.len() > 0 {
         let a = trail_at(g.trail, t - 0.10)
         let b = trail_at(g.trail, t + 0.10)
@@ -182,6 +189,8 @@ fn goer_wants(all: Vec<Goer>, i: u64, at: math.Vec3, t: f32) -> math.Vec3 {
     let e = g.plan[g.now]
     let to = vec(e.to.x - at.x, 0.0, e.to.z - at.z)
     let l = to.length()
+    // Hands at work: the feet stay where they are until it is done.
+    if e.good > 0 && g.since > 0.0 && l < e.near + 0.10 { return vec(0.0, 0.0, 0.0) }
     // Whoever has come to a stand near enough does not fidget about the last few centimetres.
     if l < 0.05 || (l < 0.11 && g.going.length() < 0.16) { return vec(0.0, 0.0, 0.0) }
     // Somebody who only passes a place does not slow down for it.
@@ -201,7 +210,9 @@ fn goer_gives_way(all: Vec<Goer>, round: Vec<[f32; 3]>, i: u64, want: math.Vec3)
         let near = g.wide + o.wide + (if kin { -0.05 } else { 0.25 })
         push = push.add(way_room(o.at.sub(g.at), o.going.sub(v), near, if kin { 0.4 } else { 1.0 }, o.going))
     }
-    for r in round { push = push.add(way_room(vec(r[0], 0.0, r[1]).sub(g.at), v.neg(), g.wide + r[2] + 0.05, 1.0, vec(0.0, 0.0, 0.0))) }
+    // What somebody has come for is not in their way.
+    let goal = if g.now < g.plan.len() && g.plan[g.now].good > 0 { g.plan[g.now].to } else { vec(9999.0, 0.0, 0.0) }
+    for r in round { if goal.distance(vec(r[0], 0.0, r[1])) < 0.75 { continue }; push = push.add(way_room(vec(r[0], 0.0, r[1]).sub(g.at), v.neg(), g.wide + r[2] + 0.05, 1.0, vec(0.0, 0.0, 0.0))) }
     if push.length() > 1.1 { push = push.scale(1.1 / push.length()) }
     let out = v.add(push)
     let most = std.f32.max(v.length(), 0.35)
@@ -391,18 +402,32 @@ fn goer_step(lp: [f32], w: Ways, all: Vec<Goer>, round: Vec<[f32; 3]>, i: u64, t
         }
     }
     // On to the next errand.
-    if g.beside == 0 && g.now < g.plan.len() {
+    if g.beside == 0 && !g.led && g.now < g.plan.len() {
         let e = g.plan[g.now]
         let far = vec(e.to.x - g.at.x, 0.0, e.to.z - g.at.z).length()
         let ends_ = e.wait > 0.0 || g.now + 1 >= g.plan.len()
-        if far < (if ends_ { e.near } else { 0.45 }) { g.since += dt; if g.since >= e.wait && g.now + 1 < g.plan.len() && t >= g.plan[g.now + 1].not_before { g.now += 1; g.since = 0.0 } }
+        if far < (if ends_ { e.near + (if e.good > 0 && g.since > 0.0 { 0.10 } else { 0.0 }) } else { 0.45 }) { g.since += dt; if g.since >= e.wait && g.now + 1 < g.plan.len() && t >= g.plan[g.now + 1].not_before { g.now += 1; g.since = 0.0 } }
     }
     g
 }
 /// One step of the whole place.
 pub fn live_step(lp: [f32], mut w: Live, dt: f32) {
     let before = w.folks.clone()
-    for i in 0..before.len() { w.folks[i] = goer_step(lp, w.ways, before, w.round, i, w.t, dt) }
+    for i in 0..before.len() { if !before[i].rides { w.folks[i] = goer_step(lp, w.ways, before, w.round, i, w.t, dt) } }
+    for i in 0..w.rides.len() {
+        let r = ride_step(w.rides[i], before, dt)
+        let n = r.0.who
+        let had = r.0.fast
+        let to = if w.rides[i].way.len() == 0 && w.room.len() > 0 { room_in(w.room, r.1, 0.7) } else { r.1 }
+        w.folks[n].going = to.sub(w.folks[n].at).scale(1.0 / dt)
+        w.folks[n].at = to
+        w.folks[n].yaw = r.2
+        w.rides[i] = r.0
+        // Against a wall there is no going on.
+        if to.distance(r.1) > 0.001 { w.rides[i].fast = had * 0.86 }
+    }
+    goods_step(mut w.goods, w.folks, w.t)
+    for i in 0..w.eyes.len() { w.eyes[i] = eye_step(w.eyes[i], w.folks, w.room, 0.0, 0.0, dt) }
     w.t += dt
 }
 /// Writes down how somebody is: a row as in web/leaps.bin, in their own space, with their own place where others have wrists.

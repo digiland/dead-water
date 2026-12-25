@@ -1,0 +1,168 @@
+namespace wood
+
+// ENGINE: riding, and things that are picked up, in scenes that are played (eng_way.blood). A rider wants a speed and a way; the machine does what a machine on two
+// wheels does: it has to lean before it turns, dips when it brakes, sits back when it pulls away, and nods over the unevenness of the road. It slows down for whoever is in front of it.
+
+/// One of them. `who` is its number among those who are there, so that the others see it coming.
+pub struct Ride {
+    who: u64
+    /// Where to: x, z and how fast on the way there. With none left it does what `gas` and `turn` say.
+    way: Vec<[f32; 3]> = []
+    now: u64 = 0
+    /// Metres a second, and radians a second to its left.
+    gas: f32 = 0.0
+    turn: f32 = 0.0
+    fast: f32 = 0.0
+    /// Over to its left; the nose down, in radians; the bars; each with how quickly it changes.
+    lean: f32 = 0.0
+    lean_v: f32 = 0.0
+    nose: f32 = 0.0
+    nose_v: f32 = 0.0
+    lift: f32 = 0.0
+    lift_v: f32 = 0.0
+    steer: f32 = 0.0
+    roll: f32 = 0.0
+    brake: f32 = 0.0
+    /// The foot that is on the road at a stand, 0 to 1.
+    foot: f32 = 0.0
+    long: f32 = 1.06
+    wheel: f32 = 0.215
+}
+
+/// The road under a wheel: a few millimetres up and down.
+fn ride_road(a: f32) -> f32 { 0.0022 * std.f32.sin(a * 5.3) + 0.0016 * std.f32.sin(a * 11.9 + 1.0) + 0.0030 * std.f32.sin(a * 1.7 + 2.0) }
+
+fn ride_step(r_: Ride, all: Vec<Goer>, dt: f32) -> (Ride, math.Vec3, f32) {
+    let r = r_.clone()
+    let g = all[r.who]
+    let at = g.at
+    let yaw = g.yaw
+    let gas = r.gas
+    let turn = r.turn
+    if r.now < r.way.len() {
+        let w = r.way[r.now]
+        let to = vec(w[0] - at.x, 0.0, w[1] - at.z)
+        let far = to.length()
+        let off = way_even(std.f32.atan2(to.x, to.z) - yaw)
+        gas = w[2]
+        // The last one is where it stops; before a bend it takes speed off.
+        if r.now + 1 >= r.way.len() { gas = std.f32.min(gas, std.f32.sqrt(std.f32.max(far - 0.25, 0.0) * 2.0 * 1.6)) }
+        turn = 2.0 * std.f32.max(r.fast, 0.6) * std.f32.sin(off) / std.f32.max(far, 2.2)
+        if far < std.f32.max(0.9, r.fast * 0.55) && r.now + 1 < r.way.len() { r.now += 1 }
+    }
+    // Whoever is, or is about to be, in front: it stops short of them.
+    let home = way_turn(0.0 - yaw)
+    for j in 0..all.len() {
+        if j == r.who { continue }
+        let o = home.mul_vec3(all[j].at.sub(at))
+        if o.z < 0.3 || o.z > 16.0 { continue }
+        let go = home.mul_vec3(all[j].going)
+        let when = std.f32.min(o.z / std.f32.max(r.fast, 1.0), 2.0)
+        let x0 = o.x
+        let x1 = o.x + go.x * when
+        let free = 0.62 + all[j].wide
+        let crosses = x0 * x1 < 0.0 || x0.abs() < free || x1.abs() < free
+        if crosses { gas = std.f32.min(gas, std.f32.sqrt(std.f32.max(o.z - 2.2, 0.0) * 2.0 * 3.2)) }
+    }
+    let pull = std.f32.clamp((gas - r.fast) * 2.4, -6.0, 2.6)
+    let was = r.fast
+    r.fast = std.f32.max(r.fast + pull * dt, 0.0)
+    if r.fast < 0.05 && gas < 0.05 { r.fast = 0.0 }
+    let a = (r.fast - was) / dt
+    r.brake += (clamp01(0.0 - a * 0.5) - r.brake) * (1.0 - std.f32.exp(0.0 - dt * 12.0))
+    // The lean that carries the wanted turn; the turn is what the lean really gives, or what the bars give at a crawl.
+    let v = std.f32.max(r.fast, 0.0)
+    let want = std.f32.clamp(std.f32.atan(v * turn / 9.81), -0.62, 0.62)
+    r.lean_v += ((want - r.lean) * 30.0 - r.lean_v * 9.0) * dt
+    r.lean += r.lean_v * dt
+    let k = smooth(1.2, 3.2, v)
+    let slow = std.f32.clamp(turn, 0.0 - v / 1.5, v / 1.5)
+    let w = mix(slow, 9.81 * std.f32.tan(r.lean) / std.f32.max(v, 1.0), k)
+    // Bars: with the turn, and for a moment against it while it falls into the lean.
+    let bars = std.f32.clamp(std.f32.atan(r.long * w / std.f32.max(v, 0.4)), -0.6, 0.6) - 0.05 * r.lean_v * k
+    r.steer += (bars - r.steer) * (1.0 - std.f32.exp(0.0 - dt * 14.0))
+    let y1 = yaw + w * dt
+    let mid = yaw + w * dt * 0.5
+    let to = at.add(vec(std.f32.sin(mid), 0.0, std.f32.cos(mid)).scale(v * dt))
+    r.roll = std.f32.fract((r.roll + v * dt / r.wheel) / TAU) * TAU
+    // On its springs.
+    let gone = at.x + at.z
+    let up0 = ride_road(gone)
+    let up1 = ride_road(gone + r.long)
+    r.nose_v += (((0.0 - a) * 0.0125 + (up0 - up1) * 1.4 - r.nose) * 190.0 - r.nose_v * 9.5) * dt
+    r.nose += r.nose_v * dt
+    r.lift_v += (((up0 + up1) * 0.9 * smooth(0.3, 3.0, v) - r.lift) * 230.0 - r.lift_v * 9.0) * dt
+    r.lift += r.lift_v * dt
+    r.foot += ((if v < 0.9 && gas < 0.9 { 1.0 } else { 0.0 }) - r.foot) * (1.0 - std.f32.exp(0.0 - dt * 7.0))
+    (r, to, y1)
+}
+/// Written down like anybody else: the place where people have theirs, its own numbers before it.
+fn ride_write(r: Ride, g: Goer, mut out: [f32], o: u64) {
+    for i in 0..101u64 { out[o + i] = 0.0 }
+    let v: [f32; 8] = [r.lean, r.nose, r.lift, r.steer, r.roll, r.brake, r.foot, 1.0]
+    for i in 0..8u64 { out[o + i] = v[i] }
+    out[o + 87] = g.at.x
+    out[o + 88] = g.at.z
+    out[o + 89] = g.yaw
+    out[o + 90] = r.fast
+    out[o + 99] = 1.0
+}
+/// How it was at a moment of a played scene.
+struct RideNow { at: math.Vec3, yaw: f32, fast: f32, lean: f32, nose: f32, lift: f32, steer: f32, roll: f32, brake: f32, foot: f32 }
+fn ride_at(lp: [f32], a: Acted) -> RideNow {
+    let p = bout_part(lp, a.shot, a.who)
+    let x = std.f32.clamp((a.t - p.from) * p.rate, 0.0, std.f32.max(p.rows - 1.001, 0.0))
+    let i = x.to_u64()
+    let f = x - i.to_f32()
+    let u = p.at + i * BOUT_ROW
+    let v = if p.rows > 1.5 { u + BOUT_ROW } else { u }
+    let turn = way_even(lp[v + 4] - lp[u + 4])
+    RideNow { at: vec(mix(lp[u + 87], lp[v + 87], f), 0.0, mix(lp[u + 88], lp[v + 88], f)), yaw: lp[u + 89] + way_even(lp[v + 89] - lp[u + 89]) * f, fast: mix(lp[u + 90], lp[v + 90], f), lean: mix(lp[u], lp[v], f), nose: mix(lp[u + 1], lp[v + 1], f), lift: mix(lp[u + 2], lp[v + 2], f), steer: mix(lp[u + 3], lp[v + 3], f), roll: lp[u + 4] + turn * f, brake: mix(lp[u + 5], lp[v + 5], f), foot: mix(lp[u + 6], lp[v + 6], f) }
+}
+
+// ---- Things to pick up ----
+
+/// Something that can be carried. Where it stands (x, height, z, turn) and, once somebody goes for it, when their hands set out, have it, let go and are away; `to` is where it is put.
+pub struct Good {
+    at: [f32; 4]
+    to: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    who: u64 = 0
+    from: f32 = -99.0
+    on: f32 = -99.0
+    off: f32 = 99999.0
+    free: f32 = 99999.0
+}
+const GOOD_BEND: f32 = 0.95
+const GOOD_AWAY: f32 = 0.60
+
+/// Somebody is where their errand has them take something or put it down: from here on it is settled when their hands do what, so the bend can begin in time.
+fn goods_step(mut goods: Vec<Good>, folks: Vec<Goer>, t: f32) {
+    for i in 0..folks.len() {
+        let g = folks[i]
+        if g.now >= g.plan.len() { continue }
+        let e = g.plan[g.now]
+        if e.good == 0 || g.since < 0.30 { continue }
+        let n = e.good - 1
+        if e.puts[3] > 90.0 {
+            if goods[n].who == 0 && goods[n].from < t - 90.0 { goods[n].who = i + 1; goods[n].from = t; goods[n].on = t + GOOD_BEND; goods[n].off = 99999.0; goods[n].free = 99999.0 }
+        } else if goods[n].who == i + 1 && goods[n].off > 9999.0 { goods[n].to = e.puts; goods[n].off = t + GOOD_BEND; goods[n].free = t + GOOD_BEND + GOOD_AWAY }
+    }
+    for i in 0..goods.len() { if t > goods[i].free { goods[i].at = goods[i].to; goods[i].who = 0; goods[i].from = -99.0; goods[i].on = -99.0; goods[i].off = 99999.0; goods[i].free = 99999.0 } }
+}
+fn good_write(g: Good, mut out: [f32], o: u64) {
+    for i in 0..101u64 { out[o + i] = 0.0 }
+    for i in 0..4u64 { out[o + i] = g.at[i]; out[o + 4 + i] = g.to[i] }
+    out[o + 8] = g.who.to_f32()
+    out[o + 9] = g.from
+    out[o + 10] = g.on
+    out[o + 11] = g.off
+    out[o + 12] = g.free
+    out[o + 87] = 999.0
+    out[o + 88] = 999.0
+    out[o + 99] = 1.0
+}
+fn good_at(lp: [f32], a: Acted) -> Good {
+    let p = bout_part(lp, a.shot, a.who)
+    let u = p.at + std.f32.clamp((a.t - p.from) * p.rate, 0.0, std.f32.max(p.rows - 1.0, 0.0)).to_u64() * BOUT_ROW
+    Good { at: [lp[u], lp[u + 1], lp[u + 2], lp[u + 3]], to: [lp[u + 4], lp[u + 5], lp[u + 6], lp[u + 7]], who: (lp[u + 8] + 0.5).to_u64(), from: lp[u + 9], on: lp[u + 10], off: lp[u + 11], free: lp[u + 12] }
+}

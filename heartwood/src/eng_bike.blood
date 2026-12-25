@@ -40,6 +40,8 @@ struct Bike {
     tip: [f32; 2] = [0.0, 0.0]
     wet: f32 = 0.6
     seed: f32 = 0.0
+    /// The small one's stand: 0 down, 1 folded away.
+    up: f32 = 0.0
 }
 /// Where parts of it have got to, in the world: the body, whatever turns with the bars, the lamp's middle, and the umbrella.
 struct BikeNow { body: math.Mat4, bars: math.Mat4, lamp: math.Mat4, brolly: math.Mat4 }
@@ -79,6 +81,7 @@ fn bike_put(mut m: SavTake, b: Bike) -> BikeNow {
     let rake = if small { SMALL_RAKE } else { BIKE_RAKE }
     let low = stand.mul(bike_axis(head)).mul(math.Mat4.from_rotation_x(0.0 - rake)).mul(math.Mat4.from_rotation_y(b.steer)).mul(math.Mat4.from_rotation_x(rake)).mul(bike_axis(head.neg()))
     sav_put(mut m, [MG_BIKE_LOW, MG_SCOOTER_LOW][kind], low, b.paint, b.wet, b.seed)
+    if small { sav_put(mut m, MG_SCOOTER_STAND, n.body.mul(sav_at(0.060, 0.215, -0.060)).mul(math.Mat4.from_rotation_x(1.42 * b.up)).mul(math.Mat4.from_scale(vec(1.0 - 0.6 * b.up, 1.0, 1.0))), b.paint, b.wet, b.seed) }
     let w = math.Mat4.from_scale(math.Vec3.splat(r / BIKE_R))
     let turn = math.Mat4.from_rotation_x(b.roll)
     sav_put(mut m, MG_BIKE_WHEEL, low.mul(sav_at(0.0, r, ax[1])).mul(turn).mul(w), b.paint, b.wet, b.seed)
@@ -323,8 +326,11 @@ fn bike_make_small() needs { Gl } {
     sav_lathe(mut k, bike_toward(vec(0.0, 0.520, -0.722), vec(0.0, 0.15, -1.0)), [(0.036, -0.03), (0.036, 0.014), (0.028, 0.024), (0.0, 0.028)], 20, SM_LAMP, 1.0)
     sav_tube(mut k, [vec(-0.120, 0.215, -0.150), vec(-0.165, 0.190, -0.280), vec(-0.172, 0.200, -0.400), vec(-0.172, 0.215, -0.690)], [0.013, 0.016, 0.034, 0.030], 14, SM_CHROME, 0.0, 0.0)
     sav_bar(mut k, rear.sub(vec(0.070, 0.0, 0.0)), rear.add(vec(0.070, 0.0, 0.0)), 0.016, 10, SM_CHROME, 0.0)
-    sav_bar(mut k, vec(0.060, 0.215, -0.060), vec(0.150, 0.010, -0.030), 0.008, 8, SM_STEEL, 0.0)
     sav_keep(MG_SCOOTER, k)
+    // The stand, by itself: it swings up.
+    k = sav_kit()
+    sav_bar(mut k, vec(0.0, 0.0, 0.0), vec(0.090, -0.205, 0.030), 0.008, 8, SM_STEEL, 0.0)
+    sav_keep(MG_SCOOTER_STAND, k)
 
     k = sav_kit()
     let dir = front.sub(SMALL_HEAD).normalize_or_zero()

@@ -10,7 +10,7 @@ const fs = require('fs'), d = __dirname + '/../web/', only = process.argv.slice(
     const s = Date.now(); ex.wood_play(w, ...files, ...out); const o = Float32Array.from(f(...out)), [n, rows, rate, shot, from] = o, one = rows * 101;
     if (o.subarray(5, 5 + n * one).some(x => !Number.isFinite(x))) throw new Error('scene ' + w + ': not a number');
     made[shot] = []; for (let i = 0; i < n; i++) made[shot].push([shot, i, from, rate, rows, o.slice(5 + i * one, 5 + (i + 1) * one)]);
-    console.log(`scene ${shot}: ${n} people, ${(rows / rate).toFixed(1)} s, worked out in ${((Date.now() - s) / 1e3).toFixed(2)} s`); tell(made[shot]);
+    console.log(`scene ${shot}: ${n} in it, ${(rows / rate).toFixed(1)} s, worked out in ${((Date.now() - s) / 1e3).toFixed(2)} s`); tell(made[shot]);
   }
   const b = fs.readFileSync(d + 'leaps.bin'), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), E = a[3], all = [];
   for (let i = 0; i < a[E]; i++) { const [s, w, t, r, n, o] = a.subarray(E + 1 + i * 6, E + 7 + i * 6); if (!made[s]) all.push([s, w, t, r, n, a.slice(E + o, E + o + n * 101)]); }
@@ -24,6 +24,7 @@ const spin = ([x, y, z, w], v) => { const t = [2 * (y * v[2] - z * v[1]), 2 * (z
 function tell(men) {
   const R = 101, rows = men[0][4], rate = men[0][3], t0 = men[0][2], turn = (v, y, k, p) => [p[0] + (v[0] * Math.cos(y) + v[2] * Math.sin(y)) * k, v[1] * k, p[1] + (v[2] * Math.cos(y) - v[0] * Math.sin(y)) * k];
   men.forEach(([, who, , , , a], i) => {
+    if (a[100] < -1.5) return; // a thing, or the camera
     const say = process.env.SAY === who + '' ? (...x) => console.log(...x) : () => {};
     let slide = 0, down = 0, worst = 0, when = 0, jerk = 0, jt = 0, near = 9, nt = 0, nw = 0, gone = 0, top = 0, swaps = 0;
     const foot = (r, s, z) => { const o = r * R, A = a.subarray(o + 93 + s * 3), p = spin(a.subarray(o + 44 + s * 32, o + 48 + s * 32), [0, -.0974, z]); return turn([0, 1, 2].map(i => A[i] + p[i]), a[o + 89], a[o + 99], [a[o + 87], a[o + 88]]); }, hip = r => { const o = r * R; return turn(a.subarray(o + 84), a[o + 89], a[o + 99], [a[o + 87], a[o + 88]]); };

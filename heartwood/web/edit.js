@@ -1,3 +1,4 @@
+const played = 26; // seconds: how long the kept play lasts; cast/keep.js writes it
 // The cuts: which shot runs, and for how many seconds. 0-9 faces, 10-19 frogs, 20-29 sky, 30-39 the runner, 40-49 the two of them, 50-59 the ninja.
 const cuts = {
 film: [
@@ -161,6 +162,8 @@ day: [[391, 5], [392, 5]], // a street in the late sun
 evening: [[393, 6]],    // the lamps have just come on
 bikes: [[596, 2.75], [597, 2.25]], // a funeral among motorbikes
 walkers: [[598, 4], [599, 6]], // people who find their own way
+street: [[340, 6], [342, 5], [341, 5]], // a street that lives: crates carried in, a scooter that gives way
+played: [[343, played]], // what somebody played in web/play.html and kept
 };
 // Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.
 const wanted = globalThis.CUT || (globalThis.location ? location.search.slice(1) : '');

@@ -235,7 +235,8 @@ const MG_WREATH: u64 = 66
 const MG_CYPRESS: u64 = 67
 const MG_DROP: u64 = 68
 const MG_COLLAR: u64 = 69
-const MG_KINDS: u64 = 70
+const MG_SCOOTER_STAND: u64 = 70
+const MG_KINDS: u64 = 71
 
 fn sav_keep(id: u64, k: SavKit) needs { Gl } { Gl.mesh(SAV_M + id.to_u32(), k.v, k.t) }
 

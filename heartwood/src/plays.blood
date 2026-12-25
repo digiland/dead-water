@@ -14,7 +14,7 @@ pub const PLAY_BUYER: u32 = 9516
 pub const PLAY_QUEUE: u32 = 9518
 /// Everybody who walks behind the cart, each on their own line.
 pub const PLAY_CART: u32 = 9520
-const PLAYS: u32 = 8
+const PLAYS: u32 = 9
 
 fn go(x: f32, z: f32, fast: f32) -> Errand { Errand { to: vec(x, 0.0, z), fast } }
 /// Goes there and stays a while, facing `face`.
@@ -36,6 +36,7 @@ fn play_who(q: Files, mut p: Play, who: SavPerson, x: f32, z: f32, yaw: f32, pla
 fn play_laid(q: Files, mut p: Play, who: SavPerson, trail: Vec<[f32; 4]>) { let g = goer(trail[0][1], trail[0][2], trail[0][3], who.who.to_f32(), []); g.size = play_size(q, who); g.trail = trail.clone(); p.live.folks.push(g) }
 
 fn play_of(which: u32, q: Files) -> Play {
+    if which == 8 { return alive_play(q) }
     let zero = vec(0.0, 0.0, 0.0)
     if which == 1 {
         let w = play_empty(q, PLAY_MARKET, -3.0, 16.0)
@@ -148,19 +149,28 @@ fn play_of(which: u32, q: Files) -> Play {
     w.live.folks.push(goer(3.4, 1.8, -1.0, 8.0, []))
     w
 }
+/// How everybody and everything is now, `next` numbers apart.
+fn play_write(leaps: [f32], w: Live, mut out: [f32], o: u64, next: u64) {
+    let n = w.folks.len()
+    for i in 0..n { if !w.folks[i].rides { goer_write(leaps, w.ways, w.folks[i], mut out, o + i * next) } }
+    for r in w.rides { ride_write(r, w.folks[r.who], mut out, o + r.who * next); out[o + r.who * next + 100] = -1.0 }
+    for i in 0..w.goods.len() { good_write(w.goods[i], mut out, o + (n + i) * next); out[o + (n + i) * next + 100] = -2.0 }
+    for i in 0..w.eyes.len() { eye_write(w.eyes[i], w.room, mut out, o + (n + w.goods.len() + i) * next) }
+}
 @export("wood_play")
 pub fn play_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], mut out: [f32]) {
     let p = play_of(which, Files { man, woman, moves, suit, leaps, folk, takes, falls: takes })
     let many = (p.long * LIVE_RATE).to_u64()
     let n = p.live.folks.len()
-    out[0] = n.to_f32()
+    let more = p.live.goods.len() + p.live.eyes.len()
+    out[0] = (n + more).to_f32()
     out[1] = many.to_f32()
     out[2] = LIVE_RATE
     out[3] = p.shot.to_f32()
     out[4] = p.from
     for f in 0..many {
         live_step(leaps, mut p.live, 1.0 / LIVE_RATE)
-        for i in 0..n { goer_write(leaps, p.live.ways, p.live.folks[i], mut out, 5 + i * many * BOUT_ROW + f * BOUT_ROW) }
+        play_write(leaps, p.live, mut out, 5 + f * BOUT_ROW, many * BOUT_ROW)
     }
 }
 @export("wood_plays")
