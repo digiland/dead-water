@@ -83,6 +83,8 @@ struct Stance {
     line: [f32; 2] = [0.0, 0.0]
     /// How far wrists that hold something may find a kinder place than they were given.
     gives: f32 = 0.0
+    /// How far a hand between two places swings out in front of the shoulder instead of passing close by it.
+    round: f32 = 0.0
 }
 
 /// A person's measures, for placing things: legs, arms, height of ankle and hip, all in metres; `s` is their size against a grown man's.
@@ -264,7 +266,7 @@ fn stance_of(d: [f32], mv: [f32], m: Frame, body: u64, move_: u32, phase: f32, a
             let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
             let out = if drive { m.wide + 0.02 * s } else { m.wide + 0.035 * s }
             // Where the shin can reach the floor from this seat.
-            let ahead = if drive { std.f32.sqrt(std.f32.max(m.leg * m.leg * 0.90 - (high - 0.16) * (high - 0.16), 0.01)) } else { 0.45 * s + (if side == 0 { 0.03 } else { -0.05 }) * s }
+            let ahead = if drive { std.f32.sqrt(std.f32.max(m.leg * m.leg * 0.90 - (high - 0.16) * (high - 0.16), 0.01)) } else { std.f32.min(0.45 * s + (if side == 0 { 0.03 } else { -0.05 }) * s, std.f32.sqrt(std.f32.max(m.leg * m.leg * 0.95 - (high - m.ankle) * (high - m.ankle), 0.0004))) }
             z.ankle[side] = vec(sg * out, if drive { m.ankle + 0.075 } else { m.ankle }, ahead)
             z.foot[side] = run_euler(if drive { -0.62 } else { 0.0 }, sg * 0.10, 0.0)
             z.toe[side] = z.foot[side]
@@ -580,6 +582,52 @@ fn limb_to(from: math.Vec3, to: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) ->
     [upper, axis.scale(len).sub(upper)]
 }
 
+/// The hands of somebody who sits, on their own thighs: palms down along them, wherever those are.
+fn hands_on_lap(d: [f32], mut z: Stance, s: f32) {
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let jh = run_joint(d, 12 + side * 9)
+        let jk = run_joint(d, 13 + side * 9)
+        let ja = run_joint(d, 14 + side * 9)
+        let ph = z.hip.add(z.pel.mul_vec3(jh.sub(run_joint(d, 12).lerp(run_joint(d, 21), 0.5))))
+        let leg = limb_to(ph, z.ankle[side], jh.distance(jk), jk.distance(ja), z.knee[side])
+        let dir = leg[0].normalize_or_zero()
+        let over = vec(0.0, 1.0, 0.0).sub(dir.scale(dir.y)).normalize_or_zero()
+        if over.y < 0.5 { continue }
+        // A little to the inside, and tipped that way as the thigh is round.
+        let up = over.add(vec(sg * 0.10, 0.0, 0.0)).normalize_or_zero()
+        let way = hand_way(side, dir.add(vec(0.0 - sg * 0.06, 0.0, 0.0)), up.cross(dir).scale(0.0 - 1.0 * sg))
+        if way.z_axis.dot(up) > 0.0 { way = hand_way(side, dir.add(vec(0.0 - sg * 0.06, 0.0, 0.0)), up.cross(dir).scale(sg)) }
+        let wrist = ph.add(leg[0].scale(0.50)).add(up.scale(0.112 * s))
+        z.hand[side] = way
+        z.grip[side] = Grip { thumb: [2.0, 8.0, 8.0], point: [20.0, 16.0, 8.0], rest: [23.0, 18.0, 9.0] }
+        z.tip[side] = 0.0
+        z.hold[side] = wrist.add(way.mul_vec3(hand_axes(d, side).transpose().mul_vec3(hand_touch(d, side, z.grip[side], 0.0).sub(run_joint(d, 10 + side * 9)))))
+        z.held[side] = 1.0
+    }
+}
+/// How far somebody who sits has to come forward so that no shin goes through what they sit on. `top` is how high that is, `thick` how thick, `edge` where it ends before them.
+fn sit_forward(d: [f32], z: Stance, top: f32, thick: f32, edge: f32) -> f32 {
+    let need: f32 = 0.0
+    for side in 0..2u64 {
+        let jh = run_joint(d, 12 + side * 9)
+        let jk = run_joint(d, 13 + side * 9)
+        let ja = run_joint(d, 14 + side * 9)
+        let ph = z.hip.add(z.pel.mul_vec3(jh.sub(run_joint(d, 12).lerp(run_joint(d, 21), 0.5))))
+        let leg = limb_to(ph, z.ankle[side], jh.distance(jk), jk.distance(ja), z.knee[side])
+        let knee = ph.add(leg[0])
+        // The calf is thickest a hand's breadth below the knee.
+        for i in 0..7u32 {
+            let k = i.to_f32() / 6.0
+            let p = knee.add(leg[1].scale(k))
+            let r: f32 = 0.062 - 0.020 * k
+            let up = std.f32.clamp(p.y, top - thick, top)
+            let off = (p.y - up).abs()
+            if off < r { need = std.f32.max(need, edge + std.f32.sqrt(r * r - off * off) - p.z) }
+        }
+    }
+    need
+}
 /// Every bone, from where hips, hands, feet and head should be. `look` is where the face means to turn: down, left, over.
 fn stance_set(d: [f32], z: Stance, look_: math.Mat3) -> Posed {
     let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
@@ -636,7 +684,7 @@ fn stance_set(d: [f32], z: Stance, look_: math.Mat3) -> Posed {
             let from = ps.add(z.wrist[side].scale(l1 + l2))
             let goal = z.hold[side].sub(r_ha.mul_vec3(touch))
             to = from.lerp(goal, z.held[side])
-            if z.gives > 0.0 && z.held[side] > 0.0 && z.held[side] < 1.0 { to = to.add(chest.mul_vec3(hand_round_shoulder(chest.transpose().mul_vec3(from.sub(ps)), chest.transpose().mul_vec3(goal.sub(ps)), z.held[side], l1 + l2, sg)).scale(z.gives)) }
+            if z.round > 0.0 && z.held[side] > 0.0 && z.held[side] < 1.0 { to = to.add(chest.mul_vec3(hand_round_shoulder(chest.transpose().mul_vec3(from.sub(ps)), chest.transpose().mul_vec3(goal.sub(ps)), z.held[side], l1 + l2, sg)).scale(z.round)) }
             let go = chest.transpose().mul_vec3(to.sub(ps)).scale(1.0 / (l1 + l2))
             clav = chest.mul(run_euler(0.0, 0.0 - sg * 0.24 * smooth(0.55, 1.0, go.z), sg * (rise + 0.42 * smooth(-0.35, 0.8, go.y) + 0.10 * smooth(0.7, 1.0, go.z))))
         }

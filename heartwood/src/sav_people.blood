@@ -30,6 +30,8 @@ struct SavPerson {
     rest: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
     /// Whether a hand that has been given its rest and a hold swings between the two from where the arm really hangs.
     swing: bool = false
+    /// How far before them the seat ends, and how thick it is.
+    edge: [f32; 2] = [0.0, 0.0]
     /// What the body does and how the arms are held, as in folkmove.blood. `gone` is the way walked, in metres; `still` how
     /// far a walk has come to a stand.
     does: u32 = STAND
@@ -162,7 +164,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     let k = p.tall / (eyes + 0.115)
     let at = p.at.mul(math.Mat4.from_scale(math.Vec3.splat(k)))
     let home = at.try_inverse() ?? at
-    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone(), went: p.went.clone() }
+    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, swings: p.swing, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone(), went: p.went.clone() }
     f.does = p.does
     f.arms = p.arms
     f.arms_in = p.arms_in
@@ -179,7 +181,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         f.blend = p.still
         if p.lift > 0.0 { f.next = LIFT; f.next_phase = p.lift; f.next_amount = 0.24 }
         else if p.hip < 0.49 { f.next = CROUCH; f.next_amount = clamp01((0.53 - p.hip) * p.tall / (0.55 * k)); lean -= 0.42 * f.next_amount }
-    } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone }
+    } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone; f.edge = [p.edge[0] / k, p.edge[1] / k] }
     else if p.does == BOW { f.amount = p.seat }
     else if p.does == STAND && p.hip < 0.515 {
         // Hips lower than standing: down on bent legs, which leans by itself.
@@ -217,7 +219,21 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
             let there = f.at.transform_point3(h.wrist)
             for o in p.solids { if o.mid.distance(there) - o.wide < 0.32 * k { near.push(solid_in(o, home, k)) } }
             for o in sav_solids(m, there, 0.26) { near.push(solid_in(o, home, k)) }
-            if near.len() > 0 { h = hand_clear(d, s, h, near, 0.0015) }
+            if near.len() > 0 {
+                // What it has to give is worked out over a tenth of a second about now and evened out, so that a hand among things never trembles from one frame to the next.
+                let give = vec(0.0, 0.0, 0.0)
+                let bend: [[f32; 4]; 5] = [[0.0; 4]; 5]
+                for n in 0..5u64 {
+                    let much: f32 = [0.12f32, 0.22, 0.32, 0.22, 0.12][n]
+                    let a = hand_jobs(q.takes, d, s, home, k, p.jobs.clone(), rest, t + (n.to_f32() - 2.0) * 0.030)
+                    let b = hand_clear(d, s, a, near, 0.0015)
+                    give = give.add(b.wrist.sub(a.wrist).scale(much))
+                    for i in 0..5u64 { for j in 0..4u64 { bend[i][j] += (b.ang[i][j] - a.ang[i][j]) * much } }
+                }
+                h.wrist = h.wrist.add(give)
+                for i in 0..5u64 { for j in 0..4u64 { h.ang[i][j] += bend[i][j] } }
+                h = hand_clear(d, s, h, near, 0.0028)
+            }
             // Coming in from a swinging or hanging arm.
             let on = p.works[s]
             f.held[s] = on
@@ -234,11 +250,15 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         let easy = arms_ease(q, f, p.works, t)
         for s in 0..2u64 { f.pose[s].elbow = easy[s] }
     } else if p.detail == 0 || p.who < WHO_CROWD {
-        // Hands led by keys get easy elbows too.
+        // Hands led by keys get easy elbows too, as far as they hold: one that has let go is not turned by a grip any more.
         let on: [f32; 2] = [if p.pose[0].on > 0.0 { f.held[0] } else { 0.0 }, if p.pose[1].on > 0.0 { f.held[1] } else { 0.0 }]
         if on[0] > 0.0 || on[1] > 0.0 {
+            // Nor does a hand that holds something stop short of it: the back goes with it.
+            f.lean = body_reaches(q, f, [on[0] > 0.0, on[1] > 0.0], 0.97, t)
+            f = bars_held(q, f, k, t)
+            f.lean = body_reaches(q, f, [on[0] > 0.0, on[1] > 0.0], 0.97, t)
             let easy = arms_ease(q, f, on, t)
-            for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip < 0.0 { f.pose[s].elbow = easy[s] } else if on[s] > 0.0 { f.pose[s].elbow = f.pose[s].elbow.normalize_or_zero().lerp(easy[s], 0.85) } }
+            for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip < 0.0 { f.pose[s].elbow = easy[s] } else if on[s] > 0.0 { f.pose[s].elbow = f.pose[s].elbow.normalize_or_zero().lerp(easy[s], 0.85 * smooth(0.0, 0.90, on[s])) } }
             let eased = wrists_ease(q, f, on, t)
             for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip >= 0.0 { f.pose[s].way = eased[s] } }
         }

@@ -235,6 +235,7 @@ pub fn lab_touch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit
 }
 
 pub fn lab_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin, Words } {
+    if x.shot >= 860 { proof_draw(x, q, bin, topo, mut mem, mut own); return }
     if own[0] < 0.5 { own[0] = 1.0; eng_ready(); lab_make() }
     let size = (x.w * 10000 + x.h).to_f32()
     if own[1] != size { own[1] = size; eng_sizes(x.w, x.h) }

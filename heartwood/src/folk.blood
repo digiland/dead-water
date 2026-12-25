@@ -59,6 +59,10 @@ pub struct Folk {
     pose: [HandPose; 2] = [HandPose {}, HandPose {}]
     /// Every hand has been worked out by whoever set this (`wrists_ease`): nothing is to be changed.
     worked: bool = false
+    /// Its hands come and go in one swing, in front of the shoulder.
+    swings: bool = false
+    /// What they sit on ends this far before them, and is so thick: their shins stay clear of it. Nothing where that does not matter.
+    edge: [f32; 2] = [0.0, 0.0]
     /// Leans the whole upper body: forward, turned left, over to the right.
     lean: [f32; 3] = [0.0, 0.0, 0.0]
     act: Act = Act {}
@@ -118,6 +122,13 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     }
     if f.does == GUARD { stance_arms(mut z, m, FISTS, 0.0, 1.0 - f.blend, t - ago, seed) }
     stance_arms(mut z, m, f.arms, f.reach, f.arms_in, t - ago, seed)
+    if f.does == SIT && f.edge[0] > 0.0 {
+        let need = sit_forward(d, z, f.amount, f.edge[1], f.edge[0])
+        // Up by what their clothes are thick, too: a thigh lies on a seat, not in it.
+        z.hip = z.hip.add(vec(0.0, 0.020, need))
+        for i in 0..2u64 { z.ankle[i] = z.ankle[i].add(vec(0.0, 0.0, need)) }
+    }
+    if f.does == SIT && f.arms == 0 { hands_on_lap(d, mut z, m.s) }
     if f.lean[0] != 0.0 || f.lean[1] != 0.0 || f.lean[2] != 0.0 {
         z.chest = run_euler(f.lean[0], f.lean[1], f.lean[2]).mul(z.chest)
         z.low = run_euler(f.lean[0] * 0.6, f.lean[1] * 0.5, f.lean[2] * 0.6).mul(z.low)
@@ -132,6 +143,7 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         if h.elbow.length() > 0.0 { z.elbow[i] = if f.worked { z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) } else { way_mix(z.elbow[i], h.elbow, h.on) } }
     }
     z.gives = if f.worked { 0.0 } else { 1.0 }
+    z.round = if f.worked && !f.swings { 0.0 } else { 1.0 }
     let p = stance_set(d, z, run_euler(f.act.pitch, f.act.yaw, f.act.roll))
     if f.part.on {
         let g = f.part.clone()

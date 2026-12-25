@@ -1,0 +1,194 @@
+namespace wood
+
+// ENGINE: things that know how they are held, and seats that know how they are sat on. A film names the thing and says where it is; hands, wrists, elbows and
+// the back follow from that, the same in every shot of every film.
+//
+//   prop(PROP_MUG)                            a thing: its mesh, what of it is solid, where each hand goes
+//   prop_held(q, f, p, at, t)                 the person `f` with hold of it, `at` being where it is in their own space
+//   seat_on(f, s)                             the person `f` on a seat, legs clear of its edge
+
+pub const PROP_RAIL: u32 = 0
+pub const PROP_POLE: u32 = 1
+pub const PROP_MUG: u32 = 2
+pub const PROP_MUG_EAR: u32 = 3
+pub const PROP_BOTTLE: u32 = 4
+pub const PROP_FRUIT: u32 = 5
+pub const PROP_BALL: u32 = 6
+pub const PROP_CRATE: u32 = 7
+pub const PROP_PHONE_TYPE: u32 = 8
+pub const PROP_PHONE_EAR: u32 = 9
+pub const PROP_PHONE: u32 = 10
+pub const PROP_BAG: u32 = 11
+pub const PROP_NOTE: u32 = 12
+pub const PROP_WHEEL: u32 = 13
+pub const PROPS: u32 = 14
+
+pub const HOLD_NONE: u32 = 0
+/// A fist round a bar; the bar runs along y, the fingers come to it along x.
+pub const HOLD_BAR: u32 = 1
+/// Palm and fingers on a shape.
+pub const HOLD_ROUND: u32 = 2
+/// Between thumb and first finger.
+pub const HOLD_PINCH: u32 = 3
+
+/// One hand on a thing. `at` is where in the thing the held part is and how it is turned; `roll` and `skew` say how far, in radians, the hand may go round it and lie askew on it.
+pub struct Hold { kind: u32 = 0, at: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)), thing: Thing = thing_can(0.02, 0.4), along: math.Vec3 = math.Vec3.new(1.0, 0.0, 0.0), palm: math.Vec3 = math.Vec3.new(0.0, 0.0, 1.0), to: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), room: f32 = 0.0, roll: f32 = 0.0, skew: f32 = 0.0, elbow: math.Vec3 = math.Vec3.new(0.5, -0.8, -0.2) }
+pub struct Prop { mesh: u32 = 0, hold: [Hold; 2] = [Hold {}, Hold {}], solids: Vec<Solid> = [] }
+
+/// A bar's place: `p` its middle there, `thumb` the way the thumb looks along it, `along` the way the fingers come.
+pub fn bar_at(p: math.Vec3, along: math.Vec3, thumb: math.Vec3) -> math.Mat4 {
+    let y = thumb.normalize_or_zero()
+    let x = along.sub(y.scale(along.dot(y))).normalize_or_zero()
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, x.cross(y)), p)
+}
+fn over_x(v: math.Vec3) -> math.Vec3 { vec(0.0 - v.x, v.y, v.z) }
+/// The same hold for the other hand, on the other side of a thing that is the same left and right.
+fn hold_other(h: Hold) -> Hold {
+    let out = h.clone()
+    let x = over_x(h.at.x_axis.truncate())
+    let y = over_x(h.at.y_axis.truncate())
+    if h.kind == HOLD_BAR { out.at = math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, x.cross(y)), over_x(h.at.w_axis.truncate())) }
+    out.along = over_x(h.along)
+    out.palm = over_x(h.palm)
+    out.to = over_x(h.to)
+    out.elbow = over_x(h.elbow)
+    out
+}
+
+const PHONE_HALF: math.Vec3 = math.Vec3.new(0.0355, 0.0735, 0.0040)
+/// A thing and how it is held. Left is +x, up is y; what has a front turns it to whoever holds it, to -z.
+pub fn prop(which: u32) -> Prop {
+    let p = Prop { mesh: 3400 + which }
+    let up = vec(0.0, 1.0, 0.0)
+    match which {
+        0 => {
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0155, 0.8), at: bar_at(vec(0.0, 0.0, 0.0), vec(-0.80, 0.0, 0.60), up), roll: 1.4, skew: 0.4, elbow: vec(-0.60, -0.80, -0.10) }
+            p.solids = [solid(thing_can(0.0155, 0.8), sav_id())]
+        },
+        1 => {
+            p.hold[0] = Hold { kind: HOLD_BAR, thing: thing_can(0.0315, 1.4), at: bar_at(vec(0.0, 0.15, 0.0), vec(-0.45, 0.0, 0.90), up), roll: 1.4, skew: 0.4, elbow: vec(0.75, -0.65, -0.10) }
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0315, 1.4), at: bar_at(vec(0.0, -0.17, 0.0), vec(0.45, 0.0, 0.90), up), roll: 1.4, skew: 0.4, elbow: vec(-0.75, -0.65, -0.10) }
+            p.solids = [solid(thing_can(0.0315, 1.4), sav_id())]
+        },
+        2 => {
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: thing_can(0.0412, 0.20), at: sav_at(0.0, 0.047, 0.0).mul(math.Mat4.from_rotation_y(3.14159)), along: vec(0.42, 0.10, 0.90), palm: vec(0.90, 0.0, -0.42), room: 0.004, roll: 0.5, elbow: vec(-0.55, -0.80, -0.20) }
+            p.solids = [solid(thing_can(0.0412, 0.047), sav_at(0.0, 0.047, 0.0))]
+        },
+        3 => {
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0075, 0.030), at: bar_at(vec(-0.0720, 0.050, 0.0), vec(1.0, 0.0, 0.10), up), room: 0.022, roll: 0.25, skew: 0.15, elbow: vec(-0.60, -0.78, -0.10) }
+            p.solids = [solid(thing_can(0.0412, 0.047), sav_at(0.0, 0.047, 0.0))]
+        },
+        4 => {
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: thing_can(0.0330, 0.30), at: sav_at(0.0, 0.085, 0.0), along: vec(0.42, 0.12, 0.90), palm: vec(0.90, 0.0, -0.42), roll: 0.7, elbow: vec(-0.55, -0.80, -0.20) }
+            p.solids = [solid(thing_can(0.0330, 0.080), sav_at(0.0, 0.080, 0.0))]
+        },
+        5 => {
+            let s = thing_ball(vec(0.0395, 0.0510, 0.0395))
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(0.35, 0.10, 0.93), palm: vec(0.45, 0.85, -0.20), to: vec(0.0, 0.0, 0.0), roll: 0.6, elbow: vec(-0.45, -0.88, -0.10) }
+            p.solids = [solid(s, sav_id())]
+        },
+        6 => {
+            let s = thing_ball(vec(0.110, 0.110, 0.110))
+            p.hold[0] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(-0.15, 0.50, 0.85), palm: vec(-0.92, 0.30, 0.10), elbow: vec(0.65, -0.72, -0.25) }
+            p.hold[1] = hold_other(p.hold[0])
+            p.solids = [solid(s, sav_id())]
+        },
+        7 => {
+            // Palms on the ends, fingers under the bottom.
+            let s = thing_box(vec(0.255, 0.140, 0.170))
+            p.hold[0] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(0.0, -0.72, 0.70), palm: vec(-1.0, 0.0, 0.0), to: vec(0.255, -0.118, -0.045), elbow: vec(0.55, -0.60, -0.60) }
+            p.hold[1] = hold_other(p.hold[0])
+            p.solids = [solid(s, sav_id())]
+        },
+        8 | 9 | 10 => {
+            let s = thing_box(PHONE_HALF)
+            s.soft = 0.003
+            p.solids = [solid(s.clone(), sav_id())]
+            if which == 8 {
+                // Lying on the fingers of both hands, the thumbs free over it.
+                p.hold[0] = Hold { kind: HOLD_ROUND, thing: s, along: vec(-0.86, 0.50, 0.05), palm: vec(-0.50, -0.10, -0.86), to: vec(0.064, -0.030, 0.012), room: 0.012, elbow: vec(0.60, -0.78, -0.10) }
+                p.hold[1] = hold_other(p.hold[0])
+                // One hand's fingers lie above the other's.
+                p.hold[0].to.y = 0.004
+                p.hold[1].to.y = -0.046
+            } else if which == 9 {
+                p.hold[1] = Hold { kind: HOLD_ROUND, thing: s, along: vec(-0.42, 0.90, 0.0), palm: vec(-0.22, -0.10, -0.96), to: vec(0.012, -0.020, 0.004), room: 0.012, elbow: vec(-0.35, -0.90, 0.35) }
+            } else {
+                p.hold[1] = Hold { kind: HOLD_ROUND, thing: s, along: vec(0.62, 0.78, 0.0), palm: vec(0.25, -0.12, -0.96), to: vec(-0.012, -0.030, 0.004), room: 0.012, elbow: vec(-0.50, -0.85, -0.10) }
+            }
+        },
+        11 => {
+            // A strap in the hanging hand.
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0125, 0.06), at: bar_at(vec(0.0, 0.0, 0.0), vec(0.0, -1.0, 0.0), vec(0.10, 0.0, 1.0)), roll: 0.5, skew: 0.2, elbow: vec(-0.60, -0.20, -0.80) }
+        },
+        12 => {
+            let s = thing_box(vec(0.070, 0.0325, 0.0006))
+            p.hold[0] = Hold { kind: HOLD_PINCH, thing: s.clone(), along: vec(-0.80, 0.28, 0.45), palm: vec(-0.35, -0.55, -0.75), to: vec(0.055, -0.006, 0.0), elbow: vec(0.62, -0.78, -0.10) }
+            p.hold[1] = hold_other(p.hold[0])
+        },
+        _ => {
+            // Quarter to three.
+            p.hold[0] = Hold { kind: HOLD_BAR, thing: thing_can(0.0150, 0.10), at: bar_at(vec(0.180, 0.030, 0.0), vec(0.10, 0.0, 1.0), vec(-0.16, 1.0, 0.0)), roll: 1.0, skew: 0.25, elbow: vec(0.60, -0.80, -0.10) }
+            p.hold[1] = hold_other(p.hold[0])
+        },
+    }
+    p
+}
+
+/// A hand that has hold of its part of the thing, about that part.
+fn hold_hand(q: [f32], d: [f32], side: u64, h: Hold, k: f32) -> HandAt {
+    if h.kind == HOLD_BAR { return hand_on_bar(q, d, side, h.thing.size.x / k, h.room / k) }
+    if h.kind == HOLD_PINCH { return hand_pinch_on(q, d, side, PinchBy { at: h.to.scale(1.0 / k), n: vec(0.0, 0.0, 1.0), along: h.along, palm: h.palm, gap: 0.0016 / k }) }
+    hand_hold_on(q, d, side, Thing { kind: h.thing.kind, size: h.thing.size.scale(1.0 / k), soft: h.thing.soft / k }, HoldBy { along: h.along, palm: h.palm, at: h.to.scale(1.0 / k), room: h.room / k })
+}
+
+/// The person `f` with hold of `p`. `at` is where the thing is in their own space, `k` how big their body is against its own metres, `on` how far each hand is
+/// there, `shut` how far closed. `more` is what else is solid near their hands, in their own space.
+pub fn prop_held(q: Files, f: Folk, p: Prop, at: math.Mat4, k: f32, on: [f32; 2], shut: [f32; 2], more: Vec<Solid>, t: f32) -> Folk {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let g = Grasp { on, hands: [hand_of(f.pose[0], f.hold[0]), hand_of(f.pose[1], f.hold[1])] }
+    let works: [bool; 2] = [false, false]
+    for side in 0..2u64 {
+        let h = p.hold[side].clone()
+        if h.kind == HOLD_NONE || on[side] <= 0.0 { g.on[side] = 0.0; continue }
+        works[side] = true
+        let m = mat_even(at.mul(h.at))
+        g.at[side] = m.w_axis.truncate()
+        g.frame[side] = turn_of(m)
+        g.hands[side] = hand_shutting(hold_hand(q.takes, d, side, h, k), shut[side])
+        g.roll[side] = h.roll
+        g.skew[side] = h.skew
+        g.elbow[side] = h.elbow
+    }
+    let out = grasped(q, f, g, t)
+    let list = more.clone()
+    for s in p.solids { list.push(solid_in(s, at, k)) }
+    for round in 0..2u64 {
+        out.lean = body_reaches(q, out, works, 0.95, t)
+        out = grasped(q, Folk { lean: out.lean, ..f.clone() }, g, t)
+    }
+    for side in 0..2u64 {
+        if !works[side] { continue }
+        let h = hand_clear(d, side, hand_of(out.pose[side], out.hold[side]), list, 0.0020)
+        out.hold[side] = h.wrist
+        let e = out.pose[side].elbow
+        out.pose[side] = hand_pose(h, e)
+        out.pose[side].on = on[side]
+    }
+    let easy = arms_ease(q, out, on, t)
+    for side in 0..2u64 { if works[side] { out.pose[side].elbow = easy[side] } }
+    out.worked = true
+    out
+}
+
+/// Something to sit on: how high its top is above the ground they stand on, how far before the sitter's hips its edge ends, and how thick it is there.
+pub struct Seat { high: f32, front: f32 = 9.0, thick: f32 = 0.05 }
+/// Sits `f` down. Their hips and legs go as far forward as the edge asks; the feet find the ground, or hang.
+pub fn seat_on(f: Folk, s: Seat) -> Folk {
+    let out = f.clone()
+    out.does = SIT
+    out.amount = s.high
+    out.edge = if s.front < 1.0 { [s.front, s.thick] } else { [0.0, 0.0] }
+    out
+}

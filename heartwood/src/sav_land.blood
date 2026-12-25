@@ -141,6 +141,21 @@ fn sav_solids(m: SavTake, p: math.Vec3, reach: f32) -> Vec<Solid> {
     }
     out
 }
+/// Room for fingers about `at`, where a hand is to take something out of a heap: whatever lies in the same place goes, and whatever sits beside it nearer than `r`.
+fn sav_thin(mut m: SavTake, at: math.Vec3, r: f32) {
+    for k in [MG_MANGO, MG_MANGO_LOW] {
+        let q = m.things[k].clone()
+        let rest: Vec<f32> = []
+        for i in 0..q.len() / 16 {
+            let o = i * 16
+            let p = vec(q[o + 12], q[o + 13], q[o + 14])
+            let d = p.distance(at)
+            if d < 0.066 || (d < r && p.y > at.y - 0.030) { continue }
+            for n in o..o + 16 { rest.push(q[n]) }
+        }
+        m.things[k] = rest
+    }
+}
 /// The thin sheet cloths are made of: `a`, `b` its colours, how far it sags and how it flutters.
 fn sav_cloth(mut m: SavTake, at: math.Mat4, a: f32, b: f32, sag: f32, flutter: f32) { sav_put(mut m, MG_CLOTH, at, a + 32.0 * b, sag, flutter) }
 

@@ -472,6 +472,9 @@ fn sav_505(q: Files, t: f32) -> SavScene {
     f.lean = 0.03 + 0.10 * reach
     // One mango out of the crate: his hand comes down on it, carries it over with the palm down, and lays it in the other man's open palm.
     let one = sav_pick(mut m, SAV_FIRST)
+    sav_thin(mut m, SAV_FIRST, 0.150)
+    // The one below it on his side, where his thumb goes.
+    let _ = sav_pick(mut m, vec(-3.61, 1.25, -1.44))
     let his = sav_turned(a.at)
     let fathers = sav_turned(f.at)
     let up = hand_turned(1, vec(0.10, 0.04, 0.99), vec(0.30, 0.95, 0.0))
@@ -711,7 +714,7 @@ fn sav_507(q: Files, t: f32) -> SavScene {
     // Every hand comes a little before it takes hold, and leaves only when the other has the weight.
     let boy_on = 1.0 - smooth(SAV_LOAD[2] + 0.02, SAV_LOAD[2] + 0.42, t)
     let boy_shut = 1.0 - smooth(SAV_LOAD[2] - 0.02, SAV_LOAD[2] + 0.10, t)
-    let dad_on = smooth(0.62, 1.00, t) * (1.0 - smooth(SAV_LOAD[4] + 0.02, SAV_LOAD[4] + 0.72, t))
+    let dad_on = smooth(0.62, 1.00, t) * (1.0 - smooth(SAV_LOAD[4] + 0.02, SAV_LOAD[4] + 0.80, t))
     let dad_shut = smooth(0.90, SAV_LOAD[1], t) * (1.0 - smooth(SAV_LOAD[4], SAV_LOAD[4] + 0.12, t))
     // He pushes it home once, and his hands stay on its rim.
     let top_on = smooth(2.80, 3.24, t)
@@ -731,7 +734,7 @@ fn sav_507(q: Files, t: f32) -> SavScene {
     f.at = sav_507_father(t)
     f.swing = true
     // Hands hang by the thighs until they come forward and down to it.
-    for i in 0..2u64 { let g: f32 = if i == 0 { 1.0 } else { -1.0 }; f.rest[i] = f.spot(g * 0.21, 0.80, 0.06 + 0.16 * smooth(0.45, 0.85, t) * (1.0 - smooth(1.5, 2.0, t))); f.hands[i] = f.rest[i] }
+    for i in 0..2u64 { let g: f32 = if i == 0 { 1.0 } else { -1.0 }; f.rest[i] = f.spot(g * 0.21, 0.80, 0.06 + 0.16 * smooth(0.45, 0.85, t) * (1.0 - smooth(1.5, 2.0, t)) + 0.26 * smooth(3.4, 3.8, t) * (1.0 - smooth(4.45, 5.2, t))); f.hands[i] = f.rest[i] }
     f.lean = 0.40 * smooth(0.50, 0.98, t) * (1.0 - smooth(1.46, 1.90, t)) + 0.10 * smooth(2.1, 2.5, t) * (1.0 - smooth(2.6, 3.0, t)) - 0.07 * smooth(2.8, 3.3, t) * (1.0 - smooth(3.9, 4.3, t))
     f.hip = 0.53 - 0.045 * smooth(0.5, 0.98, t) * (1.0 - smooth(1.46, 1.90, t)) - 0.045 * smooth(2.0, 2.4, t) * (1.0 - smooth(2.5, 2.95, t))
     for i in 0..2u64 { sav_on_crate(mut f, i, c, false, 0.092, dad_on, dad_shut) }
@@ -864,6 +867,8 @@ fn sav_509(q: Files, t: f32) -> SavScene {
         sav_dangle(mut p, high, t)
         // His heels are on the low bar under the step; the boy's legs hang.
         if dad { p.gone = SAV_TUCKED }
+        p.edge = [0.300, 0.110]
+        p.solids.push(solid(thing_box(vec(0.68, 0.022, 0.24)), ride.mul(sav_at(-0.16, BUS_STEP - 0.022, 0.0 - BUS_LONG * 0.5 - 0.24))))
         // Hips with the bus, back a little later, head later still.
         let late = sav_jolt(t - 0.07, big)
         let last = sav_jolt(t - 0.13, big)
@@ -890,9 +895,9 @@ fn sav_509(q: Files, t: f32) -> SavScene {
     left.push(sav_lap(cast[0], high, 0, done + 0.34))
     sav_hand_own(mut cast[0], 0, left, vec(0.75, -0.35, -0.60), t)
     // The boy's right hand has the ladder; the left asks with him, squeezing a horn that is not there.
-    let rail = ride.transform_point3(vec(0.62, 1.155, -3.22))
+    let rail = ride.transform_point3(vec(0.62, 1.185, 0.0 - BUS_LONG * 0.5 - 0.12))
     let inb = cast[1].at.try_inverse() ?? cast[1].at
-    sav_hand_own(mut cast[1], 1, [SavKey { t: 0.0, p: inb.transform_point3(rail), along: vec(-0.86, 0.0, -0.50), thumb: vec(0.0, 1.0, 0.0), grip: grip_bar(0.0155) }], vec(-0.55, -0.80, -0.10), t)
+    sav_hand_own(mut cast[1], 1, [SavKey { t: 0.0, p: inb.transform_point3(rail), along: vec(-0.82, 0.24, -0.46), thumb: vec(0.10, 1.0, 0.0), grip: grip_bar(0.0155) }], vec(-0.62, -0.95, 0.05), t)
     let ask: Vec<SavKey> = [sav_lap(cast[1], high, 0, 2.95)]
     for q in [(3.30f32, 0.0f32), (3.44, 0.0), (3.56, 1.0), (3.70, 0.1), (3.82, 1.0), (4.00, 0.2)] { ask.push(SavKey { t: q.0, p: vec(0.10, high + 0.325 - 0.012 * q.1, 0.31), along: vec(-0.62, 0.20, 0.76), thumb: vec(-0.25, 0.93, -0.25), grip: sav_squeezing(q.1), up: if q.0 < 3.31 { 0.03 } else { 0.0 } }) }
     ask.push(sav_lap(cast[1], high, 0, 4.45))
@@ -961,7 +966,7 @@ const SAV_LANDS: f32 = 2.77
 const SAV_TAKEN: f32 = 4.75
 /// When they are down from the step; then the boy's way to it and his father's, on the ground.
 const SAV_DOWN: f32 = 2.32
-fn sav_510_son(t: f32) -> math.Vec3 { sav_way([sav_when(SAV_DOWN, 0.55, 0.0, -3.80), sav_when(2.62, -0.70, 0.0, -4.05), sav_when(2.88, -1.50, 0.0, -3.25), sav_when(3.40, -1.62, 0.0, -1.10), sav_when(3.95, -1.58, 0.0, 1.35), sav_when(4.42, -1.55, 0.0, 2.57)], t) }
+fn sav_510_son(t: f32) -> math.Vec3 { sav_way([sav_when(SAV_DOWN, 0.55, 0.0, -3.80), sav_when(2.62, -0.70, 0.0, -4.05), sav_when(2.88, -1.50, 0.0, -3.25), sav_when(3.40, -1.62, 0.0, -1.10), sav_when(3.95, -1.58, 0.0, 1.35), sav_when(4.42, -1.55, 0.0, 2.40)], t) }
 fn sav_510_way(t: f32) -> f32 { if t < 2.9 { mix(-1.75, 0.0, smooth(2.62, 2.9, t)) } else { mix(0.0, 0.16, smooth(4.0, 4.4, t)) } }
 fn sav_510_dad(t: f32) -> math.Vec3 { sav_way([sav_when(2.70, 0.95, 0.0, -3.80), sav_when(3.50, -0.35, 0.0, -4.10), sav_when(4.20, -1.55, 0.0, -3.50), sav_when(5.00, -1.92, 0.0, -2.30), sav_when(6.20, -1.95, 0.0, -0.75)], t) }
 /// The horn just behind its bell, in its own metres, and a hand round that, or round its bulb; open at 0.
@@ -1005,8 +1010,8 @@ fn sav_510(q: Files, t: f32) -> SavScene {
     s.at = sav_turn(vec(sp.x, sav_land(m, sp.x, sp.z), sp.z), sav_510_way(t))
     let _ = sav_went(q, mut s, PLAY_HORN, 0, t)
     s.at.w_axis.y = sav_land(m, s.at.w_axis.x, s.at.w_axis.z)
-    let down = smooth(4.25, 4.65, t) * (1.0 - smooth(4.95, 5.52, t))
-    s.hip = mix(0.530, 0.17, down)
+    let down = smooth(4.10, 4.60, t) * (1.0 - smooth(4.95, 5.52, t))
+    s.hip = mix(0.530, 0.13, down)
     s.mood[1] = 0.4 * (1.0 - smooth(5.1, 5.5, t))
     s.smile = 0.45 * smooth(5.2, 5.7, t)
     s.lean = 0.10 + 1.25 * down
@@ -1018,14 +1023,14 @@ fn sav_510(q: Files, t: f32) -> SavScene {
     let down_ = sav_turned(s.at).transpose().mul_vec3(lies.transform_vector3(vec(0.0, 0.0, 1.0)))
     let over = vec(0.0 - down_.z, -0.12, down_.x)
     let keys: Vec<SavKey> = [
-        SavKey { t: 4.18, p: s.spot(-0.20, 0.62, 0.10), along: vec(0.10, -0.90, 0.42), thumb: vec(0.45, 0.35, 0.80), grip: sav_round_neck(0.0) },
+        SavKey { t: 4.24, p: s.spot(-0.20, 0.62, 0.10), along: vec(0.10, -0.90, 0.42), thumb: vec(0.45, 0.35, 0.80), grip: sav_round_neck(0.0) },
         SavKey { t: SAV_TAKEN - 0.13, p: neck.add(vec(0.0, 0.004, 0.0)), along: over, thumb: down_, grip: sav_round_neck(0.0), up: 0.05 },
         SavKey { t: SAV_TAKEN, p: neck, along: over, thumb: down_, grip: sav_round_neck(1.0) },
         SavKey { t: SAV_TAKEN + 0.10, p: neck, along: over, thumb: down_, grip: sav_round_neck(1.0) },
         SavKey { t: 5.60, p: hold, along: vec(0.42, -0.16, 0.89), thumb: vec(0.34, 0.90, 0.10), grip: sav_round_neck(1.0), bow: s.at.transform_vector3(vec(0.0, 0.0, 0.05)) }]
     let now = sav_key(keys, 1, t)
     let slow = sav_key(keys, 1, t - 0.05)
-    let on = smooth(4.18, 4.36, t)
+    let on = smooth(4.20, 4.60, t)
     let hang = [s.spot(0.19, 0.62, 0.05), s.spot(-0.19, 0.62, 0.05)]
     sav_hand_round(mut s, 1, now, slow, sav_key(keys, 1, t - 0.02), vec(-0.80, -0.40, -0.45), 0.0)
     s.hands[1] = hang[1].lerp(s.hands[1], on)
@@ -1135,7 +1140,7 @@ fn sav_511(q: Files, t: f32) -> SavScene {
 
 /// Seconds of shot 512: two poles knocked in; the cloth's corner let go; the sign taken off the table, held by both, let go by the boy, hung.
 const SAV_POLES: [f32; 2] = [0.35, 1.85]
-const SAV_FLUNG: f32 = 3.10
+const SAV_FLUNG: f32 = 2.98
 const SAV_CLOTH: f32 = 2.10
 const SAV_BOARD: [f32; 4] = [2.62, 4.32, 4.64, 5.55]
 /// Where the two of them walk, in the stall's own space; `y` is what they stand on.
@@ -1209,9 +1214,13 @@ fn sav_512(q: Files, t: f32) -> SavScene {
     f.swing = true
     sav_on_pole(mut f, sav_512_pole(0, t), sav_512_reach(t, 0).y, 0.15, 1.0 - smooth(0.38, 0.70, t))
     // The bar in the hem of the cloth, and his two hands on the end of it.
-    let have = smooth(1.15, SAV_CLOTH - 0.04, t) * (1.0 - smooth(SAV_FLUNG, SAV_FLUNG + 0.85, t))
+    let have = smooth(1.15, SAV_CLOTH - 0.04, t) * (1.0 - smooth(SAV_FLUNG, SAV_FLUNG + 0.75, t))
     if have > 0.0 {
-        let hem = sav_hem_bar(std.f32.min(c, (SAV_FLUNG - SAV_CLOTH) / 1.50 + 0.04))
+        let hem = sav_hem_bar(std.f32.min(c, (SAV_FLUNG - SAV_CLOTH) / 1.50))
+        // Once it is flung his hands go with him, not with the bar.
+        let flung = std.f32.min(t, SAV_FLUNG)
+        let since = sav_turn(st.transform_point3(p), sav_512_dad_way(t)).mul(sav_turn(st.transform_point3(sav_512_dad(flung)), sav_512_dad_way(flung)).try_inverse() ?? sav_id())
+        hem = since.mul(hem)
         for i in 0..2u64 {
             let g: f32 = if i == 0 { 1.0 } else { -1.0 }
             f.hands[i] = f.hands[i].lerp(hem.transform_point3(vec(if i == 0 { 1.31 } else { 1.13 }, 0.0, 0.0)), have)
@@ -1309,14 +1318,17 @@ fn sav_513(q: Files, t: f32) -> SavScene {
     let s = sav_person(WHO_SON, st.transform_point3(vec(-0.17, 0.262, -0.16)), 1.5708 + 0.16)
     sav_put(mut m, MG_CRATE, st.mul(sav_at(-0.17, 0.262, -0.18)).mul(math.Mat4.from_rotation_x(3.14159)), 0.0, 0.0, 0.3)
     sav_fill(mut m, m.near.add(vec(0.75, 0.6, 0.15)), 0.7, 3.6)
+    // The ones he takes lie free, a hand's breadth apart.
+    let lies = [vec(-0.655, 1.088, 0.185), vec(-0.565, 1.062, 0.215), vec(-0.540, 1.058, 0.308)]
+    for p in lies { sav_thin(mut m, st.transform_point3(p), 0.110) }
     for i in 0..3u32 {
         let on = SAV_STACK[i.to_u64()]
         let off = SAV_PLACED[i.to_u64()]
         let size = 0.0475 + 0.004 * rand(first + i + 330)
         let end = base.mul(math.Mat4.from_translation(sav_heap_at(first + i))).mul(sav_heap_turn(first + i))
         // In the crate it lies turned as his hand will be turned when it gets there.
-        let start = st.mul(math.Mat4.from_translation(vec(-0.665 + 0.05 * i.to_f32(), 1.085, 0.135 + 0.03 * i.to_f32()))).mul(math.Mat4.from_rotation_y(-0.75)).mul(math.Mat4.from_rotation_x(0.35)).mul(mat_even(st).try_inverse() ?? st).mul(mat_even(end))
-        start = math.Mat4.from_mat3_translation(sav_turned(start), st.transform_point3(vec(-0.665 + 0.05 * i.to_f32(), 1.085, 0.135 + 0.03 * i.to_f32())))
+        let start = st.mul(math.Mat4.from_translation(lies[i.to_u64()])).mul(math.Mat4.from_rotation_y(-0.75)).mul(math.Mat4.from_rotation_x(0.35)).mul(mat_even(st).try_inverse() ?? st).mul(mat_even(end))
+        start = math.Mat4.from_mat3_translation(sav_turned(start), st.transform_point3(lies[i.to_u64()]))
         let now = thing_goes(start, end, on + 0.10, off - 0.12, 0.10, t)
         sav_mango(mut m, now, size, sav_heap_ripe(first + i), 0.4, rand(first + i + 350))
         s.jobs.push(Job { side: 1, thing: thing_ball(SAV_MANGO_SIZE.scale(size)), by: HoldBy { along: vec(0.30, -0.30, 0.90), palm: vec(0.42, -0.84, 0.16), at: vec(0.0, 0.012, 0.0), room: 0.010 }, from: on - 0.85, on, off, free: off + 0.95, now, start, end, easy: 1.0, away: 0.13, back: 0.03 })

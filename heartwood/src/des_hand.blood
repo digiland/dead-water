@@ -234,7 +234,7 @@ fn des_sag(shot: u32, i: u32, t: f32) -> f32 {
     std.f32.min(k, 1.0)
 }
 /// How far the i-th of those getting up in 407 has got to taking hold.
-fn des_reach_up(i: u32, t: f32) -> f32 { smooth(0.0, 0.85, t - 3.05 - 0.55 * rand(i + 71)) }
+fn des_reach_up(i: u32, t: f32) -> f32 { smooth(0.0, 1.10, t - 2.90 - 0.50 * rand(i + 71)) }
 /// The strap over the i-th of them: it hangs from the cable and points to the shoulder of whoever hangs on it.
 fn des_strap_at(c: DesCraft, shot: u32, i: u32, t: f32) -> math.Mat4 {
     let four: [f32; 4] = [0.35, 1.55, 2.60, 3.70]

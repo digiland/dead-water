@@ -127,7 +127,7 @@ fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
         // Whoever we have come to see is never drawn plainly, however small the picture.
         if (w.who < 2 || w.who == 3) && (s.inside || shot == 311 || shot == 318) { f.detail = 1 }
         f.act = a
-        all.push(f)
+        all.push(bars_reached(q, f, 1.0, !w.sits, t))
     }
     all
 }

@@ -236,6 +236,95 @@ pub fn wrist_within(way: math.Mat3, fore: math.Vec3, most: f32) -> math.Mat3 {
     }
     math.Mat3.from_axis_angle(n.scale(1.0 / s), all * hi).mul(way)
 }
+/// Hands on things. For each side: how far it is there, where the held part is and how it is turned (its bar along y, the fingers coming along x), the hand about it,
+/// and how far, in radians, that hand may go round it and lie askew on it.
+pub struct Grasp { on: [f32; 2], at: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)], frame: [math.Mat3; 2] = [math.Mat3.from_rotation_y(0.0), math.Mat3.from_rotation_y(0.0)], hands: [HandAt; 2], roll: [f32; 2] = [0.0, 0.0], skew: [f32; 2] = [0.0, 0.0], elbow: [math.Vec3; 2] = [math.Vec3.new(0.5, -0.8, -0.2), math.Vec3.new(-0.5, -0.8, -0.2)] }
+/// `f` with its hands there, each turned within what it may to where its wrist is straightest.
+pub fn grasped(q: Files, f: Folk, g: Grasp, t: f32) -> Folk {
+    let out = f.clone()
+    if g.on[0] <= 0.0 && g.on[1] <= 0.0 { return out }
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let home = f.at.try_inverse() ?? f.at
+    let turn: [f32; 2] = [0.0, 0.0]
+    let skew: [f32; 2] = [0.0, 0.0]
+    for round in 0..4u64 {
+        for side in 0..2u64 {
+            if g.on[side] <= 0.0 { continue }
+            let m = g.frame[side].mul(math.Mat3.from_rotation_y(turn[side])).mul(math.Mat3.from_rotation_z(skew[side]))
+            let h = g.hands[side].clone()
+            let e = hand_pose(HandAt { wrist: m.mul_vec3(h.wrist), way: m.mul(h.way), ang: h.ang, twist: h.twist }, g.elbow[side])
+            e.on = g.on[side]
+            out.pose[side] = e
+            out.hold[side] = g.at[side].add(m.mul_vec3(h.wrist))
+            out.held[side] = g.on[side]
+        }
+        if round == 3 || (g.roll[0] + g.skew[0]) * g.on[0] + (g.roll[1] + g.skew[1]) * g.on[1] <= 0.0 { break }
+        let z = folk_stance(q, out, t)
+        for side in 0..2u64 {
+            if g.on[side] <= 0.0 || g.roll[side] + g.skew[side] <= 0.0 { continue }
+            let elbow = home.transform_point3(z.bones[11 + side * 6].transform_point3(run_joint(d, 9 + side * 9)))
+            // Evened over all the ways it could be, so that it moves without a jerk.
+            let sum: f32 = 0.0
+            let off: f32 = 0.0
+            let all: f32 = 0.0
+            for i in 0..33u32 {
+                let a = (i.to_f32() - 16.0) / 16.0
+                let u = a * g.roll[side]
+                let about = g.frame[side].mul(math.Mat3.from_rotation_y(u))
+                for j in 0..9u32 {
+                    let b = (j.to_f32() - 4.0) / 4.0
+                    let v = b * g.skew[side]
+                    let m = about.mul(math.Mat3.from_rotation_z(v))
+                    let s = wrist_strain(m.mul(g.hands[side].way), g.at[side].add(m.mul_vec3(g.hands[side].wrist)).sub(elbow))
+                    let w = std.f32.exp(0.0 - 12.0 * s - 1.4 * a * a - 0.64 * b * b)
+                    sum += u * w
+                    off += v * w
+                    all += w
+                }
+            }
+            turn[side] = sum / std.f32.max(all, 1.0e-20)
+            skew[side] = off / std.f32.max(all, 1.0e-20)
+        }
+    }
+    out
+}
+/// Every hand of `f` that is told to close round a bar, closed round it as a hand is: see hand_on_bar. `k` is how big the body is against its own metres.
+/// A hand is free to go round the bar and slides a little askew on it: it goes where its wrist is straightest.
+pub fn bars_held(q: Files, f: Folk, k: f32, t: f32) -> Folk {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let o = vec(0.0, 0.0, 0.0)
+    let g = Grasp { on: [0.0, 0.0], hands: [HandAt { wrist: o, way: f.pose[0].way, ang: HAND_EASY }, HandAt { wrist: o, way: f.pose[1].way, ang: HAND_EASY }], roll: [1.44, 1.44], skew: [0.40, 0.40] }
+    for side in 0..2u64 {
+        let p = f.pose[side].clone()
+        if p.on <= 0.0 || p.tip != 0.0 || p.grip.bar <= 0.0 || p.grip.ball > 0.0 || p.grip.tell > 0.0 { continue }
+        g.on[side] = p.on
+        g.hands[side] = hand_shutting(hand_on_bar(q.takes, d, side, p.grip.bar / k, 0.0), p.grip.close)
+        g.at[side] = f.hold[side]
+        g.elbow[side] = p.elbow
+        let x = p.way.x_axis
+        let y = p.way.y_axis
+        g.frame[side] = math.Mat3.from_cols(x, y, x.cross(y))
+    }
+    let out = grasped(q, f, g, t)
+    // How far a hand counts as held is the caller's.
+    out.held = f.held
+    out
+}
+/// Whoever closes a hand round a bar: the back brings the shoulder near enough, the hand closes as a hand does, and the elbow follows. For films that set
+/// hands themselves; `k` as for bars_held. `back`: whether the back may help.
+pub fn bars_reached(q: Files, f: Folk, k: f32, back: bool, t: f32) -> Folk {
+    let has = false
+    let on: [bool; 2] = [false, false]
+    for side in 0..2u64 { if f.pose[side].on > 0.0 && f.pose[side].grip.bar > 0.0 { has = true; on[side] = f.held[side] > 0.0 } }
+    if !has { return f.clone() }
+    let g = f.clone()
+    if back { g.lean = body_reaches(q, g, on, 0.97, t) }
+    g = bars_held(q, g, k, t)
+    if back { g.lean = body_reaches(q, g, on, 0.97, t) }
+    g
+}
 /// Turns hands that hold by keys about what they hold, so that no wrist is broken; what they hold stays where it is.
 pub fn wrists_ease(q: Files, f: Folk, works: [f32; 2], t: f32) -> [math.Mat3; 2] {
     let span = folk_span(q.folk, body_of(f))
@@ -283,12 +372,13 @@ pub fn jobs_eye(jobs: Vec<Job>, rest: math.Vec3, t: f32) -> math.Vec3 {
 
 /// Nobody's arm is too short: bends, turns and tips the back of `f` until every hand in `works` comes to where it is held with the elbow still a little bent.
 /// What it gives is the lean; what is left over then, as a share of the arm, is a fault of the scene (somebody stands too far away).
-pub fn body_reach(q: Files, f: Folk, works: [bool; 2], t: f32) -> [f32; 3] {
+pub fn body_reach(q: Files, f: Folk, works: [bool; 2], t: f32) -> [f32; 3] { body_reaches(q, f, works, 0.90, t) }
+/// The same; `bend` is how much of an arm may be used, 1 being a straight one.
+pub fn body_reaches(q: Files, f: Folk, works: [bool; 2], bend: f32, t: f32) -> [f32; 3] {
     let span = folk_span(q.folk, body_of(f))
     let d = q.folk[span[0]..span[1]]
     let home = f.at.try_inverse() ?? f.at
     let g = f.clone()
-    let bend: f32 = 0.90
     for _ in 0..5u64 {
         let z = folk_stance(q, g, t)
         let done: bool = true
@@ -296,9 +386,12 @@ pub fn body_reach(q: Files, f: Folk, works: [bool; 2], t: f32) -> [f32; 3] {
             if !works[side] { continue }
             let j = 8 + side * 9
             let arm = run_joint(d, j).distance(run_joint(d, j + 1)) + run_joint(d, j + 1).distance(run_joint(d, j + 2))
-            let v = g.hold[side].sub(home.transform_point3(z.bones[10 + side * 6].transform_point3(run_joint(d, j))))
+            // Where the wrist has to be: a hand that holds is told where the middle of its grip goes.
+            let p = g.pose[side].clone()
+            let to = if p.tip < 0.0 { g.hold[side] } else { g.hold[side].sub(p.way.mul_vec3(hand_axes(d, side).transpose().mul_vec3(hand_touch(d, side, p.grip, p.tip).sub(run_joint(d, j + 2))))) }
+            let v = to.sub(home.transform_point3(z.bones[10 + side * 6].transform_point3(run_joint(d, j))))
             // A hand only half on its way there pulls half as much.
-            let over = (v.length() - bend * arm) * g.held[side]
+            let over = (v.length() - bend * arm) * g.held[side] * g.held[side]
             if over <= 0.0005 { continue }
             done = false
             let w = v.normalize_or_zero()

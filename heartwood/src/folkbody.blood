@@ -302,7 +302,7 @@ float lap(float own_,vec3 X,out vec3 p,out vec3 n){
   p=n=vec3(0.); vec3 A0=uFoldV[20].xyz,A1=uFoldV[25].xyz,B0=uFoldV[0].xyz,B1=uFoldV[5].xyz,F=normalize(cross(X,vec3(0.,1.,0.))+1e-6); float l0=max(length(B0-A0),1e-3),l1=max(length(B1-A1),1e-3); vec3 d0=(B0-A0)/l0,d1=(B1-A1)/l1;
   float S=(1.-smoothstep(.40,.66,-d0.y))*(1.-smoothstep(.40,.66,-d1.y))*step(0.,dot(d0,F))*step(0.,dot(d1,F)); if(S<=0.) return 0.;
   int w=int(uRow.x+.5); vec4 a=texelFetch(uBones,ivec2(0,w),0),b=texelFetch(uBones,ivec2(1,w),0),c=texelFetch(uBones,ivec2(2,w),0),P=vec4(aPos,1.); vec3 q0=vec3(dot(a,P),dot(b,P),dot(c,P)),n0=normalize(vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN))+1e-6);
-  vec3 R=(uFoldV[23].xyz+uFoldV[28].xyz)*.5,H=(A0+A1)*.5,dm=normalize(d0+d1),up=normalize(cross(dm,X)); float th=uFoldV[22].w,len=(l0+l1)*.5,half_=max(abs(uFoldV[23].x),.05),off=own_==8.?.010:own_==1.?.010:.014;
+  vec3 R=(uFoldV[23].xyz+uFoldV[28].xyz)*.5,H=(A0+A1)*.5,dm=normalize(d0+d1),up=normalize(cross(dm,X)); float th=uFoldV[22].w,len=(l0+l1)*.5,half_=max(abs(uFoldV[23].x),.05),off=own_==8.?.034:.014;
   float az=atan(aPos.x,aPos.z-R.z+1e-5),sn=sin(az),fr=smoothstep(-.45,.15,cos(az)); bool in_=dot(aN.xz,vec2(aPos.x,aPos.z-R.z))<0.; if(in_) off-=.004;
   // A robe or a dress is a tube round both thighs that bends at the knee and falls round both shins, with its hem level all the way round.
   if(own_==7.&&uSeatV[4].z<.5){ float cz=cos(az),y1=mix(R.y-th*.94,R.y+th*.92,smoothstep(-.5,.6,cz)),Lr=y1-aPos.y,tot=max(y1-uSeatV[4].x,.1),rk=th*.78+off,rho=rk/half_,nx=sn*(1.+rho),ax=abs(nx),sd=sign(nx),o=clamp((ax-1.)/rho,0.,1.),cs=sqrt(max(1.-o*o,0.)),sg=smoothstep(-.14,.14,cz)*2.-1.,hk=rk*cs*sg,t0=dot(q0-H,dm);
@@ -312,11 +312,16 @@ float lap(float own_,vec3 X,out vec3 p,out vec3 n){
     vec3 u2=hk>.004?up*cos(f)+dm*sin(f):up; vec3 dn=normalize(mix(dot(lb,dm)<0.?lb:Y,dot(lf,dm)>0.?lf+dm*.07:Y,sg*.5+.5)); dn/=max(-dn.y,.6); vec3 nr=normalize((hk>.004?u2:mix(up,dm,fall))*sg*(cs+.05)+X*sd*o*1.1+1e-5); float wv=sin(aTag.z*8.+1.3*sin(aTag.z*2.+.7)); nr=normalize(nr+(X*sg*(cs+.02)-dm*sd*o)*cos(aTag.z*8.+1.3*sin(aTag.z*2.+.7))*.28*fall);
     vec3 z=C+u2*hh+dn*e+(dm*sg*cs+X*sd*o)*(.004+.013*wv)*fall; float k=smoothstep(0.,.07,Lr); p=mix(q0,z,k); n=normalize(mix(n0*(in_?-1.:1.),nr,k)+1e-6)*(in_?-1.:1.); return S; }
   // The front: how far below the crease, and so how far along the thigh.
-  float crease=R.y+th*.92,L=max(crease-aPos.y,0.),t=max(aPos.z-R.z,0.)+(own_==1.?min(L,.30)*.55:own_==8.?L*.8:L*(uSeatV[4].x<.3?.84:.96));
+  float crease=R.y+th*.92,L=max(crease-aPos.y,0.),t=max(aPos.z-R.z,0.)+(own_==8.?L*.8:L*(uSeatV[4].x<.3?.84:.96));
   // A coat falls open over the lap, half to each side.
   if(own_==7.&&uSeatV[4].z>0.){ float ang=min(aTag.z,6.28319-aTag.z); sn=(aTag.z<3.14159?1.:-1.)*sin(ang+(.10+.46*smoothstep(.0,.34,L))*max(1.-ang/1.6,0.)); }
+  // A shirt ends in the crease between belly and thighs: it gathers there, lies on the thighs for a finger's width, dips between them, and falls down beside the hips.
+  if(own_==1.){ vec3 o0=q0-H; float x=dot(o0,X),tq=max(dot(o0,dm),0.),hq=dot(o0,up),rr=th+.010,c0=dot(A0-H,X)+tq*dot(d0,X),c1=dot(A1-H,X)+tq*dot(d1,X),mid=min(abs(c0),abs(c1)),u=min(abs(x-c0),abs(x-c1))/rr;
+    float lim=u<.75?rr*sqrt(1.-u*u):rr*mix(.66,.10,smoothstep(.70,1.6,u)); lim=max(lim,rr*(abs(x)<mid?.50:-1.)); float w_=.030,ex=hq-lim,so=ex>w_?ex:w_*exp(max(ex/w_-1.,-6.)),out_s=step(mid,abs(x)),up_=so-ex;
+    float lip=.030*(1.-exp(-up_/.05))*(1.-smoothstep(.45,.95,u)*step(mid,abs(x))); vec3 in2=X*sign(x)*max(abs(x)-mid-rr*1.0,0.)*smoothstep(.09,.0,hq-rr*.80); vec3 pf=q0+up*up_+dm*lip-in2,nf=normalize(n0*(in_?-1.:1.)+up*min(up_*9.,.9)+1e-6); float floor_=H.y-th*.94; vec3 pb=vec3(q0.x,max(q0.y,floor_),q0.z)-in2;
+    p=mix(pb,pf,fr); vec3 no=normalize(mix(n0*(in_?-1.:1.),nf,fr)+1e-6); float low_=1.-smoothstep(.02,.12,aPos.y-uSeatV[2].z); p+=no*(in_?-.007:.004)*low_+F*.010*fr*low_*(1.-smoothstep(.5,1.,u)*out_s); n=no*(in_?-1.:1.); return S; }
   float r0=mix(th*(own_==8.?.92:1.),th*(own_==8.?.62:.74),clamp(t/len,0.,1.))+off,rho=r0/half_,nx=sn*(1.+rho),ax=abs(nx),e=max(t-len,0.),f=min(e/r0,1.45),tt=min(t,len); vec3 M=(A0+A1)*.5+(d0+d1)*.5*tt,D=(A0-A1)*.5+(d0-d1)*.5*tt;
-  float gap=clamp((length(D)-half_)*2.6,0.,.6),o=clamp((ax-1.)/rho,0.,1.),h=ax<1.?r0*(1.-((own_==7.?.30:.20+min(L*2.2,.35))+gap)*(1.-nx*nx)):r0*sqrt(max(1.-o*o,0.)); vec3 out_=ax<1.?M+D*nx:M+D*sign(nx)+X*sign(nx)*r0*o; vec3 u2=up*cos(f)+dm*sin(f);
+  float gap=clamp((length(D)-half_)*2.6,0.,.6),o=clamp((ax-1.)/rho,0.,1.),h=ax<1.?r0*(1.-((own_==7.?.30:own_==8.?.12:.20+min(L*2.2,.35))+gap)*(1.-nx*nx)):r0*sqrt(max(1.-o*o,0.)); vec3 out_=ax<1.?M+D*nx:M+D*sign(nx)+X*sign(nx)*r0*o; vec3 u2=up*cos(f)+dm*sin(f);
   vec3 pf=out_+u2*h-vec3(0.,1.,0.)*max(e-r0*1.45,0.),nf=normalize(u2*(ax<1.?1.:sqrt(max(1.-o*o,0.))+.05)+X*(ax<1.?-nx*(1.-ax)*(own_==7.?2.2:1.4)*(1.+gap*2.):sign(nx)*o));
   float k=smoothstep(0.,.05,L); pf=mix(q0,pf,k); nf=normalize(mix(n0*(in_?-1.:1.),nf,k)+1e-6);
   // Behind: down to the seat, then forward under the thighs, and down again behind the knee.
@@ -363,6 +368,8 @@ vec3 folds(vec3 q){
 void main(){
   vec2 tuck=vec2(0.); float loose=fract(aTag.x),mat=floor(aTag.x+.001); vec4 a,b,c; int row=int(uRow.x+.5); hold(row,a,b,c); vec4 p=vec4(aPos,1.); vec3 q=vec3(dot(a,p),dot(b,p),dot(c,p)); wn=vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN));
   if(loose>.12){ vec4 d,e,f; hold(row+32,d,e,f); vec3 z=vec3(dot(d,p),dot(e,p),dot(f,p)); q=mix(q,z,min(loose*.85,.8)); float k=loose*loose; float ph=uRow.y*5.3+uRow.z; float w=.62+.38*sin(ph+aPos.y*7.+aTag.z*2.3)+.18*sin(ph*2.3+aPos.y*13.-aTag.z*4.); q+=uWind.xyz*k*w; q+=normalize(wn+1e-6)*length(uWind.xyz)*k*.35*sin(ph*1.7+aPos.y*15.+aTag.z*5.); }
+  // Shorts go with the thigh, never with the shin.
+  if(mat==2.&&uEdgeV[0].z>uFoldV[3].y-.08){ int s=aPos.x>0.?0:1,b=(20+s*4)*3; float k=1.-smoothstep(uFoldV[3].y+.10,uFoldV[3].y+.24,aPos.y); if(k>0.){ vec4 d=texelFetch(uBones,ivec2(b,row),0),e=texelFetch(uBones,ivec2(b+1,row),0),f=texelFetch(uBones,ivec2(b+2,row),0); q=mix(q,vec3(dot(d,p),dot(e,p),dot(f,p)),k); wn=mix(wn,vec3(dot(d.xyz,aN),dot(e.xyz,aN),dot(f.xyz,aN)),k); } }
   // What a shirt or a jacket covers makes room for it.
   if(mat==2.&&uSeatV[4].w>0.){ vec2 g=vec2(aPos.x/max(uSeatV[2].x,.1),(aPos.z-uSeatV[2].w)/max(uSeatV[3].x,.08)); g=clamp(g,-1.,1.); g.y=mix(g.y,-1.,(1.-smoothstep(.30,.65,abs(g.x)))*(1.-smoothstep(.0,.05,aPos.z-uSeatV[2].w))); float up=smoothstep(-.045,.012,aPos.y-uSeatV[4].w-.075*abs(g.x*g.x*g.x)); tuck=g*vec2(.012,.026)*up; }
   if(uSeatV[3].w>0.&&mat==2.) panel(q); q=folds(q);
@@ -376,7 +383,9 @@ void main(){
   // A foot raised behind: the end of the trouser leg lies on the ankle and hangs a little below it, instead of standing open round the shoe.
   if(mat==2.&&uEdgeV[0].z<uFoldV[3].y-.12){ int s=aPos.x>0.?0:1; vec3 B=uFoldV[s*5].xyz,kn=uFoldV[s*5+1].xyz,d=normalize(B-uFoldV[20+s*5].xyz+1e-6),lo=2.*dot(d,kn)*kn-d; float up=1.-smoothstep(.45,.90,-lo.y),t=uFoldV[s*5+3].y-aPos.y,k=up*smoothstep(.12,uFoldV[3].y-uEdgeV[0].z-.02,t); if(k>0.){ vec3 r=q-B; r-=lo*dot(r,lo); float l=length(r); q-=r*k*clamp(1.-.062/max(l,.01),0.,.55); q.y-=k*.012*(1.-r.y/max(l,.01)); } }
   // Shorts on a raised thigh lie round it instead of hanging open below.
-  if(mat==2.&&uEdgeV[0].z>uFoldV[3].y-.08){ int s=aPos.x>0.?0:1; vec3 A=uFoldV[20+s*5].xyz,d=normalize(uFoldV[s*5].xyz-A+1e-6); float k=(1.-smoothstep(.35,.75,-d.y))*(1.-smoothstep(uEdgeV[0].z+.02,uEdgeV[0].z+.20,aPos.y)); vec3 r=q-A; r-=d*dot(r,d); float l=max(length(r),.01),lean=length(d.xz); k=max(k,.9*smoothstep(.08,.30,lean)*(uEdgeV[0].z<.5?1.:smoothstep(-.1,.6,(r.y-0.)/(l*max(lean,.05))))*(1.-smoothstep(uEdgeV[0].z,uEdgeV[0].z+.13,aPos.y))*.85); if(k>0.){ q-=r*k*clamp(1.-(uFoldV[22+s*5].w*.80+.008)/l,0.,.6); } }
+  if(mat==2.&&uEdgeV[0].z>uFoldV[3].y-.08){ int s=aPos.x>0.?0:1; vec3 A=uFoldV[20+s*5].xyz,d=normalize(uFoldV[s*5].xyz-A+1e-6); float k=(1.-smoothstep(.35,.75,-d.y))*(1.-smoothstep(uEdgeV[0].z+.02,uEdgeV[0].z+.20,aPos.y)); vec3 r=q-A; r-=d*dot(r,d); float l=max(length(r),.01),lean=length(d.xz); k=max(k,.9*smoothstep(.08,.30,lean)*(uEdgeV[0].z<.5?1.:smoothstep(-.1,.6,(r.y-0.)/(l*max(lean,.05))))*(1.-smoothstep(uEdgeV[0].z,uEdgeV[0].z+.13,aPos.y))*.85); if(k>0.){ float knee_=1.-smoothstep(uEdgeV[0].z,uEdgeV[0].z+.12,aPos.y),b_=smoothstep(.2,.9,uFoldV[s*5].w); q-=r*max(k,b_*knee_)*clamp(1.-(uFoldV[22+s*5].w*mix(.84,.70,knee_)+.013)/l,0.,.6); vec3 kn=uFoldV[s*5+1].xyz,lo=2.*dot(d,kn)*kn-d; lo-=d*dot(lo,d); q-=d*max(uFoldV[3].y+.075-uEdgeV[0].z,0.)*b_*knee_*smoothstep(-.35,.65,dot(r/l,normalize(lo+1e-6))); } }
+  // And the leg inside them keeps clear of the cloth.
+  if(mat==0.&&uEdgeV[0].z>uFoldV[3].y-.08&&aPos.y<uSeatV[2].y&&arms()<.3){ int s=aPos.x>0.?0:1; vec3 A=uFoldV[20+s*5].xyz,d=normalize(uFoldV[s*5].xyz-A+1e-6),r=q-A; r-=d*dot(r,d); q-=normalize(r+1e-6)*.009*smoothstep(uEdgeV[0].z+.02,uEdgeV[0].z+.08,aPos.y); }
   // Leaning forward, a loose shirt hangs from the chest, clear of the belly.
   if(mat==1.&&uSeatV[4].z<-.5&&arms()<.3){ float yc=uSeatV[2].y*1.27,d=yc-aPos.y,w_=1.-smoothstep(.05,.3,arms()); if(d>0.){ vec4 R_=vec4(aPos.x,yc,aPos.z,1.); vec3 T=vec3(dot(texelFetch(uBones,ivec2(15,row),0),R_),dot(texelFetch(uBones,ivec2(16,row),0),R_),dot(texelFetch(uBones,ivec2(17,row),0),R_)),Z=normalize(vec3(texelFetch(uBones,ivec2(0,row),0).z,0.,texelFetch(uBones,ivec2(2,row),0).z)+1e-6);
     float go=clamp(dot(T-q,Z)-.012,0.,.14)*.85*w_*smoothstep(0.,.10,d)*smoothstep(-.25,.75,normalize(vec2(aPos.x,aPos.z-uSeatV[2].w)+1e-5).y); q+=Z*go; } } if(dot(tuck,tuck)>0.) q-=vec3(texelFetch(uBones,ivec2(0,row),0).x,texelFetch(uBones,ivec2(1,row),0).x,texelFetch(uBones,ivec2(2,row),0).x)*tuck.x+vec3(texelFetch(uBones,ivec2(0,row),0).z,texelFetch(uBones,ivec2(1,row),0).z,texelFetch(uBones,ivec2(2,row),0).z)*tuck.y; wp=q; rp=aPos; rn=aN; tg=vec3(mat+min(loose,.9),aTag.yz); rd=vec3(cos(aTag.z),sin(aTag.z),arms());
@@ -449,13 +458,13 @@ void main(){
       if(uCutF.y>1.5){ float y=q.y-uMarks.z; for(int i=0;i<5;i++){ float z=float(i); F+=.55*fold(y-.030-.017*z-.007*sin(az*2.+z*2.4)-.004*mv.x*sin(az),.0045)*smoothstep(-.35,.6,sin(az*(1.5+.3*z)+z*1.9+mv.x*.6)); } } }
     else if(m==2){ float b=left?uBend.z:uBend.w,sw=mv.x,fy=mv.z>.1?mv.z:mix(uMarks.w,uMarks.z,.45),bq=1.-smoothstep(-.03,.03,q.z); vec2 g=vec2(abs(q.x),fy+.015-q.y); float r=length(g),th=atan(g.x,g.y+1e-6);
       // From the fork down the inside of the thigh, drawn by whichever way the leg goes.
-      float ff=1.95*mix(.22+1.2*max(sw,0.)+.5*max(-sw,0.),.20+1.15*abs(sw),bq); for(int i=0;i<4;i++){ float z=float(i); F+=ff*(1.-.14*z)*fold((th-.24-.37*z-.07*sin(z*2.3+uRow4+sd))*r,.0060+.045*r)*smoothstep(.02,.055,r)*(1.-smoothstep(.10+.02*z,.20+.025*z,r)); }
+      float ff=1.95*mix(.22+1.2*max(sw,0.)+.5*max(-sw,0.),.20+1.15*abs(sw),bq)*(1.-.80*smoothstep(.60,.95,abs(sw))); for(int i=0;i<4;i++){ float z=float(i); F+=ff*(1.-.14*z)*fold((th-.24-.37*z-.07*sin(z*2.3+uRow4+sd))*r,.0060+.045*r)*smoothstep(.02,.055,r)*(1.-smoothstep(.10+.02*z,.20+.025*z,r)); }
       // Slack under the seat of the leg that trails.
       float ax=abs(q.x),lx=ax-.085; F+=bq*max(-sw,0.)*(2.0*fold(fy+.012-lx*lx*2.5-q.y,.013)+1.1*fold(fy-.030+lx*.25-q.y,.011))*smoothstep(.015,.05,ax)*(1.-smoothstep(.12,.17,ax));
       // Behind the knee.
       float cb=1.-smoothstep(-.85,-.10,cos(a)); if(uEdgeV[0].z<uMarks.w) for(int i=0;i<3;i++){ float z=float(i)-1.; F+=1.5*max(b-.10,0.)*(1.-.75*smoothstep(.45,.9,b))*cb*step(z,.5)*smoothstep(-.75,.35,sin(a+z*1.6+uRow4)*(z+.5)*2.)*fold(U*.1-.012-z*(.050+.007*sin(uRow4*1.7+sd))-.024*sin(a)*(z*z-.5)*2.-.010*sin(a*2.+uRow4),.0185); }
       // Long slanting ones over the outside of the thigh and down the shin, pulled by the stride.
-      float lg=clamp(max(abs(sw)-.08,0.)*1.7+max(b-.15,0.)*.8,0.,1.)*(1.-.75*cb); if(uEdgeV[0].z<uMarks.w){ F+=lg*(1.25*fold(U*.1-.155+.075*cos(a)*sign(sw+.001),.027)+.95*fold(U*.1-.235+.060*cos(a+.5)*sign(sw+.001),.024))*smoothstep(-.35,.55,sin(a)); F+=(.10*(1.-cb)+.9*lg)*(.8*fold(U*.1+.115-.060*cos(a-.6),.024)+.55*fold(U*.1+.205+.050*cos(a),.026))*smoothstep(-.5,.5,sin(a+.9*sd)); }
+      float lg=clamp(max(abs(sw)-.08,0.)*1.7+max(b-.15,0.)*.8,0.,1.)*(1.-.75*cb)*(1.-.88*smoothstep(.60,.95,abs(sw))); if(uEdgeV[0].z<uMarks.w){ F+=lg*(1.25*fold(U*.1-.155+.075*cos(a)*sign(sw+.001),.027)+.95*fold(U*.1-.235+.060*cos(a+.5)*sign(sw+.001),.024))*smoothstep(-.35,.55,sin(a)); F+=(.10*(1.-cb)*(1.-.8*smoothstep(.60,.95,abs(sw)))+.9*lg)*(.8*fold(U*.1+.115-.060*cos(a-.6),.024)+.55*fold(U*.1+.205+.050*cos(a),.026))*smoothstep(-.5,.5,sin(a+.9*sd)); }
       // And wide ones in long folds from hip to hem.
       if(uCutF.x>2.5&&uCutF.x<3.5) F+=.30*sin(a*5.+.8*sin(a*2.+uRow4)+sw)*(1.-smoothstep(uMarks.w-.05,fy+.02,q.y));
       // One leg keeps the light from the other.
@@ -514,11 +523,11 @@ void main(){
   // The armhole: the body of the garment laps over the sleeve.
   if(m==1&&uCutF.y<1.5){ float dn_=max(uMarks.y+.02-q.y,0.),on=smoothstep(uMarks.y-.125,uMarks.y-.095,q.y),d=abs(q.x)-uMarks.x*1.02+dn_*.10; d=clamp(d,-.05,.05); h+=.0014*(1.-smoothstep(-.003-px*1.5,.003+px*1.5,d))*on; c*=1.-.30*wt(d,.0010+px*.35)*on; c*=1.-.15*smoothstep(-.001,.004,d)*(1.-smoothstep(.004,.026,d))*on; }
   // Inside a garment it is dark, the more so the further from its edge.
-  if(!gl_FrontFacing&&(m==1||m==2||m==7)&&!(m==1&&tg.y>7.&&tg.y<16.6)){ float in_=m==2?q.y-uEdgeV[0].z:m==7?q.y-uEdgeV[0].w:arm?(uEdgeV[0].x-U)*.1:q.y-uEdgeV[0].y; if(m==1&&!arm) in_*=1.-smoothstep(uMarks.y-.04,uMarks.y+.04,q.y); float k=mix(.42,.10,smoothstep(.0,.12,in_)); if(m==7&&uCutF.x>3.5) k=.66; c*=k*1.2; ao*=k*1.5; }
+  if(!gl_FrontFacing&&(m==1||m==2||m==7)&&!(m==1&&tg.y>7.&&tg.y<16.6)){ float in_=m==2?q.y-uEdgeV[0].z:m==7?q.y-uEdgeV[0].w:arm?(uEdgeV[0].x-U)*.1:q.y-uEdgeV[0].y; if(m==1&&!arm) in_*=1.-smoothstep(uMarks.y-.04,uMarks.y+.04,q.y); float k=m==1?mix(.62,.24,smoothstep(.0,.12,in_)):mix(.42,.10,smoothstep(.0,.12,in_)); if(m==7&&uCutF.x>3.5) k=.66; c*=k*1.2; ao*=k*1.5; }
   // Deep between the thighs little light comes in, and nothing shines.
   float nook=0.; if(m==2&&mv.z>.1) nook=smoothstep(.45,.85,abs(rn.x))*(1.-smoothstep(.040,.095,abs(q.x)))*(1.-smoothstep(.04,.13,abs(q.y-mv.z)))*smoothstep(.12,.35,abs(mv.x)); c*=1.-.72*nook; ao*=1.-.8*nook;
   // Seated, the fork lies in the shade of both thighs.
-  if(m==2&&mv.z>.1){ float lap=smoothstep(.30,.60,min(uBend.z,uBend.w))*(1.-smoothstep(.045,.10,abs(q.x)))*(1.-smoothstep(.14,.26,q.y-mv.z)); c*=1.-.62*lap; ao*=1.-.65*lap; } h*=1.-nook; ro=mix(ro,1.,nook);
+  if(m==2&&mv.z>.1){ float lap=smoothstep(.30,.60,min(uBend.z,uBend.w))*(1.-smoothstep(.045,.10,abs(q.x)))*(1.-smoothstep(.14,.26,q.y-mv.z)); c*=1.-.22*lap; ao*=1.-.38*lap; } h*=1.-nook; ro=mix(ro,1.,nook);
   bool open_=m==2&&uCutF.x>3.5&&q.y<uMarks.z-.12; if(open_) ao=max(ao,.85);
   { // Small shapes only tilt a surface a little. Where a garment's own measures jump from one count to another they mean nothing, and are left out.
     vec3 plain_=N; float jump=length(vec2(length(dFdx(tg.yz)),length(dFdy(tg.yz))))/wpx; N=bump(N,wp,h); float tilt=dot(N,plain_),most=m==0?.93:.80; if(tilt<most){ vec3 side=N-plain_*tilt; side/=max(length(side),1e-5); N=normalize(plain_*most+side*sqrt(1.-most*most)); } N=normalize(mix(N,plain_,smoothstep(260.,420.,jump))+1e-6); if(m==1||m==2) N=normalize(mix(N,plain_,m==1?smoothstep(1.15,1.7,px/wpx):smoothstep(1.4,2.6,px/wpx))+1e-6); }

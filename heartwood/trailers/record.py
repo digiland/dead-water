@@ -1,12 +1,14 @@
 """Records the trailers' voices and music. The key is read from a curl settings file named in VOICE_API, never from here.
 
-    VOICE_API=/path/api.conf python trailers/record.py voices | music | laughs [trailer ...]"""
+    VOICE_API=/path/api.conf python trailers/record.py voices | music | laughs | crowd [trailer ...]"""
 import sys, os, json, re, subprocess, base64
 from concurrent.futures import ThreadPoolExecutor
 from scripts import TRAILERS
+import extratime as E
+TRAILERS = {**TRAILERS, 'extratime': dict(cast=E.CAST, lines=E.lines(), music='')}
 here = os.path.dirname(os.path.abspath(__file__)); site = 'https://api.caimex.ai/v1/audio/'
 def curl(*a, wait=100): return subprocess.run(['curl', '-sS', '-m', str(wait), '-K', os.environ['VOICE_API'], *a], capture_output=True, text=True).stdout
-NUMBERS = {'11': 'eleven', '30': 'thirty', '40': 'forty', '10': 'ten', '9': 'nine', '8': 'eight'}
+NUMBERS = {'11': 'eleven', '30': 'thirty', '40': 'forty', '10': 'ten', '9': 'nine', '8': 'eight', '1': 'one', '2': 'two', '3': 'three'}
 def words(s): return [NUMBERS.get(w, w) for w in re.findall(r"[a-z0-9]+", re.sub(r"'", '', s.lower()))]
 def long(f): return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout or 0)
 def say(job):
@@ -32,16 +34,28 @@ def laugh(job):
     if code != '200': os.path.exists(f) and os.remove(f); return f'{name} {who} {go} HTTP {code}'
     return f'{name} {who} {go} {long(f):.1f}s'
 def score(name):
+    long_film = name.startswith('extratime-'); note = E.MUSIC[name[10:]] if long_film else TRAILERS[name]['music']
     f = f'{here}/music/{name}.mp3'; os.makedirs(os.path.dirname(f), exist_ok=True)
     if os.path.exists(f) and os.path.getsize(f) > 100000: return name + ' music kept'
     for model in ('lyria-4', 'lyria-4', 'lyria-3.5'):
-        r = curl('-H', 'Content-Type: application/json', '-d', json.dumps(dict(model=model, prompt=TRAILERS[name]['music'])), site + 'music', wait=300)
+        r = curl('-H', 'Content-Type: application/json', '-d', json.dumps(dict(model=model, prompt=note)), site + 'music', wait=300)
         try: tune = base64.b64decode(json.loads(r)['data'][0]['b64_json']); open(f, 'wb').write(tune)
         except Exception: print(name, model, r[:160], flush=True); continue
         return f'{name} {model} {long(f):.1f}s'
     return name + ' music FAILED'
 if __name__ == '__main__':
     pick = sys.argv[2:] or list(TRAILERS)
+    if sys.argv[1] == 'music' and 'extratime' in pick: pick = [n for n in pick if n != 'extratime'] + ['extratime-' + k for k in E.MUSIC]
+    if sys.argv[1] == 'crowd':
+        with ThreadPoolExecutor(6) as p:
+            def one(j):
+                i, (who, how, text) = j; f = f'{here}/voice/extratime/crowd-{i:02d}-{who}.wav'; os.makedirs(os.path.dirname(f), exist_ok=True)
+                if os.path.exists(f): return f + ' kept'
+                code = curl('-H', 'Content-Type: application/json', '-o', f + '.part', '-w', '%{http_code}', '-d', json.dumps(dict(model='gemini-3.8-flash-tts', voice=E.CAST[who], input=text, instructions=how)), site + 'speech')
+                if code != '200': return f'{who} {text} HTTP {code}'
+                subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'wav', '-i', f + '.part', '-ar', '48000', '-ac', '1', f]); os.remove(f + '.part'); return f'{who} {text} {long(f):.1f}s'
+            for r in p.map(one, enumerate(E.CROWD)): print(r, flush=True)
+        sys.exit()
     if sys.argv[1] == 'laughs':
         for n in pick:
             for who, tries in LAUGHS.get(n, {}).items():

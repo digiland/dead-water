@@ -192,7 +192,7 @@ fn thumb_close(d: [f32], side: u64, put: math.Mat4, s: Thing, over: math.Vec3, a
 
 /// How a thing is held. `along` is where the fingers point and `palm` where the palm looks, in the thing's own space; `at` is the place on it the middle of the
 /// palm goes to, and `room` how much air stays between them (nothing for a fist, a few fingers' breadth for a hold with the tips).
-pub struct HoldBy { along: math.Vec3, palm: math.Vec3, at: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), room: f32 = 0.0, task: u32 = 102, when: f32 = 2.6 }
+pub struct HoldBy { along: math.Vec3, palm: math.Vec3, at: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), room: f32 = 0.0, task: u32 = 102, when: f32 = 2.6, fist: f32 = 0.0 }
 
 /// A hand that has hold of `s`, in the thing's own space.
 pub fn hand_hold_on(q: [f32], d: [f32], side: u64, s: Thing, by: HoldBy) -> HandAt {
@@ -222,6 +222,8 @@ pub fn hand_hold_on(q: [f32], d: [f32], side: u64, s: Thing, by: HoldBy) -> Hand
     let ang = take_at(q, d, by.task, side, by.when)
     let over = vec(0.0, 0.0, 0.0)
     for i in 1..5u64 {
+        // A fist folds at every joint; a hold with the whole hand hardly at the knuckles.
+        for j in 1..4u64 { ang[i][j] = mix(ang[i][j], [0.0f32, 66.0, 84.0, 48.0][j], by.fist) }
         ang[i] = finger_close(d, side, i, ang[i], put, s)
         if i < 3 { over = over.add(put.transform_point3(finger_pad(d, side, i, ang[i]).at).scale(0.5)) }
     }
@@ -348,4 +350,29 @@ pub fn carry_way(up: math.Vec3) -> TakeWay { TakeWay { task: 0, from: 0.0, to: 0
 pub fn thing_at(now: HandAt, held: HandAt) -> math.Mat4 {
     let r = now.way.mul(held.way.transpose())
     math.Mat4.from_mat3_translation(r, now.wrist.sub(r.mul_vec3(held.wrist)))
+}
+
+/// How far the fingers slant along a bar in a fist: the bar runs from the root of the first finger to the heel of the hand, not straight across.
+const BAR_SLANT: f32 = 20.0
+/// A hand closed round a bar of radius `r`, about the bar's middle: the bar runs along y, toward the thumb, and the palm lies on it from behind.
+/// Shapes from a recording, every finger shut until its skin is on the bar, the thumb round the other way beside the first finger.
+/// `deep` metres further out along the fingers, where something behind the bar leaves no room for more.
+pub fn hand_on_bar(q: [f32], d: [f32], side: u64, r: f32, deep: f32) -> HandAt {
+    let long = finger_joint(d, side, 2, 0).distance(run_joint(d, 10 + side * 9))
+    let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let a = BAR_SLANT * DEG
+    // The bar lies in the bend where the fingers begin, the thinner the nearer to them.
+    let at = vec(0.0 - long * (0.10 + 1.4 * std.f32.max(0.030 - r, 0.0)) - deep, 0.0, 0.0)
+    hand_hold_on(q, d, side, thing_can(r, 0.40), HoldBy { along: vec(std.f32.cos(a), std.f32.sin(a), 0.0), palm: vec(0.0, 0.0, sg), at, task: 102, when: 2.6, fist: std.f32.clamp((0.040 - r) / 0.015, 0.0, 1.0) })
+}
+/// The same hand before it shuts: `k` is 0 open, a little wider than the bar, 1 closed. The first finger goes before the others.
+pub fn hand_shutting(h: HandAt, k: f32) -> HandAt {
+    let out = h.clone()
+    for f in 0..5u64 {
+        let u = 1.0 - clamp01(k * 1.24 - [0.12f32, 0.0, 0.08, 0.16, 0.24][f])
+        out.ang[f][1] -= u * (if f == 0 { 16.0 } else { 26.0 })
+        out.ang[f][2] = mix(out.ang[f][2], if f == 0 { 6.0 } else { std.f32.min(out.ang[f][2], 24.0) }, u)
+        out.ang[f][3] = mix(out.ang[f][3], if f == 0 { 6.0 } else { std.f32.min(out.ang[f][3], 14.0) }, u)
+    }
+    out
 }

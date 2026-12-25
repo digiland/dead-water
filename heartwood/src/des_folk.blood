@@ -26,7 +26,14 @@ fn des_who(p: DesPerson) -> (u64, u64, u32, u32) {
 /// One person of the cast, ready to be drawn.
 fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     let f = des_folk_alone(q, p, shot, t)
-    if shot == 416 && p.id < 15 { return des_linked(q, f, p, shot, t) }
+    if shot == 416 && p.id < 15 {
+        // Run together, held together: no arm too short, no wrist broken.
+        let g = des_linked(q, f, p, shot, t)
+        g.lean = body_reaches(q, g, [g.held[0] > 0.0, g.held[1] > 0.0], 0.97, t)
+        let easy = wrists_ease(q, g, [g.held[0], g.held[1]], t)
+        for i in 0..2u64 { if g.held[i] > 0.0 && g.pose[i].on > 0.0 { g.pose[i].way = easy[i] } }
+        return g
+    }
     if shot == 415 && (p.who == DES_DOCTOR || p.who == DES_CHILD && p.id < 2) { return des_care(q, f, p, shot, t) }
     if shot != 418 || p.who > DES_ROOKIE { return f }
     // These two have hold of each other: neither can be placed without the other.
@@ -171,7 +178,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     a.pupil = if p.inside || shot == 415 { 0.42 } else { 0.26 }
     f.act = a
     if shot >= 408 && !p.inside && p.who != DES_PILOT && p.who != DES_COPILOT { f.wind = if shot >= 416 { vec(0.10, 0.01, -0.04) } else { vec(0.03, 0.0, 0.0) } }
-    f
+    bars_reached(q, f, 1.0, p.does != 6 && p.does != 7, t)
 }
 
 /// What is on their minds.

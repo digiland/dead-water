@@ -4,9 +4,11 @@ namespace wood
 // through anything. `check/watch.js` runs this over whole films and lists what jumps, sinks in or falls short.
 
 /// How many numbers `folk_watch` writes for one person.
-pub const WATCH_ONE: u64 = 32
+pub const WATCH_ONE: u64 = 36
 /// One person at `t`: world places of wrists (0..6), elbows (6..12), hips (12..15), head (15..18), feet (18..24); then for the left and the right hand how deep it is in `list` (24, 25),
 /// how far it stops short of where it was sent (26, 27), and how hard the wrist is bent, 1 being the most a wrist likes (28, 29). 30: whether hands are led, 1 left, 2 right. 31: which body.
+/// 34, 35: which way (x, z) the hand that lacks most would have to go.
+/// 32, 33: how deep the left and the right shin are in `list`.
 pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o: u64) {
     let body = body_of(f)
     let span = folk_span(q.folk, body)
@@ -14,6 +16,9 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
     let z = folk_stance(q, f, t)
     let k = f.at.x_axis.truncate().length()
     let home = f.at.try_inverse() ?? f.at
+    let lack: f32 = 0.0
+    out[o + 34] = 0.0
+    out[o + 35] = 0.0
     for side in 0..2u64 {
         let hand = z.bones[13 + side * 6]
         let fore = z.bones[11 + side * 6]
@@ -24,6 +29,11 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
         watch_put(mut out, o + side * 3, w)
         watch_put(mut out, o + 6 + side * 3, e)
         watch_put(mut out, o + 18 + side * 3, z.bones[22 + side * 4].transform_point3(run_joint(d, 14 + side * 9)))
+        let shin = z.bones[21 + side * 4]
+        let knee = shin.transform_point3(run_joint(d, 13 + side * 9))
+        let heel = shin.transform_point3(run_joint(d, 14 + side * 9))
+        out[o + 32 + side] = 0.0
+        for i in 0..9u32 { let u = i.to_f32() / 8.0; out[o + 32 + side] = std.f32.max(out[o + 32 + side], (0.052 - 0.020 * u) * k - solids_hit(list, knee.lerp(heel, u)).far) }
         out[o + 24 + side] = 0.0
         out[o + 26 + side] = 0.0
         out[o + 28 + side] = 0.0
@@ -31,6 +41,14 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
             out[o + 30] += if side == 0 { 1.0 } else { 2.0 }
             let way = f.pose[side].way
             out[o + 28 + side] = wrist_strain(way, home.transform_vector3(w.sub(e)))
+            if f.pose[side].tip >= 0.0 {
+                // A hand that holds something: how far the middle of its grip, or its fingertips, are from there.
+                // One that is on its way there, or lets go, is not there yet.
+                let sure = smooth(0.97, 1.0, f.held[side])
+                let off = f.at.transform_point3(f.hold[side]).sub(hand.transform_point3(hand_touch(d, side, f.pose[side].grip, f.pose[side].tip))).scale(sure)
+                out[o + 26 + side] = off.length()
+                if off.length() > lack { lack = off.length(); out[o + 34] = off.x; out[o + 35] = off.z }
+            }
             if f.pose[side].tip < 0.0 {
                 out[o + 26 + side] = home.transform_point3(w).distance(f.hold[side]) * k
                 let near: Vec<Solid> = []
