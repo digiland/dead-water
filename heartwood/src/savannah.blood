@@ -1889,6 +1889,27 @@ fn sav_590(q: Files, mut m: SavTake, t: f32) {
     sav_put(mut m, MG_CRATE, st.mul(fall_at(q.falls, FALL_CRATE, SPILL_CRATE, t)).mul(sav_at(0.0, 0.0 - SPILL_MID, 0.0)), 0.0, 0.0, 0.3)
     for i in 0..SPILL_MANY { sav_mango(mut m, st.mul(fall_at(q.falls, FALL_CRATE, SPILL_CRATE + 1 + i.to_u64(), t)), spill_size(i), sav_heap_ripe(i), 0.0, rand(i + 350)) }
 }
+/// To try weight: a man in a hurry, and a crate in the way.
+fn sav_591(q: Files, mut m: SavTake, t: f32) -> Vec<SavPerson> {
+    m.time = 300.0 + t
+    sav_noon(mut m, 52.0)
+    let at = trip_place()
+    let k = smooth(0.4, 2.2, t)
+    m.eye = at.transform_point3(vec(mix(0.7, 1.9, k), mix(1.0, 0.80, k), 3.5))
+    m.aim = at.transform_point3(vec(mix(-0.6, 1.0, k), mix(0.85, 0.45, k), 0.0))
+    m.fov = 36.0
+    m.lens = 0.006
+    m.focus = 3.6
+    m.near = at.transform_point3(vec(0.5, 0.6, 0.0))
+    m.near_r = 3.2
+    m.soft = 0.0018
+    sav_fill(mut m, m.eye.add(vec(0.0, 0.8, 0.0)), 0.6, 9.0)
+    sav_roadside(mut m, SavBuilt { heap: 52, wet: 0.0, crates: 0 })
+    let f = std.f32.max(t - TRIP_AT, 0.0)
+    sav_put(mut m, MG_CRATE, fall_at(q.falls, FALL_TRIP, TRIP_CRATE, f).mul(sav_at(0.0, 0.0 - SPILL_MID, 0.0)), 0.0, 0.0, 0.3)
+    for i in 0..TRIP_MANY { sav_mango(mut m, fall_at(q.falls, FALL_TRIP, TRIP_CRATE + 1 + i.to_u64(), f), spill_size(i), sav_heap_ripe(i), 0.0, rand(i + 350)) }
+    [trip_man(t)]
+}
 /// Who is in a shot at an instant: places, hands, what they do, what they say.
 pub fn sav_cast_of(shot: u32, t: f32) -> Vec<SavPerson> { sav_scene(shot, t).cast }
 
@@ -1915,6 +1936,8 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
     if own[0] < 0.5 { own[0] = 1.0; sav_ready() }
     let size = (x.w * 10000 + x.h).to_f32()
     if own[1] != size { own[1] = size; sav_sizes(x.w, x.h) }
+    if x.shot == 592 || x.shot == 593 { let m = sav_blank(); let cast = match_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
+    if x.shot == 591 { let m = sav_blank(); let cast = sav_591(q, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 590 { let m = sav_blank(); sav_590(q, mut m, x.t); sav_show(m, [], x, q, bin, topo, mut mem); return }
     let s = sav_scene(x.shot, x.t)
     sav_show(s.m, s.cast, x, q, bin, topo, mut mem)
@@ -1923,7 +1946,7 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
 /// How its frames are developed: exposure, fade, title.
 pub fn savannah_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 => 0.72, 508 => 0.62, 515 => 1.0, 516 | 517 | 518 => 0.85, 520 => 0.55, _ => 0.80 }
+    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 | 591 => 0.72, 508 => 0.62, 515 => 1.0, 516 | 517 | 518 => 0.85, 520 => 0.55, _ => 0.80 }
     if shot == 500 { m.fade = smooth(0.0, 0.9, t) }
     if shot % 100 == 20 { m.card = smooth(0.3, 0.9, t); m.plate = 1.0 }
     m

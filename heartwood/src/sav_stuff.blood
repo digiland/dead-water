@@ -35,6 +35,7 @@ const SM_HAIR: f32 = 29.0
 const SM_EARTH: f32 = 30.0
 const SM_GRAIN: f32 = 31.0
 const SM_ROCK: f32 = 32.0
+const SM_FOOTBALL: f32 = 33.0
 
 // Colours of paint and cloth, by number. A corner that names colour 100 takes its thing's own first colour, 101 its second.
 const SC_TURQUOISE: f32 = 0.0
@@ -146,6 +147,13 @@ Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
   else if(k==29){ vec3 e=grd(p,vec3(60.),2)*.0040; m.alb=vec3(.012,.010,.009); m.rough=.75; g=e*smoothstep(.004,.001,foot); m.spec=.03; }
   else if(k==30){ float a=nr(p,1.2),b=nr(p,5.); m.alb=mix(vec3(.20,.085,.042),vec3(.38,.18,.095),a*.6+b*.4); m.rough=1.; g=grd(p,vec3(4.),0)*.008; }
   else if(k==31){ vec3 q=p*vec3(95.),id=floor(q); vec3 h=h33(id); float d=length(fract(q)-.5); vec3 c=mix(pal(vV),pal(vV)*.45,h.x); m.alb=mix(c*.35,c,smoothstep(.6,.2,d)); m.alb=mix(m.alb,pal(vV)*.6,smoothstep(.002,.008,foot)); m.rough=.7; g=(fract(q)-.5)*.9*smoothstep(.006,.002,foot); }
+  else if(k==33){
+    // Twelve dark panels and twenty light ones, sewn; each point belongs to the middle it is nearest to, the light ones being larger.
+    vec3 q=normalize(p); float a5=-9.,a6=-9.,b6=-9.; const float f=1.618034; 
+    for(int i=0;i<12;i++){ float s=(i&1)==0?1.:-1.,t=(i&2)==0?1.:-1.; vec3 c=i<4?vec3(0.,s,t*f):i<8?vec3(s,t*f,0.):vec3(t*f,0.,s); a5=max(a5,dot(q,c)/1.902113); }
+    for(int i=0;i<20;i++){ float s=(i&1)==0?1.:-1.,t=(i&2)==0?1.:-1.; vec3 c=i<8?vec3(s,t,(i&4)==0?1.:-1.):i<12?vec3(0.,s/f,t*f):i<16?vec3(s/f,t*f,0.):vec3(t*f,0.,s/f); float d=dot(q,c)/1.7320508; if(d>a6){ b6=a6; a6=d; } else b6=max(b6,d); }
+    float five=acos(clamp(a5,-1.,1.))/.3498,edge=five-1.,seam=min(abs(edge)*.35,(acos(clamp(b6,-1.,1.))-acos(clamp(a6,-1.,1.)))*.5); if(five<1.) seam=abs(edge)*.35; float w=.012+foot*9.; float line=smoothstep(w,w*.35,seam);
+    float du=smoothstep(.30,.72,nr(q*.11+vX.z,9.)*.6+nr(q*.11,31.)*.4); vec3 c=mix(vec3(.60,.565,.50),vec3(.026,.025,.026),smoothstep(foot*4.,-foot*4.,edge)); c=mix(c,vec3(.34,.165,.085),du*.55+.10); c*=1.-.62*line; m.alb=c; m.rough=mix(.42,.9,du); m.coat=.22*(1.-du); m.spec=.04; g=grd(q*.11,vec3(70.),1)*.0012; }
   else { vec3 c=mix(vec3(.15,.095,.065),vec3(.36,.25,.18),nr(p,1.3)*.6+nr(p,5.)*.4); m.alb=c; m.rough=.95; g=grd(p,vec3(2.6),0)*.03+grd(p,vec3(9.),1)*.010; }
   return m;
 }

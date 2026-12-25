@@ -29,6 +29,10 @@ pub struct CityCar {
     /// The wheels hang when it is off the ground.
     droop: f32 = 0.0
     slim: bool = false
+    /// Weight has it (eng_car.blood): where its body is, and its dents.
+    free: bool = false
+    frame: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0))
+    dents: [f32; 80] = [0.0; 80]
 }
 
 /// Moves from a to b between two moments, softly.
@@ -119,6 +123,7 @@ pub fn city_forward(yaw: f32) -> math.Vec3 { vec(std.f32.sin(yaw), 0.0, std.f32.
 /// The ground frame of a car, and the frame of its body on its springs.
 pub fn city_frames(c: CityCar) -> (math.Mat4, math.Mat4) {
     let p = c.pose
+    if c.free { return (math.Mat4.from_translation(vec(p.x, 0.0, p.z)).mul(math.Mat4.from_rotation_y(p.yaw)), c.frame) }
     let b = city_body(c.kind)
     let ground = math.Mat4.from_translation(vec(p.x, p.y, p.z)).mul(math.Mat4.from_rotation_y(p.yaw)).mul(math.Mat4.from_rotation_x(p.tip))
     let pivot = vec(0.0, 0.42 + b.sill * 0.5, 0.0)
@@ -188,7 +193,7 @@ pub fn city_car_things(c: CityCar, mut s: CityScene, inner: bool) {
             let x = (if i < 2 { 0.36 } else { -0.36 }) + (if i % 2 == 0 { 0.055 } else { -0.055 })
             city_put(mut s.things[(CITY_M_TUBE - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_translation(vec(x, 0.50, -0.24))).mul(math.Mat4.from_rotation_x(-0.30)).mul(math.Mat4.from_translation(vec(0.0, 0.58, 0.02))).mul(math.Mat4.from_scale(vec(0.0065, 0.16, 0.0065))), 0.0, city_ink(0.05, 0.05, 0.055), 0.0)
         }
-        city_put(mut s.things[(CITY_M_DASH - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_scale(vec(wide, 1.0, 1.0))), 0.0, 0.0, 0.0)
+        city_put(mut s.things[(CITY_M_DASH - CITY_M_HOUSE).to_u64()], m.mul(math.Mat4.from_scale(vec(if c.free { wide * 0.70 } else { wide }, 1.0, 1.0))), 0.0, 0.0, 0.0)
         city_put(mut s.things[(CITY_M_TRIM - CITY_M_HOUSE).to_u64()], m, 0.0, 0.0, 0.0)
         city_put(mut s.things[(CITY_M_STEER - CITY_M_HOUSE).to_u64()], m.mul(city_wheel_at(c.pose.steer)), 0.0, 0.0, 0.0)
     }

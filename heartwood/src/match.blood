@@ -1,0 +1,346 @@
+namespace wood
+
+// A match on a village pitch: recorded players (trailers/bout/football.py), a ball that flies, spins, bounces and rolls by weight and air, a net that catches it,
+// and a keeper who dives and comes down as he may. Everything is in the pitch's own space: the goal line is z = 0, they play towards +z, metres and seconds.
+
+pub const MATCH_LONG: f32 = 6.4
+/// Moments of the ball, counted in sixtieths as falls are: the pass, the shot, and when it is due at the goal line.
+const MATCH_PASS: u32 = 69
+const MATCH_SHOT: u32 = 150
+const MATCH_GOAL: u32 = 179
+/// When weight has the keeper.
+const MATCH_DIVE: f32 = 2.92
+const BALL_R: f32 = 0.11
+const MATCH_BALL: u64 = 1
+const MATCH_KNOTS: u64 = 5
+const GOAL_HALF: f32 = 2.55
+const GOAL_HIGH: f32 = 2.10
+/// Where it goes in.
+const GOAL_IN: math.Vec3 = math.Vec3.new(2.05, 1.52, 0.0)
+const MATCH_KEEPER: u64 = 4
+
+/// Which way he hits it, and where the ball lies when his instep comes to it.
+fn boot(q: Files, who: u32, t: f32, way: math.Vec3) -> math.Vec3 {
+    let p = Acted { on: true, shot: 592, who, t }
+    let a = part_reach(q.leaps, p, 3)
+    let toe = a.add(part_turn(q.leaps, p, 19).mul_vec3(vec(0.0, -0.045, 0.13)))
+    let w = vec(way.x, 0.0, way.z).normalize_or_zero()
+    let at = toe.add(w.scale(BALL_R + 0.035))
+    vec(at.x, BALL_R, at.z)
+}
+fn match_ground(mut w: Weights) {
+    let g = weigh_still(mut w, thing_box(vec(60.0, 0.5, 60.0)), sav_at(0.0, -0.5, 0.0))
+    w.bodies[g].rub = 0.7
+    w.bodies[g].bounce = 0.62
+}
+fn match_a_ball(mut w: Weights, at: math.Vec3) -> u64 {
+    let b = weigh(mut w, [lump(thing_ball(vec(BALL_R, BALL_R, BALL_R)), vec(0.0, 0.0, 0.0), rot_none())], 0.43, vec(BALL_R, BALL_R, BALL_R).scale(1.12), at, rot_about(vec(0.7, 0.3, 0.5)))
+    w.bodies[b].bounce = 0.72
+    w.bodies[b].rub = 0.6
+    w.bodies[b].drag = 0.035
+    w.bodies[b].air = 0.0125
+    w.bodies[b].curl = 0.0050
+    b
+}
+/// The speed with which a ball has to leave `a`, turning like `spin`, to be at `b` after so many sixtieths, whatever air and ground do to it on the way.
+/// Found by trying: it is let go, and what it missed by is put right. `up` is how fast it leaves the ground; 0 or more keeps that and lets it arrive as high as it will.
+pub fn ball_sent(a: math.Vec3, b: math.Vec3, moments: u32, spin: math.Vec3, up: f32) -> math.Vec3 {
+    let t = moments.to_f32() / FALL_RATE
+    let v = b.sub(a).scale(1.0 / t)
+    v.y = if up >= 0.0 { up } else { v.y + 4.9 * t }
+    for _ in 0..9u32 {
+        let w = weights()
+        match_ground(mut w)
+        let i = match_a_ball(mut w, a)
+        w.bodies[i].v = v
+        w.bodies[i].w = spin
+        for f in 0..moments { weights_go(mut w, 1.0 / FALL_RATE, 20, f.to_f32() / FALL_RATE) }
+        let miss = b.sub(w.bodies[i].x).scale(1.0 / t)
+        v = v.add(vec(miss.x, if up >= 0.0 { 0.0 } else { miss.y }, miss.z))
+    }
+    v
+}
+/// Where the ball is when each of them has it.
+fn match_spots(q: Files) -> [math.Vec3; 3] {
+    let run = part_reach(q.leaps, Acted { on: true, shot: 592, who: 1, t: 1.0 }, 3).sub(part_reach(q.leaps, Acted { on: true, shot: 592, who: 1, t: 0.2 }, 3))
+    let a = boot(q, 1, 1.15, vec(-0.8, 0.0, 0.6))
+    let b = boot(q, 0, 2.50, vec(0.17, 0.0, 1.0))
+    [a.sub(vec(run.x, 0.0, run.z).normalize_or_zero().scale(4.6)), a, b]
+}
+pub fn match_ball(q: Files) -> Weights {
+    let w = weights()
+    match_ground(mut w)
+    let at = match_spots(q)
+    let ball = match_a_ball(mut w, at[0])
+    // Already rolling.
+    let g = ball_sent(at[0], at[1], MATCH_PASS, vec(0.0, 0.0, 0.0), 0.0)
+    let spin = vec(g.z, 0.0, 0.0 - g.x).scale(0.9 / BALL_R)
+    w.bodies[ball].v = ball_sent(at[0], at[1], MATCH_PASS, spin, 0.0)
+    w.bodies[ball].w = spin
+    for x in [0.0 - GOAL_HALF, GOAL_HALF] { let p = weigh_still(mut w, thing_can(0.05, GOAL_HIGH * 0.5), sav_at(x, GOAL_HIGH * 0.5, 0.0)); w.bodies[p].bounce = 0.6 }
+    let bar = weigh_still(mut w, thing_can(0.045, GOAL_HALF), sav_at(0.0, GOAL_HIGH, 0.0).mul(math.Mat4.from_rotation_z(1.5707963)))
+    w.bodies[bar].bounce = 0.6
+    goal_net(mut w)
+    weights_hang(mut w, 1.5)
+    w
+}
+/// Lets the nets hang out while everything else waits.
+fn weights_hang(mut w: Weights, seconds: f32) {
+    let still: Vec<[f32; 2]> = []
+    for _ in 0..(seconds * 600.0).to_u32() { for k in 0..w.nets.len() { net_moves(mut w, k, 0.0016667); net_holds(mut w, k, still); net_holds(mut w, k, still); net_ends(mut w, k, 0.0016667) } }
+}
+/// The kicks: the ball goes where the next foot will be, or where nobody can reach it.
+pub fn match_kicks(q: Files, mut w: Weights, f: u32) {
+    if f != MATCH_PASS && f != MATCH_SHOT { return }
+    let at = match_spots(q)
+    if f == MATCH_PASS {
+        w.bodies[MATCH_BALL].x = at[1]
+        let spin = vec(12.0, 0.0, 14.0)
+        w.bodies[MATCH_BALL].w = spin
+        w.bodies[MATCH_BALL].v = ball_sent(at[1], at[2], MATCH_SHOT - MATCH_PASS, spin, 1.3)
+    } else {
+        w.bodies[MATCH_BALL].x = at[2]
+        let spin = vec(-14.0, -46.0, 6.0)
+        w.bodies[MATCH_BALL].w = spin
+        w.bodies[MATCH_BALL].v = ball_sent(at[2], GOAL_IN, MATCH_GOAL - MATCH_SHOT, spin, -1.0)
+    }
+}
+
+// ---- The net ----
+
+const NET_WIDE: u64 = 20
+const NET_LONG: u64 = 12
+const NET_SIDE: u64 = 4
+/// How the net runs, seen from the side: back from the bar, then down to the ground behind. `u` from 0 to 1.
+fn net_way(u: f32) -> math.Vec3 { if u < 0.25 { vec(0.0, GOAL_HIGH - 0.08 * u * 4.0, 0.80 * u * 4.0) } else { let k = (u - 0.25) / 0.75; vec(0.0, mix(GOAL_HIGH - 0.08, 0.01, k), mix(0.80, 1.45, k)) } }
+fn goal_net(mut w: Weights) {
+    let n = netting(mut w, 0.007, 0.004)
+    // Roof and back.
+    for j in 0..NET_LONG + 1 { for i in 0..NET_WIDE + 1 {
+        let p = net_way(j.to_f32() / NET_LONG.to_f32())
+        let x = mix(0.0 - GOAL_HALF, GOAL_HALF, i.to_f32() / NET_WIDE.to_f32())
+        let edge = i == 0 || i == NET_WIDE
+        let fast = j == 0 || (edge && j == NET_LONG / 4) || (j == NET_LONG && i % 4 == 0)
+        let _ = net_knot(mut w, n, vec(x, p.y, p.z), fast)
+    } }
+    for j in 0..NET_LONG + 1 { for i in 0..NET_WIDE + 1 {
+        let a = j * (NET_WIDE + 1) + i
+        if i < NET_WIDE && j > 0 { net_cord(mut w, n, a, a + 1, 1.045) }
+        if j < NET_LONG { net_cord(mut w, n, a, a + NET_WIDE + 1, 1.045) }
+        if j < NET_LONG && i < NET_WIDE { net_cell(mut w, n, a, a + 1, a + NET_WIDE + 1, a + NET_WIDE + 2) }
+    } }
+    // The sides, from the posts to the edge of that.
+    for s in 0..2u64 {
+        let x = if s == 0 { 0.0 - GOAL_HALF } else { GOAL_HALF }
+        let first = w.nets[n].x.len()
+        for j in 0..NET_LONG - 2 { for i in 0..NET_SIDE {
+            let p = net_way((j + 3).to_f32() / NET_LONG.to_f32())
+            let _ = net_knot(mut w, n, vec(x, p.y, p.z * i.to_f32() / NET_SIDE.to_f32()), i == 0 || (j == NET_LONG - 3 && i == 2))
+        } }
+        for j in 0..NET_LONG - 2 { for i in 0..NET_SIDE {
+            let a = first + j * NET_SIDE + i
+            let next = if i + 1 < NET_SIDE { a + 1 } else { (j + 3) * (NET_WIDE + 1) + (if s == 0 { 0 } else { NET_WIDE }) }
+            net_cord(mut w, n, a, next, 1.03)
+            if j < NET_LONG - 3 { net_cell(mut w, n, a, next, a + NET_SIDE, if i + 1 < NET_SIDE { a + NET_SIDE + 1 } else { next + NET_WIDE + 1 }) }
+            if j < NET_LONG - 3 && i > 0 { net_cord(mut w, n, a, a + NET_SIDE, 1.03) }
+        } }
+    }
+}
+/// The posts, the bar, the stakes behind, and the net as it hangs at a moment: twice as fine as it is reckoned.
+fn goal_shown(q: Files, mut m: SavTake, place_: math.Mat4, t: f32) {
+    for x in [0.0 - GOAL_HALF, GOAL_HALF] {
+        sav_put(mut m, MG_POLE, sav_size(place_.mul(sav_at(x, -0.05, 0.0)).mul(math.Mat4.from_rotation_y(x)), 1.7, GOAL_HIGH + 0.17, 1.7), 0.0, 0.0, x)
+        sav_put(mut m, MG_POLE, sav_size(place_.mul(sav_at(x, -0.05, 0.80)).mul(math.Mat4.from_rotation_y(x * 2.0)), 1.0, GOAL_HIGH + 0.02, 1.0), 0.0, 0.0, x + 0.3)
+    }
+    sav_put(mut m, MG_POLE, sav_size(place_.mul(sav_at(0.0 - GOAL_HALF - 0.14, GOAL_HIGH, 0.0)).mul(math.Mat4.from_rotation_z(-1.5707963)), 1.55, 2.0 * GOAL_HALF + 0.30, 1.55), 0.0, 0.0, 0.7)
+    let w = weights()
+    goal_net(mut w)
+    let at: Vec<math.Vec3> = []
+    for i in 0..w.nets[0].x.len() { at.push(place_.transform_point3(fall_at(q.falls, FALL_MATCH, MATCH_KNOTS + i, t).w_axis.truncate())) }
+    for c in w.nets[0].cords { cord_shown(mut m, at[c.a], at[c.b], 0.0036) }
+    let row = NET_WIDE + 1
+    for j in 0..NET_LONG { for i in 0..NET_WIDE {
+        let a = j * row + i
+        let up = at[a].lerp(at[a + 1], 0.5)
+        let low = at[a + row].lerp(at[a + row + 1], 0.5)
+        let left = at[a].lerp(at[a + row], 0.5)
+        let right = at[a + 1].lerp(at[a + row + 1], 0.5)
+        let mid = up.lerp(low, 0.5)
+        for p in [up, low, left, right] { cord_shown(mut m, mid, p, 0.0030) }
+    } }
+}
+fn cord_shown(mut m: SavTake, a: math.Vec3, b: math.Vec3, r: f32) {
+    let y = b.sub(a)
+    let l = y.length()
+    if l < 0.0001 { return }
+    let u = y.scale(1.0 / l)
+    let x = u.cross(if u.y.abs() < 0.9 { vec(0.0, 1.0, 0.0) } else { vec(1.0, 0.0, 0.0) }).normalize_or_zero()
+    sav_put(mut m, MG_LIMB, math.Mat4.from_mat3_translation(math.Mat3.from_cols(x.scale(r), y, u.cross(x).scale(0.0 - r)), a), SC_CREAM, SC_CREAM, 0.0)
+}
+
+// ---- The keeper, once he is in the air ----
+
+pub fn match_keeper(q: Files, mut men: Vec<Man>) -> Weights {
+    let w = weights()
+    match_ground(mut w)
+    w.bodies[0].bounce = 0.1
+    for x in [0.0 - GOAL_HALF, GOAL_HALF] { let _ = weigh_still(mut w, thing_can(0.05, GOAL_HIGH * 0.5), sav_at(x, GOAL_HIGH * 0.5, 0.0)) }
+    let m = sav_blank()
+    let a = sav_folk(q, m, match_player(MATCH_KEEPER.to_u32(), MATCH_DIVE, math.Mat4.from_scale(math.Vec3.splat(1.0))), MATCH_DIVE)
+    let b = sav_folk(q, m, match_player(MATCH_KEEPER.to_u32(), MATCH_DIVE - 0.01, math.Mat4.from_scale(math.Vec3.splat(1.0))), MATCH_DIVE - 0.01)
+    a.fall.on = false
+    b.fall.on = false
+    let span = folk_span(q.folk, body_of(a))
+    let d = q.folk[span[0]..span[1]]
+    men.push(man_weigh(mut w, d, folk_stance(q, a, MATCH_DIVE).bones, folk_stance(q, b, MATCH_DIVE - 0.01).bones, 0.01, a.at.x_axis.truncate().length(), 76.0, 1))
+    w
+}
+fn match_player(i: u32, t: f32, place_: math.Mat4) -> SavPerson {
+    let p = sav_person(match i { 0 => 0, 1 => 0, 2 => 0, 3 => 2, _ => 2 }, vec(0.0, 0.0, 0.0), 0.0)
+    p.at = place_
+    p.tall = match i { 0 => 1.75, 1 => 1.78, 2 => 1.72, _ => 1.80 }
+    p.dye = match i { 0 => SIDES + 1, 1 => SIDES + 7, 2 => SIDES + 103, 3 => SIDES + 109, _ => SIDES + 205 }
+    p.hat = if i == 4 { CAP } else { BARE }
+    p.body = FATHER
+    p.part = Acted { on: true, shot: 592, who: i, t }
+    p.who = WHO_CROWD + 40 + i
+    p.detail = 1
+    for s in 0..2u64 { p.hands[s] = p.rest[s] }
+    p.does = STAND
+    p.doing = match i { 0 => "running on to the pass, shooting, then away with both arms up", 1 => "passing on the run", 2 => "chasing, too late, pulling up", 3 => "lunging to block", _ => "on his toes, then diving" }
+    if i == 0 || i == 1 { let k = smooth(3.0, 3.5, t); p.laugh = 0.8 * k; p.smile = 0.4 * k }
+    if i >= 2 { p.brows = 0.4 }
+    p
+}
+
+// ---- Seen ----
+
+/// Where the pitch lies in the world.
+fn match_place() -> math.Mat4 { sav_turn(vec(0.0, 0.0, 0.0), 0.0) }
+fn ball_seen(q: Files, t: f32) -> math.Vec3 { fall_at(q.falls, FALL_MATCH, MATCH_BALL, t).w_axis.truncate() }
+/// The ball as whoever holds the camera follows it: a little late, and never in jerks.
+fn ball_followed(q: Files, t: f32, wide: f32) -> math.Vec3 {
+    let s = vec(0.0, 0.0, 0.0)
+    let k: f32 = 0.0
+    for i in 0..13u32 { let u = i.to_f32() / 6.0 - 1.0; let c = 1.0 - u * u * 0.9; s = s.add(ball_seen(q, std.f32.max(t + u * wide - 0.05, 0.0)).scale(c)); k += c }
+    s.scale(1.0 / k)
+}
+fn match_scene(q: Files, shot: u32, mut m: SavTake, t: f32) -> Vec<SavPerson> {
+    m.time = 300.0 + t
+    let at = match_place()
+    sav_late(mut m, 292.0, 15.0)
+    m.land = [0.7, 0.0, 0.0, 0.0]
+    m.road = [0.0, 0.01, 0.0, 11.0]
+    m.flat = [0.0, -8.0, 34.0, 0.0]
+    m.clear = [0.0, 0.0, -30.0, 2.0]
+    m.grass = [0.95, 0.75, 0.0, 0.0]
+    m.litter = 0.5
+    sav_plain(mut m, 11, 200, 420, 60.0, 500.0)
+    // Lines of ash, drawn by hand.
+    for l in [(vec(-7.0, 0.0, 0.0), vec(7.0, 0.0, 0.0)), (vec(-4.6, 0.0, 0.0), vec(-4.6, 0.0, -5.5)), (vec(4.6, 0.0, 0.0), vec(4.6, 0.0, -5.5)), (vec(-4.6, 0.0, -5.5), vec(4.6, 0.0, -5.5)), (vec(7.4, 0.0, 0.0), vec(7.4, 0.0, -26.0)), (vec(-9.0, 0.0, 0.0), vec(-9.0, 0.0, -26.0))] {
+        let n = (l.0.distance(l.1) / 0.55).to_u32()
+        for i in 0..n {
+            let r = i * 5 + (l.0.x * 10.0 + 300.0).to_u32() * 7
+            let a = l.0.lerp(l.1, i.to_f32() / n.to_f32()).add(vec(0.05 * (rand(r) - 0.5), 0.0, 0.05 * (rand(r + 1) - 0.5)))
+            let b = l.0.lerp(l.1, (i.to_f32() + 0.86 + 0.2 * rand(r + 2)) / n.to_f32()).add(vec(0.05 * (rand(r + 3) - 0.5), 0.0, 0.05 * (rand(r + 4) - 0.5)))
+            let d = b.sub(a)
+            let u = d.normalize_or_zero()
+            let w = 0.030 + 0.022 * rand(r + 5)
+            sav_put(mut m, MG_LIMB, math.Mat4.from_mat3_translation(math.Mat3.from_cols(vec(u.z, 0.0, 0.0 - u.x).scale(w), d, vec(0.0, 0.007, 0.0)), a.add(vec(0.0, 0.001, 0.0))), SC_CREAM, SC_CREAM, 0.0)
+        }
+    }
+    // The village behind, and a tree for whoever has no line to stand on.
+    for h in [(-12.0f32, 19.0f32, 2.9f32), (-25.0, 26.0, 2.5), (9.5, 24.0, 3.5), (24.0, 20.0, 3.9)] { let p = sav_size(sav_turn(vec(h.0, 0.0, h.1), h.2), 1.10, 1.14, 1.10); sav_put(mut m, MG_HOUSE, p, 0.0, 0.0, h.0); sav_put(mut m, MG_ROOM, p, 0.0, 0.0, 0.0) }
+    sav_tree(mut m, 15.5, 5.0, 1.15, 0.7)
+    sav_tree(mut m, -15.0, 9.0, 0.95, 2.1)
+    let f = ball_followed(q, t, 0.34)
+    if shot == 592 {
+        let k = smooth(0.2, 4.6, t)
+        m.eye = vec(mix(3.4, 3.1, k), mix(0.90, 1.15, k), mix(-18.4, -14.6, k))
+        let on = vec(mix(f.x, 1.1, smooth(2.9, 3.7, t) * 0.75), mix(0.75, 1.0, k), mix(f.z, -4.0, smooth(2.9, 3.7, t) * 0.7))
+        m.aim = on
+        m.fov = mix(38.0, 33.0, smooth(1.0, 2.6, t))
+        m.focus = m.eye.distance(vec(on.x, 0.9, on.z))
+        m.lens = 0.007
+        m.near = vec(mix(f.x, 1.0, 0.3), 0.8, f.z)
+        m.near_r = 4.6
+    } else {
+        // Behind the net, low.
+        m.eye = vec(0.55, 0.75, 4.1)
+        m.aim = vec(mix(0.5, 1.45, smooth(2.0, 3.0, t)), 1.05, -4.0)
+        m.fov = 46.0
+        m.focus = mix(11.0, 4.2, smooth(2.5, 2.95, t))
+        m.lens = 0.006
+        m.near = vec(1.0, 0.9, -0.6)
+        m.near_r = 4.2
+    }
+    goal_shown(q, mut m, at, t)
+    let ball = at.mul(fall_at(q.falls, FALL_MATCH, MATCH_BALL, t))
+    sav_put(mut m, MG_FOOTBALL, ball.mul(math.Mat4.from_scale(math.Vec3.splat(BALL_R))), 0.0, 0.0, 0.3)
+    let cast: Vec<SavPerson> = []
+    for i in 0..5u32 {
+        let p = match_player(i, t, at)
+        if i == MATCH_KEEPER.to_u32() { p.fall = Fallen { on: true, which: FALL_KEEPER, first: 3, t: t - MATCH_DIVE } }
+        cast.push(p)
+    }
+    // Who came to watch: along the far line and behind the goal. They are up when it goes in, not all at once.
+    for i in 0..15u32 {
+        let r = i * 17 + 5
+        let z = -11.0 + 1.15 * i.to_f32() + 0.5 * rand(r)
+        let x = 8.6 + 0.8 * rand(r + 1) + (if i > 10 { 0.0 - 1.3 * (i - 10).to_f32() } else { 0.0 })
+        let z2 = if i > 10 { 3.6 + 0.6 * rand(r + 1) } else { z }
+        let see = ball_followed(q, t, 0.3)
+        let p = sav_person(WHO_CROWD + i * 3 + 2, vec(x, 0.0, z2), std.f32.atan2(mix(see.x, 0.5, 0.4) - x, mix(see.z, -7.0, 0.4) - z2))
+        p.look = vec(see.x, 0.9, see.z)
+        let up = t - 3.02 - 0.45 * rand(r + 2)
+        if up > 0.0 && rand(r + 3) > 0.12 {
+            p.arms = if rand(r + 4) > 0.4 { SPREAD } else { WAVE }
+            p.arms_in = smooth(0.0, 0.28, up)
+            p.laugh = 0.9 * smooth(0.0, 0.3, up)
+            if rand(r + 5) > 0.35 { let beat = 0.62 + 0.12 * rand(r + 6); let u = std.f32.fract(up / beat); p.at = p.at.mul(sav_at(0.0, 0.62 * std.f32.max(u * (1.0 - u) * 4.0 * 0.32 - 0.02, 0.0), 0.0)) }
+        } else { p.arms = if rand(r + 7) > 0.7 { HIPS } else { FREE } }
+        cast.push(p)
+    }
+    match_dust(q, mut m, t)
+    cast
+}
+/// Dry ground: every foot that comes down hard raises a little, the kicks more, the keeper most.
+fn match_dust(q: Files, mut m: SavTake, t: f32) {
+    for who in 0..4u32 { for side in 0..2u64 {
+        // Steps are where the ankle is lowest.
+        for j in 0..40u32 {
+            let born = std.f32.floor(t * 20.0) / 20.0 - j.to_f32() * 0.05
+            let e = t - born
+            if born < 0.05 || e > 1.6 { continue }
+            let a = part_reach(q.leaps, Acted { on: true, shot: 592, who, t: born - 0.04 }, 2 + side)
+            let b = part_reach(q.leaps, Acted { on: true, shot: 592, who, t: born }, 2 + side)
+            let c = part_reach(q.leaps, Acted { on: true, shot: 592, who, t: born + 0.04 }, 2 + side)
+            if b.y > 0.16 || a.y - b.y < 0.012 || c.y > b.y + 0.03 { continue }
+            let hard = clamp01((a.y - b.y) * 14.0 + a.distance(b) * 1.2)
+            puff_up(mut m, vec(b.x, 0.03, b.z), b.sub(a).scale(3.0), e, 0.05 + 0.16 * hard, 0.16, born * 100.0 + side.to_f32() * 7.0 + who.to_f32() * 31.0, 3)
+        }
+    } }
+    let s = match_spots(q)
+    for k in 0..2u64 { let e = t - (if k == 0 { 1.15 } else { 2.50 }); if e > 0.0 && e < 2.0 { puff_up(mut m, s[k + 1].sub(vec(0.0, 0.07, 0.0)), (if k == 0 { vec(-1.0, 0.3, 0.7) } else { vec(0.3, 0.5, 2.4) }), e, 0.10, 0.30, 11.0 + k.to_f32() * 5.0, 9) } }
+    // Where he comes down and slides.
+    for j in 0..14u32 {
+        let born = MATCH_DIVE + 0.22 + 0.045 * j.to_f32()
+        let e = t - born
+        if e <= 0.0 || e > 2.4 { continue }
+        for part in [0u64, 1, 9] {
+            let x = fall_at(q.falls, FALL_KEEPER, 3 + part, born - MATCH_DIVE).w_axis.truncate()
+            let y = fall_at(q.falls, FALL_KEEPER, 3 + part, born - MATCH_DIVE - 0.03).w_axis.truncate()
+            let v = x.sub(y).length() / 0.03
+            if x.y > 0.34 || v < 0.5 { continue }
+            puff_up(mut m, vec(x.x, 0.04, x.z), x.sub(y).scale(9.0), e, 0.20 * clamp01(v * 0.4), 0.24, born * 90.0 + part.to_f32() * 3.0, 3)
+        }
+    }
+}
+fn puff_up(mut m: SavTake, at: math.Vec3, go: math.Vec3, e: f32, much: f32, size: f32, seed: f32, n: u32) {
+    let away = (1.0 - std.f32.exp(0.0 - 3.0 * e)) / 3.0
+    for i in 0..n {
+        let r = ((seed.abs() * 10.0).to_u32() + i * 13) * 7 + 3
+        let g = go.scale(0.4 + 0.7 * rand(r)).add(vec(1.6 * (rand(r + 1) - 0.5), 0.35 + 0.6 * rand(r + 2), 1.6 * (rand(r + 3) - 0.5)))
+        m.puffs.push(SavPuff { p: at.add(g.scale(away)).add(vec(m.wind[0] * e * 0.35, 0.10 * e, m.wind[1] * e * 0.35)), r: size * (0.35 + 1.1 * std.f32.sqrt(e) * (0.7 + 0.6 * rand(r + 4))), much: much * smooth(0.0, 0.06, e) * std.f32.exp(0.0 - e * 2.4), seed: rand(r + 5) * 9.0, pale: 0.5 })
+    }
+}

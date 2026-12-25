@@ -67,6 +67,10 @@ pub struct Folk {
     detail: u32 = 0
     /// Hands (and whatever else of the body is bare) against the face, by colour: where the two are seen side by side they can be matched.
     bare: [f32; 3] = [1.0, 1.0, 1.0]
+    /// Weight has them; see eng_body.blood.
+    fall: Fallen = Fallen {}
+    /// Plays a recorded part; see `Acted` in bout.blood.
+    part: Acted = Acted {}
 }
 
 /// Where a person has got to: bones in the world, the face against the chest, the head's own space and the two grips.
@@ -111,6 +115,15 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         if h.elbow.length() > 0.0 { z.elbow[i] = z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) }
     }
     let p = stance_set(d, z, run_euler(f.act.pitch, f.act.yaw, f.act.roll))
+    if f.part.on {
+        let g = f.part.clone()
+        g.t = g.t - ago
+        let r = part_posed(d, q.leaps, g, f.at.x_axis.truncate().length())
+        p.bones = r.bones.clone()
+        p.yaw = r.yaw
+        p.pitch = r.pitch
+        p.roll = r.roll
+    }
     let bones: Vec<math.Mat4> = []
     for b in p.bones { bones.push(f.at.mul(b)) }
     let a = f.act.clone()
@@ -118,6 +131,15 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     a.yaw = p.yaw
     a.pitch = p.pitch
     a.roll = p.roll
+    if f.fall.on && f.fall.t - ago > 0.0 {
+        let g = f.fall.clone()
+        g.t = g.t - ago
+        man_bones(d, q.falls, g, f.at.x_axis.truncate().length(), z.grip, mut bones)
+        let rel = sav_turned(bones[RUN_CHEST]).transpose().mul(sav_turned(bones[7]))
+        a.pitch = 0.0 - std.f32.asin(std.f32.clamp(rel.z_axis.y, -1.0, 1.0))
+        a.yaw = std.f32.atan2(rel.z_axis.x, rel.z_axis.z)
+        a.roll = std.f32.atan2(rel.x_axis.y, rel.y_axis.y)
+    }
     let neck = bones[RUN_CHEST].mul(math.Mat4.from_translation(get3(d, RUN_JOINTS + 75))).mul(math.Mat4.from_scale(math.Vec3.splat(0.1 * look_of(f.who).size)))
     let palm = [neck, neck]
     let bend: [f32; 4] = [0.0, 0.0, 0.0, 0.0]

@@ -1,0 +1,146 @@
+namespace wood
+
+// Nets and ropes: knots with a little weight, joined by cords that can be pulled tight but never pushed. They hang, swing, catch whatever flies
+// into them and are dragged along by it, and what they catch feels them: one reckoning for both, inside the step of eng_fall.blood.
+//
+//   let n = netting(mut w, 0.004, 0.0045)                      // kilograms a knot, metres thick
+//   let a = net_knot(mut w, n, vec(0.0, 2.0, 0.0), true)   // true: tied fast
+//   net_cord(mut w, n, a, b, 1.05)                         // five per cent slack
+//
+// After the bodies and the dents, `fall_run` keeps the knots like bodies that do not turn: `fall_at` finds them.
+
+struct Cord { a: u64, b: u64, long: f32 }
+pub struct Netting { knot: f32, thick: f32, x: Vec<math.Vec3>, x0: Vec<math.Vec3>, v: Vec<math.Vec3>, light: Vec<f32>, cords: Vec<Cord>, cells: Vec<[u64; 4]> }
+
+pub fn netting(mut w: Weights, knot: f32, thick: f32) -> u64 { w.nets.push(Netting { knot, thick, x: [], x0: [], v: [], light: [], cords: [], cells: [] }); w.nets.len() - 1 }
+pub fn net_knot(mut w: Weights, n: u64, at: math.Vec3, fast: bool) -> u64 {
+    w.nets[n].x.push(at)
+    w.nets[n].x0.push(at)
+    w.nets[n].v.push(vec(0.0, 0.0, 0.0))
+    w.nets[n].light.push(if fast { 0.0 } else { 1.0 / w.nets[n].knot })
+    w.nets[n].x.len() - 1
+}
+pub fn net_cord(mut w: Weights, n: u64, a: u64, b: u64, slack: f32) { let long = w.nets[n].x[a].distance(w.nets[n].x[b]) * slack; w.nets[n].cords.push(Cord { a, b, long }) }
+
+/// Four knots with netting between them, too fine to reckon cord by cord: nothing gets through there. `a` to `b` and `c` to `d` are opposite sides.
+pub fn net_cell(mut w: Weights, n: u64, a: u64, b: u64, c: u64, d: u64) { w.nets[n].cells.push([a, b, c, d]) }
+
+/// Where the knots would go by themselves.
+fn net_moves(mut w: Weights, n: u64, h: f32) {
+    for i in 0..w.nets[n].x.len() {
+        let x = w.nets[n].x[i]
+        w.nets[n].x0[i] = x
+        if w.nets[n].light[i] <= 0.0 { continue }
+        // Air takes hold of thin cord at once.
+        let v = w.nets[n].v[i].scale(1.0 - 1.1 * h).add(vec(0.0, 0.0 - w.down * h, 0.0))
+        w.nets[n].x[i] = x.add(v.scale(h))
+    }
+}
+/// Cords pull, and what is in the way is held off by them: `balls` are the bodies near enough to matter.
+fn net_holds(mut w: Weights, n: u64, balls: Vec<[f32; 2]>) {
+    for k in 0..w.nets[n].cords.len() {
+        let a = w.nets[n].cords[k].a
+        let b = w.nets[n].cords[k].b
+        let long = w.nets[n].cords[k].long
+        let la = w.nets[n].light[a]
+        let lb = w.nets[n].light[b]
+        let pa = w.nets[n].x[a]
+        let pb = w.nets[n].x[b]
+        let d = pb.sub(pa)
+        let l = d.length()
+        if l > long && la + lb > 0.0 {
+            // Cord gives a little when it is pulled hard.
+            let p = d.scale((l - long) / l / (la + lb) * 0.92)
+            pa = pa.add(p.scale(la))
+            pb = pb.sub(p.scale(lb))
+            w.nets[n].x[a] = pa
+            w.nets[n].x[b] = pb
+        }
+        for q in balls {
+            let i = q[0].to_u64()
+            let o = w.bodies[i].x
+            let s = pb.sub(pa)
+            let u = std.f32.clamp(o.sub(pa).dot(s) / std.f32.max(s.dot(s), 0.0000001), 0.0, 1.0)
+            let off = o.sub(pa.add(s.scale(u)))
+            let far = off.length()
+            let r = q[1] + w.nets[n].thick
+            if far >= r || far < 0.00001 { continue }
+            let c = 1.0 - u
+            let give = w.bodies[i].light + c * c * la + u * u * lb
+            if give <= 0.0 { continue }
+            let p = off.scale((r - far) / far / give)
+            w.bodies[i].x = o.add(p.scale(w.bodies[i].light))
+            pa = pa.sub(p.scale(c * la))
+            pb = pb.sub(p.scale(u * lb))
+            w.nets[n].x[a] = pa
+            w.nets[n].x[b] = pb
+        }
+    }
+}
+/// The same for the netting between: the nearest place of each cell to the ball, and its four knots share what it takes to hold it off.
+fn net_cells(mut w: Weights, n: u64, balls: Vec<[f32; 2]>) {
+    for q in balls { for k in 0..w.nets[n].cells.len() {
+        let c = w.nets[n].cells[k]
+        let i = q[0].to_u64()
+        let o = w.bodies[i].x
+        let a = w.nets[n].x[c[0]]
+        if a.distance(o) > 0.62 { continue }
+        let b = w.nets[n].x[c[1]]
+        let d = w.nets[n].x[c[2]]
+        let e = w.nets[n].x[c[3]]
+        let u: f32 = 0.5
+        let v: f32 = 0.5
+        let p = o
+        for _ in 0..3u32 {
+            p = a.lerp(b, u).lerp(d.lerp(e, u), v)
+            let pu = b.sub(a).lerp(e.sub(d), v)
+            let pv = d.sub(a).lerp(e.sub(b), u)
+            let r = o.sub(p)
+            let uu = pu.dot(pu) + 0.000001
+            let vv = pv.dot(pv) + 0.000001
+            let uv = pu.dot(pv)
+            let det = std.f32.max(uu * vv - uv * uv, 0.0000000001)
+            u = std.f32.clamp(u + (r.dot(pu) * vv - r.dot(pv) * uv) / det, 0.0, 1.0)
+            v = std.f32.clamp(v + (r.dot(pv) * uu - r.dot(pu) * uv) / det, 0.0, 1.0)
+        }
+        p = a.lerp(b, u).lerp(d.lerp(e, u), v)
+        let off = o.sub(p)
+        let far = off.length()
+        let r = q[1] + w.nets[n].thick
+        if far >= r || far < 0.00001 { continue }
+        let part: [f32; 4] = [(1.0 - u) * (1.0 - v), u * (1.0 - v), (1.0 - u) * v, u * v]
+        let give = w.bodies[i].light
+        for j in 0..4u64 { give += part[j] * part[j] * w.nets[n].light[c[j]] }
+        let s = off.scale((r - far) / far / give)
+        w.bodies[i].x = o.add(s.scale(w.bodies[i].light))
+        for j in 0..4u64 { w.nets[n].x[c[j]] = w.nets[n].x[c[j]].sub(s.scale(part[j] * w.nets[n].light[c[j]])) }
+    } }
+}
+/// What came of it. On the ground they lie still.
+fn net_ends(mut w: Weights, n: u64, h: f32) {
+    for i in 0..w.nets[n].x.len() {
+        if w.nets[n].light[i] <= 0.0 { continue }
+        let x = w.nets[n].x[i]
+        let x0 = w.nets[n].x0[i]
+        if x.y < w.nets[n].thick { x = vec(mix(x.x, x0.x, 0.6), w.nets[n].thick, mix(x.z, x0.z, 0.6)); w.nets[n].x[i] = x }
+        w.nets[n].v[i] = x.sub(x0).scale(1.0 / h)
+    }
+    // Rubbing at the knots: neighbours take on each other's speed.
+    for k in 0..w.nets[n].cords.len() {
+        let a = w.nets[n].cords[k].a
+        let b = w.nets[n].cords[k].b
+        let d = w.nets[n].v[b].sub(w.nets[n].v[a]).scale(std.f32.min(9.0 * h, 0.25))
+        if w.nets[n].light[a] > 0.0 { w.nets[n].v[a] = w.nets[n].v[a].add(d) }
+        if w.nets[n].light[b] > 0.0 { w.nets[n].v[b] = w.nets[n].v[b].sub(d) }
+    }
+}
+/// The loose round things that are near a net, with how big they are.
+fn net_near(w: Weights, n: u64) -> Vec<[f32; 2]> {
+    let v: Vec<[f32; 2]> = []
+    for i in 0..w.bodies.len() {
+        let b = w.bodies[i]
+        if b.light <= 0.0 || b.count != 1 || b.wide > 0.5 { continue }
+        for k in 0..w.nets[n].x.len() { if w.nets[n].x[k].distance(b.x) < 0.6 { v.push([i.to_f32(), b.wide]); break } }
+    }
+    v
+}

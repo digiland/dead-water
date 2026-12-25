@@ -1,0 +1,189 @@
+namespace wood
+
+// Cars that have weight: springs, tyres that grip as much as the road lets them, and bodywork that gives way. What a crash presses in stays pressed in:
+// every car carries a handful of dents, which the falls keep beside the places of things, and which bend the car as it is drawn.
+
+/// Dents that one car can carry.
+pub const DENTS: u64 = 10
+/// Where metal was pressed in (in the car's own space), which way and how far, and how wide around.
+pub struct Dent { at: math.Vec3, push: math.Vec3, r: f32 }
+/// What a body rolls on: four hubs in its own space (left and right in front, then behind), and what its driver does.
+pub struct Cart { body: u64, hubs: [math.Vec3; 4], r: f32, stiff: f32, calm: f32, steer: f32 = 0.0, brake: f32 = 0.0, drive: f32 = 0.0, grip: f32 = 0.7, share: f32 }
+
+/// How far a point of a car has been pressed out of its place. The drawing does the same sum.
+fn dent_push(w: Weights, i: u64, p: math.Vec3) -> math.Vec3 {
+    let all = vec(0.0, 0.0, 0.0)
+    let much: f32 = 0.0
+    for k in w.bodies[i].dent..w.bodies[i].dent + DENTS {
+        let d = w.dents[k]
+        if d.r <= 0.0 { continue }
+        let u = 1.0 - p.sub(d.at).dot(p.sub(d.at)) / (d.r * d.r)
+        if u <= 0.0 { continue }
+        all = all.add(d.push.scale(u * u))
+        much += u * u
+    }
+    all.scale(1.0 / std.f32.max(much, 1.0))
+}
+/// Presses a car in at `p`, along `n`, by `much` more.
+fn dent_add(mut w: Weights, i: u64, p: math.Vec3, n: math.Vec3, much: f32) {
+    let from = w.bodies[i].dent
+    let best: u64 = 999999
+    let near: f32 = 0.46
+    let free: u64 = 999999
+    let any: u64 = from
+    let far: f32 = 99.0
+    for k in from..from + DENTS {
+        let d = w.dents[k]
+        if d.r <= 0.0 { if free == 999999 { free = k }; continue }
+        let l = d.at.distance(p)
+        if l < near && d.push.normalize_or_zero().dot(n) > 0.4 { near = l; best = k }
+        if l < far { far = l; any = k }
+    }
+    if best == 999999 && free != 999999 { w.dents[free] = Dent { at: p, push: n.scale(much), r: 0.42 }; return }
+    let k = if best == 999999 { any } else { best }
+    let push = w.dents[k].push.add(n.scale(much * 0.4))
+    let l = push.length()
+    if l > 0.75 { push = push.scale(0.75 / l) }
+    w.dents[k].push = push
+    w.dents[k].r = 0.42 + 0.75 * std.f32.min(l, 0.75)
+}
+/// Points of the one car that are in the other, both as bent as they are by now.
+fn metal_meet(mut w: Weights, i: u64, j: u64) {
+    let a = w.bodies[i]
+    let b = w.bodies[j]
+    let back = rot_back(b.q)
+    for k in a.first..a.first + a.count { for c in 0..w.parts[k].touch.len() {
+        let own = w.parts[k].at.add(w.parts[k].touch[c])
+        let pa = own.add(dent_push(w, i, own))
+        let p = body_at(a, pa)
+        if p.distance(b.x) > b.wide { continue }
+        let q = rot_vec(back, p.sub(b.x))
+        // Where that is on the other car before it was bent.
+        let rest = q
+        for _ in 0..2u32 { rest = q.sub(dent_push(w, j, rest)) }
+        for l in b.first..b.first + b.count {
+            let at = rest.sub(w.parts[l].at)
+            let far = thing_far(w.parts[l].thing, at)
+            if far >= 0.0 { continue }
+            let own_n = thing_out(w.parts[l].thing, at).normalize_or_zero()
+            // Cars push each other sideways, hardly ever up.
+            own_n = vec(own_n.x, own_n.y * 0.15, own_n.z).normalize_or_zero()
+            if own_n.length() < 0.5 { continue }
+            let n = rot_vec(b.q, own_n)
+            let q2 = p.add(n.scale(0.0 - far))
+            let fast = body_speed(a, p.sub(a.x)).sub(body_speed(b, q2.sub(b.x))).dot(n)
+            let deep = std.f32.max(dent_push(w, i, own).length(), dent_push(w, j, rest).length())
+            let bears = std.f32.min(a.soft, b.soft) * (1.0 + 2.5 * (deep / 0.55) * (deep / 0.55))
+            w.touches.push(Press { a: i, b: j, ra: pa, rb: rot_vec(back, q2.sub(b.x)), n, was: fast, press: 0.0, soft: bears, pa: own, pb: rest })
+        }
+    } }
+}
+/// What is still in one another after the push has given its most, bends.
+fn metal_gives(mut w: Weights) {
+    for k in 0..w.touches.len() {
+        let c = w.touches[k]
+        if c.soft <= 0.0 { continue }
+        let a = w.bodies[c.a]
+        let b = w.bodies[c.b]
+        let deep = body_at(b, c.rb).sub(body_at(a, c.ra)).dot(c.n)
+        if deep < 0.001 { continue }
+        let share = b.soft / (a.soft + b.soft)
+        dent_add(mut w, c.a, c.pa, rot_vec(rot_back(a.q), c.n), deep * share)
+        dent_add(mut w, c.b, c.pb, rot_vec(rot_back(b.q), c.n.neg()), deep * (1.0 - share))
+    }
+}
+/// Springs and tyres, for one small step. The road is level, at height 0.
+fn cart_rolls(mut w: Weights, k: u64, h: f32) {
+    let c = w.carts[k]
+    for i in 0..4u64 {
+        let b = w.bodies[c.body]
+        let up = rot_vec(b.q, vec(0.0, 1.0, 0.0))
+        if up.y < 0.3 { continue }
+        let hub = rot_vec(b.q, c.hubs[i])
+        let high = b.x.y + hub.y
+        let in_ = (c.r - high) / up.y
+        if in_ <= 0.0 { continue }
+        let patch = hub.sub(vec(0.0, high, 0.0))
+        let v = body_speed(b, patch)
+        let load = std.f32.max(c.stiff * in_ + (if in_ > 0.16 { 260000.0 * (in_ - 0.16) } else { 0.0 }) - c.calm * v.y, 0.0)
+        body_kick(mut w, c.body, patch, vec(0.0, load * h, 0.0))
+        let a = if i < 2 { c.steer } else { 0.0 }
+        let ahead = rot_vec(b.q, vec(std.f32.sin(a), 0.0, std.f32.cos(a)))
+        ahead = vec(ahead.x, 0.0, ahead.z).normalize_or_zero()
+        let side = vec(ahead.z, 0.0, 0.0 - ahead.x)
+        let v2 = body_speed(w.bodies[c.body], patch)
+        // The rubber holds until it slides: sideways always, along only when the wheel is held.
+        let soak = c.share * 14.0
+        let fs = 0.0 - v2.dot(side) * soak * 4.0
+        let fa = (0.0 - v2.dot(ahead)) * soak * 4.0 * c.brake - v2.dot(ahead) * c.share * 0.05 + c.drive * 0.25
+        let f = std.f32.sqrt(fs * fs + fa * fa)
+        let most = c.grip * load
+        let less = if f > most { most / std.f32.max(f, 0.001) } else { 1.0 }
+        body_kick(mut w, c.body, patch, side.scale(fs * less * h).add(ahead.scale(fa * less * h)))
+    }
+}
+
+/// Points round a box of metal, close enough together that nothing slips in between.
+fn metal(size: math.Vec3, at: math.Vec3, rows: u32) -> Lump {
+    let l = lump(thing_box(size), at, rot_none())
+    l.touch = []
+    for r in 0..rows {
+        let y = size.y * (-0.75 + 1.5 * r.to_f32() / std.f32.max(rows.to_f32() - 1.0, 1.0))
+        let nx = (size.x / 0.14).to_u32()
+        let nz = (size.z / 0.16).to_u32()
+        for i in 0..nx + 1 { let x = size.x * (2.0 * i.to_f32() / nx.to_f32() - 1.0); for z in [-1.0f32, 1.0] { l.touch.push(vec(x, y, z * size.z)) } }
+        for i in 1..nz { let z = size.z * (2.0 * i.to_f32() / nz.to_f32() - 1.0); for x in [-1.0f32, 1.0] { l.touch.push(vec(x * size.x, y, z)) } }
+    }
+    l
+}
+/// How high a car balances above the road.
+pub const CAR_MID: f32 = 0.54
+/// Puts a car on the road with its middle at `x`, `z`, its nose toward `yaw`, going `fast` that way.
+pub fn car_weigh(mut w: Weights, kind: u64, x: f32, z: f32, yaw: f32, fast: f32, mass: f32) -> u64 {
+    let b = city_body(kind)
+    let half = (b.nose - b.tail) * 0.5
+    let mid = (b.nose + b.tail) * 0.5
+    let low = metal(vec(b.wide - 0.02, (b.cowl - b.sill) * 0.5, half - 0.02), vec(0.0, (b.cowl + b.sill) * 0.5 - CAR_MID, mid), 4)
+    let z0 = b.back_z - 0.10
+    let z1 = b.brow_z + 0.30
+    let top = metal(vec(b.narrow + 0.08, (b.roof - b.cowl) * 0.5, (z1 - z0) * 0.5), vec(0.0, (b.roof + b.cowl) * 0.5 - CAR_MID, (z1 + z0) * 0.5), 2)
+    let i = weigh(mut w, [low, top], mass, vec(b.wide * 0.9, 0.48, half * 0.92), vec(x, CAR_MID, z), rot_about(vec(0.0, yaw, 0.0)))
+    w.bodies[i].v = vec(std.f32.sin(yaw) * fast, 0.0, std.f32.cos(yaw) * fast)
+    w.bodies[i].soft = 17000.0
+    w.bodies[i].dent = w.dents.len()
+    w.bodies[i].rub = 0.45
+    w.bodies[i].bounce = 0.08
+    w.bodies[i].drag = 0.0
+    for _ in 0..DENTS { w.dents.push(Dent { at: vec(0.0, 0.0, 0.0), push: vec(0.0, 0.0, 0.0), r: 0.0 }) }
+    let stiff: f32 = 32000.0 * mass / 1300.0
+    let sag = mass * 9.81 / (4.0 * stiff)
+    let y = b.wheel - CAR_MID - sag
+    let wide = b.wide - 0.14
+    w.carts.push(Cart { body: i, hubs: [vec(wide, y, b.front), vec(0.0 - wide, y, b.front), vec(wide, y, b.rear), vec(0.0 - wide, y, b.rear)], r: b.wheel, stiff, calm: 2600.0 * mass / 1300.0, share: mass * 0.25 })
+    i
+}
+
+/// A dent as the falls keep it: where, how far and how wide, `t` seconds in. `first` is the first of the fall's dents among its bodies.
+pub fn fall_dents(falls: [f32], which: u64, first: u64, t: f32) -> [f32; 80] {
+    let o: [f32; 80] = [0.0; 80]
+    let h = 1 + which * FALL_HEAD
+    if falls.len() < h + FALL_HEAD || which >= falls[0].to_u64() { return o }
+    let bodies = falls[h + 1].to_u64()
+    let many = falls[h + 2]
+    if first + DENTS > bodies { return o }
+    let u = std.f32.clamp(t * falls[h + 3], 0.0, many - 1.001)
+    let i = u.to_u64()
+    let k = u - i.to_f32()
+    for d in 0..DENTS {
+        let a = falls[h].to_u64() + (i * bodies + first + d) * 7
+        let b = a + bodies * 7
+        // A dent that is not there yet grows from where it will be.
+        let from = if falls[a + 6] > 0.0 { a } else { b }
+        o[d * 8] = falls[from]
+        o[d * 8 + 1] = falls[from + 1] + CAR_MID
+        o[d * 8 + 2] = falls[from + 2]
+        o[d * 8 + 3] = mix(falls[from + 6], falls[b + 6], k)
+        for x in 0..3u64 { o[d * 8 + 4 + x] = mix(falls[a + 3 + x], falls[b + 3 + x], k) }
+    }
+    o
+}

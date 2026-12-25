@@ -384,6 +384,7 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
     s.snapped = shot >= 315 && shot <= 317
     match shot {
         330 => city_turn(mut s, t),
+        390 => city_crash(mut s, t),
         300 | 320 => city_above(mut s, shot, t),
         301 | 303 | 304 | 308 | 314 | 319 => city_inside(mut s, shot, t),
         302 | 305 => city_waiting(mut s, shot, t),
@@ -391,6 +392,81 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
         _ => city_chase(mut s, shot, t),
     }
     s
+}
+
+/// To try weight: a crossing, late, in the rain. One of them had red.
+const CRASH_X: f32 = 0.0
+const CRASH_Z: f32 = 112.4
+fn city_crash(mut s: CityScene, t: f32) {
+    let k = smooth(0.6, 2.6, t)
+    city_look(mut s, vec(-7.3, 0.90, CRASH_Z + 8.6), vec(mix(-2.6, -0.6, k), mix(0.85, 0.62, k), CRASH_Z + mix(-0.6, 2.6, k)), 40.0)
+    s.focus = s.eye.distance(vec(mix(-1.75, -1.2, k), 0.7, CRASH_Z + mix(0.0, 1.5, k)))
+    s.lens = 0.006
+    s.rain = 4200.0
+    s.key_at = vec(0.0, 0.6, CRASH_Z + 4.0)
+    s.key_wide = 15.0
+    s.parked = 60.0
+    s.clear = [90.0, 150.0]
+    s.empty = 9.0
+    s.wet = 0.8
+    let u = t - CRASH_AT
+    city_shake(mut s, 0.5 + (if u > 0.0 { 3.5 * std.f32.exp(0.0 - u * 5.0) } else { 0.0 }), 3.0)
+    city_avenue(mut s, -40.0, 330.0, 1, true)
+}
+/// The two of them and what came off, from the falls.
+fn city_wrecks(falls: [f32], mut s: CityScene, t: f32) {
+    let place = math.Mat4.from_translation(vec(CRASH_X, 0.0, CRASH_Z))
+    let u = t - CRASH_AT
+    for i in 0..2u64 {
+        let m = place.mul(fall_at(falls, FALL_CRASH, CRASH_CARS + i, t)).mul(math.Mat4.from_translation(vec(0.0, 0.0 - CAR_MID, 0.0)))
+        let way = m.z_axis.truncate()
+        let a = m.w_axis.truncate()
+        let from = place.mul(fall_at(falls, FALL_CRASH, CRASH_CARS + i, 0.0)).w_axis.truncate()
+        let pose = CityPose { x: a.x, z: a.z, yaw: std.f32.atan2(way.x, way.z), spin: a.distance(vec(from.x, 0.0, from.z)) / 0.33, speed: 0.0 }
+        // The lamps of the one that ran into the other flicker and are gone.
+        let head = if i == 0 || u < 0.03 { 1.0 } else if u < 0.35 && rand((u * 40.0).to_u32() + 5) > 0.55 { 0.7 } else { 0.0 }
+        let c = CityCar { kind: CRASH_KINDS[i], who: 60 + i.to_u32(), paint: if i == 0 { vec(0.36, 0.38, 0.40) } else { vec(0.035, 0.075, 0.16) }, plate: 26.0, pose, head, side: if i == 1 && u > 0.03 { head } else { 1.0 }, tail: if (i == 1 && u > -0.28) || (i == 0 && u > 0.3) { 2.0 } else { 1.0 }, slim: false, free: true, frame: m, dents: fall_dents(falls, FALL_CRASH, CRASH_DENTS + i * DENTS, t) }
+        city_car_lamps(c, mut s)
+        s.cars.push(c)
+    }
+    if u <= 0.0 { return }
+    for i in 0..CRASH_MANY {
+        let m = place.mul(fall_at(falls, FALL_CRASH, CRASH_BITS + i.to_u64(), t))
+        if m.w_axis.y < -0.5 { continue }
+        let d = crash_bit(i)
+        city_add(mut s, CITY_M_BOX, m.mul(math.Mat4.from_scale(d.scale(2.0))), if i < 6 { 0.0 } else { 6.0 }, if i < 6 { city_ink(0.03, 0.05, 0.10) } else { city_ink(0.45, 0.50, 0.52) }, 0.0)
+    }
+    // Sparks, and steam from what was a radiator.
+    let hit = place.mul(fall_at(falls, FALL_CRASH, CRASH_CARS + 1, CRASH_AT + 0.05)).transform_point3(vec(0.0, 0.0, 2.2))
+    for i in 0..70u32 {
+        let e = u - 0.03 - 0.05 * rand(i + 400)
+        let life = 0.15 + 0.5 * rand(i + 401)
+        if e < 0.0 || e > life { continue }
+        let v = vec(3.0 + 9.0 * (rand(i + 402) - 0.4), 0.5 + 4.5 * rand(i + 403), 6.0 + 8.0 * (rand(i + 404) - 0.4))
+        let at = hit.add(vec(0.0, -0.1 + 0.3 * rand(i + 405), 1.4 * (rand(i + 406) - 0.5))).add(v.scale((1.0 - std.f32.exp(0.0 - e * 2.0)) / 2.0)).add(vec(0.0, 0.0 - 4.9 * e * e, 0.0))
+        if at.y < 0.01 { continue }
+        city_bead(mut s, at, v.scale(std.f32.exp(0.0 - e * 2.0)).add(vec(0.0, 0.0 - 9.8 * e, 0.0)).scale(s.open), 0.0035, vec(9.0, 5.0, 1.8), 1.0 - e / life, 2.0)
+    }
+    let nose = s.cars[s.cars.len() - 1].frame.transform_point3(vec(0.0, 0.78, 1.55))
+    for i in 0..40u32 {
+        let born = 0.12 + 0.075 * i.to_f32()
+        let e = u - born
+        if e < 0.0 || e > 1.7 { continue }
+        let r = i * 7 + 900
+        city_puff(mut s, nose.add(vec(0.5 * (rand(r) - 0.5) + 0.25 * e, 0.55 * e + 0.15 * rand(r + 1), 0.8 * (rand(r + 2) - 0.5) + 0.12 * e)), 0.14 + 0.42 * std.f32.sqrt(e), rand(r + 3) * 7.0, vec(0.62, 0.66, 0.72), 0.26 * smooth(0.0, 0.12, e) * (1.0 - smooth(0.5, 1.7, e)), 3.0)
+    }
+    // Water that the sideways tyres push ahead of them.
+    let car = s.cars[s.cars.len() - 2].frame
+    for i in 0..60u32 {
+        let born = 0.02 * i.to_f32()
+        let e = u - 0.05 - born
+        if e < 0.0 || e > 0.7 { continue }
+        let m = place.mul(fall_at(falls, FALL_CRASH, CRASH_CARS, CRASH_AT + 0.05 + born))
+        let r = i * 11 + 1300
+        let at = m.transform_point3(vec(if rand(r) > 0.5 { 0.8 } else { -0.8 }, 0.0, if rand(r + 1) > 0.5 { 1.36 } else { -1.34 }))
+        city_puff(mut s, vec(at.x + 0.8 * e * (rand(r + 2) - 0.3), 0.12 + 0.9 * e - 0.9 * e * e, at.z + 1.6 * e), 0.16 + 0.8 * std.f32.sqrt(e), rand(r + 3) * 7.0, vec(0.62, 0.66, 0.72), 0.30 * (1.0 - born / 1.4) * smooth(0.0, 0.05, e) * std.f32.exp(0.0 - e * 3.4), 3.2)
+    }
+    let _ = car
 }
 
 /// For looking a car over: whole seconds are which car, the rest is how far round we stand.
@@ -1076,7 +1152,7 @@ fn city_ready() needs { Gl } {
     program(CITY_P_HOUSE, CITY_VS, "$CITY_LIGHT$CITY_FS_HOUSE")
     program(CITY_P_ROAD, CITY_VS, "$CITY_LIGHT$CITY_FS_ROAD")
     program(CITY_P_THING, CITY_VS, "$CITY_LIGHT$CITY_FS_THING")
-    program(CITY_P_CAR, CITY_VS, "$CITY_LIGHT$CITY_CARLIB$CITY_FS_CAR")
+    program(CITY_P_CAR, CITY_VS_CAR, "$CITY_LIGHT$CITY_CARLIB$CITY_FS_CAR")
     program(CITY_P_SCREEN, CITY_VS, "$CITY_LIGHT$CITY_CARLIB$CITY_FS_SCREEN")
     program(CITY_P_SKY, VS_FULL, "$CITY_LIGHT$CITY_FS_SKY")
     program(CITY_P_AIR, VS_FULL, "$CITY_LIGHT$CITY_FS_AIR")
@@ -1235,6 +1311,8 @@ fn city_car_set(c: CityCar, part: f32) needs { Gl } {
     set("uBodyV", city_measures(city_body(c.kind)))
     set("uPaint", [c.paint.x, c.paint.y, c.paint.z, 1.0])
     set("uTrim", c.trim)
+    set("uBent", [if c.free { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0])
+    if c.free { set("uDentV", c.dents) }
     set("uLit", [c.head, c.tail, c.blink, c.side])
     set("uPart", [part, if c.kind == CITY_VAN { 0.10 } else if c.slim { 0.12 } else { 0.62 }, c.plate, if c.who == 0 { 1.0 } else { 0.0 }])
 }
@@ -1406,6 +1484,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let quick = city_shutter(x.shot)
     let x = Expose { t: t0 + (x.t - t0) * quick, ..x }
     let s = city_scene(x.shot, x.t, gap(x) * quick)
+    if x.shot == 390 { city_wrecks(q.falls, mut s, x.t) }
     // Cars' own parts, and the plain figures that stand in for people.
     for i in 0..s.cars.len() { if i == 0 && s.inside { continue }; let c = s.cars[i]; city_car_things(c, mut s, !c.slim) }
     if !s.inside { city_drivers(mut s) }

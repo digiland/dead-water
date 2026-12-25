@@ -74,6 +74,10 @@ struct SavPerson {
     detail: u32 = 0
     /// What they are doing, in words.
     doing: str = "standing"
+    /// Weight has them; see eng_body.blood.
+    fall: Fallen = Fallen {}
+    /// Plays a recorded part.
+    part: Acted = Acted {}
     /// Whose face, whose body, which colours, what is on the head; as in folk.blood.
     face: u64 = FATHER
     body: u64 = 0
@@ -152,7 +156,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     let k = p.tall / (eyes + 0.115)
     let at = p.at.mul(math.Mat4.from_scale(math.Vec3.splat(k)))
     let home = at.try_inverse() ?? at
-    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail }
+    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, fall: p.fall.clone(), part: p.part.clone() }
     f.does = p.does
     f.arms = p.arms
     f.arms_in = p.arms_in

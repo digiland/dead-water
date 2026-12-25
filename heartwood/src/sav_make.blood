@@ -217,7 +217,8 @@ const MG_BULB: u64 = 49
 /// An antelope without its neck, and the neck and head, hung at the shoulder so that it can graze.
 const MG_GRAZER: u64 = 50
 const MG_GRAZER_NECK: u64 = 51
-const MG_KINDS: u64 = 52
+const MG_FOOTBALL: u64 = 52
+const MG_KINDS: u64 = 53
 
 fn sav_keep(id: u64, k: SavKit) needs { Gl } { Gl.mesh(SAV_M + id.to_u32(), k.v, k.t) }
 
@@ -747,6 +748,10 @@ fn sav_make_life() needs { Gl } {
     for i in 1..5u32 { let a = i.to_f32() / 4.0 * 1.5708; prof.push((0.76 * std.f32.cos(a), 1.0 + 0.07 * std.f32.sin(a))) }
     sav_lathe(mut k, sav_id(), prof, 14, SM_WEAR, 100.0)
     sav_keep(MG_LIMB, k)
+    // A football, one across from its middle to its skin.
+    k = sav_kit()
+    sav_ball(mut k, sav_id(), SB_ROUND, 26, SM_FOOTBALL, 0.0)
+    sav_keep(MG_FOOTBALL, k)
     k = sav_kit()
     sav_lathe(mut k, sav_id(), prof, 14, SM_SKIN, 0.4)
     sav_keep(MG_LEG, k)

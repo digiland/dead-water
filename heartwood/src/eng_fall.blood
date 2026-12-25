@@ -70,18 +70,23 @@ pub struct Body {
     /// How the air slows it, for one square metre and kilogram; and whether spin bends its flight.
     air: f32 = 0.0
     curl: f32 = 0.0
-    /// Bodies of one team do not touch, unless it is 0.
+    /// Bodies of one team do not touch where they are joined; 0 is nobody's.
     team: u32 = 0
+    /// For so many seconds yet it feels nothing but what stands fast: for bits born in the middle of things.
+    shy: f32 = 0.0
+    /// Sheet metal: how many newtons one of its points bears before it gives way; 0 for what does not bend. Its dents are `DENTS` of the list from `dent` on.
+    soft: f32 = 0.0
+    dent: u64 = 0
 }
 /// Two bodies held together at a point, `pa` and `pb` in their own spaces. How `b` is turned against `a`, as an axis in the frame `axes` of `a`, stays between `lo` and `hi`;
-/// muscles pull it to `aim` with `pull` newton metres a radian and `calm` against quick turning.
-pub struct Joint { a: u64, b: u64, pa: math.Vec3, pb: math.Vec3, axes: math.Vec4, lo: math.Vec3, hi: math.Vec3, aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pull: f32 = 0.0, calm: f32 = 0.0, tear: f32 = 0.0, whole: bool = true }
-struct Press { a: u64, b: u64, ra: math.Vec3, rb: math.Vec3, n: math.Vec3, was: f32, press: f32 }
-pub struct Weights { bodies: Vec<Body>, parts: Vec<Lump>, joints: Vec<Joint>, touches: Vec<Press>, pairs: Vec<[u64; 2]>, down: f32 = 9.81, loose: f32 = 0.35, hits: Vec<Knock> }
+/// `rest` is how `b` is turned against `a` when that counts as none; muscles pull it to `aim` with `pull` newton metres a radian and `calm` against quick turning.
+pub struct Joint { a: u64, b: u64, pa: math.Vec3, pb: math.Vec3, axes: math.Vec4, lo: math.Vec3, hi: math.Vec3, aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pull: f32 = 0.0, calm: f32 = 0.0, tear: f32 = 0.0, whole: bool = true, rest: math.Vec4 = math.Vec4.new(0.0, 0.0, 0.0, 1.0) }
+struct Press { a: u64, b: u64, ra: math.Vec3, rb: math.Vec3, n: math.Vec3, was: f32, press: f32, soft: f32 = 0.0, pa: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pb: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+pub struct Weights { bodies: Vec<Body>, parts: Vec<Lump>, joints: Vec<Joint>, touches: Vec<Press>, pairs: Vec<[u64; 2]>, down: f32 = 9.81, loose: f32 = 0.35, hits: Vec<Knock>, dents: Vec<Dent>, carts: Vec<Cart>, nets: Vec<Netting> }
 /// Something struck something hard enough to matter: for sounds, dents and dust.
 pub struct Knock { t: f32, a: u64, b: u64, at: math.Vec3, n: math.Vec3, speed: f32 }
 
-pub fn weights() -> Weights { Weights { bodies: [], parts: [], joints: [], touches: [], pairs: [], hits: [] } }
+pub fn weights() -> Weights { Weights { bodies: [], parts: [], joints: [], touches: [], pairs: [], hits: [], dents: [], carts: [], nets: [] } }
 
 pub fn lump(thing: Thing, at: math.Vec3, turn: math.Vec4) -> Lump {
     let s = thing.size
@@ -159,6 +164,7 @@ fn thing_tip(s: Thing, n: math.Vec3) -> math.Vec3 {
 fn bodies_meet(mut w: Weights, i: u64, j: u64) {
     let a = w.bodies[i]
     let b = w.bodies[j]
+    if a.soft > 0.0 && b.soft > 0.0 { metal_meet(mut w, i, j); metal_meet(mut w, j, i); return }
     for k in a.first..a.first + a.count { for l in b.first..b.first + b.count {
         let ka = body_at(a, w.parts[k].at)
         let kb = body_at(b, w.parts[l].at)
@@ -250,13 +256,19 @@ fn weights_near(mut w: Weights, dt: f32) {
         let a = w.bodies[i]
         let b = w.bodies[j]
         if a.light <= 0.0 && b.light <= 0.0 { continue }
-        if a.team != 0 && a.team == b.team { continue }
+        if (a.shy > 0.0 || b.shy > 0.0) && a.light > 0.0 && b.light > 0.0 { continue }
+        if a.team != 0 && a.team == b.team && joined(w, i, j) { continue }
         if a.x.distance(b.x) < a.wide + b.wide + (a.v.length() + b.v.length() + 0.5) * dt { out.push([i, j]) }
     } }
     w.pairs = out
 }
+fn joined(w: Weights, i: u64, j: u64) -> bool {
+    for c in w.joints { if (c.a == i && c.b == j) || (c.a == j && c.b == i) { return true } }
+    false
+}
 /// One step of `h` seconds.
 fn weights_step(mut w: Weights, h: f32, t: f32) {
+    for k in 0..w.carts.len() { cart_rolls(mut w, k, h) }
     let n = w.bodies.len()
     for i in 0..n {
         let b = w.bodies[i]
@@ -270,12 +282,17 @@ fn weights_step(mut w: Weights, h: f32, t: f32) {
         w.bodies[i].x = b.x.add(v.scale(h))
         body_turn(mut w, i, b.w.scale(h))
     }
+    let caught: Vec<Vec<[f32; 2]>> = []
+    for k in 0..w.nets.len() { net_moves(mut w, k, h); caught.push(net_near(w, k)) }
     w.touches = []
     for k in 0..w.pairs.len() { let p = w.pairs[k]; if w.bodies[p[0]].x.distance(w.bodies[p[1]].x) < w.bodies[p[0]].wide + w.bodies[p[1]].wide { bodies_meet(mut w, p[0], p[1]) } }
     for round in 0..2u32 {
         for k in 0..w.joints.len() { joint_hold(mut w, k, h, round == 0) }
+        for k in 0..w.nets.len() { net_holds(mut w, k, caught[k]); net_cells(mut w, k, caught[k]) }
         for k in 0..w.touches.len() { touch_hold(mut w, k, h) }
     }
+    for k in 0..w.nets.len() { net_ends(mut w, k, h) }
+    metal_gives(mut w)
     // Speeds are what the places say.
     for i in 0..n {
         let b = w.bodies[i]
@@ -301,6 +318,8 @@ fn touch_hold(mut w: Weights, k: u64, h: f32) {
     // What it came in by in this step goes back at once; what was deep before comes out slowly, at a hand's breadth a second or so, and gives no push.
     let old = std.f32.max(b.x0.add(rot_vec(b.q0, c.rb)).sub(a.x0.add(rot_vec(a.q0, c.ra))).dot(c.n), 0.0)
     let p = std.f32.min(std.f32.max(deep - old, 0.0) + std.f32.min(old, w.loose * h), deep) / give
+    // Metal pushes back no harder than it can bear.
+    if c.soft > 0.0 { p = std.f32.min(deep / give, std.f32.max(c.soft * h * h - c.press, 0.0)) }
     w.touches[k].press = c.press + p
     body_push(mut w, c.a, ra, c.n.scale(p))
     body_push(mut w, c.b, rb, c.n.scale(0.0 - p))
@@ -347,12 +366,14 @@ fn touch_rub(mut w: Weights, k: u64, h: f32, t: f32) {
     let spring = std.f32.sqrt(a.bounce * b.bounce)
     let hard = 0.0 - c.was
     let want = if hard > 0.35 { spring * hard } else { std.f32.max(c.was, 0.0) }
+    // Metal that is still giving way does not stop anybody yet.
+    if c.soft > 0.0 { if hard > 0.9 { knock(mut w, Knock { t, a: c.a, b: c.b, at: a.x.add(ra), n: c.n, speed: hard }) }; if out < want { return } }
     // Being pushed out of something is no speed of its own.
     let kick = (want - out) / std.f32.max(body_give(a, ra, c.n) + body_give(b, rb, c.n), 0.0000001)
     body_kick(mut w, c.a, ra, c.n.scale(kick))
     body_kick(mut w, c.b, rb, c.n.scale(0.0 - kick))
     for i in [c.a, c.b] { if w.bodies[i].light > 0.0 { w.bodies[i].w = w.bodies[i].w.scale(1.0 - std.f32.min(w.bodies[i].drag * 6.0 * h, 0.5)) } }
-    if hard > 0.9 { w.hits.push(Knock { t, a: c.a, b: c.b, at: a.x.add(ra), n: c.n, speed: hard }) }
+    if hard > 0.9 { knock(mut w, Knock { t, a: c.a, b: c.b, at: a.x.add(ra), n: c.n, speed: hard }) }
 }
 /// Turns two bodies against each other about `by` (radians, in the world), each as far as its weight lets it; `soft` is how much the joint itself gives.
 fn joint_turn(mut w: Weights, a: u64, b: u64, by: math.Vec3, soft: f32) {
@@ -372,10 +393,10 @@ fn joint_hold(mut w: Weights, k: u64, h: f32, pulls: bool) {
     let b = w.bodies[c.b]
     // Which way b is turned against a.
     let axes = rot_mul(a.q, c.axes)
-    let r = rot_axis(rot_mul(rot_mul(rot_back(axes), b.q), rot_mul(rot_back(rot_none()), c.axes)))
+    let r = rot_axis(rot_mul(rot_mul(rot_back(axes), b.q), rot_mul(rot_back(c.rest), c.axes)))
     let inside = vec(std.f32.clamp(r.x, c.lo.x, c.hi.x), std.f32.clamp(r.y, c.lo.y, c.hi.y), std.f32.clamp(r.z, c.lo.z, c.hi.z))
     joint_turn(mut w, c.a, c.b, rot_vec(axes, r.sub(inside)).scale(0.6), 0.0)
-    if pulls && c.pull > 0.0 { joint_turn(mut w, c.a, c.b, rot_vec(axes, inside.sub(c.aim)), 1.0 / (c.pull * h * h)) }
+    if pulls && c.pull > 0.0 { joint_turn(mut w, c.a, c.b, rot_vec(axes, rot_axis(rot_mul(rot_about(inside), rot_back(rot_about(c.aim))))), 1.0 / (c.pull * h * h)) }
     let a2 = w.bodies[c.a]
     let b2 = w.bodies[c.b]
     let ra = rot_vec(a2.q, c.pa)
@@ -402,8 +423,15 @@ fn joint_calm(mut w: Weights, k: u64, h: f32) {
     if w.bodies[c.a].light > 0.0 { w.bodies[c.a].w = w.bodies[c.a].w.add(ga.scale(much)) }
     if w.bodies[c.b].light > 0.0 { w.bodies[c.b].w = w.bodies[c.b].w.sub(gb.scale(much)) }
 }
+/// Two things that keep striking each other are heard once in a while, not every step.
+fn knock(mut w: Weights, k: Knock) {
+    let n = w.hits.len()
+    for i in 0..(if n < 24 { n } else { 24 }) { let o = w.hits[n - 1 - i]; if o.a == k.a && o.b == k.b && k.t - o.t < 0.08 { return } }
+    w.hits.push(k.clone())
+}
 /// Goes on for `dt` seconds in `steps` steps.
 pub fn weights_go(mut w: Weights, dt: f32, steps: u32, t: f32) {
+    for i in 0..w.bodies.len() { if w.bodies[i].shy > 0.0 { w.bodies[i].shy -= dt } }
     weights_near(mut w, dt)
     let h = dt / steps.to_f32()
     for i in 0..steps { weights_step(mut w, h, t + h * i.to_f32()) }

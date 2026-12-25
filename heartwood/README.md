@@ -15,7 +15,7 @@ people come from motion capture (below).
   in `data/LICENSE.ICT-FaceKit.txt`). It is an average head, a hundred ways a head can differ from it, and 53 facial movements. `cast/` blends
   those into two invented people. They are nobody in particular.
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
-- **Strides and moves**: twenty-two recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells from them.
+- **Strides and moves**: thirty-one recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells and the football match from them.
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - **Title**: set in Anton (SIL Open Font Licence).
 
@@ -109,7 +109,10 @@ Parts that any film here can use, in `src/eng_*.blood`:
 - **Weight** (`eng_fall`): things that fall, slide, roll, pile up and knock each other over. `src/falls.blood` says what stands where and what sets it off; `node cast/falls.js` works it out once into `web/falls.bin`, so every machine draws the same fall.
 - **Checks**: `node check/watch.js savannah` goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
 
-Two places to try them: shots 800 to 839 (typing, a mug) and 590 (a crate of mangoes goes over a table's edge). MANGO SEASON is the first film moved onto the engine; the others follow.
+- **Weight** goes further than crates: people fall as bodies do, from whatever pose they are in (`eng_body.blood`); cars roll on springs and tyres and their metal gives way (`eng_car.blood`); nets and ropes hang, catch and swing (`eng_net.blood`); a ball flies with spin and air, and `ball_sent` finds the kick that takes it to a place (`match.blood`).
+- **Recorded parts**: anybody in any world can play a recording. `trailers/bout` cuts and joins them, keeps feet where they stand, and writes them to `web/leaps.bin`; a person takes one with `part: Acted { .. }`.
+
+Places to try them: shots 800 to 839 (typing, a mug), 590 (a crate goes over a table's edge), 591 (somebody runs into one), 390 (two cars at a crossing), 592 and 593 (a football match, from the pitch and from behind the net). After a change to a fall, `node cast/falls.js` works them out again. MANGO SEASON is the first film moved onto the engine; the others follow.
 
 ## Known limits
 
