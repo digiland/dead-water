@@ -387,7 +387,7 @@ pub fn city_scene(shot: u32, t0: f32, open: f32) -> CityScene {
         390 => city_crash(mut s, t),
         391 | 392 => city_noon(mut s, shot, t),
         393 => city_blue(mut s, t),
-        340 | 341 | 342 | 343 => city_alive(mut s, shot, t),
+        340 | 341 | 342 | 343 | 344 => city_alive(mut s, shot, t),
         300 | 320 => city_above(mut s, shot, t),
         301 | 303 | 304 | 308 | 314 | 319 => city_inside(mut s, shot, t),
         302 | 305 => city_waiting(mut s, shot, t),
@@ -1618,15 +1618,16 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let with = sav_blank()
     if alive {
         alive_make(mut own)
-        alive_look(q, mut s, x.shot, x.t)
+        let now = x.t + alive_from(x.shot)
+        alive_look(q, mut s, x.shot, now)
         city_avenue(mut s, -110.0, 620.0, 2, true)
         // Those who merely fill the street stay out of the way of those who live in it.
         let far: Vec<CityWalk> = []
         for w in s.crowd { if (w.at.w_axis.z - ALIVE_Z).abs() > 34.0 || w.at.w_axis.x > 0.0 { far.push(w.clone()) } }
         s.crowd = far
-        with = alive_light(s, x.t)
-        let people = alive_scene(q, x.shot, s, x.t, mut with)
-        for p in people { guests.push(sav_folk(q, with, p, x.t)) }
+        with = alive_light(s, now)
+        let people = alive_scene(q, x.shot, s, now, mut with)
+        for p in people { guests.push(sav_folk(q, with, p, now)) }
     }
     // Cars' own parts, and the plain figures that stand in for people.
     for i in 0..s.cars.len() { if i == 0 && s.inside { continue }; let c = s.cars[i]; city_car_things(c, mut s, !c.slim) }
@@ -1843,7 +1844,7 @@ fn city_close(s: CityScene, v0: CityView, x: Expose, q: Files, bin: [f32], topo:
 /// How its frames are developed: exposure, fade, title.
 pub fn city_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, 340 | 341 | 342 | 343 => 1.02, 391 | 392 => 0.86, 393 => 1.30, _ => 1.18 }
+    m.exposure = match shot { 300 => 1.6, 301 | 302 | 304 | 305 => 1.0, 303 => 1.2, 313 => 1.55, 315 => 1.45, 319 => 1.3, 320 => 1.15, 318 => 1.4, 340 | 341 | 342 | 343 | 344 => 1.02, 391 | 392 => 0.86, 393 => 1.30, _ => 1.18 }
     if shot == 300 { m.fade = smooth(0.0, 0.9, t) }
     if shot == 320 { m.card = smooth(0.3, 0.9, t); m.fade = 1.0 - smooth(5.2, 6.0, t) }
     m

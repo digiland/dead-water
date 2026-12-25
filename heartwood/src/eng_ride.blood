@@ -62,7 +62,7 @@ fn ride_step(r_: Ride, all: Vec<Goer>, dt: f32) -> (Ride, math.Vec3, f32) {
         let x1 = o.x + go.x * when
         let free = 0.62 + all[j].wide
         let crosses = x0 * x1 < 0.0 || x0.abs() < free || x1.abs() < free
-        if crosses { gas = std.f32.min(gas, std.f32.sqrt(std.f32.max(o.z - 2.2, 0.0) * 2.0 * 3.2)) }
+        if crosses { gas = std.f32.min(gas, std.f32.sqrt(std.f32.max(o.z - 2.2 - all[j].long, 0.0) * 2.0 * 3.2)) }
     }
     let pull = std.f32.clamp((gas - r.fast) * 2.4, -6.0, 2.6)
     let was = r.fast

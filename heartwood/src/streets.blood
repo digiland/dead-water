@@ -91,6 +91,8 @@ pub struct CityScene {
     echo: f32 = 0.42
     fade: f32 = 1.0
     parked: f32 = 95.0
+    /// Signals that change, by this clock (eng_auto.blood); below 0 each shows one light for good.
+    clock: f32 = -1.0
     /// Nobody walks, and nothing stands at the near corner, this far from the lens.
     empty: f32 = 0.0
     /// Where nobody has parked on the right, so that we can see along the kerb.
@@ -249,6 +251,14 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
                 let at = vec(q * (CITY_HALF + 0.6), 0.14, cross + q * 6.2)
                 if city_hyp(at.x - s.eye.x, at.z - s.eye.z) < s.empty { continue }
                 city_add(mut s, CITY_M_SIGNAL, city_set(at, if q < 0.0 { 3.14159265 } else { 0.0 }, vec(1.0, 1.0, 1.0)), 0.0, 0.0, 0.0)
+                if s.clock >= 0.0 {
+                    // Two more for the side street, and all four lit by the clock.
+                    let on_ = vec(q * (CITY_HALF + 4.7), 0.14, cross - q * 6.2)
+                    city_add(mut s, CITY_M_SIGNAL, city_set(on_, 1.5707963 * q, vec(1.0, 1.0, 1.0)), 0.0, 0.0, 0.0)
+                    city_lit(mut s, at, vec(0.0, 0.0, q), signal_at(s.clock, false))
+                    city_lit(mut s, on_, vec(q, 0.0, 0.0), signal_at(s.clock, true))
+                    continue
+                }
                 let go = rand(seed + 9) > 0.5
                 city_add(mut s, CITY_M_TUBE, math.Mat4.from_translation(at.add(vec(0.0, if go { 2.57 } else { 3.13 }, q * 0.20))).mul(math.Mat4.from_rotation_x(1.5707963 * q)).mul(math.Mat4.from_scale(vec(0.085, 0.012, 0.085))), 14.0, if go { city_ink(0.05, 1.0, 0.45) } else { city_ink(1.0, 0.06, 0.03) }, 11.0)
             }
@@ -285,6 +295,13 @@ pub fn city_avenue(mut s: CityScene, z0: f32, z1: f32, sides: i64, busy: bool) {
             s.cars.push(CityCar { pose, head: 0.0, tail: 0.0, slim: (z - s.eye.z).abs() > 22.0, ..city_other(0, q % 97 + 100, 0.0, if k < 0.40 { CITY_SALOON } else if k < 0.70 { CITY_HATCH } else if k < 0.90 { CITY_ESTATE } else { CITY_VAN }) })
         } }
     }
+}
+
+/// The light a signal shows, out from its post towards `to`.
+fn city_lit(mut s: CityScene, at: math.Vec3, to: math.Vec3, shows: u32) {
+    let ink = match shows { 0 => city_ink(0.05, 1.0, 0.45), 1 => city_ink(1.0, 0.50, 0.04), _ => city_ink(1.0, 0.06, 0.03) }
+    let lie = if to.z.abs() > 0.5 { math.Mat4.from_rotation_x(1.5707963 * to.z) } else { math.Mat4.from_rotation_z(-1.5707963 * to.x) }
+    city_add(mut s, CITY_M_TUBE, math.Mat4.from_translation(at.add(vec(0.0, 2.57 + 0.28 * shows.to_f32(), 0.0)).add(to.scale(0.20))).mul(lie).mul(math.Mat4.from_scale(vec(0.085, 0.012, 0.085))), 14.0, ink, 6.0)
 }
 
 /// A litter bin: a drum inside, upright slats round it on two hoops, a lid on four feet above the opening.

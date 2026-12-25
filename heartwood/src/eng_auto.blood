@@ -1,0 +1,131 @@
+namespace wood
+
+// ENGINE: traffic. Somebody at a wheel keeps a lane and a speed, stays behind whoever is in front by as much as they need to stop, brakes for people who are or will be in their way, and
+// stops at a red light. The body dips and sits back on its springs with it. What a street's signals show and what drivers see is the same clock (`signal_at`).
+
+pub struct Auto {
+    /// Its number among those who are there, and what it is: a kind of car, and a number that picks its colour.
+    who: u64
+    kind: u64
+    ink: u32
+    /// The lane: a place on it and the way it goes, and how far on along it the car is. After `ends` it comes in again at `starts`.
+    lane: [f32; 2]
+    yaw: f32
+    on: f32
+    starts: f32
+    ends: f32
+    /// Metres a second: what they would like, what they do.
+    want: f32
+    fast: f32
+    /// Half its length.
+    long: f32 = 2.3
+    pull: f32 = 0.0
+    spin: f32 = 0.0
+    nose: f32 = 0.0
+    nose_v: f32 = 0.0
+}
+const SIGNAL_ROUND: f32 = 29.0
+/// What a crossing shows at a moment: 0 go, 1 about to change, 2 stop. `across`: for those in the side street.
+pub fn signal_at(t: f32, across: bool) -> u32 {
+    let u = std.f32.fract((t + SIGNAL_ROUND) / SIGNAL_ROUND) * SIGNAL_ROUND
+    if across { if u < 18.5 { 2 } else if u < 25.0 { 0 } else if u < 27.5 { 1 } else { 2 } }
+    else if u < 14.5 { 0 } else if u < 17.0 { 1 } else { 2 }
+}
+fn auto_ahead(a: Auto) -> math.Vec3 { vec(std.f32.sin(a.yaw), 0.0, std.f32.cos(a.yaw)) }
+fn auto_at(a: Auto) -> math.Vec3 { vec(a.lane[0], 0.0, a.lane[1]).add(auto_ahead(a).scale(a.on)) }
+/// How hard to brake or pull for something `gap` metres in front that comes nearer by `dv` a second.
+fn auto_keeps(fast: f32, gap: f32, dv: f32) -> f32 {
+    let need = 1.8 + std.f32.max(fast * 0.95 + fast * dv / (2.0 * std.f32.sqrt(1.7 * 2.6)), 0.0)
+    let q = need / std.f32.max(gap, 0.15)
+    1.7 * q * q
+}
+/// `stops`: how far along the lane it has to stop, if there is a red light in front.
+fn auto_step(a_: Auto, all: Vec<Goer>, lines: Vec<[f32; 4]>, t: f32, dt: f32) -> Auto {
+    let a = a_.clone()
+    let at = auto_at(a)
+    let home = way_turn(0.0 - a.yaw)
+    let slow: f32 = 0.0
+    for j in 0..all.len() {
+        if j == a.who { continue }
+        let o = home.mul_vec3(all[j].at.sub(at))
+        if o.z < 0.0 || o.z > 70.0 { continue }
+        let go = home.mul_vec3(all[j].going)
+        // Somebody at the kerb is not in the way; somebody who is about to step in front is.
+        let when = std.f32.min(o.z / std.f32.max(a.fast, 2.0), 3.0)
+        let x1 = o.x + go.x * when
+        let free = 1.10 + (if all[j].long > 0.5 { 0.85 } else { all[j].wide })
+        let crosses = o.x * x1 < 0.0 || o.x.abs() < free || x1.abs() < free
+        if !crosses { continue }
+        slow = std.f32.max(slow, auto_keeps(a.fast, o.z - a.long - std.f32.max(all[j].long, 0.45), a.fast - go.z))
+    }
+    // Lines at crossings: x, z, the way they face, and whether they belong to the side street.
+    for l in lines {
+        if way_even(l[2] - a.yaw).abs() > 0.3 { continue }
+        let o = home.mul_vec3(vec(l[0], 0.0, l[1]).sub(at))
+        let gap = o.z - a.long
+        if gap < -0.6 || gap > 80.0 || o.x.abs() > 9.0 { continue }
+        let shows = signal_at(t, l[3] > 0.5)
+        // Yellow: whoever can still stop without being thrown forward does.
+        if shows == 2 && gap > a.fast * a.fast / 14.0 - 0.6 || shows == 1 && gap > a.fast * a.fast / 6.0 { slow = std.f32.max(slow, auto_keeps(a.fast, gap + 1.2, a.fast)) }
+    }
+    let r = a.fast / a.want
+    let wish = std.f32.clamp(1.7 * (1.0 - r * r * r * r) - slow, -7.5, 1.7)
+    // A foot moves from one pedal to the other, it does not jump.
+    a.pull += std.f32.clamp(wish - a.pull, -14.0 * dt, 5.0 * dt)
+    let was = a.fast
+    a.fast = std.f32.max(a.fast + a.pull * dt, 0.0)
+    if a.fast < 0.03 && wish < 0.05 { a.fast = 0.0; a.pull = 0.0 }
+    let did = (a.fast - was) / dt
+    a.on += (a.fast + was) * 0.5 * dt
+    a.spin = std.f32.fract((a.spin + a.fast * dt / 0.33) / TAU) * TAU
+    a.nose_v += (((0.0 - did) * 0.0052 - a.nose) * 105.0 - a.nose_v * 8.0) * dt
+    a.nose += a.nose_v * dt
+    // Out of sight it comes in again at the other end, if there is room.
+    if a.on > a.ends {
+        let in_ = vec(a.lane[0], 0.0, a.lane[1]).add(auto_ahead(a).scale(a.starts))
+        let free = true
+        for j in 0..all.len() { if j != a.who && all[j].at.distance(in_) < 16.0 { free = false } }
+        if free { a.on = a.starts }
+    }
+    a
+}
+/// Not into a car: a place pushed out of every one's box.
+fn autos_out(autos: Vec<Auto>, p: math.Vec3, edge: f32) -> math.Vec3 {
+    let q = p
+    for a in autos {
+        let at = auto_at(a)
+        let o = way_turn(0.0 - a.yaw).mul_vec3(q.sub(at))
+        let x = 0.92 + edge - o.x.abs()
+        let z = a.long + edge - o.z.abs()
+        if x <= 0.0 || z <= 0.0 { continue }
+        if x < z { o.x += if o.x < 0.0 { 0.0 - x } else { x } } else { o.z += if o.z < 0.0 { 0.0 - z } else { z } }
+        q = at.add(way_turn(a.yaw).mul_vec3(o))
+    }
+    q
+}
+fn auto_write(a: Auto, mut out: [f32], o: u64) {
+    for i in 0..101u64 { out[o + i] = 0.0 }
+    let at = auto_at(a)
+    let v: [f32; 5] = [a.kind.to_f32(), a.ink.to_f32(), a.nose, a.spin, clamp01((0.0 - a.pull) * 0.9 - 0.25) + (if a.fast < 0.05 { 1.0 } else { 0.0 })]
+    for i in 0..5u64 { out[o + i] = v[i] }
+    out[o + 87] = at.x
+    out[o + 88] = at.z
+    out[o + 89] = a.yaw
+    out[o + 90] = a.fast
+    out[o + 99] = 1.0
+    out[o + 100] = -4.0
+}
+/// How it was at a moment of a played scene, as a car of the city.
+fn auto_now(lp: [f32], a: Acted) -> CityCar {
+    let p = bout_part(lp, a.shot, a.who)
+    let x = std.f32.clamp((a.t - p.from) * p.rate, 0.0, std.f32.max(p.rows - 1.001, 0.0))
+    let u = p.at + x.to_u64() * BOUT_ROW
+    let next = if p.rows > 1.5 { u + BOUT_ROW } else { u }
+    // Between one end of its lane and the other there is nothing.
+    let far = (lp[next + 87] - lp[u + 87]).abs() + (lp[next + 88] - lp[u + 88]).abs() > 20.0
+    let v = if far { u } else { next }
+    let f = std.f32.fract(x)
+    let spin = lp[u + 3] + way_even(lp[v + 3] - lp[u + 3]) * f
+    let pose = CityPose { x: mix(lp[u + 87], lp[v + 87], f), z: mix(lp[u + 88], lp[v + 88], f), yaw: lp[u + 89], pitch: mix(lp[u + 2], lp[v + 2], f), spin, speed: mix(lp[u + 90], lp[v + 90], f) }
+    CityCar { pose, head: 0.04, tail: mix(0.20, 1.5, clamp01(mix(lp[u + 4], lp[v + 4], f))), ..city_other(0, (lp[u + 1] + 0.5).to_u32(), 0.0, (lp[u] + 0.5).to_u64()) }
+}

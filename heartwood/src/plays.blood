@@ -154,6 +154,7 @@ fn play_write(leaps: [f32], w: Live, mut out: [f32], o: u64, next: u64) {
     let n = w.folks.len()
     for i in 0..n { if !w.folks[i].rides { goer_write(leaps, w.ways, w.folks[i], mut out, o + i * next) } }
     for r in w.rides { ride_write(r, w.folks[r.who], mut out, o + r.who * next); out[o + r.who * next + 100] = -1.0 }
+    for a in w.autos { auto_write(a, mut out, o + a.who * next) }
     for i in 0..w.goods.len() { good_write(w.goods[i], mut out, o + (n + i) * next); out[o + (n + i) * next + 100] = -2.0 }
     for i in 0..w.eyes.len() { eye_write(w.eyes[i], w.room, mut out, o + (n + w.goods.len() + i) * next) }
 }

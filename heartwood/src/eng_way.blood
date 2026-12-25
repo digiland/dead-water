@@ -42,6 +42,8 @@ pub struct Goer {
     seed: f32 = 0.0
     /// How wide a berth they need.
     wide: f32 = 0.30
+    /// Half as long as they are, for cars.
+    long: f32 = 0.0
     now: u64 = 0
     since: f32 = 0.0
     going: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
@@ -70,7 +72,7 @@ pub struct Goer {
     asks: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
 }
 /// A place that is played: people, and round things that are in the way (x, z, how wide).
-pub struct Live { ways: Ways, folks: Vec<Goer>, round: Vec<[f32; 3]>, t: f32, rides: Vec<Ride> = [], goods: Vec<Good> = [], eyes: Vec<Eye> = [], room: Vec<[f32; 4]> = [] }
+pub struct Live { ways: Ways, folks: Vec<Goer>, round: Vec<[f32; 3]>, t: f32, rides: Vec<Ride> = [], goods: Vec<Good> = [], eyes: Vec<Eye> = [], autos: Vec<Auto> = [], lines: Vec<[f32; 4]> = [], room: Vec<[f32; 4]> = [] }
 
 fn way_turn(y: f32) -> math.Mat3 { math.Mat3.from_rotation_y(y) }
 fn way_even(a: f32) -> f32 { let x = std.f32.fract(a / TAU + 0.5); (if x < 0.0 { x + 1.0 } else { x }) * TAU - TAU * 0.5 }
@@ -425,6 +427,14 @@ pub fn live_step(lp: [f32], mut w: Live, dt: f32) {
         w.rides[i] = r.0
         // Against a wall there is no going on.
         if to.distance(r.1) > 0.001 { w.rides[i].fast = had * 0.86 }
+    }
+    for i in 0..w.autos.len() {
+        let was = auto_at(w.autos[i])
+        w.autos[i] = auto_step(w.autos[i], before, w.lines, w.t, dt)
+        let n = w.autos[i].who
+        let to = auto_at(w.autos[i])
+        w.folks[n].at = to
+        w.folks[n].going = if to.distance(was) > 5.0 { vec(0.0, 0.0, 0.0) } else { to.sub(was).scale(1.0 / dt) }
     }
     goods_step(mut w.goods, w.folks, w.t)
     for i in 0..w.eyes.len() { w.eyes[i] = eye_step(w.eyes[i], w.folks, w.room, 0.0, 0.0, dt) }

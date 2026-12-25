@@ -24,7 +24,8 @@ const spin = ([x, y, z, w], v) => { const t = [2 * (y * v[2] - z * v[1]), 2 * (z
 function tell(men) {
   const R = 101, rows = men[0][4], rate = men[0][3], t0 = men[0][2], turn = (v, y, k, p) => [p[0] + (v[0] * Math.cos(y) + v[2] * Math.sin(y)) * k, v[1] * k, p[1] + (v[2] * Math.cos(y) - v[0] * Math.sin(y)) * k];
   men.forEach(([, who, , , , a], i) => {
-    if (a[100] < -1.5) return; // a thing, or the camera
+    if (a[100] < -1.5 && a[100] > -3.5) return; // a thing, or the camera
+    if (a[100] === -4) return car(men, i);
     const say = process.env.SAY === who + '' ? (...x) => console.log(...x) : () => {};
     let slide = 0, down = 0, worst = 0, when = 0, jerk = 0, jt = 0, near = 9, nt = 0, nw = 0, gone = 0, top = 0, swaps = 0;
     const foot = (r, s, z) => { const o = r * R, A = a.subarray(o + 93 + s * 3), p = spin(a.subarray(o + 44 + s * 32, o + 48 + s * 32), [0, -.0974, z]); return turn([0, 1, 2].map(i => A[i] + p[i]), a[o + 89], a[o + 99], [a[o + 87], a[o + 88]]); }, hip = r => { const o = r * R; return turn(a.subarray(o + 84), a[o + 89], a[o + 99], [a[o + 87], a[o + 88]]); };
@@ -36,4 +37,13 @@ function tell(men) {
     }
     console.log(`  ${who}: went ${gone.toFixed(1)} m, up to ${top.toFixed(2)} m/s, ${swaps} pieces; standing feet slide ${(100 * slide / Math.max(down, 1)).toFixed(1)} cm/s, at worst ${(100 * worst).toFixed(0)} at ${when.toFixed(2)}; hips at worst ${jerk.toFixed(0)} m/s2 at ${jt.toFixed(2)}; nearest ${near.toFixed(2)} m to ${nw} at ${nt.toFixed(1)}`);
   });
+}
+// Cars: how far, how hard they brake, how near they come to anybody in front of their nose.
+function car(men, i) {
+  const R = 101, [, who, t0, rate, rows, a] = men[i]; let gone = 0, brake = 0, bt = 0, near = 99, nt = 0, nw = 0, still = 0, v0 = a[90];
+  for (let r = 1; r < rows; r++) {
+    const o = r * R, step = Math.hypot(a[o + 87] - a[o - R + 87], a[o + 88] - a[o - R + 88]); if (step < 5) gone += step; const v = a[o + 90], b = (v0 - v) * rate; v0 = v; if (b > brake) brake = b, bt = t0 + r / rate; if (v < .05) still++;
+    const c = Math.cos(a[o + 89]), s = Math.sin(a[o + 89]); men.forEach((m, j) => { const b = m[5]; if (j === i || (b[100] < -1.5 && b[100] !== -4)) return; const x = b[o + 87] - a[o + 87], z = b[o + 88] - a[o + 88], side = Math.abs(x * c - z * s), on = x * s + z * c, L = b[100] === -4 ? 4.6 : 2.7, W = b[100] === -4 ? 1.8 : 1.25; if (side < W && on > 0 && on - L < near) near = on - L, nt = t0 + r / rate, nw = j; });
+  }
+  console.log(`  ${who}: car, ${gone.toFixed(0)} m, brakes at most ${brake.toFixed(1)} m/s2 at ${bt.toFixed(1)}, stands ${(still / rate).toFixed(1)} s, nearest behind anybody ${near.toFixed(2)} m (${nw} at ${nt.toFixed(1)})`);
 }

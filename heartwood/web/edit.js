@@ -162,7 +162,7 @@ day: [[391, 5], [392, 5]], // a street in the late sun
 evening: [[393, 6]],    // the lamps have just come on
 bikes: [[596, 2.75], [597, 2.25]], // a funeral among motorbikes
 walkers: [[598, 4], [599, 6]], // people who find their own way
-street: [[340, 6], [342, 5], [341, 5]], // a street that lives: crates carried in, a scooter that gives way
+street: [[340, 6], [342, 5], [341, 5], [344, 7]], // a street that lives: crates carried in, a scooter that gives way, a red light
 played: [[343, played]], // what somebody played in web/play.html and kept
 };
 // Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.

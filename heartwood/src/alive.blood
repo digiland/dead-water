@@ -9,6 +9,9 @@ const ALIVE_Z: f32 = 77.6
 const ALIVE_PASS: u32 = 11
 const ALIVE_RIDER: u32 = 13
 const ALIVE_GOODS: u32 = 2
+const ALIVE_AUTOS: u32 = 16
+/// Where the things begin, after everybody and every car.
+const ALIVE_THINGS: u32 = 30
 const ALIVE_BIKE: math.Vec3 = math.Vec3.new(-4.7, 0.0, 34.0)
 
 /// How high the ground is: road, kerb, pavement.
@@ -67,6 +70,36 @@ fn alive_play(q: Files) -> Play {
     g.wide = 0.55
     w.live.folks.push(g)
     w.live.rides.push(Ride { who: ALIVE_RIDER.to_u64(), fast: 7.5, way: [[-4.7, 60.0, 8.6], [-4.7, 97.0, 8.6], [-6.4, 105.6, 4.6], [-12.0, 107.8, 5.2], [-60.0, 107.8, 9.0]] })
+    // The traffic: up the avenue on this side, down it on the other, and across. Lane, place, what it is, how fast they like it.
+    let run: [[f32; 5]; 16] = [[0.0, 58.0, 1.0, 11.5, 0.0], [0.0, 22.0, 2.0, 11.0, 1.0], [0.0, -26.0, 3.0, 10.4, 2.0], [0.0, -80.0, 1.0, 12.0, 3.0], [1.0, 84.0, 3.0, 9.5, 4.0], [1.0, 9.0, 1.0, 10.5, 5.0], [1.0, -40.0, 2.0, 10.0, 6.0],
+        [2.0, 150.0, 2.0, 11.5, 7.0], [2.0, 196.0, 1.0, 12.0, 0.0], [3.0, 134.0, 1.0, 10.0, 9.0], [3.0, 224.0, 3.0, 10.0, 2.0], [4.0, -46.0, 1.0, 8.5, 3.0], [5.0, 52.0, 2.0, 8.5, 6.0],
+        [0.0, -118.0, 2.0, 11.0, 5.0], [1.0, -96.0, 1.0, 10.4, 2.0], [1.0, -128.0, 3.0, 10.6, 7.0]]
+    let lanes: [[f32; 2]; 6] = [[-1.75, 0.0], [-4.9, 0.0], [1.75, 0.0], [4.9, 0.0], [0.0, 112.75], [0.0, 107.25]]
+    let ways: [f32; 6] = [0.0, 0.0, 3.14159265, 3.14159265, 1.5707963, -1.5707963]
+    for r in run {
+        let lane = (r[0] + 0.5).to_u64()
+        let n = w.live.folks.len()
+        let half: f32 = if r[2] > 2.5 { 2.52 } else { 2.33 }
+        let a = Auto { who: n, kind: (r[2] + 0.5).to_u64(), ink: (r[4] + 0.5).to_u32() + 100, lane: lanes[lane], yaw: ways[lane], on: 0.0,
+            starts: if lane < 4 { -230.0 } else { -110.0 }, ends: if lane < 2 { 400.0 } else if lane < 4 { 230.0 } else { 110.0 }, want: r[3], fast: r[3] * 0.92, long: half }
+        a.on = if lane == 2 || lane == 3 || lane == 5 { 0.0 - r[1] } else { r[1] }
+        if lane > 3 { a.fast = 5.0 }
+        let g = goer(0.0, 0.0, a.yaw, 90.0 + n.to_f32(), [])
+        g.at = auto_at(a)
+        g.rides = true
+        g.wide = 1.0
+        g.long = half
+        g.going = auto_ahead(a).scale(a.fast)
+        w.live.folks.push(g)
+        w.live.autos.push(a)
+    }
+    // Where they stop when it is red.
+    for c in [0.0f32, 110.0, 220.0] {
+        w.live.lines.push([-3.3, c - 10.2, 0.0, 0.0])
+        w.live.lines.push([3.3, c + 10.2, 3.14159265, 0.0])
+        w.live.lines.push([-13.4, c + 2.75, 1.5707963, 1.0])
+        w.live.lines.push([13.4, c - 2.75, -1.5707963, 1.0])
+    }
     // Lamps, trees and bins along the kerb; the front of the shops.
     for i in 0..5u32 {
         let l = 7.0 + 21.5 * i.to_f32()
@@ -148,7 +181,7 @@ fn alive_scene(q: Files, shot: u32, s: CityScene, t: f32, mut m: SavTake) -> Vec
     let near = smooth(13.0, 7.0, bike.distance(hers)) * smooth(-0.6, 0.1, cast[1].at.z_axis.truncate().dot(bike.sub(hers).normalize_or_zero()))
     cast[1].look = cast[1].look.lerp(bike, near)
     for n in 0..ALIVE_GOODS {
-        let g = good_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER + 1 + n, t })
+        let g = good_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_THINGS + n, t })
         let c = if g.who > 0 { alive_carries(mut cast[g.who - 1], g, t) } else { sav_turn(vec(g.at[0], g.at[1], g.at[2]), g.at[3]) }
         sav_crate(mut m, c, if n == 0 { SF_MANGO } else { SF_GREEN }, 811 + n * 40)
     }
@@ -197,8 +230,12 @@ fn city_alive(mut s: CityScene, shot: u32, t: f32) {
     s.focus = 10.0
     s.key_at = vec(-8.4, 0.8, ALIVE_Z + 3.0)
 }
+/// When a shot of the street begins: the one at the crossing when the light has just changed.
+fn alive_from(shot: u32) -> f32 { if shot == 344 { 18.0 } else { 0.0 } }
 /// The looks that follow somebody.
 fn alive_look(q: Files, mut s: CityScene, shot: u32, t: f32) {
+    s.clock = t
+    for i in 0..ALIVE_AUTOS { s.cars.push(auto_now(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER + 1 + i, t })) }
     if shot == 341 {
         // From the back of a car in front of the scooter.
         let r = ride_at(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER, t })
@@ -213,9 +250,16 @@ fn alive_look(q: Files, mut s: CityScene, shot: u32, t: f32) {
         s.focus = s.eye.distance(vec(p.x, 1.0, p.z))
         s.key_wide = 7.0
         s.key_at = vec(p.x, 0.9, p.z)
+    } else if shot == 344 {
+        // At the kerb before the crossing: those who come up the avenue stop here when it turns red.
+        let g = t - 17.5
+        city_look(mut s, vec(-8.72, 1.40, 89.4 + 0.10 * g), vec(-5.6, 1.42, 104.0), 42.0)
+        s.focus = 9.0
+        s.key_wide = 13.0
+        s.key_at = vec(-5.5, 0.8, 98.0)
     } else if shot == 343 {
         // As it was seen while it was played.
-        let e = eye_now(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_RIDER + ALIVE_GOODS + 1, t })
+        let e = eye_now(q.leaps, Acted { on: true, shot: PLAY_STREET, who: ALIVE_THINGS + ALIVE_GOODS, t })
         city_look(mut s, e.at, e.aim, e.fov)
         s.focus = std.f32.max(e.focus, 1.0)
         s.key_wide = 9.0
