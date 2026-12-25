@@ -25,11 +25,12 @@
 507 0.20 -0.3 the boy lifts a crate of mangoes off the pile: wood on wood, a small breath
 507 1.06 -0.2 his father takes hold of it: hands on wood, boards creak
 507 1.60 -0.1 two shuffled steps on boards as he turns, until 2.5
+507 1.80 -0.4 the boy's one step back, bare ground, two soft footfalls until 2.4
 507 2.45 0.0 his breath as he lifts it overhead
 507 3.32 0.1 the man on the roof takes it by the slats, fingers on wood
 507 3.95 0.1 cloth and a held breath as he lifts it clear over the rail, until 4.6
-507 5.42 0.1 it is set down on the roof slats; the springs of the bus give a little
-507 5.60 0.1 hands leave it, a pat on the wood
+507 5.40 0.1 it is set down on the roof slats; the springs of the bus give a little
+507 5.48 0.1 one push: wood slides on wood until 5.74 against the next crate; his hands stay on the rim
 508 0.0 0.0 old bus coming nearer from far off, engine and rattling roof load, loudest at 6.0, does not pass
 509 0.0 0.0 bus from its back step: engine, rattles, road, whole shot
 509 3.02 0.0 the one hard bump: springs, a bang of tin, the ladder rattles

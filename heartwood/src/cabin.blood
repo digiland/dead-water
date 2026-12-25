@@ -35,7 +35,7 @@ void main(){
     // Weathered wood: silver where rain and sun reach it, brown beneath, split along the grain, dark at the nails.
     float warp=nz(q*vec3(2.,.5,2.),l).r*.09; vec4 g1=nz(vec3(q.x*9.+warp*8.,q.y*.55,q.z*9.),l+3.),g2=nz(vec3(q.x*31.+warp*20.,q.y*1.3,q.z*31.),l+5.),g3=nz(vec3(q.x*3.,q.y*2.1,q.z*3.),l+1.5);
     float grain=g1.g*.55+g2.r*.45,split=smoothstep(.66,.74,g2.g)*smoothstep(.35,.55,g1.r); vec3 grey=mix(vec3(.105,.100,.092),vec3(.225,.215,.198),grain),brown=mix(vec3(.050,.032,.020),vec3(.135,.088,.052),grain); c=mix(grey,brown,clamp(.25+.9*(id-.5)+.8*(big.r-.5)+uKind.z*.55,0.,1.))*(.68+.55*fract(id*13.7)); c*=1.-.72*split; h=(grain-.5)*.0030-split*.0035; ro=.62; ao=1.-.5*split;
-    float knot=smoothstep(.76,.86,g3.r); c=mix(c,c*.45,knot*.7);
+    float knot=smoothstep(.76,.86,g3.r); c=mix(c,c*.45,knot*.7*step(uKind.w,1.5));
     // The gaps between boards are dark; damp climbs from below.
     vec3 e=sz*.5-abs(lp); float rim_=min(min(max(e.x,e.y),max(e.y,e.z)),max(e.x,e.z)); ao*=mix(.45,1.,smoothstep(0.,.012,rim_)); c*=mix(.55,1.,smoothstep(.55,1.5,wp.y+.5*mid.r));
     float up=clamp(N.y,0.,1.),m=smoothstep(.50,.66,mid.r*.45+big.g*.35+up*.26*uKind.y+.30*smoothstep(1.3,.5,wp.y+.4*big.r)*step(kind,.5)*uKind.y+.10*nz(wp*7.,l+3.).r+(uKind.y-1.)*.12)*min(uKind.y,1.); vec4 mo=nz(wp*13.,l+4.); vec3 mc=mix(vec3(.016,.030,.006),vec3(.085,.120,.018),mo.g*.7+.3*mid.g); c=mix(c,mc,m); h+=m*(mo.r-.3)*.012; ro=mix(ro,.92,m); thru=mc*m*.3; f0=mix(f0,.02,m);
@@ -53,7 +53,7 @@ void main(){
     if(mt.x<.5){ c=st*(.5+.5*sin(lp.z*180.)*.4); h=0.; }
   } else {
     // Old antler: brown in its furrows, bone on the ridges, handled to a shine, pale and smooth at the points, chalky where it broke off.
-    float hi=mt.x,tip=mt.y,face=smoothstep(-.1115,-.1125,lp.x); vec3 k=vec3(4.,26.,26.); float g=nz(q*k*2.2,l+3.5).r,s=nz(q*k*5.,l+5.).g,pit=nz(q*61.,l+6.).b; float dark=clamp(smoothstep(.78,.40,hi+.30*(g-.5))+.75*smoothstep(.56,.70,s)*(1.-tip),0.,1.)*(1.-.9*tip);
+    float hi=mt.x,tip=mt.y,face=smoothstep(-.1427,-.1440,lp.x); vec3 k=vec3(4.,26.,26.); float g=nz(q*k*2.2,l+3.5).r,s=nz(q*k*5.,l+5.).g,pit=nz(q*61.,l+6.).b; float dark=clamp(smoothstep(.78,.40,hi+.30*(g-.5))+.75*smoothstep(.56,.70,s)*(1.-tip),0.,1.)*(1.-.9*tip);
     c=mix(mix(vec3(.225,.150,.090),vec3(.400,.305,.200),g),vec3(.046,.027,.017),dark*.92); c=mix(c,vec3(.560,.455,.310)*(.85+.3*g),tip*.85); c=mix(c,vec3(.42,.34,.235)*(.55+.8*pit),face); h=((g-.5)*.0010-smoothstep(.56,.70,s)*.0006)*(1.-.8*tip)+(pit-.5)*.0010*face; ro=mix(mix(.34,.62,dark),.24,tip); ro=mix(ro,.85,face); f0=.045; thru=c*.18; ao=mix(.55,1.,smoothstep(.15,.6,hi+tip));
   }
   // The fire reaches the middle of the table best.
@@ -493,6 +493,11 @@ fn room_table(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, r: Room, antler
     Gl.draw(CABIN_M_BOX, r.warm)
     cabin_kind(7.0, 0.0, 1.0, 1.0)
     Gl.draw(CABIN_M_ANTLER, floats(antler))
+    let cup = cup_at()
+    cabin_kind(2.0, 0.0, 1.0, 1.0)
+    Gl.draw(CABIN_M_LOG, cup[0])
+    cabin_kind(0.0, 0.0, 0.0, 0.10)
+    Gl.draw(CABIN_M_LOG, cup[1])
 }
 
 fn room_shade(light: math.Mat4, r: Room, antler: math.Mat4) needs { Gl } {
@@ -502,4 +507,5 @@ fn room_shade(light: math.Mat4, r: Room, antler: math.Mat4) needs { Gl } {
     Gl.draw(CABIN_M_BOX, r.boards)
     Gl.draw(CABIN_M_BOX, r.warm)
     Gl.draw(CABIN_M_ANTLER, floats(antler))
+    Gl.draw(CABIN_M_LOG, cup_at()[0])
 }

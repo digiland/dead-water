@@ -667,17 +667,17 @@ struct Fit {
 
 fn people() -> Vec<Fit> {
     [
-        Fit { name: "driver", who: 2, parts: [("caucasian-male-young", 0.7), ("african-male-young", 0.3), ("universal-male-young-averagemuscle-averageweight", 1.0)], narrow: 0.88, slim: 0.07, ease: 0.45, trim: 1.0, sleeve: 2.26, collar: STAND, tail: 0.80, blouse: 0.20, hem: 0.62, legs: 0.62 },
+        Fit { name: "driver", who: 2, parts: [("caucasian-male-young", 0.7), ("african-male-young", 0.3), ("universal-male-young-averagemuscle-averageweight", 1.0)], narrow: 0.88, slim: 0.07, ease: 0.45, trim: 1.0, sleeve: 2.26, collar: STAND, tail: 0.80, blouse: 0.20, hem: 0.50, shoe: 7.0, legs: 0.62 },
         Fit { name: "captain", who: 3, parts: [("caucasian-male-young", 0.5), ("caucasian-male-old", 0.5), ("universal-male-young-maxmuscle-averageweight", 0.5), ("universal-male-old-averagemuscle-averageweight", 0.5)], trim: 1.0, narrow: 0.91, slim: 0.08, ease: 0.55, collar: OPEN, tail: 1.15, drop: 0.95, tuck: true, legs: 0.85, shoe: 12.0, belt: 0.24, pack: true },
         Fit { name: "rookie", who: 4, parts: [("caucasian-male-young", 0.8), ("asian-male-young", 0.2), ("universal-male-young-averagemuscle-averageweight", 1.0)], trim: 1.0, narrow: 0.90, slim: 0.06, ease: 0.55, collar: OPEN, tail: 1.41, drop: 0.90, tuck: true, legs: 0.85, shoe: 12.0, belt: 0.24, pack: true },
-        Fit { name: "doctor", who: 5, parts: [("caucasian-female-young", 0.6), ("african-female-young", 0.4), ("universal-female-young-averagemuscle-averageweight", 0.6), ("universal-female-old-averagemuscle-averageweight", 0.4)], narrow: 0.93, grow: 1.02, size: 0.97, trim: 0.9, slim: 0.06, ease: 0.50, cuff: 0, sleeve: 2.22, waist: 0.85, collar: OPEN, deep: 0.34, tail: 0.32, blouse: 0.0, skirt: [-0.36, 4.6, 0.0, 2.0, 0.0], hem: 0.62, legs: 0.45 },
-        Fit { name: "father", who: 6, parts: [("african-male-young", 1.0), ("universal-male-young-averagemuscle-averageweight", 1.0)], narrow: 0.91, slim: 0.09, trim: 0.8, ease: 0.50, sleeve: 0.75, cuff: 1, collar: OPEN, deep: 0.45, tail: 1.31, drop: 1.00, blouse: 0.0, hem: 0.62, legs: 0.55 },
-        Fit { name: "son", who: 7, parts: [("african-male-child", 1.0), ("universal-male-child-averagemuscle-averageweight", 0.8), ("universal-male-child-averagemuscle-minweight", 0.2)], size: 0.965, grow: 0.985, narrow: 0.90, fore: 0.95, ease: 0.62, sleeve: -0.75, cuff: 0, collar: CREW, waist: 0.45, tail: 0.95, blouse: 0.0, hem: 4.15, legs: 1.6 },
-        Fit { name: "customer", who: 8, parts: [("african-female-young", 1.0), ("universal-female-young-averagemuscle-averageweight", 0.7), ("universal-female-young-averagemuscle-maxweight", 0.3)], narrow: 0.97, size: 0.965, ease: 0.45, sleeve: -0.55, cuff: 0, wide: 0.10, collar: BOAT, waist: 0.95, tail: 0.10, blouse: 0.0, trousers: false, skirt: [-0.10, 2.3, 0.16, 13.0, 0.0], belt: 0.16 },
-        Fit { name: "seller", who: 9, parts: [("african-male-young", 0.45), ("african-male-old", 0.55), ("universal-male-young-averagemuscle-maxweight", 0.45), ("universal-male-old-averagemuscle-averageweight", 0.55)], size: 1.02, slim: 0.05, trim: 0.5, ease: 0.60, sleeve: -0.35, cuff: 0, collar: OPEN, deep: 0.10, tail: 1.17, drop: 0.80, blouse: 0.0, hem: 0.62, legs: 0.60, apron: true },
+        Fit { name: "doctor", who: 5, parts: [("caucasian-female-young", 0.6), ("african-female-young", 0.4), ("universal-female-young-averagemuscle-averageweight", 0.6), ("universal-female-old-averagemuscle-averageweight", 0.4)], narrow: 0.93, grow: 1.02, size: 0.97, trim: 0.9, slim: 0.06, ease: 0.50, cuff: 0, sleeve: 2.22, waist: 0.85, collar: OPEN, deep: 0.34, tail: 0.32, blouse: 0.0, skirt: [-0.36, 4.6, 0.0, 2.0, 0.0], hem: 0.50, shoe: 7.0, legs: 0.45 },
+        Fit { name: "father", who: 6, parts: [("african-male-young", 1.0), ("universal-male-young-averagemuscle-averageweight", 1.0)], narrow: 0.91, slim: 0.09, trim: 0.8, ease: 0.50, sleeve: 0.75, cuff: 1, collar: OPEN, deep: 0.45, tail: 1.31, drop: 1.00, blouse: 0.0, hem: 0.50, shoe: 7.0, legs: 0.55 },
+        Fit { name: "son", who: 7, parts: [("african-male-child", 1.0), ("universal-male-child-averagemuscle-averageweight", 0.8), ("universal-male-child-averagemuscle-minweight", 0.2)], size: 0.965, grow: 0.985, narrow: 0.90, fore: 0.95, ease: 0.62, sleeve: -0.75, cuff: 0, collar: CREW, waist: 0.45, tail: 0.95, blouse: 0.0, hem: 4.15, shoe: 6.0, legs: 1.05 },
+        Fit { name: "customer", who: 8, parts: [("african-female-young", 1.0), ("universal-female-young-averagemuscle-averageweight", 0.7), ("universal-female-young-averagemuscle-maxweight", 0.3)], narrow: 0.97, size: 0.965, shoe: 6.0, ease: 0.45, sleeve: -0.55, cuff: 0, wide: 0.10, collar: BOAT, waist: 0.95, tail: 0.10, blouse: 0.0, trousers: false, skirt: [-0.10, 2.3, 0.16, 13.0, 0.0], belt: 0.16 },
+        Fit { name: "seller", who: 9, parts: [("african-male-young", 0.45), ("african-male-old", 0.55), ("universal-male-young-averagemuscle-maxweight", 0.45), ("universal-male-old-averagemuscle-averageweight", 0.55)], size: 1.02, slim: 0.05, trim: 0.5, ease: 0.60, sleeve: -0.35, cuff: 0, collar: OPEN, deep: 0.10, tail: 1.17, drop: 0.80, blouse: 0.0, hem: 0.50, shoe: 7.0, legs: 0.60, apron: true },
         Fit { name: "rival", who: 10, parts: [("asian-female-young", 1.0), ("universal-female-young-averagemuscle-averageweight", 0.4), ("universal-female-young-maxmuscle-averageweight", 0.6)], narrow: 0.97, grow: 1.10, size: 0.97, slim: 0.03, trim: 0.7, ease: 0.75, sleeve: 1.70, cuff: 0, wide: 0.12, collar: CROSS, deep: 0.55, waist: 0.80, tail: 1.58, drop: 0.90, blouse: 0.45, hem: 0.80, legs: 0.50, belt: 0.24 },
-        Fit { name: "master", who: 11, parts: [("asian-male-old", 0.6), ("caucasian-male-old", 0.4), ("universal-male-old-averagemuscle-averageweight", 0.6), ("universal-male-old-minmuscle-averageweight", 0.4)], ease: 1.0, sleeve: 2.10, cuff: 0, wide: 0.18, collar: CROSS, deep: 1.15, tail: 0.10, blouse: 0.5, hem: 0.9, skirt: [-0.12, 0.75, 0.055, 13.0, 0.0], belt: 0.24 },
-        Fit { name: "officer", who: 12, parts: [("caucasian-male-young", 0.7), ("caucasian-male-old", 0.3), ("universal-male-young-averagemuscle-averageweight", 0.6), ("universal-male-young-averagemuscle-maxweight", 0.4)], trim: 1.0, narrow: 0.91, slim: 0.07, legs: 0.60, ease: 0.50, collar: STAND, tail: 1.25, drop: 0.78, blouse: 0.2, hem: 0.62, belt: 0.24 },
+        Fit { name: "master", who: 11, parts: [("asian-male-old", 0.6), ("caucasian-male-old", 0.4), ("universal-male-old-averagemuscle-averageweight", 0.6), ("universal-male-old-minmuscle-averageweight", 0.4)], ease: 1.0, sleeve: 2.10, cuff: 0, wide: 0.18, collar: CROSS, deep: 1.15, tail: 0.10, blouse: 0.5, hem: 0.9, trousers: false, skirt: [-0.12, 0.75, 0.055, 13.0, 0.0], belt: 0.24 },
+        Fit { name: "officer", who: 12, parts: [("caucasian-male-young", 0.7), ("caucasian-male-old", 0.3), ("universal-male-young-averagemuscle-averageweight", 0.6), ("universal-male-young-averagemuscle-maxweight", 0.4)], trim: 1.0, narrow: 0.91, slim: 0.07, legs: 0.60, ease: 0.50, collar: STAND, tail: 1.25, drop: 0.78, blouse: 0.2, hem: 0.50, shoe: 7.0, belt: 0.24 },
         Fit { name: "explorer", who: 13, parts: [("caucasian-female-young", 0.8), ("african-female-young", 0.2), ("universal-female-young-averagemuscle-averageweight", 0.50), ("universal-female-young-maxmuscle-averageweight", 0.22), ("universal-female-young-maxmuscle-minweight", 0.28)], narrow: 0.95, grow: 1.065, size: 0.97, ease: 0.36, sleeve: -9.0, cuff: 0, collar: TANK, deep: 0.95, waist: 0.72, tail: 0.08, blouse: 0.0, hem: 6.45, legs: 0.72, belt: 0.19, shoe: 12.0, extras: true },
     ]
 }
@@ -851,6 +851,8 @@ fn hang(mut s: Suit, under: Vec<math.Vec3>, k: Hang) {
         let g = girth(under, y, mix(0.09, 0.22, smooth(0.0, 0.15, v)), 0.0, cz, 72)
         for r in g { grid.push(r) }
     }
+    // Below the knee trouser hems and shoes do not shape it.
+    for i in 1..rows + 1 { if k.mat == SKIRT && mix(k.top, k.low, i.to_f32() / rows.to_f32()) < k.knee - 0.2 { for j in 0..72u64 { grid[i * 72 + j] = std.f32.min(grid[i * 72 + j], grid[(i - 1) * 72 + j] + 0.004) } } }
     // Cloth never draws in again below its widest place by much: it hangs.
     for i in 1..rows + 1 { for j in 0..72u64 { let a = grid[(i - 1) * 72 + j] - 0.030; if grid[i * 72 + j] < a { grid[i * 72 + j] = a } } }
     for _ in 0..3u64 { let o = grid.clone(); for i in 1..rows { for j in 0..72u64 { grid[i * 72 + j] = std.f32.max(0.25 * o[(i - 1) * 72 + j] + 0.25 * o[(i + 1) * 72 + j] + 0.25 * o[i * 72 + (j + 1) % 72] + 0.25 * o[i * 72 + (j + 71) % 72], o[i * 72 + j] - 0.02) } } }
@@ -880,6 +882,11 @@ fn hang(mut s: Suit, under: Vec<math.Vec3>, k: Hang) {
                     for q in 0..9u64 { let b_ = (q.to_f32() - 4.0) * 0.2; let g = grid[(if i > 12 { 12 } else { i }) * 72 + ((b_ / 6.2831853 + 2.0) * 72.0).to_u64() % 72]; out_ = std.f32.max(out_, std.f32.cos(b_) * g) }
                     let across = (u * 2.0 - 1.0) * mix(1.34, 1.52, smooth(0.0, 0.4, v))
                     p = vec(across, y, std.f32.max(cz + out_ + 0.07 - 0.17 * across * across + 0.012 * std.f32.sin(across * 5.0) * v, 0.0) - (if face == 1 { 0.035 } else { 0.0 }))
+                    // Its sides go round the thighs.
+                    let b_ = across / 1.52 * 1.22
+                    let j2 = (b_ / 6.2831853 + 2.0) * 72.0
+                    let r2 = mix(grid[i * 72 + j2.to_u64() % 72], grid[i * 72 + (j2.to_u64() + 1) % 72], j2 - j2.to_u64().to_f32()) + 0.05 - (if face == 1 { 0.035 } else { 0.0 })
+                    p = p.lerp(vec(std.f32.sin(b_) * r2 * mix(0.88, 0.70, smooth(0.05, 0.50, v)), y, cz + std.f32.cos(b_) * r2), smooth(0.35, 1.0, across.abs()))
                 }
                 let w_: Vec<f32> = Vec.filled(BONES, 0.0)
                 let down = smooth(k.hip.y + 0.35, k.hip.y - 1.3, y)
@@ -926,6 +933,43 @@ fn pouch(mut s: Suit, c: math.Vec3, half: math.Vec3, w: Vec<f32>, mat: f32, lean
         }
         if i > 0 { join(mut s, first + (i - 1) * n, first + i * n, n, true) }
     }
+}
+
+/// What fills a low shoe: the ankle and the instep in a sock, or bare. `edge` is the first of the forty points round the opening of the shoe.
+fn sock(mut s: Suit, flesh: [math.Vec3], hold: [f32], edge: u64, c: math.Vec3, side: u64, top: f32, bare: bool, mat: f32) {
+    let pts: Vec<math.Vec3> = []
+    let who: Vec<u64> = []
+    for i in 0..flesh.len() { if (flesh[i].x > 0.0) == (side == 0) && (flesh[i].y - top).abs() < 0.6 { pts.push(flesh[i]); who.push(i) } }
+    let g = girth(pts, top, 0.12, c.x, c.z, 72)
+    let first = s.p.len()
+    let rows: u64 = 14
+    for r in 0..rows { for j in 0..40u64 {
+        let e = edge + (if side == 0 { j } else { (40 - j) % 40 })
+        let q = s.p[e]
+        let d = vec(q.x - c.x, 0.0, q.z - c.z)
+        let l = std.f32.max(d.length(), 0.01)
+        let u = d.scale(1.0 / l)
+        let a = std.f32.atan2(u.x, u.z)
+        let f = (a / 6.2831853 + 2.0) * 72.0
+        let j0 = f.to_u64()
+        let rad = mix(g[j0 % 72], g[(j0 + 1) % 72], f - j0.to_f32())
+        // From above: the edge or what goes on under the skin, down the instep, and into the shoe.
+        let t = std.f32.clamp((r.to_f32() - 1.0) / (rows - 3).to_f32(), 0.0, 1.0)
+        let up = vec(c.x, top, c.z).add(u.scale(rad + (if bare { -0.010 } else { 0.035 })))
+        let low = vec(c.x, q.y + 0.01, c.z).add(u.scale(l - 0.030))
+        let mid = vec(mix(low.x, up.x, 0.66), mix(low.y, up.y, 0.40), mix(low.z, up.z, 0.66))
+        let p = up.scale((1.0 - t) * (1.0 - t)).add(mid.scale(2.0 * t * (1.0 - t))).add(low.scale(t * t))
+        if r == 0 { p = if bare { up.add(vec(0.0, 0.22, 0.0)).sub(u.scale(0.05)) } else { up.sub(u.scale(0.05)).sub(vec(0.0, 0.05, 0.0)) } }
+        if r == rows - 1 { p = low.sub(u.scale(0.13)).sub(vec(0.0, 0.16, 0.0)) }
+        let best: f32 = 1.0e9
+        let at: u64 = 0
+        for i in 0..pts.len() { let m = pts[i].distance_sq(up); if m < best { best = m; at = who[i] } }
+        let k = smooth(0.0, 1.0, t)
+        let w: Vec<f32> = []
+        for b in 0..BONES { w.push(mix(hold[at * BONES + b], s.w[e * BONES + b], k)) }
+        let _ = add_point(mut s, p, w, [if bare { SKIN } else { mat }, 0.0, if bare { -9.0 } else { p.y - top }, if bare { 0.0 } else { a }])
+    } }
+    for r in 1..rows { join(mut s, first + (r - 1) * 40, first + r * 40, 40, true) }
 }
 
 /// Long straps cross behind the back.
@@ -996,6 +1040,7 @@ fn sling(mut s: Suit, first: u64, last: u64, x: f32, y: f32, z: f32, a0: f32, a1
     // Pulled tight, it crosses hollows in a straight line.
     let turn = std.f32.cos((a1 - a0) / n.to_f32())
     for _ in 0..80u64 { for i in 1..n { let a = r[i - 1]; let b = r[i + 1]; if a + b > 0.0 { r[i] = std.f32.max(r[i], 2.0 * a * b * turn / (a + b) * 0.9960) } } }
+    if long_ { for i in n - 14..n + 1 { r[i] = std.f32.min(r[i], r[i - 1] * 1.09) } }
     let start = s.p.len()
     let form: [(f32, f32); 6] = [(-1.0, -0.02), (-1.0, 0.85), (-0.85, 1.0), (0.85, 1.0), (1.0, 0.85), (1.0, -0.02)]
     for i in 0..n + 1 {
@@ -1248,6 +1293,8 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
         if base[i].y < crotch + 0.4 { if side == 0 { left_pts.push(base[i]) } else { right_pts.push(base[i]) } }
     }
     let trunk = tube_of(trunk_pts, armpit + (if fit.collar == TANK { 0.6 } else { 1.0 }), std.f32.min(belt_y - fit.tail * tall - 0.3, hip.y - 0.5), vec(0.0, armpit, cz), vec(0.0, belt_y - 2.0, cz), 0.17 * fit.ease, if fit.collar == TANK { 0.55 } else if belted { 0.32 } else { 0.10 }, if belted && fit.collar != TANK { belt_y } else { -99.0 })
+    // Trousers that end over a shoe.
+    let long_ = fit.trousers && !fit.tuck && fit.hem < 0.6
     let narrows: f32 = if fit.tuck { 0.060 } else { if fit.collar == CROSS { 0.0 } else { if fit.hem > 1.0 { 0.10 / fit.legs } else { 0.130 } } }
     let legs: [Tube; 2] = [tube_of(left_pts, crotch + 0.4, ground + 0.4, knee[0], ankle[0].add(vec(0.0, 0.0, 0.06)), 0.115 * fit.legs * tall, narrows, -99.0), tube_of(right_pts, crotch + 0.4, ground + 0.4, knee[1], ankle[1].add(vec(0.0, 0.0, 0.06)), 0.115 * fit.legs * tall, narrows, -99.0)]
     // The seat is one panel of cloth. It spans from the fullest place on one side to that on the other, a finger's breadth clear, and from there
@@ -1370,6 +1417,8 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
             let edge = belt_y - fit.tail * tall
             if (p2[v].y - edge).abs() < 0.6 && p2[v].x.abs() < shoulder[0].x { p2[v].y = edge }
         } } }
+        // So are trousers.
+        if piece == 1 && long_ { for ring in loops(q2) { for v in ring { if (p2[v].y - ground - fit.hem).abs() < 0.35 { p2[v].y = ground + fit.hem } } } }
         // The end of a sleeve is cut square across.
         if piece == 0 && fit.collar != TANK { for ring in loops(q2) { for v in ring {
             let side: u64 = if p2[v].x > 0.0 { 0 } else { 1 }
@@ -1444,20 +1493,30 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 if arm > 0.5 && fit.collar != TANK { tags.push([SHIRT, (if fit.wide > 0.2 { 0.45 } else { 0.10 }) * end + 0.02, 20.0 + along, phi]) } else { tags.push([SHIRT, 0.03 + 0.30 * smooth(-0.25, -1.2, u) * (if fit.tail > 0.5 { 1.0 } else { 0.0 }), u, az]) }
             } else {
                 let u = p.y - knee[side].y
-                let c0 = tube_mid(legs[side], p.y)
+                // Below the ankle it hangs on as an open tube, whatever the foot does inside.
+                let at_y = if long_ { std.f32.max(p.y, ground + 1.75 * foot) } else { p.y }
+                let c0 = tube_mid(legs[side], at_y)
                 let ang = std.f32.atan2(p.x - c0.x, p.z - c0.z)
                 let phi = std.f32.atan2((p.x - c0.x) * sg, p.z - c0.z)
                 let on = smooth(crotch + 0.1, crotch - 0.9, p.y)
-                let r = tube_at(legs[side], p.y, ang)
+                let r = tube_at(legs[side], at_y, ang)
                 // One long fold from the knee, one down the thigh, and a soft break over the shoe.
                 let f = 0.020 * std.f32.sin(phi * 2.0 + u * 1.1 + seed) * bump(-1.4, 1.2, u) + 0.016 * std.f32.sin(phi + u * 1.4 + 2.0 * seed) * bump(1.4, 1.0, u)
-                if !fit.tuck && fit.hem < 1.0 && fit.collar != CROSS { for b in 0..2u64 { let c = [0.35f32, -0.75][b] * sg + 0.3 * std.f32.sin(seed + b.to_f32()); let at_ = ground + [1.12f32, 1.62][b] + 0.20 * std.f32.sin(phi - c); f += [0.090f32, 0.012][b] * bump(at_, 0.16, p.y) * smooth(-0.15, 0.95, std.f32.cos(phi - c)) } }
+                if long_ { let c = 0.35 * sg + 0.3 * std.f32.sin(seed); f += 0.075 * bump(ground + 1.28 + 0.16 * std.f32.sin(phi - c), 0.17, p.y) * smooth(0.0, 0.95, std.f32.cos(phi - c)) }
                 if fit.tuck { for b in 0..3u64 { let c = [0.3f32, -1.0, 1.5][b] * sg + 0.4 * std.f32.sin(seed + b.to_f32() * 1.7); let at_ = gather + [0.30f32, 0.62, 1.02][b] + 0.26 * std.f32.sin(phi - c) * (if b == 1 { -1.0 } else { 1.0 }); f += [0.115f32, 0.085, 0.06][b] * bump(at_, 0.17, p.y) * smooth(-0.20, 0.95, std.f32.cos(phi - c)) }; f -= 0.05 * bump(gather + 0.28, 0.30, p.y) * smooth(0.2, 0.9, std.f32.cos(phi - 3.0)) }
                 // Room for the shaft of the boot inside.
                 if fit.tuck { f += 0.15 * smooth(gather + 1.7, gather + 0.5, p.y) }
                 // Wide trousers hang in long folds, open towards the hem.
                 if fit.collar == CROSS && fit.skirt[1] <= 0.0 { f += (0.040 * std.f32.sin(phi * 5.0 + 0.8 * std.f32.sin(phi * 2.0 + seed)) + 0.02) * smooth(crotch - 0.6, ground + 1.2, p.y) }
                 let low_ = vec(c0.x + std.f32.sin(ang) * (r + f), p.y, c0.z + std.f32.cos(ang) * (r + f))
+                if long_ {
+                    let k = smooth(ground + 3.6, ground + 1.7, p.y)
+                    let cx = ankle[side].x + 0.02
+                    low_.x = mix(low_.x, cx + std.f32.sin(ang) * (0.57 * foot + f), k)
+                    low_.z = mix(low_.z, ankle[side].z + 0.16 * foot + std.f32.cos(ang) * (0.92 * foot + f), k)
+                    // It rests on the shoe in front and comes lower behind.
+                    low_.y += 0.52 * smooth(-0.7, 0.9, std.f32.cos(phi)) * smooth(ground + 2.2, ground + fit.hem, p.y)
+                }
                 // Legs never reach across the middle.
                 low_.x = sg * std.f32.max(low_.x * sg, if fit.collar == CROSS { mix(0.035, 0.26, smooth(crotch - 0.4, knee[0].y - 1.0, p.y)) } else { 0.035 })
                 let q = p.add(n.scale(0.055 * std.f32.min(fit.legs, 1.3))).lerp(low_, on)
@@ -1497,6 +1556,8 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 let arm = arm_of(at[old[i] * wide + 3..old[i] * wide + wide], side)
                 let e = vec(p2[i].x.abs() - shoulder[0].x * 0.96, (p2[i].y - armpit - 0.25) * 0.75, 0.0)
                 pit[i] = std.f32.max(smooth(1.05, 0.45, e.length()) * smooth(0.0, 0.10, arm + 0.06), smooth(0.02, 0.20, arm) * smooth(0.98, 0.80, arm) * smooth(armpit + 1.6, armpit + 0.9, p2[i].y)) * smooth(0.60, 0.20, bnrm[old[i]].y)
+                // And round the elbow.
+                if sleeve > 0.0 { pit[i] = std.f32.max(pit[i], smooth(0.75, 0.30, along_arm(p2[i], shoulder[side], elbow[side], wrist[side]).abs()) * smooth(0.90, 0.99, arm)) }
             }
             for _ in 0..12u64 {
                 let now = p2.clone()
@@ -1504,6 +1565,21 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 for i in 0..p2.len() { if pit[i] > 0.0 { p2[i] = p2[i].lerp(now[i], pit[i]) } }
             }
         }
+        // How far along the arm a point is runs evenly through the elbow.
+        if piece == 0 && sleeve > 0.0 { for _ in 0..16u64 {
+            let sum: Vec<f32> = Vec.filled(p2.len(), 0.0)
+            let n: Vec<f32> = Vec.filled(p2.len(), 0.0)
+            for f in 0..q2.len() / 4 { for j in 0..4u64 {
+                let a = q2[f * 4 + j]
+                let b = q2[f * 4 + (j + 1) % 4]
+                if tags[a][2] < 17.5 || tags[b][2] < 17.5 { continue }
+                sum[a] += tags[b][2]
+                sum[b] += tags[a][2]
+                n[a] += 1.0
+                n[b] += 1.0
+            } }
+            for i in 0..p2.len() { if n[i] > 0.0 { let k = smooth(1.3, 0.7, (tags[i][2] - 20.0).abs()); tags[i][2] = mix(tags[i][2], sum[i] / n[i], 0.6 * k) } }
+        } }
         let first = s.p.len()
         // Cloth over the hips is one piece and moves as one: what carries each point there is spread among its neighbours.
         let hw: Vec<f32> = []
@@ -1516,6 +1592,13 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 for b in 13 + sd * 6..14 + sd * 6 { hw[to] = hw[to] + hw[i * BONES + b]; hw[i * BONES + b] = 0.0 }
                 for b in FIN + sd * 14..FIN + sd * 14 + 14 { hw[to] = hw[to] + hw[i * BONES + b]; hw[i * BONES + b] = 0.0 }
             } }
+            // The end of a trouser leg goes with the shin, a little with the foot in front.
+            if piece == 1 && long_ {
+                let k = smooth(ground + 2.6, ground + 1.7, p2[i].y)
+                let lo_: u64 = if p2[i].x > 0.0 { 21 } else { 25 }
+                let fr = 0.30 * smooth(0.2, 1.0, std.f32.cos(tags[i][3]))
+                for b in 0..BONES { hw[i * BONES + b] = mix(hw[i * BONES + b], if b == lo_ { 1.0 - fr } else if b == lo_ + 1 { fr } else { 0.0 }, k) }
+            }
             let arm = arm_of(at[old[i] * wide + 3..old[i] * wide + wide], if p2[i].x > 0.0 { 0 } else { 1 })
             much.push(smooth(part_ - 1.6, part_ - 0.2, p2[i].y) * smooth(belt_y + 1.2, belt_y + 0.2, p2[i].y) * (1.0 - smooth(0.02, 0.10, arm)))
         }
@@ -1573,7 +1656,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
         for i in 0..body.len() { let side: u64 = if body[i].x > 0.0 { 0 } else { 1 }; if arm_of(at[i * wide + 3..i * wide + wide], side) < 0.2 && body[i].y < belt_y + 0.6 { under.push(body[i]) } }
         for i in 0..worn.len() { let side: u64 = if worn[i].x > 0.0 { 0 } else { 1 }; if s.tag[i * 4 + 2] < 10.0 && arm_of(s.w[i * BONES..i * BONES + BONES], side) < 0.2 && worn[i].y < belt_y + 0.6 && (worn[i].y > belt_y - fit.skirt[0] * tall - 0.25 || s.tag[i * 4] == TROUSER) { under.push(worn[i]) } }
         let gap = fit.skirt[4]
-        hang(mut s, under, Hang { top: belt_y - fit.skirt[0] * tall, low: ground + fit.skirt[1], flare: fit.skirt[2], folds: fit.skirt[3], from: gap, to: 6.2831853 - gap, off: if fit.who == 5 { 0.05 } else if fit.trousers { 0.13 } else { 0.06 }, mat: if fit.collar == OPEN || fit.collar == CROSS { SKIRT } else { SKIRT }, hip, knee: knee[0].y, seed: fit.who.to_f32(), taper: 0.0 })
+        hang(mut s, under, Hang { top: belt_y - fit.skirt[0] * tall, low: ground + fit.skirt[1], flare: fit.skirt[2], folds: fit.skirt[3], from: gap, to: 6.2831853 - gap, off: if fit.who == 5 { 0.05 } else if fit.who == 11 { 0.13 } else { 0.06 }, mat: if fit.collar == OPEN || fit.collar == CROSS { SKIRT } else { SKIRT }, hip, knee: knee[0].y, seed: fit.who.to_f32(), taper: 0.0 })
     }
     if fit.apron {
         let under: Vec<math.Vec3> = []
@@ -1603,7 +1686,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
             for q in [m, m + 1, m + cols + 2, m + cols + 1] { s.quad.push(q) }
             for q in [m + one, m + one + cols + 1, m + one + cols + 2, m + one + 1] { s.quad.push(q) }
         } }
-        for sd in [1.0f32, -1.0] { sling(mut s, 0, shirt_last, sd * 1.0 * tall, belt_y + 2.5 * tall, 0.0, 0.10, 4.22, 0.075, 0.025, APRON) }
+        for sd in [1.0f32, -1.0] { sling(mut s, 0, shirt_last, sd * 1.0 * tall, belt_y + 2.5 * tall, 0.0, 0.10, 4.285, 0.075, 0.025, APRON) }
         band(mut s, first, belt_y + 0.12, 0.075, 0.03, APRON)
     }
     if fit.belt > 0.0 {
@@ -1671,7 +1754,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 let side: u64 = if flesh[i].x > 0.0 { 0 } else { 1 }
                 let w = hold[i * BONES..i * BONES + BONES]
                 let on_arm = arm_of(w, side) > 0.6 && along_arm(flesh[i], shoulder[side], elbow[side], wrist[side]) > sleeve - 0.55 * tall
-                let on_leg = bare && flesh[i].y < from_y && flesh[i].y > ground + (if fit.shoe < 8.0 { 0.84 } else { 0.62 }) * foot && w[20 + side * 4] + w[21 + side * 4] + w[22 + side * 4] + w[23 + side * 4] > 0.6
+                let on_leg = bare && flesh[i].y < from_y && flesh[i].y > ground + (if fit.who == 7 { 1.95 } else if fit.shoe < 8.0 { 1.50 } else { 0.62 }) * foot && w[20 + side * 4] + w[21 + side * 4] + w[22 + side * 4] + w[23 + side * 4] > 0.6
                 let on_neck = fit.deep > 0.0 && flesh[i].x.abs() < 1.15 * tall && flesh[i].z > dz - 0.2 && flesh[i].y < neck.y + 0.15 && flesh[i].y > neck.y - 1.2 - fit.deep
                 let bare_top = fit.collar == TANK && flesh[i].y > armpit - 1.0 && flesh[i].y < look_at.y - 1.18 && tank_in(flesh[i], tk) < 0.55
                 if fit.shoe > 8.0 && on_leg && flesh[i].y < boot_top - 0.35 { on_leg = false }
@@ -1741,7 +1824,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 }
             }
             // Inside a shoe the foot is drawn in a little.
-            if p.y < hip.y - 2.0 && p.x.abs() < 3.0 * tall { let k = smooth(ground + 1.60 * foot, ground + 1.05 * foot, p.y) * (if fit.shoe < 8.0 { 0.34 } else { 0.20 }); p.x = mix(p.x, ankle[side].x, k); p.z = mix(p.z, ankle[side].z + 0.4, k) }
+            if fit.shoe > 8.0 && p.y < hip.y - 2.0 && p.x.abs() < 3.0 * tall { let k = smooth(ground + 1.60 * foot, ground + 1.05 * foot, p.y) * 0.20; p.x = mix(p.x, ankle[side].x, k); p.z = mix(p.z, ankle[side].z + 0.4, k) }
             let j: f32 = 0.0
             for f in 0..14u64 { let w = hand[i * wide + 3 + FIN + side * 14 + f]; j += w * ((f % 3).to_f32() + 1.0) }
             // Which way the palm faces, for its lighter skin.
@@ -1766,6 +1849,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * (1.0 - 0.14 * ahead) * shaft, ground + y, ankle[side].z + (p.z - ankle[side].z) * shaft)
             }
             for i in first..s.p.len() { let p = s.p[i]; s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * foot * slim, ground + (p.y - ground) * std.f32.max(foot, 0.75) * (if fit.shoe < 8.0 { mix(1.0, 0.86, smooth(ankle[side].z + 0.3, ankle[side].z + 1.3, p.z)) } else { 1.0 }), ankle[side].z + (p.z - ankle[side].z) * foot * (if fit.shoe > 8.0 { 0.93 } else { 1.0 })) }
+            if fit.shoe < 8.0 { sock(mut s, flesh[0..13380], hold, first + 25 * 40, vec(ankle[side].x + 0.02, 0.0, ankle[side].z + 0.03), side, ground + (if fit.who == 7 { 2.25 } else { 1.95 }) * foot, fit.who == 8, if fit.collar == CROSS { LEATHER } else { INNER }) }
         }
     }
 

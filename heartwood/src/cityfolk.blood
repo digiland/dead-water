@@ -32,7 +32,7 @@ fn city_driver_act(shot: u32, t: f32, mut a: Act) {
             feel(mut a, GRIEF, 0.20)
             feel(mut a, DREAD, 0.50 * city_beat(4.15, 5.0, t))
             speak(mut a, 3002, t - 1.0, 0.95)
-            blink(mut a, city_wink(t, 0.93) + city_wink(t, 2.30) + city_wink(t, 3.24))
+            blink(mut a, city_wink(t, 0.93) + city_wink(t, 2.02) + city_wink(t, 3.52))
             // He swallows.
             a.pitch += 0.035 * city_tap(t * 0.5, 2.28)
             breathe(mut a, t, 0.32, 0.5)

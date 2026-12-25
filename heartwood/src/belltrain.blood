@@ -130,12 +130,11 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
         return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.0.distance(vec(-0.5, 1.1, 0.0)), lens: 0.022, ..grey.clone() }, ..yard })
     }
     if shot == 603 {
-        // Low, so that the stone he falls on fills the bottom of the picture; close, his palm set down on the wet stone and the weight coming onto it; then along him to the old man who starts towards him.
+        // Low, so that the stone he falls on fills the bottom of the picture, and nearer while his palms take his weight; then along him to the old man who starts towards him.
         let jolt = if t > 1.0 { std.f32.exp((1.0 - t) * 16.0) * std.f32.sin((t - 1.0) * 46.0) * 0.022 } else { 0.0 }
-        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) { 0 => (vec(-0.15 - 0.04 * t, 0.34, 4.35), vec(-0.62 - 0.05 * t, 0.70, 0.0), 26.0, 4.4), 1 => (vec(-0.92 - 0.03 * t, 0.235, 1.62), vec(-1.49, 0.095, 0.36), 14.0, 1.40), _ => (vec(-3.30 + 0.03 * t, 0.50, 1.75), vec(-0.35, 0.74, -0.85), 30.0, mix(2.3, 5.4, smooth(4.7, 5.3, t))) }
-        // The hand on the stone has the light of the open sky from the lens's side.
-        let near = v.3 < 1.5
-        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.3, lens: if near { 0.006 } else { 0.022 }, lit_wide: if near { 0.9 } else { 3.2 }, lit_at: if near { vec(-1.5, 0.1, 0.3) } else { grey.lit_at }, key: if near { vec(0.52, 0.56, 0.64).normalize_or_zero() } else { grey.key }, key_col: if near { vec(9.5, 9.6, 9.8) } else { grey.key_col }, wet: 0.9, ..grey.clone() }, wet: 1.0, pools: 0.7, ..yard })
+        let k = smooth(1.7, 3.5, t)
+        let v: (math.Vec3, math.Vec3, f32, f32) = match bell_cut(shot, t) { 0 => (vec(-0.15 - 0.04 * t, mix(0.34, 0.42, k), 5.05 - 0.95 * k), vec(-0.62 - 0.05 * t, 0.70, 0.70).lerp(vec(-1.22, 0.30, 0.70), k), mix(26.0, 20.0, k), 4.4 - 0.80 * k), _ => (vec(-3.30 + 0.03 * t, 0.50, 3.20), vec(-0.77, 0.74, 0.19), 26.0, mix(2.9, 6.6, smooth(4.7, 5.3, t))) }
+        return .Some(Bells { m: RunTake { eye: v.0.add(vec(0.0, jolt, 0.0)), aim: v.1.add(vec(0.0, jolt * 1.4, 0.0)), fov: v.2, focus: v.3, lens: 0.022, lit_wide: 3.2, wet: 0.9, ..grey.clone() }, wet: 1.0, pools: 0.7, ..yard })
     }
     if shot == 604 {
         // From where he lies: the old man against the sky.
@@ -152,25 +151,25 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
     if shot == 606 {
         // The old man speaks with his back to the water; behind him the other goes from post to post.
         let e = vec(2.12 - 0.012 * t, 1.50, 4.22 - 0.02 * t)
-        let m = RunTake { eye: e, aim: vec(0.86, 1.26, 1.80), fov: 25.0, focus: e.distance(vec(1.78, 1.5, 2.55)), lens: 0.009, key: vec(0.86, 0.42, 0.10).normalize_or_zero(), key_col: vec(5.8, 5.2, 4.5), air: [0.034, 0.05, 5.0, 1.0], air_col: [0.32, 0.34, 0.37, 0.0], rim: vec(-0.70, 0.40, -0.58), rim_col: vec(7.0, 7.6, 8.4), lit_at: vec(1.0, 0.6, 1.4), lit_wide: 3.4, ..grey.clone() }
+        let m = RunTake { eye: e, aim: vec(0.86, 1.26, 1.80), fov: 25.0, focus: e.distance(vec(1.78, 1.5, 2.55)), lens: 0.009, key: vec(0.86, 0.42, 0.10).normalize_or_zero(), key_col: vec(5.8, 5.2, 4.5), air: [0.034, 0.05, 5.0, 1.0], air_col: [0.32, 0.34, 0.37, 0.0], rim: vec(-0.78, 0.40, -0.44), rim_col: vec(2.8, 3.0, 3.3), lit_at: vec(1.0, 0.6, 1.4), lit_wide: 3.4, ..grey.clone() }
         return .Some(Bells { m, place: AT_POND, level: BELL_WATER, zen: [0.17, 0.215, 0.28, 0.95], hor: [0.46, 0.46, 0.46, 3.0], thick: [0.95, 5.0, 0.05, 1.05], leaves: 14, lying: 0.0, back: 0.0, face: 0.62, ..yard })
     }
     if shot == 607 {
         // His hands, by one lamp.
         let e = vec(0.34 - 0.022 * t, 1.43, 1.42 - 0.012 * t)
-        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.015, 1.20, 0.42), fov: 17.8, lens: 0.006, focus: e.distance(vec(0.0, 1.24, 0.46)), key: vec(-0.66, 0.44, 0.60).normalize_or_zero(), key_col: vec(12.5, 7.4, 3.6), rim: vec(0.76, 0.30, -0.52), rim_col: vec(3.4, 4.6, 7.0), fill: 0.55, lit_at: vec(0.0, 1.1, 0.3), lit_wide: 0.9, ..night.clone() }, lamp: [0.0, 0.0, 1.0, 0.0, 0.0, 1.0], back: 2.0, leaves: 0, thick: [0.6, 5.0, 0.05, 1.0] })
+        return .Some(Bells { m: RunTake { eye: e, aim: vec(-0.010, 1.248, 0.42), fov: 19.4, lens: 0.006, focus: e.distance(vec(0.0, 1.24, 0.46)), key: vec(-0.56, 0.42, 0.72).normalize_or_zero(), key_col: vec(22.0, 13.6, 7.4), rim: vec(0.76, 0.30, -0.52), rim_col: vec(3.4, 4.6, 7.0), fill: 0.85, lit_at: vec(0.0, 1.1, 0.3), lit_wide: 0.9, ..night.clone() }, lamp: [0.0, 0.0, 1.0, 0.0, 0.0, 1.0], back: 2.0, leaves: 0, thick: [0.6, 5.0, 0.05, 1.0] })
     }
     if shot == 608 {
-        // Along with him, a little below the ridge, the moon behind.
-        let far = c.x + 1.05
+        // Along with him, a little below the ridge, the moon behind him on his edges, the open sky on what faces us.
+        let far = c.x + 0.85
         let e = vec(far, 0.42, 6.3)
-        let m = RunTake { eye: e, aim: vec(far - 0.40, 0.98 + 0.35 * std.f32.max(c.y - 0.95, 0.0), 0.0), fov: 33.0, focus: e.distance(c), lens: 0.012, key: vec(-0.30, 0.30, -0.90).normalize_or_zero(), lit_at: vec(c.x, 0.7, 0.0), lit_wide: 3.0, air: [0.014, 0.02, 6.0, 1.0], ..night.clone() }
+        let m = RunTake { eye: e, aim: vec(far - 0.42, 0.93 + 0.35 * std.f32.max(c.y - 0.95, 0.0), 0.0), fov: 24.0, focus: e.distance(c), lens: 0.012, key: vec(0.50, 0.46, 0.62).normalize_or_zero(), key_col: vec(5.2, 6.2, 8.0), rim: vec(-0.26, 0.42, -0.86), rim_col: vec(12.0, 14.5, 18.5), lit_at: vec(c.x, 0.7, 0.0), lit_wide: 3.0, air: [0.014, 0.02, 6.0, 1.0], ..night.clone() }
         return .Some(Bells { m, place: AT_ROOF, disc: 0.045, wet: 0.45, thick: [0.95, 8.0, 0.06, 1.10], leaves: 30, lying: 0.0, blow: vec(-0.4, -0.05, 0.1) })
     }
     if shot == 610 {
         // Her whole stillness first, and a hand that finds the loose end at her sleeve; then near, as she tears it off; then the face, and the strip hanging from her fingers.
         let v: (math.Vec3, math.Vec3, f32) = match bell_cut(shot, t) { 0 => (vec(0.55 + 0.02 * t, 1.18, -1.75), vec(1.30, 1.10, -5.2), 21.0), 1 => (vec(1.02 + 0.015 * t, 1.40, -3.45), vec(1.270, 1.085, -4.90), 15.5), _ => (vec(0.98, 1.47, -3.20 - 0.03 * t), vec(1.235, 1.300, -5.1), 18.5) }
-        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.0.distance(if bell_cut(shot, t) == 1 { vec(1.28, 1.14, -4.83) } else { vec(1.3, 1.45, -5.10) }), lens: 0.014, key: vec(-0.84, 0.44, 0.32).normalize_or_zero(), key_col: vec(4.9, 5.7, 7.0), rim: vec(0.70, 0.30, -0.62), rim_col: vec(12.0, 6.2, 2.3), lit_at: vec(1.3, 0.9, -5.2), lit_wide: 2.4, ..night.clone() }
+        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.0.distance(if bell_cut(shot, t) == 1 { vec(1.28, 1.14, -4.83) } else { vec(1.3, 1.45, -5.10) }), lens: 0.014, key: if bell_cut(shot, t) == 1 { vec(-0.34, 0.46, 0.80).normalize_or_zero() } else { vec(-0.84, 0.44, 0.32).normalize_or_zero() }, key_col: if bell_cut(shot, t) == 1 { vec(8.6, 8.8, 9.4) } else { vec(4.9, 5.7, 7.0) }, rim: vec(0.70, 0.30, -0.62), rim_col: vec(12.0, 6.2, 2.3), lit_at: vec(1.3, 0.9, -5.2), lit_wide: 2.4, ..night.clone() }
         return .Some(Bells { m, lamp: last, leaves: 90, back: -3.0, face: 1.0, kind: 0.30 })
     }
     if shot == 616 {
@@ -181,7 +180,7 @@ fn train_set(d: [f32], lp: [f32], shot: u32, t: f32, night: RunTake) -> Option<B
             _ => (vec(0.55, 1.42, 0.92), vec(-1.06, 1.445, -0.20), 9.5, 1.95),
         }
         let her = bell_cut(shot, t) == 1
-        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.3, lens: 0.018, key: if her { vec(-0.45, 0.42, 0.78).normalize_or_zero() } else if bell_cut(shot, t) == 2 { vec(0.55, 0.40, 0.72).normalize_or_zero() } else { night.key }, key_col: if bell_cut(shot, t) == 0 { night.key_col } else { vec(4.8, 6.0, 8.2) }, rim: if her { vec(0.55, 0.32, -0.76) } else { vec(-0.62, 0.40, -0.68) }, rim_col: if her { vec(10.0, 5.4, 2.1) } else { night.rim_col }, lit_at: vec(0.0, 1.0, 0.0), lit_wide: 2.6, ..night.clone() }
+        let m = RunTake { eye: v.0, aim: v.1, fov: v.2, focus: v.3, lens: 0.018, key: if her { vec(-0.45, 0.42, 0.78).normalize_or_zero() } else if bell_cut(shot, t) == 2 { vec(0.55, 0.40, 0.72).normalize_or_zero() } else { vec(-0.42, 0.50, 0.62).normalize_or_zero() }, key_col: if bell_cut(shot, t) == 0 { vec(6.6, 7.0, 7.8) } else { vec(4.8, 6.0, 8.2) }, rim: if her { vec(0.55, 0.32, -0.76) } else { vec(-0.62, 0.40, -0.68) }, rim_col: if her { vec(10.0, 5.4, 2.1) } else { night.rim_col }, lit_at: vec(0.0, 1.0, 0.0), lit_wide: 2.6, ..night.clone() }
         return .Some(Bells { m, lamp: last, leaves: 40, thick: [0.75, 4.5, 0.05, 1.0], face: 1.0, kind: 0.30 })
     }
     .None
@@ -261,9 +260,9 @@ fn stone_pose(d: [f32], mut m: Vec<math.Mat4>, t: f32) {
     let slip = 1.0 - std.f32.exp(0.0 - std.f32.max(t - 1.0, 0.0) * 6.0)
     for side in 0..2u64 {
         let g: f32 = if side == 0 { -1.0 } else { 1.0 }
-        let hit = if side == 0 { vec(-1.30, 0.0, -0.44) } else { vec(-1.35, 0.0, 0.37) }
-        let lies = if side == 0 { vec(-1.37, 0.0, -0.61) } else { vec(-1.45, 0.0, 0.44) }
-        let prop = if side == 0 { vec(-1.655, 0.0, -0.235) } else { vec(-1.575, 0.0, 0.425) }
+        let hit = if side == 0 { vec(-1.30, 0.0, 0.260) } else { vec(-1.35, 0.0, 1.070) }
+        let lies = if side == 0 { vec(-1.37, 0.0, 0.090) } else { vec(-1.45, 0.0, 1.140) }
+        let prop = if side == 0 { vec(-1.655, 0.0, 0.465) } else { vec(-1.575, 0.0, 1.125) }
         // One hand after the other is set where it can push.
         let from = 3.02 + 0.20 * side.to_f32()
         let u = smooth(from, from + 0.34, t)

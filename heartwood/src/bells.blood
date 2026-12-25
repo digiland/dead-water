@@ -83,7 +83,7 @@ fn bell_mid(d: [f32], lp: [f32], shot: u32, t: f32) -> (math.Vec3, f32) {
 
 /// Which of its views a shot is in: it changes on a blow, so that the eye is carried over.
 fn bell_cut(shot: u32, t: f32) -> u32 {
-    let at: [f32; 3] = match shot { 602 => [2.60, 99.0, 99.0], 603 => [2.98, 3.80, 99.0], 610 => [1.30, 3.52, 99.0], 616 => [2.05, 4.62, 99.0], 612 => [1.58, 2.32, 3.70], 613 => [1.62, 2.95, 99.0], 615 => [3.45, 99.0, 99.0], 617 => [1.86, 3.70, 99.0], _ => [99.0, 99.0, 99.0] }
+    let at: [f32; 3] = match shot { 602 => [2.60, 99.0, 99.0], 603 => [3.92, 99.0, 99.0], 610 => [1.30, 3.52, 99.0], 616 => [2.05, 4.62, 99.0], 612 => [1.58, 2.32, 3.70], 613 => [1.62, 2.56, 99.0], 615 => [3.45, 99.0, 99.0], 617 => [1.86, 3.70, 99.0], _ => [99.0, 99.0, 99.0] }
     let n: u32 = 0
     for x in at { if t >= x { n += 1 } }
     n
@@ -142,11 +142,11 @@ fn bell_set(d: [f32], lp: [f32], shot: u32, t: f32) -> Bells {
     if shot == 613 {
         // The kick goes into her hands; then near, on the hands that hold and the eyes above them; then low and wide as he is thrown back.
         let v: (math.Vec3, math.Vec3, f32, math.Vec3) = match bell_cut(shot, t) {
-            0 => (vec(1.70, 0.62, 3.95), vec(-0.28, 1.05, 0.0), 30.0, c),
+            0 => (vec(1.55, 0.72, 3.95), vec(-0.05, 0.94, 0.0), 26.5, c),
             1 => (vec(-1.22 + 0.05 * t, 1.36, 1.72), vec(0.40, 1.255, 0.04), 19.5, vec(0.36, 1.18, 0.08)),
-            _ => (vec(c.x * 0.6 + 1.75, 0.46, 4.60), vec(c.x * 0.9 + 0.05, 1.02, 0.0), 32.0, c),
+            _ => (vec(0.75 - 0.10 * t, 0.62, 4.75), vec(mix(-0.10, -1.15, smooth(3.05, 4.7, t)), 0.94, 0.0), 27.5, c),
         }
-        let jolt = if t > 3.6 { std.f32.exp((3.6 - t) * 17.0) * std.f32.sin((t - 3.6) * 46.0) * 0.018 } else { 0.0 }
+        let jolt = if t > 3.2 { std.f32.exp((3.2 - t) * 17.0) * std.f32.sin((t - 3.2) * 46.0) * 0.018 } else { 0.0 }
         let e = v.0.add(vec(0.0, jolt, 0.0))
         // A lantern on our side lights the hands and her face, near and wide.
         let by = if bell_cut(shot, t) == 1 { RunTake { key: vec(-0.42, 0.44, 0.76).normalize_or_zero(), key_col: vec(7.8, 6.9, 6.0), ..night.clone() } } else { RunTake { key: vec(-0.46, 0.44, 0.68).normalize_or_zero(), key_col: vec(7.2, 6.6, 6.0), fill: 1.05, ..night.clone() } }
@@ -354,7 +354,12 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
         cape_lay(part.1, step, next.sub(m.eye), mut own)
         Skin.flow(NIN_S_CAPE, own[CAPE_F..CAPE_F + CAPE_ALL * 6])
         bell_blobs(d, now.bones, mut blobs)
-        if x.shot == 607 { Skin.flow(BELL_S_STRIP, strip_binding(d, now.bones, x.t)) } else if x.shot > 607 { Skin.flow(BELL_S_STRIP, strip_worn(d, now.bones, 0)); Skin.flow(BELL_S_CUFF, strip_worn(d, now.bones, 1)) }
+        if x.shot >= 607 {
+            let soon = bout_posed(d, lp, x.shot, BOUT_NINJA, x.t + step).bones
+            let off = next.sub(m.eye)
+            if x.shot == 607 { Skin.flow(BELL_S_STRIP, strip_smear(strip_binding(d, now.bones, x.t), strip_binding(d, soon, x.t + step), off)) }
+            else { Skin.flow(BELL_S_STRIP, strip_smear(strip_worn(d, now.bones, 0), strip_worn(d, soon, 0), off)); Skin.flow(BELL_S_CUFF, strip_smear(strip_worn(d, now.bones, 1), strip_worn(d, soon, 1), off)) }
+        }
     }
     let fl = bell_folk_light(s)
     let crowd = bell_crowd(x, q, bin, topo, mut mem, s, fl, c)
@@ -441,7 +446,7 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
             Gl.use_program(BELL_P_STRIP)
             bell_shine(s, v, light, jit, clip)
             set("uTint", [0.092, 0.0080, 0.0095, 0.92])
-            if x.shot == 610 { set("uTint", [0.092, 0.0080, 0.0095, TEAR_LOOSE + TEAR_SEWN]); Skin.show(BELL_S_STRIP) }
+            if x.shot == 610 { set("uTint", [0.190, 0.0140, 0.0130, TEAR_LOOSE + TEAR_SEWN]); Skin.show(BELL_S_STRIP) }
             if ninja { Skin.show(BELL_S_STRIP); if x.shot > 607 { Skin.show(BELL_S_CUFF) } }
         }
         if !mirror && s.rain > 0.0 { train_rain(s, v) }

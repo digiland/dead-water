@@ -93,12 +93,11 @@
 418 3.50 +0.00 two hands clap round each other's wrists, cloth and skin
 418 3.62 +0.10 sleeves pull tight, he grunts with the weight
 418 3.76 -0.30 captain's running step on sand
-418 4.12 -0.30 captain's running step on sand
-418 4.42 -0.30 captain's running step on sand
-418 4.45 +0.15 rookie throws himself back and hauls, boot scrapes on plate
-418 5.08 -0.05 captain's boot lands on the ramp's plate
-418 5.30 -0.05 captain's other boot beside it
+418 3.90 -0.30 captain's legs go, his boots drag through the sand to 4.66
+418 4.15 +0.15 rookie sets his boots against the block, throws himself back and hauls
+418 4.96 -0.05 captain's boot lands on the ramp's plate
 418 5.35 +0.20 ramp begins to rise, motor and chain
-418 5.62 +0.20 captain's hand on the rookie's shoulder, cloth
+418 5.38 -0.05 captain's other boot comes up beside it
+418 5.45 +0.10 they take hold of each other's webbing, cloth and buckles
 420 0.00 +0.00 calm: light wind, one far plane going home
 420 1.50 +0.00 its shadow crosses the crest under the title

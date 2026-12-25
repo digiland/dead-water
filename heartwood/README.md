@@ -94,7 +94,7 @@ EXPOSURES=8 GPU=1 ./make.sh trailers 4           # a quick, slightly grainy look
 
 The sound of each is ready in `trailers/mix/`. Finished frames are kept in `frames-city/` and so on, so the same command goes on after a stop; empty those folders after pulling a change. With several machines, give each its own part (`ONLY=...`, or `CUT=city SHOTS=300,301 GPU=1 ./make.sh frames 4`), copy the frame folders together, and run `CUT=city ./make.sh video`.
 
-Five trailers of two minutes each are being built on the same people and tools. `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them, with the sound effects, together into `trailers/mix/`. The effects are made by our own code, in `soundtrack/src/machines.blood` (the sounds) and `soundtrack/src/trailers.blood` (when they happen); `./make.sh effects` makes them and mixes again. `trailers/check.py` measures the scripts, and `.claude/skills/screenplay-craft` holds the story rules they are written to. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Voices and music were made with speech and music generators.
+Five trailers of two minutes each stand on the same people and tools: LAST LIGHT (a night drive through a city), SANDLIGHT (a rescue in the desert), MANGO SEASON (father and son on the savannah), NINE BELLS (the ninja) and HEARTWOOD (the rainforest). `trailers/scripts.py` holds their shots, lines and music notes, `trailers/record.py` records voices and music, `trailers/mix.py` lays them, with the sound effects, together into `trailers/mix/`. The effects are made by our own code, in `soundtrack/src/machines.blood` (the sounds) and `soundtrack/src/trailers.blood` (when they happen); `./make.sh effects` makes them and mixes again. `trailers/check.py` measures the scripts, and `.claude/skills/screenplay-craft` holds the story rules they are written to. The city, the desert and the savannah are drawn by `src/city.blood`, `src/desert.blood` and `src/savannah.blood`. Nine Bells and Heartwood by `src/bells.blood` and `src/stag.blood`; `src/hands.blood` closes a hand round a thing so that it touches and does not sink in. `folkcast/` tailors the clothes of the twelve people of the trailers into `web/folk.bin`. Voices and music were made with speech and music generators.
 
 If the graphics card drops out, the worker stops and starts again rather than saving black frames, and `video` refuses to run while frames are missing.
 
@@ -105,6 +105,8 @@ card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=
 
 - The people are stylised. In the very wide shots, and in reflections, he has a simpler head than in the others.
 - Shirts are simulated as cloth and rest on the trousers and straps, but not on themselves; trousers only follow the legs. Hems can look a little ragged close up.
+- In the trailers, a thumb or finger can sink a centimetre into what it takes for a frame or two while the hand closes. Long skirts and robes trail far back in a wide stride.
+- Several people in a crowd share a face.
 - In the middle of the splash the edge of the water can look like a drawn outline for a few frames.
 - Small highlights on wet leaves can sparkle.
 - Close-up hair is drawn as three or four fine strands for each one that is simulated, so nearby strands move alike.

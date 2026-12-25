@@ -346,9 +346,11 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     Gl.use_program(DES_P_CAST)
     set_mat("uProj", light)
     for a in all { if a.casts && a.at.len() > 0 { Gl.draw(a.mesh, a.at) } }
+    if x.shot == 418 { des_sleeves(q, crowd, x.t) }
     folk_shadow(crowd, light)
     if room.len() > 0 && open_.len() > 0 {
         crowd = folk_gather(x, q, bin, topo, mut mem, open_.clone(), day, rc)
+        if x.shot == 418 { des_sleeves(q, crowd, x.t) }
         Gl.bind(DES_R_SHADE)
         Gl.state(1, OPAQUE)
         folk_shadow(crowd, light)
@@ -376,6 +378,7 @@ pub fn desert_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     folk_draw(crowd, x, bin, topo, mut mem, if open_.len() > 0 { day } else { lamp }, rc)
     if room.len() > 0 && open_.len() > 0 {
         crowd = folk_gather(x, q, bin, topo, mut mem, room, lamp, rc)
+        if x.shot == 418 { des_sleeves(q, crowd, x.t) }
         folk_draw(crowd, x, bin, topo, mut mem, lamp, rc)
     }
     // Light in the air.

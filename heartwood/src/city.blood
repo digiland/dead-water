@@ -262,6 +262,8 @@ pub fn city_case(mut s: CityScene, at: math.Mat4) {
 }
 /// The seat's belt over the lid, behind the handle, down both ends and away between the cushion and the back.
 fn city_belt(mut s: CityScene, c: math.Mat4) {
+    // Where it presses into the cushion no light comes.
+    city_add(mut s, CITY_M_BOX, c.mul(math.Mat4.from_translation(vec(0.0, 0.000, 0.0))).mul(math.Mat4.from_scale(vec(0.384, 0.014, 0.292))), 1.0, 0.0, 0.0)
     let run: [[f32; 2]; 8] = [[0.330, -0.070], [0.216, 0.055], [0.2085, 0.215], [0.176, 0.2605], [-0.176, 0.2605], [-0.2085, 0.215], [-0.216, 0.055], [-0.330, -0.070]]
     for i in 0..7u64 {
         let a = vec(run[i][0], run[i][1], 0.0)
@@ -272,24 +274,33 @@ fn city_belt(mut s: CityScene, c: math.Mat4) {
         city_add(mut s, CITY_M_BOX, c.mul(math.Mat4.from_translation(a.lerp(b, 0.5).add(vec(0.0, 0.0, -0.088)))).mul(math.Mat4.from_rotation_z(turn)).mul(math.Mat4.from_scale(vec(n + 0.002, 0.0022, 0.046))), 20.0, city_ink(0.045, 0.047, 0.052), 0.0)
     }
 }
-/// The driver's telephone stands on the dashboard left of the wheel, turned to him: a dark slab, its picture (somebody is on the line: who, how long, and
-/// the round red mark that ends it) and the foot that holds it.
-const CITY_PHONE: math.Vec3 = math.Vec3.new(0.60, 1.052, 0.585)
+/// The driver's telephone, on its side in a holder on the middle of the dashboard, between him and whoever sits beside him: a dark slab, and on its
+/// picture a line that moves with the voice.
+const CITY_PHONE: math.Vec3 = math.Vec3.new(0.075, 1.005, 0.520)
 fn city_telephone(mut s: CityScene, car: math.Mat4, bright: f32) {
-    let at = car.mul(math.Mat4.from_translation(CITY_PHONE)).mul(math.Mat4.from_rotation_y(std.f32.PI + 0.75)).mul(math.Mat4.from_rotation_x(-0.16))
+    let at = car.mul(math.Mat4.from_translation(CITY_PHONE)).mul(math.Mat4.from_rotation_y(std.f32.PI + 0.62)).mul(math.Mat4.from_rotation_x(-0.10))
     // x, y, z, width, height, depth, what it is made of, colour, light.
-    let parts: [[f32; 9]; 7] = [
-        [0.0, 0.0, 0.0, 0.078, 0.158, 0.009, 6.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0048, 0.070, 0.148, 0.001, 14.0, city_ink(0.05, 0.13, 0.24), 1.15 * bright],
-        [0.0, 0.040, 0.0056, 0.050, 0.013, 0.001, 14.0, city_ink(0.80, 0.92, 1.0), 2.2 * bright],
-        [0.0, 0.018, 0.0056, 0.030, 0.008, 0.001, 14.0, city_ink(0.50, 0.75, 1.0), 1.5 * bright],
-        [0.0, -0.050, 0.0056, 0.013, 0.013, 0.001, 14.0, city_ink(1.0, 0.07, 0.04), 2.2 * bright],
-        [0.0, -0.092, -0.010, 0.016, 0.050, 0.010, 6.0, 0.0, 0.0],
-        [0.0, -0.114, -0.002, 0.060, 0.010, 0.050, 6.0, 0.0, 0.0],
+    let parts: [[f32; 9]; 5] = [
+        [0.0, 0.0, 0.0, 0.172, 0.088, 0.010, 6.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0053, 0.162, 0.078, 0.001, 14.0, city_ink(0.02, 0.09, 0.17), 0.9 + 0.5 * bright],
+        [-0.030, 0.029, 0.0062, 0.086, 0.006, 0.001, 14.0, city_ink(0.70, 0.88, 1.0), 1.2],
+        [0.0, -0.075, -0.012, 0.020, 0.090, 0.012, 6.0, 0.0, 0.0],
+        [0.0, -0.110, -0.030, 0.070, 0.016, 0.070, 6.0, 0.0, 0.0],
     ]
     for p in parts { city_add(mut s, CITY_M_BOX, at.mul(math.Mat4.from_translation(vec(p[0], p[1], p[2]))).mul(math.Mat4.from_scale(vec(p[3], p[4], p[5]))), p[6], p[7], p[8]) }
+    // The voice: as loud as the words are, and nearly a straight line between them.
+    let t = s.time
+    let loud = smooth(4.04, 4.10, t) * (0.25 + 0.75 * (smooth(4.18, 4.24, t) - smooth(4.70, 4.80, t))) * (1.0 - smooth(4.78, 4.86, t))
+    for i in 0..13u32 {
+        let x = (i.to_f32() - 6.0) * 0.0112
+        let round = 1.0 - 0.55 * (x / 0.067) * (x / 0.067)
+        let beat = (0.55 + 0.45 * std.f32.sin(t * 31.0 + i.to_f32() * 1.9)) * (0.70 + 0.30 * std.f32.sin(t * 47.0 - i.to_f32() * 2.7))
+        city_add(mut s, CITY_M_BOX, at.mul(math.Mat4.from_translation(vec(x, -0.008, 0.0062))).mul(math.Mat4.from_scale(vec(0.0062, 0.0040 + 0.046 * loud * round * beat, 0.001))), 14.0, city_ink(0.25, 0.95, 1.0), 2.6)
+    }
 }
-fn city_seated_case() -> math.Mat4 { math.Mat4.from_translation(vec(-0.255, 0.558, 0.005)).mul(math.Mat4.from_rotation_y(-0.62)).mul(math.Mat4.from_rotation_x(-0.13)) }
+/// How the car gives on its springs when something heavy goes by, in metres.
+fn city_rock(t: f32) -> f32 { if t < 1.84 { 0.0 } else { let u = t - 1.84; 0.011 * std.f32.sin(u * 15.0) * std.f32.exp(0.0 - u * 4.2) } }
+fn city_seated_case() -> math.Mat4 { math.Mat4.from_translation(vec(-0.285, 0.550, 0.010)).mul(math.Mat4.from_rotation_y(-0.62)).mul(math.Mat4.from_rotation_x(-0.13)) }
 
 /// Things thrown about by the car in the market: where a box is `t` seconds into the shot.
 fn city_toss(rest: math.Vec3, hit: f32, t: f32, seed: u32) -> (math.Vec3, math.Mat3) {
@@ -481,34 +492,51 @@ fn city_inside(mut s: CityScene, shot: u32, t: f32) {
         303 => {
             // From beside the far door. The case and his hand on it; then his face as well, hand, handle and window still before us until he has said it.
             let k = city_beat(0.20, 1.25, t)
-            let near = city_beat(3.30, 4.45, t)
-            eye = vec(mix(-0.590, -0.725, k), mix(1.085, 0.950, k), mix(0.535, 0.510, k)).add(vec(0.010 * t, 0.10 * near, 0.0))
-            aim = vec(-0.215, 0.715, 0.010).lerp(vec(0.065, 0.842, -0.055), k).lerp(vec(0.330, 1.120, 0.200), near)
-            s.fov = mix(37.0, 50.0, k) - 23.0 * near
+            let near = city_beat(3.29, 3.96, t)
+            eye = vec(mix(-0.590, -0.725, k), mix(1.075, 0.955, k), mix(0.545, 0.510, k)).add(vec(0.010 * t, 0.10 * near, 0.0))
+            aim = vec(-0.245, 0.655, 0.020).lerp(vec(0.045, 0.820, -0.025), k).lerp(vec(0.290, 1.125, 0.185), near)
+            s.fov = mix(41.0, 53.0, k) - 26.0 * near
+            // Something heavy goes by the other way: its lamps cross the cabin, and the car rocks.
+            let by = city_other(303, 13, t, CITY_VAN)
+            by.pose = CityPose { x: -2.35, z: 110.0 + 15.0 * (1.92 - t), yaw: std.f32.PI, speed: 15.0, spin: t * 45.0 }
+            by.head = 1.0
+            s.cars.push(by.clone())
+            // What of its light comes in over the door.
+            city_point(mut s, vec(by.pose.x - 0.4, 1.25, by.pose.z - 2.6), vec(1.0, 0.90, 0.74).scale(34.0), 9.0, 0.25)
+            city_car_lamps(by, mut s)
+            let rock = city_rock(t)
+            s.cars[0].pose.heave += rock
+            s.cars[0].pose.roll += rock * 0.8
+            eye = eye.add(vec(0.0, rock * -0.5, 0.0))
             s.focus = mix(mix(0.66, 1.05, city_beat(0.55, 1.10, t)), 1.24, near)
             s.lens = 0.0065
             s.key = vec(-0.50, 0.30, 0.80).normalize_or_zero()
             s.key_col = vec(1.0, 0.56, 0.25).scale(3.4)
             s.key_at = head
             s.key_wide = 2.3
+            // A little light on the cushion the case stands on.
+            city_point(mut s, city_in_car(s, vec(-0.52, 0.74, 0.42)), vec(1.0, 0.66, 0.40).scale(0.085), 1.1, 0.10)
             // The telephone on the dashboard is where the voice comes from: it is on, and brighter when somebody speaks.
-            s.phone = 0.55 + 0.45 * city_beat(4.02, 4.16, t)
+            s.phone = 0.50 + 0.50 * city_beat(4.02, 4.14, t)
             city_point(mut s, city_in_car(s, vec(-0.33, 0.72, 0.30)), vec(0.20, 1.0, 0.70).scale(0.012), 1.5, 0.06)
-            city_point(mut s, city_in_car(s, CITY_PHONE.add(vec(-0.02, 0.0, -0.06))), vec(0.42, 0.72, 1.0).scale(0.30 * s.phone), 1.6, 0.05)
+            city_point(mut s, city_in_car(s, CITY_PHONE.add(vec(0.03, 0.03, -0.19))), vec(0.30, 0.78, 1.0).scale(0.40 * s.phone), 1.8, 0.05)
             // At the case, at the wet street ahead, at the case again for the last two words, and back. His hand stays where it is.
-            let thing = vec(-0.25, 0.80, 0.05)
+            let thing = vec(-0.24, 0.90, 0.10)
+            // Down at its window; and the screen, allowing for how he leans.
+            let window = vec(-0.300, 0.640, 0.170)
+            let screen = vec(0.170, 1.090, 0.520)
             let road = vec(0.30, 1.12, 6.0)
-            city_driver(mut s, t / 5.0, 2, city_in_car(s, city_eyes(t, [(0.0, thing), (0.80, CITY_PHONE), (1.75, road), (2.30, thing), (3.10, road), (3.98, CITY_PHONE)])))
+            city_driver(mut s, t / 5.0, 2, city_in_car(s, city_eyes(t, [(0.0, thing), (0.80, CITY_PHONE), (1.75, road), (2.10, vec(0.10, 0.62, 0.40)), (2.32, window), (3.05, road), (3.80, screen)])))
+            s.who[0].turns = mix(0.60, 0.90, city_beat(3.10, 3.90, t))
             s.who[0].lean = [0.03, 0.0, 0.075]
             let c = city_sunk(s.cars[0]).mul(city_seated_case())
             let h = city_on_handle(c, 1.0, 0.0)
             h.on = 1.0
             h.shape = 1.0
             h.elbow = vec(-0.70, -0.45, -0.55)
-            // Laid over it, no more; it closes when he hears the answer.
-            let ease = 1.0 - city_beat(4.35, 4.80, t)
-            let tap = city_tap(t, 2.42) + city_tap(t, 2.80)
-            h.grip.off = [0.10 * ease, 0.22 * ease + 0.35 * tap, 0.16 * ease + 0.22 * tap, 0.12 * ease, 0.10 * ease]
+            // All four round it; as the car rocks they tighten, once.
+            let ease = 0.13 * (1.0 - city_beat(1.86, 2.02, t))
+            h.grip.off = [ease, ease, ease, ease, ease]
             s.who[0].hands[1] = h
             // The other hand high on the wheel, where the rim is seen to go through it.
             s.who[0].hands[0] = city_on_rim(city_sunk(s.cars[0]).mul(city_wheel_at(0.0)), 1.0, 1.02)

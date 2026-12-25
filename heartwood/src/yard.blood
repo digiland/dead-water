@@ -108,10 +108,9 @@ fn yard_arrow(q: PairData, shot: u32, t: f32) -> Vec<math.Mat4> {
     }
     let lay = arrow_lay(q.her, p, dir, vec(0.3, 1.0, 0.0))
     let near = yard_view(shot, t) == 1
-    if near && shot == 704 { return [lay] }
     // Seen from far behind it is a hair's breadth, so it is drawn stouter, all but its length.
     let a = k[1].sub(k[0]).normalize_or_zero()
-    let s: f32 = if near { 1.35 } else { 1.0 + 0.9 * smooth(0.0, 0.08, e) }
+    let s: f32 = if near { if shot == 704 { 1.45 } else { 1.35 } } else { 1.0 + 0.9 * smooth(0.0, 0.08, e) }
     let stout = math.Mat3.from_cols(stouter(vec(1.0, 0.0, 0.0), a, s), stouter(vec(0.0, 1.0, 0.0), a, s), stouter(vec(0.0, 0.0, 1.0), a, s))
     [lay.mul(math.Mat4.from_mat3_translation(stout, k[0].sub(stout.mul_vec3(k[0]))))]
 }
@@ -154,35 +153,37 @@ fn crew_figure(q: PairData, shot: u32, him: bool, t: f32) -> Figure {
     if shot == 705 {
         let x: f32 = if him { 0.40 } else { -0.43 }
         let sway_ = 0.010 * drift(t * 0.6, if him { 5.0 } else { 9.0 })
-        let lean = if him { 0.26 - 0.13 * smooth(2.0, 3.2, t) } else { 0.17 + 0.13 * smooth(2.3, 3.2, t) - 0.12 * smooth(3.75, 4.8, t) }
+        let lean = if him { 0.26 - 0.13 * smooth(1.6, 2.7, t) } else { 0.17 + 0.13 * smooth(1.8, 2.65, t) - 0.12 * smooth(3.4, 4.4, t) }
         let f = Figure { him, x, z: -0.78, floor: 0.0, drop: if him { 0.47 } else { 0.40 }, yaw: if him { -0.16 } else { 0.14 }, chest: [lean + 0.008 * slow, (if him { -0.24 } else { 0.22 }) + sway_, 0.0], feet: 0.40, wide: 0.30, gear: false }
         let piece_ = piece_at(t).transform_point3(vec(ANTLER_HOLD[0], ANTLER_HOLD[1], ANTLER_HOLD[2]))
         // He looks at it as he speaks, away into the fire, and at her only at the end. She looks at it, then at him.
         let here = vec(x, 1.17, -0.70)
         let fire = vec(-1.6, 0.70, 1.6)
         let at = piece_
-        if him { at = piece_.lerp(fire, smooth(2.25, 2.75, t) * smooth(3.7, 3.2, t)).lerp(vec(-0.43, 1.13, -0.05), smooth(4.75, 5.2, t)) } else { at = piece_.lerp(vec(0.40, 1.18, 0.12), smooth(2.48, 2.80, t) * smooth(3.15, 2.92, t) + smooth(4.95, 5.35, t)) }
+        if him { at = piece_.lerp(fire, smooth(2.25, 2.75, t) * smooth(3.7, 3.2, t)).lerp(vec(-0.43, 1.13, -0.05), smooth(4.75, 5.2, t)) } else { at = piece_.lerp(vec(0.40, 1.18, 0.12), smooth(1.70, 1.96, t) * smooth(2.50, 2.24, t) + smooth(5.42, 5.72, t)) }
         // The head goes most of the way, the eyes the rest.
         f.gaze = at.add(vec(0.0, 0.17, 0.22).scale(smooth(1.0, 0.8, at.y))).sub(here).normalize_or_zero()
         for side in 0..2u64 {
             let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
             let inner = if him { side == 1 } else { side == 0 }
             // Lying on the boards, loosely curled.
-            let lie = hand_lies(d, him, side, x + sg * (if inner { 0.19 } else { 0.24 }), TABLE_Y, if inner { -0.38 } else { -0.41 }, vec(sg * 0.75, -0.10, -0.35))
+            let lie = hand_lies(d, him, side, x + sg * (if inner { if him { 0.19 } else { 0.085 } } else { 0.24 }), TABLE_Y, if inner { -0.38 } else { -0.41 }, vec(sg * 0.75, -0.10, -0.35))
             let h = lie
-            let m = piece_at(t)
+            let m = piece_held(t)
+            if him && side == 0 { h = cup_hand(d, side, vec(0.80, -0.30, -0.35)) }
+            // Her other hand is in her lap.
+            if !him && side == 1 { h = Hand { wrist: vec(x - 0.085, 0.612, -0.56), turn: reach_turn(d, side, vec(0.55, -0.10, 0.80), vec(0.60, 0.20, -0.50)), pole: vec(-0.70, -0.25, -0.50), grip: grip_easy() } }
             if him && side == 1 {
-                // His hand sets it down, stays on it a breath, opens, pushes it over with two fingers and draws back.
+                // His hand sets it down, slides it over to her, stays on it a breath; the fingers slacken, and it draws back.
                 let pole = vec(-0.70, 0.10, -0.40)
-                h = antler_hand(d, side, m, 0.034 * smooth(0.85, 1.12, t), 1.0 - smooth(0.84, 1.00, t), pole)
-                let push = antler_push(d, m, 0.016 * smooth(1.32, 1.22, t) + 0.040 * smooth(1.90, 2.10, t), pole)
-                h = hand_go(h, push, smooth(1.06, 1.30, t))
-                h = hand_go(h, lie, smooth(1.98, 2.70, t))
+                h = antler_hand(d, side, m, 0.045 * smooth(1.50, 1.92, t), 1.0 - smooth(1.44, 1.70, t), pole)
+                h = hand_go(h, lie, smooth(1.72, 2.50, t))
             }
             if !him && side == 0 {
-                // Hers comes over it open, closes, and takes it up.
-                let hold = antler_hand(d, side, m, 0.045 * smooth(3.32, 2.95, t) * 1.0 + 0.013 * smooth(3.48, 3.32, t), smooth(3.36, 3.60, t), vec(0.55, -0.65, -0.35))
-                h = hand_go(lie, hold, smooth(2.55, 3.16, t))
+                // Hers comes over it half open, the fingers curl round it, the thumb goes under, and it takes it up.
+                let shut = 0.22 * smooth(2.40, 2.85, t) + 0.78 * smooth(2.78, 3.20, t)
+                let hold = antler_hand(d, side, m, 0.045 * smooth(2.78, 2.40, t) + 0.013 * smooth(3.02, 2.80, t), shut, vec(0.55, -0.65, -0.35))
+                h = hand_go(lie, hold, smooth(1.90, 2.62, t))
             }
             if side == 0 { f.left = [h] } else { f.right = [h] }
         }
@@ -234,12 +235,12 @@ fn yard_act(shot: u32, him: bool, t: f32, p: Posed) -> Act {
         } else {
             feel(mut a, HEED, 0.42)
             feel(mut a, GRIEF, 0.14 * smooth(2.0, 4.0, t))
-            glance(mut a, t, [(0.0, 0.0, 0.0), (2.42, 0.10, 0.02), (2.85, 0.0, 0.0), (2.92, 0.0, -0.05), (3.4, 0.0, 0.0), (4.90, 0.10, 0.03), (5.35, 0.0, 0.0)])
-            blink(mut a, std.f32.max(blinked(t, 2.40), std.f32.max(blinked(t, 2.95), blinked(t, 4.90))))
-            a.face[PART] = a.face[PART] + 0.12 * smooth(5.0, 5.6, t)
+            glance(mut a, t, [(0.0, 0.0, 0.0), (1.64, 0.10, 0.02), (2.05, 0.0, 0.0), (2.22, 0.0, -0.05), (2.7, 0.0, 0.0), (5.36, 0.10, 0.03), (5.75, 0.0, 0.0)])
+            blink(mut a, std.f32.max(blinked(t, 1.62), std.f32.max(blinked(t, 2.24), blinked(t, 5.36))))
+            a.face[PART] = a.face[PART] + 0.12 * smooth(5.4, 5.8, t)
         }
-        if him { eyes_to(mut a, p, vec(-0.83, -0.03, 0.10).normalize_or_zero(), smooth(4.72, 4.90, t)) } else { eyes_to(mut a, p, vec(0.83, 0.05, 0.10).normalize_or_zero(), smooth(2.42, 2.60, t) * smooth(3.05, 2.92, t) + smooth(4.92, 5.08, t)) }
-        a.look_y -= 0.16 * (if him { 1.0 - smooth(2.25, 2.75, t) * smooth(3.7, 3.2, t) - smooth(4.75, 5.2, t) } else { 1.0 - smooth(2.48, 2.80, t) * smooth(3.15, 2.92, t) - smooth(4.95, 5.35, t) })
+        if him { eyes_to(mut a, p, vec(-0.83, -0.03, 0.10).normalize_or_zero(), smooth(4.72, 4.90, t)) } else { eyes_to(mut a, p, vec(0.83, 0.05, 0.10).normalize_or_zero(), smooth(1.64, 1.82, t) * smooth(2.36, 2.22, t) + smooth(5.38, 5.54, t)) }
+        a.look_y -= 0.16 * (if him { 1.0 - smooth(2.25, 2.75, t) * smooth(3.7, 3.2, t) - smooth(4.75, 5.2, t) } else { 1.0 - smooth(1.70, 1.96, t) * smooth(2.50, 2.24, t) - smooth(5.42, 5.72, t) })
         breathe(mut a, t, 0.35, 0.45)
         a.wet = 0.0
         a.sweat = 0.10
@@ -296,7 +297,7 @@ fn yard_view(shot: u32, t: f32) -> u32 {
     if shot == 702 { if t < 56.5 / 24.0 { 0 } else if t < 71.5 / 24.0 { 3 } else if t < 85.5 / 24.0 { 1 } else { 2 } }
     else if shot == 704 { if t < 44.5 / 24.0 { 0 } else if t < 57.5 / 24.0 { 4 } else if t < 70.5 / 24.0 { 1 } else { 2 } }
     else if shot == 703 { if t < 23.5 / 24.0 { 0 } else if t < 80.5 / 24.0 { 4 } else { 0 } }
-    else if shot == 705 { if t < 51.5 / 24.0 { 1 } else if t < 75.5 / 24.0 { 2 } else if t < 107.5 / 24.0 { 3 } else { 4 } }
+    else if shot == 705 { if t < 46.5 / 24.0 { 1 } else if t < 63.5 / 24.0 { 2 } else if t < 101.5 / 24.0 { 3 } else { 4 } }
     else { 0 }
 }
 
@@ -317,22 +318,22 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
             let k = smooth(0.0, 0.8, t)
             let g = smooth(ANTLER_PUSH[0] - 0.1, ANTLER_PUSH[1] + 0.2, t)
             let eye = vec(mix(-0.13, -0.16, k) - 0.05 * g, mix(1.04, 1.02, k), mix(0.29, 0.26, k)).add(hand.scale(0.0025))
-            return RunTake { eye, aim: vec(mix(0.045, 0.030, k) - 0.085 * g, mix(0.850, 0.812, k), -0.270), fov: 22.5, focus: eye.distance(hold.add(vec(0.0, 0.01, 0.02))), ..near }
+            return RunTake { eye, aim: vec(mix(0.045, 0.030, k) - 0.085 * g, mix(0.848, 0.806, k), -0.250), fov: 25.0, focus: eye.distance(hold.add(vec(0.0, 0.01, 0.02))), ..near }
         }
         if view == 3 {
             // Her hand comes to it, and the lens goes up with it.
             let k = smooth(ANTLER_LIFT[0], ANTLER_LIFT[1] - 0.15, t)
             let eye = vec(mix(0.13, -0.05, k), mix(0.99, 1.06, k), mix(0.24, 0.36, k)).add(hand.scale(0.0025))
-            return RunTake { eye, aim: vec(mix(-0.075, -0.150, k), mix(0.815, 0.995, k), -0.32), fov: mix(21.0, 24.0, k), focus: eye.distance(hold.add(vec(0.0, 0.01, 0.02))), ..near }
+            return RunTake { eye, aim: vec(mix(-0.075, -0.150, k), mix(0.815, 1.040, k), -0.32), fov: mix(21.5, 28.0, k), focus: eye.distance(hold.add(vec(0.0, 0.01, 0.02))), ..near }
         }
         if view == 4 {
             // Both of them, and what she holds up between them.
-            let k = smooth(4.5, 6.0, t)
-            let eye = vec(mix(0.10, 0.06, k), 1.17, mix(1.20, 1.10, k)).add(hand.scale(0.005))
-            return RunTake { eye, aim: vec(0.0, 1.085, -0.60), fov: 21.0, focus: eye.distance(vec(-0.30, 1.10, -0.50)), lens: 0.008, fine: true, ..base }
+            let k = smooth(4.2, 6.0, t)
+            let eye = vec(mix(0.08, 0.04, k), 1.15, mix(1.12, 1.04, k)).add(hand.scale(0.005))
+            return RunTake { eye, aim: vec(-0.03, 1.070, -0.60), fov: 20.0, focus: eye.distance(vec(-0.25, 1.08, -0.45)), lens: 0.008, fine: true, ..base }
         }
-        let k = smooth(2.1, 3.2, t)
-        let eye = vec(mix(-0.10, -0.04, k), 1.19, mix(1.62, 1.52, k)).add(hand.scale(0.006))
+        let k = smooth(1.8, 2.8, t)
+        let eye = vec(mix(-0.10, -0.04, k), 1.19, mix(1.56, 1.46, k)).add(hand.scale(0.006))
         return RunTake { eye, aim: vec(0.0, 1.015, -0.72), fov: 22.0, focus: eye.distance(vec(0.30, 1.15, -0.64)), fine: true, ..base }
     }
     let base = RunTake {
@@ -358,9 +359,9 @@ fn yard_set(shot: u32, t: f32) -> RunTake {
         let go = yard_loose(shot)
         let hit = std.f32.max(t - go[0] - go[1], 0.0)
         let jolt = 0.005 * std.f32.exp(0.0 - hit * 9.0) * std.f32.sin(hit * 70.0)
-        let eye = (if shot == 702 { vec(2.10, 1.88, 53.75) } else { vec(1.55, 1.50, 54.45) }).add(hand.scale(0.004))
-        let aim = if shot == 702 { vec(0.24, 1.68 + jolt, 52.32) } else { vec(TARGET[0] + 0.10, TARGET[1] + 0.02 + jolt, TARGET[2] + 0.20) }
-        return RunTake { eye, aim, fov: if shot == 702 { 17.5 } else { 26.0 }, lens: 0.007, focus: if shot == 702 { 2.9 } else { 1.85 }, split: 20.0, lit_at: vec(TARGET[0], 1.5, 52.2), lit_wide: 2.4, clear: 0.5, key: vec(0.72, 0.52, 0.46).normalize_or_zero(), key_col: vec(12.0, 8.6, 5.4), fill: 1.0, ..close }
+        let eye = (if shot == 702 { vec(2.10, 1.88, 53.75) } else { vec(1.75, 1.47, 54.20) }).add(hand.scale(0.004))
+        let aim = if shot == 702 { vec(0.24, 1.68 + jolt, 52.32) } else { vec(TARGET[0] + 0.08, TARGET[1] + 0.03 + jolt, TARGET[2] + 0.22) }
+        return RunTake { eye, aim, fov: if shot == 702 { 17.5 } else { 19.0 }, lens: 0.007, focus: if shot == 702 { 2.9 } else { 1.85 }, split: 20.0, lit_at: vec(TARGET[0], 1.5, 52.2), lit_wide: 2.4, clear: 0.5, key: vec(0.72, 0.52, 0.46).normalize_or_zero(), key_col: vec(12.0, 8.6, 5.4), fill: 1.0, ..close }
     }
     if shot == 702 {
         if view == 0 {
