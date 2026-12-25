@@ -1,0 +1,73 @@
+namespace wood
+
+// The falls themselves: what stands where before it goes, and what sets it off. `cast/falls.js` runs each once and keeps it in `web/falls.bin`.
+
+pub const FALL_CRATE: u64 = 0
+pub const FALLS: u64 = 1
+const FALL_RATE: f32 = 60.0
+
+/// Where a body of a crate has its middle above the crate's own foot, and how many mangoes go with it.
+pub const SPILL_MID: f32 = 0.10
+pub const SPILL_MANY: u32 = 78
+const SPILL_FROM: math.Vec3 = math.Vec3.new(0.80, 0.780, 0.27)
+/// Which body is the crate; the mangoes come after it.
+pub const SPILL_CRATE: u64 = 4
+/// In the stall's own space, whose table has its top at 0.777 and its end at x = 1.30.
+fn spill_crate() -> Vec<Lump> {
+    let n = rot_none()
+    let y = 0.128 - SPILL_MID
+    [lump(thing_box(vec(0.280, 0.012, 0.190)), vec(0.0, 0.004 - SPILL_MID + 0.004, 0.0), n), lump(thing_box(vec(0.280, 0.127, 0.012)), vec(0.0, y, 0.191), n), lump(thing_box(vec(0.280, 0.127, 0.012)), vec(0.0, y, -0.191), n),
+        lump(thing_box(vec(0.012, 0.127, 0.190)), vec(0.276, y, 0.0), n), lump(thing_box(vec(0.012, 0.127, 0.190)), vec(-0.276, y, 0.0), n)]
+}
+pub fn spill_size(i: u32) -> f32 { 0.0455 + 0.005 * rand(i + 330) }
+fn spill() -> Weights {
+    let w = weights()
+    let floor = weigh_still(mut w, thing_box(vec(8.0, 0.5, 8.0)), sav_at(0.0, -0.5, 0.0))
+    w.bodies[floor].rub = 0.8
+    w.bodies[floor].bounce = 0.10
+    let table = weigh_still(mut w, thing_box(vec(1.30, 0.02, 0.40)), sav_at(0.0, 0.757, 0.27))
+    for x in [-1.22f32, 1.22] { let _ = weigh_still(mut w, thing_can(0.034, 1.3), sav_at(x, 1.3, 1.02)) }
+    w.bodies[table].rub = 0.22
+    let crate = weigh(mut w, spill_crate(), 2.6, vec(0.28, 0.13, 0.19), SPILL_FROM.add(vec(0.0, SPILL_MID, 0.0)), rot_about(vec(0.0, 0.14, 0.0)))
+    w.bodies[crate].rub = 0.5
+    w.bodies[crate].bounce = 0.12
+    for i in 0..SPILL_MANY {
+        let s = spill_size(i)
+        let a = i % 12
+        let at = vec(-0.20 + 0.13 * (a % 4).to_f32() + 0.02 * rand(i + 5), 0.07 + 0.088 * (i / 12).to_f32() + 0.02 * rand(i + 9), -0.12 + 0.12 * (a / 4).to_f32() + 0.02 * rand(i + 7))
+        let turn = rot_about(vec(1.5 + 0.5 * rand(i + 11), 2.0 * rand(i + 13) - 1.0, 1.5 * rand(i + 17)))
+        let m = weigh(mut w, [lump(thing_ball(vec(0.80 * s, 1.14 * s, 0.70 * s)), vec(0.0, 0.0, 0.0), rot_none())], 0.36, vec(0.85 * s, 0.75 * s, 0.85 * s), SPILL_FROM.add(rot_vec(rot_about(vec(0.0, 0.14, 0.0)), at)), turn)
+        w.bodies[m].rub = 0.42
+        w.bodies[m].bounce = 0.12
+        w.bodies[m].drag = 0.55
+    }
+    weights_settle(mut w, 2.4)
+    w
+}
+
+/// Runs fall `which` and writes it: how many bodies, moments and moments a second, how many knocks; then every body at every moment; then the knocks, five numbers each.
+@export("wood_fall")
+pub fn fall_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let w = spill()
+    let long: f32 = 4.0
+    // Somebody bumps the crate: it is off along the table.
+    for i in 0..w.bodies.len() { if i >= SPILL_CRATE { w.bodies[i].v = vec(1.85, 0.0, 0.15) } }
+    let many = (long * FALL_RATE).to_u32()
+    let n = w.bodies.len()
+    let o: u64 = 4
+    for f in 0..many {
+        for i in 0..n {
+            let b = w.bodies[i]
+            for x in [b.x.x, b.x.y, b.x.z, b.q.x, b.q.y, b.q.z, b.q.w] { out[o] = x; o += 1 }
+        }
+        weights_go(mut w, 1.0 / FALL_RATE, 20, f.to_f32() / FALL_RATE)
+    }
+    out[0] = n.to_f32()
+    out[1] = many.to_f32()
+    out[2] = FALL_RATE
+    let k: u64 = 0
+    for h in w.hits { if o + 5 > out.len() || k > 4000 { break }; for x in [h.t, h.b.to_f32() * 1000.0 + h.a.to_f32(), h.at.x, h.at.z, h.speed] { out[o] = x; o += 1 }; k += 1 }
+    out[3] = k.to_f32()
+}
+@export("wood_falls")
+pub fn falls_many() -> u32 { FALLS.to_u32() }

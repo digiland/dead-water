@@ -238,7 +238,7 @@ fn city_hospital_night(mut s: CityScene, t: f32) {
 /// numbers (palm, thumb, four fingers) against the case, and six more against its handle or the wheel's rim; then the case's place and the eye.
 @export("wood_hands")
 pub fn city_hands(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
-    let q = Files { man, woman, moves, suit, leaps, folk }
+    let q = Files { man, woman, moves, suit, leaps, folk, takes: folk, falls: folk }
     let s = city_scene(shot, t, 0.001)
     let cast = city_cast(shot, s, q)
     let id = math.Mat4.from_scale(math.Vec3.splat(1.0))

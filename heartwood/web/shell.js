@@ -14,7 +14,7 @@ export async function open(canvas, wasm, people, extra = []) {
   const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const make = (id, kind = gl.TEXTURE_2D) => { if (textures[id]) gl.deleteTexture(textures[id]); const t = gl.createTexture(); textures[id] = t; kinds[id] = kind; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(kind, t); return t; };
   const filter = (k, min, mag, wrap) => { gl.texParameteri(k, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(k, gl.TEXTURE_MAG_FILTER, mag); gl.texParameteri(k, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(k, gl.TEXTURE_WRAP_T, wrap); };
-  let now = 0, lastCard = ''; const skip = new Set();
+  let now = 0, lastCard = ''; const words = {}; const skip = new Set();
   const env = {
     gl_program(id, vp, vn, fp, fn) {
       const p = gl.createProgram(), v = compile(gl.VERTEX_SHADER, str(vp, vn)), f = compile(gl.FRAGMENT_SHADER, str(fp, fn));
@@ -56,6 +56,12 @@ export async function open(canvas, wasm, people, extra = []) {
       const put = (style, blur) => { let yy = y; x.filter = blur ? `blur(${blur}px)` : 'none'; x.fillStyle = style; for (const [k, t] of lines) { const px = k * H; x.font = `${px}px Anton, Impact, sans-serif`; x.letterSpacing = px * (k > .3 ? .05 : k < .1 ? .30 : .16) + 'px'; yy += px * .625; x.fillText(t, W / 2, yy); yy += px * .625; } };
       x.globalCompositeOperation = 'lighter'; put('#0f0', 26); put('#0a0', 8); put('#f00', 0);
       const T = gl.TEXTURE_2D; make(60); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(T, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(T); filter(T, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    },
+    // Words on things: a sheet `w` by `h` with one piece of writing to a line: x, y, size (shares of the height), weight of the letters' spacing, l/c/r, face (i/m/a), colour, words.
+    gl_words(id, p, n, w, h) {
+      const s = str(p, n); if (words[id] === s) return; const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.textBaseline = 'middle';
+      for (const l of s.split('\n')) { const q = l.split(' '); if (q.length < 8) continue; const px = +q[2] * h; x.font = `${px}px ${{ i: 'Inter', m: 'Mono', a: 'Anton' }[q[5]]}, sans-serif`; x.letterSpacing = +q[3] * px + 'px'; x.textAlign = { l: 'left', c: 'center', r: 'right' }[q[4]]; x.fillStyle = q[6]; x.fillText(q.slice(7).join(' '), +q[0] * w, +q[1] * h); }
+      const T = gl.TEXTURE_2D; if (!words[id]) make(id); words[id] = s; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(T, textures[id]); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(T); filter(T, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); if (aniso) gl.texParameterf(T, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     },
     gl_part(x, y, w, h) { gl.viewport(x, y, w, h); },
     gl_clear(r, g, b, a) { gl.depthMask(true); gl.clearColor(r, g, b, a); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
@@ -114,7 +120,7 @@ export async function open(canvas, wasm, people, extra = []) {
   let nin; const ninja = () => nin ??= [extra[2], null, extra[5], extra[6]].flatMap(b => { if (!b) return room(5700000); const data = room(b.byteLength / 4); f32(...data).set(new Float32Array(b)); return data; });
   // Each trailer has numbers of its own to work in, and may draw people from any of the files.
   const worlds = {}, files = {}, file = k => files[k] ??= (() => { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); return data; })();
-  const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6), file(7)].flat();
+  const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6), file(7), file(8), file(9)].flat();
   // The hunters' trailer goes back to places the first film has been: which shot, and which moment of it falls at `t`.
   // The frogs move at their real speed, and the boot goes in at the first second.
   const ease = x => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };

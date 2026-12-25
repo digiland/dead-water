@@ -101,6 +101,16 @@ If the graphics card drops out, the worker stops and starts again rather than sa
 Frames that already exist are skipped, so empty `frames/` after pulling a change. The first line each run prints names the device it draws with; if it says SwiftShader, the graphics
 card is not being used. `WIDTH=1920 HEIGHT=804` makes larger frames, and `SHOTS=31,33` draws only those shots (numbers in `web/edit.js`); with `REDO=1` as well, their old frames are replaced.
 
+## The engine
+
+Parts that any film here can use, in `src/eng_*.blood`:
+
+- **Hands** (`eng_take`, `eng_job`, `eng_touch`, `eng_hand`, `eng_type`): a hand is given jobs (reach, take, place, hand over, press, steady) and moves with the timing of recorded hands (`web/takes.bin`). Fingers close until they touch and are pushed out of whatever they would sink into; wrists and elbows keep within what a body can do.
+- **Weight** (`eng_fall`): things that fall, slide, roll, pile up and knock each other over. `src/falls.blood` says what stands where and what sets it off; `node cast/falls.js` works it out once into `web/falls.bin`, so every machine draws the same fall.
+- **Checks**: `node check/watch.js savannah` goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
+
+Two places to try them: shots 800 to 839 (typing, a mug) and 590 (a crate of mangoes goes over a table's edge). MANGO SEASON is the first film moved onto the engine; the others follow.
+
 ## Known limits
 
 - The people are stylised. In the very wide shots, and in reflections, he has a simpler head than in the others.

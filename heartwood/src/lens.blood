@@ -14,8 +14,8 @@ in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain; void main()
 /// Exposures are averaged after pressing down the highlights, and let up again at the end. Averaged as
 /// they are, one glint in one exposure would outweigh all the others, and bright edges would be jagged.
 pub const FS_RESOLVE: str = r#"
-in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain,uBack; const float K=3.;
-void main(){ vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb; if(!(c.r>=0.&&c.g>=0.&&c.b>=0.)) c=max(vec3(0.),mix(c,vec3(0.),notEqual(c,c))); float m=max(c.r,max(c.g,c.b));
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uGain,uBack,uKeep;
+void main(){ float K=uKeep>0.?uKeep:3.; vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb; if(!(c.r>=0.&&c.g>=0.&&c.b>=0.)) c=max(vec3(0.),mix(c,vec3(0.),notEqual(c,c))); float m=max(c.r,max(c.g,c.b));
   if(uBack>.5) o=vec4(c/max(1.-m/K,.0075),1.); else { c=min(c,vec3(400.)); m=min(m,400.); o=vec4(c/(1.+m/K)*uGain,1.); } }
 "#
 
@@ -35,6 +35,14 @@ pub const FS_FILM: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex,uBloom,uStreak,uSoft,uCard; uniform vec4 uSunPos,uLook,uCardP,uShake; uniform vec2 uSize; uniform float uTime;
 float hash(vec3 p){ p=fract(p*.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
 vec3 aces(vec3 c){ c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
+// The tone curve of film: strong light pales instead of turning to one plain colour. After AgX as fitted in Retina (MIT, (c) 2026 BenGFly; see data/NOTICES.md).
+float hue_(vec3 c){ float M=max(c.x,max(c.y,c.z)),d=max(M-min(c.x,min(c.y,c.z)),1e-12); return (M==c.x?(c.y-c.z)/d:M==c.y?(c.z-c.x)/d+2.:(c.x-c.y)/d+4.)/6.; }
+vec3 agx(vec3 v,float con,float sat){
+  v=(log2(max(mat3(.544815,.140417,.0888104,.373787,.754138,.178872,.0813978,.105445,.732318)*v,1e-10))+12.47393)/25.; v=(v-.4)*con+.4; v=mix(vec3(dot(v,vec3(.2126,.7152,.0722))),v,sat);
+  v=max(mat3(1.32875,-.0629764,-.0249284,-.0965033,1.34844,-.000788765,.0571391,.0172132,1.32642)*exp2(clamp(v,-1.,1.)*25.-12.47393),1e-10); float h0=hue_(v);
+  v=clamp((log2(v)+12.47393)/16.5,0.,1.); vec3 x2=v*v,x4=x2*x2; v=28.02145*x4*x2-76.57516*x4*v+69.58227*x4-19.49572*x2*v-3.269171*x2+2.717676*v-.3377985; v=pow(max(v,0.),vec3(2.4829));
+  float h=hue_(v); h+=.5766*(fract(h0-h+.5)-.5); float a=max(v.x,max(v.y,v.z)),b=min(v.x,min(v.y,v.z)); v=b+(a-b)*clamp(abs(fract(h+vec3(1.,2./3.,1./3.))*6.-3.)-1.,0.,1.);
+  return clamp(mat3(6.14571,-.770812,-.496903,-2.24889,4.00619,-.766771,-.705737,-.0736548,4.4288)*v,0.,1.); }
 void main(){
   vec2 c=uv-.5; float r2=dot(c*vec2(1.,.42),c*vec2(1.,.42)); float ex=uLook.x;
   vec2 ca=c*r2*.010; vec3 k=vec3(texture(uTex,uv-ca).r,texture(uTex,uv).g,texture(uTex,uv+ca).b);
@@ -46,9 +54,10 @@ void main(){
   }
   k*=ex; k+=vec3(1.,.80,.55)*uLook.y; 
   float v=1.-smoothstep(.10,.50,r2*1.5)*.62; k*=v;
+  float l=dot(k,vec3(.2126,.7152,.0722)); if(uLook.w>0.){ k=agx(max(k,0.)/v*mix(1.,v,.45),uLook.w,1.12); k=mix(12.92*k,1.055*pow(max(k,1e-6),vec3(1./2.4))-.055,step(.0031308,k)); } else {
   // Deep green shade, warm skin.
-  float l=dot(k,vec3(.2126,.7152,.0722)); float lo=1./(1.+l*9.); k=mix(vec3(l),k,1.06); k*=mix(vec3(1.04,1.,.94),vec3(.86,1.02,1.02),lo); k=max(k,0.); k=pow(abs(k/.18),vec3(1.08))*.18;
-  k=aces(k*1.35); k=pow(abs(k),vec3(1./2.2));
+  float lo=1./(1.+l*9.); k=mix(vec3(l),k,1.06); k*=mix(vec3(1.04,1.,.94),vec3(.86,1.02,1.02),lo); k=max(k,0.); k=pow(abs(k/.18),vec3(1.08))*.18;
+  k=aces(k*1.35); k=pow(abs(k),vec3(1./2.2)); }
   float gr=hash(vec3(gl_FragCoord.xy,floor(uTime*24.)))-.5; k+=gr*.022*(1.-l*.4); k*=uLook.z;
 if(uCardP.x>0.){ vec2 q=(uv-.5)/uCardP.y+.5; vec4 t=texture(uCard,q); float grain=.86+.14*sin(q.y*260.+7.*sin(q.x*9.)+3.*sin(q.x*23.)); float sw=exp(-pow(abs((uv.x-uCardP.z)*3.2),2.)); vec3 m=mix(vec3(.62,.50,.34),vec3(.97,.91,.78),smoothstep(.38,.62,uv.y))*grain*(.70+.36*sw); m=mix(m,vec3(1.,.87,.60),uCardP.w); k*=1.-uCardP.w*uCardP.x*(1.-t.r)*(.30*exp(-pow(abs((uv.y-.5)*4.2),2.))+.55*smoothstep(0.,.8,t.g)); k=mix(k,m,t.r*uCardP.x); k+=vec3(.20,.17,.06)*(1.-uCardP.w)*t.g*uCardP.x*(.10+.22*sw)*(1.-t.r); }
   o=vec4(k,1.);

@@ -1,0 +1,258 @@
+namespace wood
+
+// ENGINE: everything that is not a person. One light for all of a film: things and people read the same key, the same sky and the same shadow map,
+// so nothing looks pasted in. A film fills in an `EngScene` and calls `eng_show`.
+
+extern service Words { fn sheet(id: u32, text: [u8], w: u32, h: u32) -> () = "gl_words"; }
+
+pub const ENG_P_SOLID: u32 = 3300
+const ENG_P_CAST: u32 = 3301
+const ENG_P_AIR: u32 = 3302
+const ENG_P_LENS: u32 = 3303
+const ENG_P_SKY: u32 = 3304
+const ENG_R_SUN: u32 = 3310
+const ENG_R_A: u32 = 3311
+const ENG_R_B: u32 = 3312
+const ENG_SUN: u32 = 4096
+pub const ENG_T_SIGNS: u32 = 3320
+pub const ENG_T_SCREEN: u32 = 3321
+
+const ENG_VS: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aUv; layout(location=4) in mat4 mat; uniform mat4 uProj; uniform vec4 uKeysV[64];
+out vec3 vP,vN,vQ,vM; flat out float vT,vK; flat out vec4 vKey; flat out vec3 vOwn;
+void main(){ vec3 q=aPos; vKey=vec4(0.); vK=aUv.x; vT=aUv.y; if(aUv.x>1.5&&aUv.x<2.5){ vKey=uKeysV[int(aUv.y+.5)]; q.y-=vKey.w; } vec4 p=mat*vec4(q,1.); vP=p.xyz; vN=mat3(mat)*aNrm; vQ=aPos; vM=aNrm; vOwn=mat[3].xyz; gl_Position=uProj*p; }
+"#
+const ENG_FS_CAST: str = "void main(){}"
+
+/// What things are made of. `vK` says which, `vT` is the maker's own number: a tone, a seed, a key.
+const ENG_FS_SOLID: str = r#"
+in vec3 vP,vN,vQ,vM; flat in float vT,vK; flat in vec4 vKey; flat in vec3 vOwn; out vec4 o; uniform sampler2D uSigns,uScreen; uniform vec4 uSoft,uLampV[16],uPaneV[16]; uniform float uPx;
+struct S { vec3 c; float ro,f0,me; vec3 em; float h; float fuzz; float thin; };
+float sq(float x){ return x*x; }
+float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
+float fbm(vec3 p){ return noise(p).r*.55+noise(p*2.7+.3).r*.30+noise(p*7.1+.6).r*.15; }
+// Softer the further away what shades it is.
+float sunOn(vec3 p,vec3 n){
+  if(uCastA.y<.5) return 1.; float r=fract(hash(gl_FragCoord.xy+17.)+uJit)*6.2832; vec3 s=(uWorldM*vec4(p+n*uSoft.z,1.)).xyz*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.;
+  float deep=uSoft.y,wide=uSoft.w,near=0.,cnt=0.; for(int i=0;i<10;i++){ float a=r+float(i)*2.39996,g=sqrt((float(i)+.5)/10.)*uSoft.x*.9/wide; float z=textureLod(uWorld,s.xy+vec2(cos(a),sin(a))*g,0.).r; if(z<s.z-.0008/deep){ near+=z; cnt+=1.; } }
+  if(cnt<.5) return 1.; float gap=(s.z-near/cnt)*deep,k=clamp(gap*uSoft.x,.0010,uSoft.x*1.2)/wide,v=0.; for(int i=0;i<16;i++){ float a=r*1.7+float(i)*2.39996,g=sqrt((float(i)+.5)/16.)*k; v+=step(s.z-(.0010+g*wide*.5)/deep,textureLod(uWorld,s.xy+vec2(cos(a),sin(a))*g,0.).r); } return v/16.;
+}
+// Glowing panes: windows, screens, shop fronts. Four numbers each: middle and strength of its shine, half its width, half its height, colour.
+vec3 panes(vec3 p,vec3 n,vec3 V,S m){
+  vec3 c=vec3(0.),R=reflect(-V,n); float nv=max(dot(n,V),.03);
+  for(int i=0;i<4;i++){ vec4 a=uPaneV[i*4],b=uPaneV[i*4+1],u=uPaneV[i*4+2],k=uPaneV[i*4+3]; if(k.x+k.y+k.z<=0.) continue; vec3 z=normalize(cross(b.xyz,u.xyz)); vec3 w=vec3(length(b.xyz),length(u.xyz),0.); float e=0.;
+    for(int j=0;j<4;j++){ vec3 l=a.xyz+b.xyz*((j&1)==0?-.5:.5)+u.xyz*((j&2)==0?-.5:.5)-p; float r2=dot(l,l)+.02*w.x*w.y; l/=sqrt(r2); e+=max(dot(n,l),0.)*max(dot(-l,z),0.)/r2; } c+=m.c*(1.-m.me)*k.rgb*e*w.x*w.y/PI;
+    float dn=dot(R,z); if(dn<-1e-3){ float t=dot(a.xyz-p,z)/dn; if(t>0.){ vec3 h=p+R*t-a.xyz; vec2 q=abs(vec2(dot(h,b.xyz)/w.x,dot(h,u.xyz)/w.y))-w.xy; float s=.004+t*m.ro*m.ro*.9; vec2 f=1.-smoothstep(-s,s,q); float en=min(1.,w.x*w.y/(s*s*2.+w.x*w.y)*1.5); vec3 F=mix(vec3(m.f0),m.c,m.me); F+=(1.-F)*pow(1.-nv,5.)*(1.-m.ro); c+=k.rgb*f.x*f.y*F*en*a.w; } }
+  } return c;
+}
+S stuff(vec3 q,vec3 nq,float px){
+  vec2 qd=vec2(dFdx(q.x),dFdy(q.z)); S m=S(vec3(.5),.6,.04,0.,vec3(0.),0.,0.,0.); int k=int(vK+.5); vec4 n1=noise(q*2.1+vT*.37),n2=noise(q*9.+vT*.11),n3=noise(q*37.); float fine=1.-smoothstep(.0004,.003,px);
+  if(k==0){ m.c=vec3(vT); m.ro=.55+.1*n2.r; }
+  else if(k==1){ // Oiled oak: boards, rings that lie along x, pores.
+    float b=floor(q.z/.145),e=abs(fract(q.z/.145)-.5)*.145; vec3 p=vec3(q.x*.55+b*3.7,q.y,q.z*3.2+b*1.3); float g=fbm(p*1.3)+.35*fbm(p*vec3(1.,1.,5.)),r=.5+.5*sin(g*42.+q.z*60.); float pore=smoothstep(.60,.78,noise(vec3(q.x*2.2,b,q.z*85.)).g); m.c=mix(vec3(.255,.142,.070),vec3(.36,.215,.115),r*.65+.35*n1.r)*(.90+.2*rnd_(b)); m.c*=1.-.34*pore*fine; m.c*=1.-.6*smoothstep(.0014+px,.0002,.0725-e); m.ro=.43+.18*pore+.10*(n1.g-.5); m.f0=.045; m.h=-.00012*pore*fine-.0007*smoothstep(.0020,.0004,.0725-e); }
+  else if(k==2){ // Keys: letters on top, worn smooth where fingers land.
+    vec2 d=q.xz-vKey.xy; float id=vT; vec2 cell=vec2(mod(id,16.),floor(id/16.)); vec2 u=vec2(-d.x/.0150+.5,-d.y/.0150+.5); float in_=step(.0,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.)*smoothstep(.6,.9,nq.y); float ink=in_>0.?textureGrad(uSigns,vec2((cell.x+u.x)/16.,1.-(cell.y+u.y)/4.),vec2(qd.x/.24,0.),vec2(0.,qd.y/.06)).r*in_:0.; bool far=id>13.5&&id<14.5||id>27.5&&id<28.5||vKey.z>1.2&&vKey.z<5.; m.c=far?vec3(.060,.066,.072):vec3(.115,.120,.126); if(vKey.z>5.) m.c=vec3(.115,.120,.126); m.c=mix(m.c,vec3(.62,.61,.57),ink); float wear=(1.-smoothstep(.002,.0075,length(d)))*smoothstep(.7,1.,nq.y); m.ro=mix(.60,.44,wear*.8)+.08*(n3.r-.5); m.f0=.042; m.h=.00002*n3.g*fine; }
+  else if(k==3){ m.c=vec3(.56,.57,.58)*mix(.35,1.,vT); m.me=1.; m.ro=.36+.06*n3.r; m.h=.000012*n3.g*fine; }
+  else if(k==4){ vec2 u=vec2(.5-q.x/.560,q.y/.330+.5); vec3 s=texture(uScreen,u).rgb; m.c=vec3(.012); m.ro=.22; m.em=s*uSoft.y*0.+s*1.9+vec3(.010,.011,.014); }
+  else if(k==5){ m.c=vT<.5?vec3(.62,.58,.50):vT<1.5?vec3(.055,.155,.185):vec3(.42,.13,.07); float sp=smoothstep(.70,.78,noise(q*21.).g)*step(vT,.5); m.c=mix(m.c,vec3(.22,.15,.10),sp*.7); m.ro=.16+.10*n1.r; m.f0=.05; m.h=.0003*n1.r; }
+  else if(k==6){ m.c=mix(vec3(.60,.575,.53),vec3(.64,.62,.58),n1.r)*mix(.55,1.,vT); m.ro=.92; m.h=.0010*fbm(q*3.)*1.; }
+  else if(k==7){ vec2 w=abs(nq.y)>.6?q.xz:abs(nq.x)>.6?q.zy:q.xy; float th=.5+.5*sin(w.x*2100.)*sin(w.y*2100.); m.c=(vT<.5?vec3(.13,.17,.20):vT<1.5?vec3(.34,.28,.20):vec3(.30,.075,.05))*(.8+.4*n1.r)*(mix(1.,.75+.5*th,fine)); m.ro=.95; m.fuzz=.5; m.h=.00025*th*fine; }
+  else if(k==8){ float ln=smoothstep(.0009+px,.0002,abs(fract(q.z/.008)-.5)*.008)*step(.5,nq.y)*step(.5,vT); m.c=mix(vec3(.74,.72,.66),vec3(.42,.52,.62),ln*.5); m.ro=.9; m.thin=.3; }
+  else if(k==9){ m.c=vec3(.8,.74,.6); m.em=vec3(1.,.62,.28)*vT; m.ro=.9; }
+  else if(k==10){ m.c=vec3(.020,.008,.004); m.ro=.05; m.f0=.03; }
+  else if(k==11){ float v=noise(q*vec3(9.,9.,30.)).r; m.c=mix(vec3(.045,.115,.030),vec3(.10,.19,.050),v)*(.8+.4*rnd_(vT)); m.ro=.42; m.f0=.045; m.thin=.8; }
+  else if(k==12){ m.c=vec3(.022,.023,.025)*(.8+.4*n1.r)*mix(1.,3.,vT); m.ro=.62+.1*n2.r; m.h=.00003*n3.g*fine; }
+  else if(k==13){ float b=floor(q.x/.12),e=abs(fract(q.x/.12)-.5)*.12; vec3 p=vec3(q.x*3.+b*2.3,b,q.z*.4+b*5.1); float g=fbm(p*1.6),pore=smoothstep(.60,.78,noise(vec3(q.x*60.,b,q.z*1.8)).g); m.c=mix(vec3(.20,.115,.058),vec3(.30,.185,.10),.5+.5*sin(g*36.))*(.75+.5*rnd_(b))*(1.-.25*pore); m.c*=1.-.7*smoothstep(.0016+px,.0003,.06-e); m.ro=.38+.15*pore; m.f0=.045; m.h=-.0008*smoothstep(.0025,.0005,.06-e); }
+  else if(k==14){ m.c=vec3(.72,.70,.66); m.ro=.45; }
+  return m;
+}
+void main(){
+  vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; vec3 G=N; float px=length(fwidth(vQ))*.7; S m=stuff(vQ,normalize(vM),px); N=bump(N,vP,m.h);
+  float nv=clamp(dot(N,V),.03,1.),al=max(m.ro*m.ro,.006); vec3 F0=mix(vec3(m.f0),m.c,m.me),dif=m.c*(1.-m.me); vec3 r=m.em;
+  float sh=sunOn(vP,G); for(int i=0;i<2;i++){ vec3 L=normalize(i==0?uKey:uRim+vec3(1e-5)),Lc=i==0?uKeyCol*sh:uRimCol; float raw=dot(N,L),nl=max(raw,0.); vec3 H=normalize(L+V); vec3 F=F0+(1.-F0)*pow(1.-clamp(dot(V,H),0.,1.),5.); float a2=min(al+uSoft.x*.25,1.); r+=Lc*(dif/PI*nl+F*ggx(max(dot(N,H),0.),a2)*(al*al)/(a2*a2)*smithv(max(nl,.02),nv,al)*nl); r+=Lc*dif*m.thin*max(-raw,0.)*.35; r+=Lc*dif*m.fuzz*.06*pow(1.-nv,3.); }
+  for(int i=0;i<8;i++){ vec4 a=uLampV[i*2],b=uLampV[i*2+1]; if(b.x+b.y+b.z<=0.) continue; vec3 l=a.xyz-vP; float r2=dot(l,l); l/=sqrt(r2); float nl=max(dot(N,l),0.),cone=b.w>0.?smoothstep(b.w,b.w+.25,l.y):1.; vec3 H=normalize(l+V); vec3 F=F0+(1.-F0)*pow(1.-clamp(dot(V,H),0.,1.),5.); float a2=min(al+a.w*.5/sqrt(r2),1.); r+=b.rgb*cone/(r2+a.w*a.w)*nl*(dif/PI+F*ggx(max(dot(N,H),0.),a2)*(al*al)/(a2*a2)*smithv(nl,nv,al)); }
+  r+=panes(vP,N,V,m);
+  vec3 E=envM(N,6.5)*.62+envM(normalize(N+vec3(0.,.9,0.)),6.5)*.38; r+=dif*E*uSoft.w*0.+dif*E*uEnvGain_(); vec3 Fr=F0+(max(vec3(1.-m.ro),F0)-F0)*pow(1.-nv,5.); r+=envM(reflect(-V,N),1.+m.ro*6.)*Fr*(1.-m.ro*.4)*uEnvGain_(); 
+  o=vec4(air(r,length(uEye-vP)),1.);
+}
+"#
+
+/// Corners where little light gets in, thick air, and what hangs in it.
+const ENG_FS_AIR: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex,uDepth; uniform mat4 uInv; uniform vec4 uZed; uniform vec3 uEye; uniform float uJit;
+float zed(float d){ return 2.*uZed.x*uZed.y/(uZed.y+uZed.x-(d*2.-1.)*(uZed.y-uZed.x)); }
+vec3 at(vec2 q){ float d=textureLod(uDepth,q,0.).r; vec4 p=uInv*vec4(q*2.-1.,d*2.-1.,1.); return p.xyz/p.w; }
+float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*7.618); }
+void main(){
+  ivec2 ip=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(uTex,ip,0).rgb; float d=texelFetch(uDepth,ip,0).r,z=zed(d); vec2 px=1./vec2(textureSize(uTex,0)); if(!(c.r>=0.&&c.g>=0.&&c.b>=0.)) c=vec3(0.);
+  if(d<1.){ // The tilt is taken over several distances: from next-door dots alone every small face of a round thing would count as a dent of its own.
+    vec3 p=at(uv),n=vec3(0.); for(int k=0;k<4;k++){ vec2 e=px*float(1+k*k); vec3 r=at(uv+vec2(e.x,0.))-p,l=p-at(uv-vec2(e.x,0.)),u=at(uv+vec2(0.,e.y))-p,b=p-at(uv-vec2(0.,e.y)); float far=.25*uZed.z; vec3 h=dot(r-l,r-l)<dot(r,r)?r+l:dot(r,r)<dot(l,l)?r:l,v=dot(u-b,u-b)<dot(u,u)?u+b:dot(u,u)<dot(b,b)?u:b; vec3 m=cross(h,v); m/=max(length(m),1e-14); if(dot(m,p-uEye)>0.) m=-m; if(k==0) n=m; else n+=m*(length(h)<far&&length(v)<far?1.6:0.); } n=normalize(n);
+    float ao=0.,j=ign()*6.2832; for(int w=0;w<2;w++){ float R=uZed.z*(w==0?1.:.22),g0=min(R/(z*uZed.w),.18),s=0.; for(int i=0;i<9;i++){ float g=sqrt((float(i)+.5)/9.)*g0,a=float(i)*2.399963+j+float(w); vec3 v=at(uv+vec2(cos(a)*px.x/px.y,sin(a))*g)-p; float vv=dot(v,v); s+=max(dot(v,n)-.0015*z-.16*sqrt(vv),0.)*1.25/(vv+.004*R*R)*(1.-smoothstep(0.,R*R*2.,vv))*R; } ao+=s/9.*(w==0?.9:.75); }
+    ao=clamp(1.-ao,.10,1.); vec3 al=clamp(c,0.,.8); vec3 col=mix(vec3(ao),max(vec3(ao),((al*2.0404-.3324)*ao+(-4.7951*al+.6417))*ao*ao+(2.7552*al+.6903)*ao),.6); c*=mix(vec3(1.),col,1.-smoothstep(1.5,6.,dot(c,vec3(.33)))); }
+  o=vec4(c,z);
+}
+"#
+
+const ENG_FS_LENS: str = r#"
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec4 uLens; uniform float uJit;
+float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*7.618); }
+float coc(float z){ return min(uLens.x*abs(1./uLens.y-1./max(z,.05)),uLens.z); }
+void main(){
+  vec2 px=1./vec2(textureSize(uTex,0)); vec4 c0=texelFetch(uTex,ivec2(gl_FragCoord.xy),0); if(uLens.x<=0.){ o=vec4(c0.rgb,1.); return; } float r0=coc(c0.a),most=r0,j=ign()*6.2832; for(int i=0;i<8;i++){ float a=float(i)*.7854+j; float z=textureLod(uTex,uv+vec2(cos(a),sin(a))*px*uLens.z*(.35+.6*float(i&1)),0.).a; if(z<c0.a) most=max(most,coc(z)); }
+  if(most<.6){ o=vec4(c0.rgb,1.); return; } float w=1./max(r0*r0,1.); vec3 s=c0.rgb*w; for(int i=0;i<36;i++){ float g=sqrt((float(i)+.5)/36.)*most,a=float(i)*2.399963+j; vec4 k=textureLod(uTex,uv+vec2(cos(a),sin(a))*g*px,0.); float r=coc(k.a); if(k.a>c0.a) r=min(r,r0*1.6+.3); float q=smoothstep(g-1.2,g+.4,r)/max(r*r,1.)*most*most/36.*.8; s+=min(k.rgb,vec3(40.))*q; w+=q; } o=vec4(s/w,1.);
+}
+"#
+
+/// The place where a film happens, for one moment.
+pub struct EngScene {
+    light: FolkLight = FolkLight {}
+    /// How wide the strong light is, seen from here (0.009 is the sun, 0.3 a big window), and what the shadow map covers: its middle and half its width.
+    soft: f32 = 0.05
+    mid: math.Vec3 = math.Vec3.new(0.0, 1.0, 0.0)
+    wide: f32 = 3.0
+    /// Lamps: place and size, colour and how narrow downward (0: all round). Panes: see the shader.
+    lamps: Vec<f32> = []
+    panes: Vec<f32> = []
+    eye: math.Vec3 = math.Vec3.new(0.0, 1.4, 4.0)
+    aim: math.Vec3 = math.Vec3.new(0.0, 1.0, 0.0)
+    fov: f32 = 30.0
+    tilt: f32 = 0.0
+    /// The opening of the lens, in metres, and how far off it is sharp.
+    lens: f32 = 0.0
+    focus: f32 = 3.0
+    /// How far corners darken each other, in metres.
+    nook: f32 = 0.30
+    back: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    folk: Vec<Folk> = []
+    /// Meshes and where they stand.
+    mesh: Vec<u32> = []
+    at: Vec<math.Mat4> = []
+    keys: Vec<f32> = []
+}
+
+pub fn EngScene.add(mut s: EngScene, mesh: u32, at: math.Mat4) { s.mesh.push(mesh); s.at.push(at) }
+pub fn EngScene.lamp(mut s: EngScene, p: math.Vec3, size: f32, c: math.Vec3, cone: f32) { for x in [p.x, p.y, p.z, size, c.x, c.y, c.z, cone] { s.lamps.push(x) } }
+pub fn EngScene.pane(mut s: EngScene, p: math.Vec3, half: math.Vec3, high: math.Vec3, c: math.Vec3, shine_: f32) { for x in [p.x, p.y, p.z, shine_, half.x, half.y, half.z, 0.0, high.x, high.y, high.z, 0.0, c.x, c.y, c.z, 0.0] { s.panes.push(x) } }
+
+pub fn eng_ready() needs { Gl } {
+    program(ENG_P_SOLID, ENG_VS, "$FOLK_LIGHT\nuniform float uEnvGain; float uEnvGain_(){ return uEnvGain; } float rnd_(float x){ return fract(sin(x*91.7+3.1)*4375.85); }\n$ENG_FS_SOLID")
+    program(ENG_P_CAST, ENG_VS, ENG_FS_CAST)
+    program(ENG_P_AIR, VS_FULL, ENG_FS_AIR)
+    program(ENG_P_LENS, VS_FULL, ENG_FS_LENS)
+    Gl.target(ENG_R_SUN, ENG_SUN, ENG_SUN, 5)
+}
+pub fn eng_sizes(w: u32, h: u32) needs { Gl } { Gl.target(ENG_R_A, w, h, COLOR) }
+
+pub fn eng_show(s: EngScene, x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
+    let m = RunTake { steps: [], time: x.t, eye: s.eye, aim: s.aim, fov: s.fov, tilt: s.tilt, lens: 0.0, focus: s.focus }
+    let c = run_camera(m, x, 0.0)
+    let l = s.light.clone()
+    // Every exposure is lit from another place within the light, so that shadows are sharp where things touch and soften with the distance.
+    let key = l.key.normalize_or_zero()
+    let u = std.f32.fract(0.5 + x.sub.to_f32() * 0.754878)
+    let v = std.f32.fract(0.5 + x.sub.to_f32() * 0.569840) * TAU
+    let e1 = key.cross(if key.y.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 1.0, 0.0) }).normalize_or_zero()
+    let out = std.f32.sqrt(u) * s.soft * (if x.subs > 1 { 1.0 } else { 0.0 })
+    key = key.add(e1.scale(std.f32.cos(v) * out)).add(e1.cross(key).scale(std.f32.sin(v) * out)).normalize_or_zero()
+    l.key = key
+    let up = if key.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }
+    let deep = s.wide * 5.0
+    let sun = math.Mat4.orthographic_rh_no(0.0 - s.wide, s.wide, 0.0 - s.wide, s.wide, 0.0, deep).mul(math.Mat4.look_to_rh(s.mid.add(key.scale(deep * 0.5)), key.neg(), up))
+    l.shade = ENG_R_SUN + DEPTH
+    l.shade_m = sun
+    l.shade_deep = deep
+    l.shade_gap = 0.010
+    let crowd = folk_gather(x, q, bin, topo, mut mem, s.folk, l, c)
+    Gl.bind(ENG_R_SUN)
+    Gl.state(1, OPAQUE)
+    Gl.clear(0.0, 0.0, 0.0, 0.0)
+    Gl.use_program(ENG_P_CAST)
+    set_mat("uProj", sun)
+    if s.keys.len() > 0 { set("uKeysV", s.keys) }
+    for i in 0..s.mesh.len() { Gl.draw(s.mesh[i], floats(s.at[i])) }
+    if s.folk.len() > 0 { folk_shadow(crowd, sun) } else { folk_sky(l) }
+    Gl.bind(R_SCENE)
+    Gl.clear(s.back.x, s.back.y, s.back.z, 1.0)
+    Gl.state(1, OPAQUE)
+    let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
+    Gl.use_program(ENG_P_SOLID)
+    folk_plain(l, crowd.cast, math.Mat4.from_scale(math.Vec3.splat(1.0)), c, x, jit)
+    set("uSoft", [std.f32.max(s.soft * 1.3 / std.f32.sqrt(x.subs.to_f32()), 0.004), deep, 0.0025, s.wide * 2.0])
+    let lamps = s.lamps.clone()
+    while lamps.len() < 64 { lamps.push(0.0) }
+    set("uLampV", lamps)
+    let panes = s.panes.clone()
+    while panes.len() < 64 { panes.push(0.0) }
+    set("uPaneV", panes)
+    if s.keys.len() > 0 { set("uKeysV", s.keys) }
+    tex("uSigns", 9, ENG_T_SIGNS)
+    tex("uScreen", 10, ENG_T_SCREEN)
+    for i in 0..s.mesh.len() { Gl.draw(s.mesh[i], floats(s.at[i])) }
+    if s.folk.len() > 0 { folk_draw(crowd, x, bin, topo, mut mem, l, c) }
+    // Corners, then the lens.
+    Gl.state(0, OPAQUE)
+    Gl.bind(ENG_R_A)
+    Gl.use_program(ENG_P_AIR)
+    tex("uTex", 2, R_SCENE)
+    tex("uDepth", 3, R_SCENE + DEPTH)
+    set_mat("uInv", c.vp.try_inverse() ?? c.vp)
+    set("uZed", [0.06, 140.0, s.nook, c.px * x.h.to_f32()])
+    set3("uEye", c.eye)
+    set1("uJit", jit)
+    Gl.fill()
+    Gl.bind(R_SCENE)
+    Gl.use_program(ENG_P_LENS)
+    tex("uTex", 2, ENG_R_A)
+    set("uLens", [s.lens / c.px, s.focus, 0.022 * x.h.to_f32(), 0.0])
+    set1("uJit", jit)
+    Gl.fill()
+    Gl.state(1, OPAQUE)
+}
+
+// ---- Making things: more tools for `SavKit` ----
+
+/// Facings worked out from the faces, for everything after `from` (a count of points).
+pub fn kit_smooth(mut k: SavKit, from: u64, tri: u64) {
+    for i in from..k.v.len() / 8 { for j in 0..3u64 { k.v[i * 8 + 3 + j] = 0.0 } }
+    let i = tri
+    while i + 2 < k.t.len() {
+        let a = k.t[i].to_u64()
+        let b = k.t[i + 1].to_u64()
+        let c = k.t[i + 2].to_u64()
+        let n = kit_p(k, b).sub(kit_p(k, a)).cross(kit_p(k, c).sub(kit_p(k, a)))
+        for o in [a, b, c] { k.v[o * 8 + 3] += n.x; k.v[o * 8 + 4] += n.y; k.v[o * 8 + 5] += n.z }
+        i += 3
+    }
+    for i in from..k.v.len() / 8 { let n = vec(k.v[i * 8 + 3], k.v[i * 8 + 4], k.v[i * 8 + 5]).normalize_or_zero(); k.v[i * 8 + 3] = n.x; k.v[i * 8 + 4] = n.y; k.v[i * 8 + 5] = n.z }
+}
+fn kit_p(k: SavKit, i: u64) -> math.Vec3 { vec(k.v[i * 8], k.v[i * 8 + 1], k.v[i * 8 + 2]) }
+
+/// A ring of points round a rectangle with round corners, `n` to a corner.
+fn kit_ring(mut k: SavKit, m: math.Mat4, hx: f32, hz: f32, r: f32, y: f32, n: u64, mat: f32, tag: f32) -> u32 {
+    let first = (k.v.len() / 8).to_u32()
+    for c in 0..4u64 { for j in 0..n {
+        let a = (c.to_f32() + j.to_f32() / (n - 1).to_f32()) * 1.5707963
+        let sx: f32 = if c == 0 || c == 3 { 1.0 } else { -1.0 }
+        let sz: f32 = if c < 2 { 1.0 } else { -1.0 }
+        let p = vec(sx * (hx - r) + r * std.f32.cos(a), y, sz * (hz - r) + r * std.f32.sin(a))
+        let _ = sav_dot(mut k, m.transform_point3(p), vec(0.0, 1.0, 0.0), mat, tag)
+    } }
+    first
+}
+fn kit_join(mut k: SavKit, a: u32, b: u32, n: u32) { for j in 0..n { let e = (j + 1) % n; sav_quad(mut k, a + j, b + j, b + e, a + e) } }
+/// A block with round corners built up from rings: half width, half depth, corner, height. Closed on top.
+pub fn kit_rings(mut k: SavKit, m: math.Mat4, rings: [[f32; 4]], n: u64, mat: f32, tag: f32) {
+    let from = k.v.len() / 8
+    let tri = k.t.len()
+    let last: u32 = 0
+    for i in 0..rings.len() {
+        let g = rings[i]
+        let o = kit_ring(mut k, m, g[0], g[1], g[2], g[3], n, mat, tag)
+        if i > 0 { kit_join(mut k, last, o, (n * 4).to_u32()) }
+        last = o
+    }
+    let c = sav_dot(mut k, m.transform_point3(vec(0.0, rings[rings.len() - 1][3], 0.0)), vec(0.0, 1.0, 0.0), mat, tag)
+    let w = (n * 4).to_u32()
+    for j in 0..w { sav_tri(mut k, last + j, c, last + (j + 1) % w) }
+    kit_smooth(mut k, from, tri)
+}

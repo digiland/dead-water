@@ -43,6 +43,18 @@ struct SavPerson {
     arms_in: f32 = 1.0
     /// Hands told exactly how to be, in the person's own space; as in folkmove.blood.
     pose: [HandPose; 2] = [HandPose {}, HandPose {}]
+    /// What the hands do with things (eng_job.blood), and which hands are led by it; between things a hand is where `hands` and `ease` say: the way of its fingers and of its palm.
+    jobs: Vec<Job> = []
+    works: [f32; 2] = [0.0, 0.0]
+    /// Led by the engine all through the shot: `hands` is only where they rest once `works` has begun.
+    led: bool = false
+    curl: [f32; 2] = [0.0, 0.0]
+    point: [f32; 2] = [0.0, 0.0]
+    /// What is in the way of the hands, in the world.
+    solids: Vec<Solid> = []
+    ease: [[math.Vec3; 2]; 2] = [[math.Vec3.new(-0.20, -0.25, 0.95), math.Vec3.new(-0.55, -0.80, 0.0)], [math.Vec3.new(0.20, -0.25, 0.95), math.Vec3.new(0.55, -0.80, 0.0)]]
+    /// Which way the elbows point then.
+    bent: [math.Vec3; 2] = [math.Vec3.new(0.50, -0.78, -0.36), math.Vec3.new(-0.50, -0.78, -0.36)]
     /// The line this person speaks in the shot, counted as in trailers/scripts.py, and the second it starts; 99 for none.
     line: u32 = 99
     says_at: f32 = 0.0
@@ -166,7 +178,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     f.lean = [lean - own * p.arms_in, 0.0, 0.0]
     for s in 0..2u64 {
         let on = smooth(0.0, 0.09, p.hands[s].distance(p.rest[s]))
-        f.held[s] = on
+        f.held[s] = if p.led { 0.0 } else { on }
         f.hold[s] = home.transform_point3(p.hands[s])
         // A hand on its way between its rest and a hold goes there in one even swing, from where the arm really hangs.
         let much = p.pose[s].on
@@ -174,6 +186,47 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         if p.swing && much > 0.0 && much < 1.0 {
             f.held[s] = much
             f.hold[s] = from.add(f.hold[s].sub(from).scale(1.0 / std.f32.max(much, 0.02)))
+        }
+    }
+    if p.works[0] > 0.0 || p.works[1] > 0.0 {
+        let span = folk_span(q.folk, body)
+        let d = q.folk[span[0]..span[1]]
+        let still: [math.Vec3; 2] = [home.transform_point3(p.rest[0]), home.transform_point3(p.rest[1])]
+        let wrists = still
+        for s in 0..2u64 {
+            if p.works[s] <= 0.0 { continue }
+            let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+            let rest = hand_at_rest(s, home.transform_point3(p.hands[s]), p.ease[s][0], p.ease[s][1], p.curl[s], p.point[s])
+            let h = hand_jobs(q.takes, d, s, home, k, p.jobs.clone(), rest, t)
+            // Out of whatever stands about: what the shot names, and every mango near it, the one it is about to take too.
+            let near: Vec<Solid> = []
+            let there = f.at.transform_point3(h.wrist)
+            for o in p.solids { if o.mid.distance(there) - o.wide < 0.32 * k { near.push(solid_in(o, home, k)) } }
+            for o in sav_solids(m, there, 0.26) { near.push(solid_in(o, home, k)) }
+            if near.len() > 0 { h = hand_clear(d, s, h, near, 0.0015) }
+            // Coming in from a swinging or hanging arm.
+            let on = p.works[s]
+            f.held[s] = on
+            f.hold[s] = h.wrist
+            f.pose[s] = hand_pose(h, p.bent[s])
+            f.pose[s].on = on
+            // Where a hand works with nothing asked of the back: before the belly, a forearm out.
+            still[s] = vec(g * 0.17, 1.0, 0.27)
+            wrists[s] = still[s].lerp(h.wrist, on)
+        }
+        let more = body_follow(d, wrists, still)
+        for i in 0..3u64 { f.lean[i] += more[i] }
+        f.lean = body_reach(q, f, [p.works[0] > 0.0, p.works[1] > 0.0], t)
+        let easy = arms_ease(q, f, p.works, t)
+        for s in 0..2u64 { f.pose[s].elbow = easy[s] }
+    } else if p.detail == 0 || p.who < WHO_CROWD {
+        // Hands led by keys get easy elbows too.
+        let on: [f32; 2] = [if p.pose[0].on > 0.0 { f.held[0] } else { 0.0 }, if p.pose[1].on > 0.0 { f.held[1] } else { 0.0 }]
+        if on[0] > 0.0 || on[1] > 0.0 {
+            let easy = arms_ease(q, f, on, t)
+            for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip < 0.0 { f.pose[s].elbow = easy[s] } else if on[s] > 0.0 { f.pose[s].elbow = f.pose[s].elbow.normalize_or_zero().lerp(easy[s], 0.85) } }
+            let eased = wrists_ease(q, f, on, t)
+            for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip >= 0.0 { f.pose[s].way = eased[s] } }
         }
     }
     f.wind = vec(m.wind[0], 0.0, m.wind[1]).scale(0.09 * m.wind[2])

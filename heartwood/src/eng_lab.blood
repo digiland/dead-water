@@ -1,0 +1,279 @@
+namespace wood
+
+// ENGINE: the proving ground, shots 800 to 899. 800 to 809 are somebody at a desk: typing, seen from where it is hardest to get right.
+
+const LAB_M_DESK: u32 = 3340
+const LAB_M_KEYS: u32 = 3341
+const LAB_M_ROOM: u32 = 3342
+const LAB_M_SCREEN: u32 = 3343
+const LAB_M_CHAIR: u32 = 3344
+const LAB_M_MUG: u32 = 3345
+
+const LAB_WORDS: str = "the rain had stopped by morning,_ and the road was white with dust again. she wrote it all down_ before anyone else could wake."
+const LAB_HIGH: f32 = 0.735
+const LAB_AWAY: f32 = 0.47
+
+fn lab_keys() -> Vec<f32> {
+    let v: Vec<f32> = []
+    for k in keyboard() { for x in [k.x, k.z, k.wide, 0.0] { v.push(x) } }
+    while v.len() < 256 { v.push(0.0) }
+    v
+}
+
+fn lab_make() needs { Gl, Words } {
+    let k = sav_kit()
+    // The desk: a thick top with soft edges, on a plain frame.
+    sav_box(mut k, sav_at(0.0, LAB_HIGH - 0.016, 0.66), vec(0.80, 0.016, 0.38), 0.004, 1.0, 0.0)
+    for x in [-0.72f32, 0.72] { for z in [0.34f32, 0.98] { sav_box(mut k, sav_at(x, 0.351, z), vec(0.022, 0.351, 0.022), 0.003, 12.0, 0.4) } }
+    for x in [-0.72f32, 0.72] { sav_box(mut k, sav_at(x, 0.690, 0.66), vec(0.020, 0.020, 0.30), 0.003, 12.0, 0.4) }
+    // A notebook, a pencil.
+    sav_box(mut k, sav_turn(vec(-0.40, LAB_HIGH + 0.006, 0.50), 0.22), vec(0.075, 0.006, 0.105), 0.002, 7.0, 1.0)
+    sav_box(mut k, sav_turn(vec(-0.40, LAB_HIGH + 0.0135, 0.50), 0.22), vec(0.071, 0.0018, 0.102), 0.0004, 8.0, 1.0)
+    sav_bar(mut k, vec(-0.47, LAB_HIGH + 0.0195, 0.45), vec(-0.33, LAB_HIGH + 0.0195, 0.54), 0.0036, 6, 0.0, 0.30)
+    Gl.mesh(LAB_M_DESK, k.v, k.t)
+
+    // The keyboard: a case and its keys.
+    let b = sav_kit()
+    kit_rings(mut b, sav_id(), [[0.1480, 0.0540, 0.006, -0.0095], [0.1505, 0.0565, 0.008, -0.0070], [0.1505, 0.0565, 0.008, 0.0010], [0.1495, 0.0555, 0.007, 0.0022], [0.1450, 0.0505, 0.004, 0.0022], [0.1448, 0.0503, 0.004, -0.0010]], 6, 3.0, 0.12)
+    // It leans on two feet at the back, and lies on pads in front.
+    for x in [-0.112f32, 0.112] { sav_box(mut b, sav_at(x, -0.0130, 0.046), vec(0.013, 0.0044, 0.0045), 0.001, 12.0, 0.4); sav_box(mut b, sav_at(x, -0.0092, -0.048), vec(0.010, 0.0010, 0.003), 0.0004, 12.0, 0.4) }
+    let id: f32 = 0.0
+    for q in keyboard() {
+        let hx = q.wide * KEY_UNIT * 0.5 - 0.0006
+        let hz = KEY_UNIT * 0.5 - 0.0006
+        let t = key_top(q.row) + 0.0004
+        let r: Vec<[f32; 4]> = []
+        for g in [[0.0f32, 0.0009, 0.0006], [0.0, 0.0011, 0.0030], [0.0007, 0.0014, 0.60], [0.0016, 0.0020, 0.90], [0.0021, 0.0022, 0.97], [0.0027, 0.0022, 1.0], [0.0034, 0.0020, 1.004], [0.0052, 0.0014, 0.985], [0.0074, 0.0006, 0.965]] {
+            r.push([hx - g[0], hz - g[0] * 0.8, g[1], if g[2] < 0.01 { g[2] } else { t * g[2] }])
+        }
+        kit_rings(mut b, sav_at(q.x, 0.0, q.z), r, 5, 2.0, id)
+        id += 1.0
+    }
+    Gl.mesh(LAB_M_KEYS, b.v, b.t)
+    // What stands on them.
+    let text: str = ""
+    let names = ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "delete", "tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\", "caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "return", "shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "shift", "ctrl", "alt", "cmd", ".", "cmd", "alt", "fn", "ctrl"]
+    let i: u32 = 0
+    for n in names {
+        let long = n.len() > 1
+        let x = ((i % 16).to_f32() + (if long { 0.5 } else { 0.32 })) / 16.0
+        let y = ((i / 16).to_f32() + (if long { 0.5 } else { 0.34 })) / 4.0
+        let size: f32 = if long { 0.062 } else { 0.115 }
+        if i != 56 { text = "$text$x $y $size 0.01 c i #fff $n\n" }
+        i += 1
+    }
+    Words.sheet(ENG_T_SIGNS, std.bytes.of_str(text).view_of(), 2048, 512)
+
+    let r = sav_kit()
+    sav_box(mut r, sav_at(0.0, -0.01, 0.0), vec(4.0, 0.01, 4.0), 0.0, 13.0, 0.0)
+    sav_box(mut r, sav_at(0.0, 1.4, 2.05), vec(4.0, 1.5, 0.05), 0.0, 6.0, 1.0)
+    for x in [-3.0f32, 3.0] { sav_box(mut r, sav_at(x, 1.4, 0.0), vec(0.05, 1.5, 4.0), 0.0, 6.0, 0.9) }
+    sav_box(mut r, sav_at(0.0, 1.4, -2.6), vec(4.0, 1.5, 0.05), 0.0, 6.0, 0.9)
+    sav_box(mut r, sav_at(0.0, 0.05, 1.99), vec(4.0, 0.05, 0.012), 0.004, 14.0, 0.0)
+    // A shelf with books, out of focus behind the screen.
+    for y in [1.42f32, 1.78] { sav_box(mut r, sav_at(-0.9, y, 1.86), vec(0.75, 0.012, 0.13), 0.002, 1.0, 0.0) }
+    for i in 0..34u32 {
+        let up: f32 = if i < 18 { 1.432 } else { 1.792 }
+        let h = 0.10 + 0.045 * rand(i + 40)
+        let x = -1.58 + (if i < 18 { i.to_f32() } else { (i - 18).to_f32() * 1.05 }) * 0.062
+        if rand(i + 90) < 0.10 { continue }
+        sav_box(mut r, sav_at(x, up + h, 1.86), vec(0.014 + 0.012 * rand(i + 3), h, 0.085), 0.002, if rand(i + 7) < 0.4 { 7.0 } else { 5.0 }, std.f32.floor(rand(i + 12) * 3.0))
+    }
+    Gl.mesh(LAB_M_ROOM, r.v, r.t)
+
+    let s = sav_kit()
+    sav_box(mut s, sav_at(0.0, 0.0, 0.010), vec(0.290, 0.175, 0.009), 0.004, 12.0, 0.3)
+    sav_box(mut s, sav_at(0.0, 0.0, 0.0002), vec(0.280, 0.165, 0.0006), 0.0, 4.0, 0.0)
+    sav_box(mut s, sav_at(0.0, -0.20, 0.035), vec(0.022, 0.13, 0.010), 0.004, 3.0, 0.7)
+    sav_box(mut s, sav_at(0.0, -0.328, 0.020), vec(0.11, 0.005, 0.085), 0.003, 3.0, 0.7)
+    Gl.mesh(LAB_M_SCREEN, s.v, s.t)
+
+    let c = sav_kit()
+    kit_rings(mut c, sav_at(0.0, 0.0, 0.0), [[0.20, 0.19, 0.05, -0.060], [0.225, 0.215, 0.07, -0.045], [0.23, 0.22, 0.07, -0.020], [0.215, 0.205, 0.06, -0.004], [0.16, 0.15, 0.05, 0.0]], 6, 7.0, 0.0)
+    kit_rings(mut c, math.Mat4.from_translation(vec(0.0, 0.42, -0.245)).mul(math.Mat4.from_rotation_x(1.5707963 - 0.10)), [[0.19, 0.20, 0.06, -0.030], [0.21, 0.22, 0.07, -0.018], [0.21, 0.22, 0.07, 0.010], [0.19, 0.20, 0.06, 0.024], [0.14, 0.15, 0.05, 0.028]], 6, 7.0, 0.0)
+    sav_bar(mut c, vec(0.0, -0.05, 0.0), vec(0.0, -0.36, 0.0), 0.026, 14, 3.0, 0.5)
+    for i in 0..5u32 { let a = i.to_f32() * TAU / 5.0 + 0.3; sav_plank(mut c, vec(0.0, -0.37, 0.0), vec(std.f32.sin(a) * 0.29, -0.395, std.f32.cos(a) * 0.29), vec(0.0, 1.0, 0.0), 0.045, 0.026, 12.0, 0.3) }
+    sav_plank(mut c, vec(0.0, -0.05, -0.18), vec(0.0, 0.28, -0.285), vec(0.0, 0.0, 1.0), 0.05, 0.012, 12.0, 0.3)
+    Gl.mesh(LAB_M_CHAIR, c.v, c.t)
+
+    let g = sav_kit()
+    sav_lathe(mut g, sav_id(), [(0.0, 0.002), (0.030, 0.001), (0.0365, 0.004), (0.0400, 0.012), (0.0410, 0.030), (0.0412, 0.090), (0.0406, 0.0935), (0.0392, 0.0945), (0.0378, 0.0930), (0.0374, 0.088), (0.0372, 0.020), (0.030, 0.008), (0.0, 0.007)], 48, 5.0, 0.0)
+    sav_disc(mut g, sav_at(0.0, 0.076, 0.0), 0.0375, 40, 10.0, 0.0)
+    let path: Vec<math.Vec3> = []
+    let w: Vec<f32> = []
+    for i in 0..17u64 { let a = (i.to_f32() / 16.0 - 0.5) * 3.35; path.push(vec(0.0385 + 0.030 * std.f32.cos(a), 0.049 + 0.030 * std.f32.sin(a), 0.0)); w.push(0.0052) }
+    sav_tube(mut g, path, w, 12, 5.0, 0.0, 0.0)
+    Gl.mesh(LAB_M_MUG, g.v, g.t)
+}
+
+fn put_words(mut v: Vec<u8>, s: str) { for b in std.bytes.of_str(s) { v.push(b) } }
+fn lab_screen(p: Playing, t: f32) needs { Words } {
+    let n = typed(p, t)
+    let v: Vec<u8> = []
+    put_words(mut v, "0.045 0.055 0.030 0 l i #777 Notes\n0.955 0.055 0.030 0 r i #555 Draft 3\n")
+    let y: f32 = 0.20
+    let long: u32 = 0
+    put_words(mut v, "0.07 $y 0.058 0 l m #d8d4c8 ")
+    for i in 0..n.to_u64() {
+        v.push(p.strokes[i].what.to_u8())
+        long += 1
+        if p.strokes[i].what == 32 && long > 28 { y += 0.105; long = 0; put_words(mut v, "\n0.07 $y 0.058 0 l m #d8d4c8 ") }
+    }
+    put_words(mut v, "|\n")
+    Words.sheet(ENG_T_SCREEN, v, 1536, 906)
+}
+
+/// Shots 830 on: the typing stops, a hand goes for the mug, brings it up, and sets it back.
+const LAB_LAST: str = "back in a minute."
+const LAB_MUG: math.Vec3 = math.Vec3.new(0.315, 0.735, 0.47)
+const MUG_REACH: f32 = 1.10
+const MUG_LIFT: f32 = 1.25
+const MUG_SIP: f32 = 1.30
+const MUG_DOWN: f32 = 1.20
+const MUG_HOME: f32 = 1.00
+struct Sip { hand: HandAt, mug: math.Mat4, up: f32 }
+fn lab_sip(q: Files, d: [f32], rest: HandAt, back: HandAt, t: f32) -> Sip {
+    // An open mug has no top to rest a thumb on: for the hand it goes on upward.
+    let s = thing_can(0.0412, 0.20)
+    let mid = vec(0.0, 0.047, 0.0)
+    let turn: f32 = 3.0
+    let stand = sav_turn(LAB_MUG, turn)
+    // The hand's own way of taking it, in the mug's space.
+    let undo = math.Mat4.from_rotation_y(0.0 - turn)
+    let held = hand_in(math.Mat4.from_translation(mid), hand_hold_on(q.takes, d, 0, s, HoldBy { along: undo.transform_vector3(vec(-0.42, 0.10, 0.90)), palm: undo.transform_vector3(vec(-0.90, 0.0, -0.42)), room: 0.004, at: vec(0.0, 0.004, 0.0) }))
+    let t1 = MUG_REACH
+    let t2 = t1 + 0.10
+    let t3 = t2 + MUG_LIFT
+    let t4 = t3 + MUG_SIP
+    let t5 = t4 + MUG_DOWN
+    let t6 = t5 + 0.10
+    let up = ease5((t - t2) / MUG_LIFT) * (1.0 - ease5((t - t4) / MUG_DOWN))
+    let tip = ease5((t - t3 + 0.30) / 0.75) * (1.0 - ease5((t - t4 + 0.35) / 0.60))
+    // Up to the lips on a bow, and tilted there.
+    let lips = vec(0.012, 1.074, 0.192)
+    let at = LAB_MUG.lerp(lips, up).add(vec(0.05, 0.0, 0.05).scale(4.0 * up * (1.0 - up)))
+    at.y = mix(LAB_MUG.y, lips.y, up) + 0.012 * up * (1.0 - up)
+    let mug = math.Mat4.from_translation(at).mul(math.Mat4.from_rotation_x(0.0 - 0.10 * up - 0.50 * tip)).mul(math.Mat4.from_rotation_y(turn + 0.55 * up))
+    let part = take_part(q.takes, 102, 1)
+    let let_go = take_part(q.takes, 102, 2)
+    let hand = if t <= t1 { take_go(q.takes, d, 0, rest, hand_in(stand, held), TakeWay { task: 102, from: 0.05, to: part, up: vec(0.0, 0.018, 0.0), round: hold_from(hand_in(stand, held), 0.24, 0.13) }, t / MUG_REACH) }
+        else if t < t6 { hand_in(mug, held) }
+        else { take_go(q.takes, d, 0, hand_in(stand, held), back, TakeWay { task: 102, from: let_go, to: let_go + 1.0, up: vec(0.0, 0.018, 0.0), leave: hold_from(hand_in(stand, held), 0.24, 0.13), lead: 0.92 }, (t - t6) / MUG_HOME) }
+    Sip { hand, mug, up }
+}
+
+/// Everything of a moment in the lab but the picture: who, the hands as they play or drink, the mug, and what is solid.
+struct LabNow { who: u64, a: Act, p: Playing, board: math.Mat4, pose: [HandPose; 2], hold: [math.Vec3; 2], lean: [f32; 3], mug: math.Mat4, solids: Vec<Solid>, before: [HandAt; 2] }
+/// The board as the fingers feel it: its case, and every key as far down as it is pressed just now.
+fn keyboard_solids(p: Playing, board: math.Mat4, t: f32) -> Vec<Solid> {
+    let out: Vec<Solid> = [solid(thing_box(vec(0.1505, 0.0055, 0.0565)), board.mul(sav_at(0.0, -0.0035, 0.0)))]
+    for k in keyboard() {
+        let down: f32 = 0.0
+        for s in p.strokes { if s.what == k.sign && k.sign != 0 { down = std.f32.max(down, stroke_deep(s, t)) } }
+        let high = key_top(k.row) + 0.0004
+        // A key cap is narrower at its top.
+        let one = thing_box(vec(k.wide * KEY_UNIT * 0.5 - 0.0024, high * 0.5, KEY_UNIT * 0.5 - 0.0024))
+        one.soft = 0.0012
+        out.push(solid(one, board.mul(sav_at(k.x, high * 0.5 - down, k.z))))
+    }
+    out
+}
+fn lab_now(q: Files, shot: u32, t: f32) -> LabNow {
+    let sips = shot >= 830 && shot < 860
+    let p = typing(if sips { LAB_LAST } else { LAB_WORDS }, if sips { 0.25 } else { 0.55 }, 1.0, 5)
+    let who = [EXPLORER, DOCTOR, CUSTOMER, SON, SELLER, DRIVER][((shot - 800) / 5).to_u64() % 6]
+    let span = folk_span(q.folk, who)
+    let d = q.folk[span[0]..span[1]]
+    let board = math.Mat4.from_translation(vec(0.0, LAB_HIGH + 0.0139, LAB_AWAY)).mul(math.Mat4.from_rotation_x(-0.075))
+    let play = hands_play(d, p, board, Lie {}, t)
+    let a = Act { who, sweat: 0.02, pupil: 0.35 }
+    blink(mut a, 0.23)
+    a.pitch = 0.20
+    let mug = sav_turn(vec(0.335, LAB_HIGH, 0.56), 0.6)
+    let still = play.hold
+    let lean: [f32; 3] = [0.0, 0.0, 0.0]
+    let desk = solid(thing_box(vec(0.80, 0.016, 0.38)), sav_at(0.0, LAB_HIGH - 0.016, 0.66))
+    let solids = keyboard_solids(p, board, t)
+    solids.push(desk)
+    if sips {
+        let from = p.strokes[p.strokes.len() - 1].at + 0.10
+        let one = hands_play(d, p, board, Lie {}, from)
+        let rest = hand_of(one.pose[0], one.hold[0])
+        let now = hand_of(play.pose[0], play.hold[0])
+        let g = lab_sip(q, d, if t > from { rest } else { now }, rest, std.f32.max(t - from, 0.0))
+        mug = g.mug
+        if t > from { play.hold[0] = g.hand.wrist; play.pose[0] = hand_pose(g.hand, vec(0.62, -0.74, -0.30)) }
+        a.pitch = 0.20 - 0.16 * g.up
+        // The eyes are there first, and leave as soon as the hand has it.
+        let see = swell(from - 0.34, from + 0.12, from + 1.55, t) + 0.8 * swell(from + 4.0, from + 4.7, from + 5.7, t)
+        a.yaw = 0.42 * see
+        a.pitch += 0.10 * see
+        lean = body_follow(d, play.hold, still)
+    }
+    solids.push(solid(thing_can(0.0412, 0.047), mug.mul(sav_at(0.0, 0.047, 0.0))))
+    let before: [HandAt; 2] = [hand_of(play.pose[0], play.hold[0]), hand_of(play.pose[1], play.hold[1])]
+    for side in 0..2u64 {
+        let h = hand_clear(d, side, before[side], solids, 0.0008)
+        play.hold[side] = h.wrist
+        play.pose[side] = hand_pose(h, play.pose[side].elbow)
+    }
+    LabNow { who, a, p, board, pose: play.pose, hold: play.hold, lean, mug, solids, before }
+}
+
+/// For the checker: how deep every part of both hands is in things, before and after they are kept out: palm and five fingers, left then right.
+@export("wood_touch")
+pub fn lab_touch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
+    let n = lab_now(q, shot, t)
+    let span = folk_span(folk, n.who)
+    let d = folk[span[0]..span[1]]
+    for side in 0..2u64 {
+        let one = hand_depth(d, side, n.before[side], n.solids)
+        let two = hand_depth(d, side, hand_of(n.pose[side], n.hold[side]), n.solids)
+        for i in 0..6u64 { out[side * 6 + i] = one[i]; out[12 + side * 6 + i] = two[i] }
+    }
+}
+
+pub fn lab_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin, Words } {
+    if own[0] < 0.5 { own[0] = 1.0; eng_ready(); lab_make() }
+    let size = (x.w * 10000 + x.h).to_f32()
+    if own[1] != size { own[1] = size; eng_sizes(x.w, x.h) }
+    let t = x.t
+    let sips = x.shot >= 830 && x.shot < 860
+    let n = lab_now(q, x.shot, t)
+    let who = n.who
+    let p = n.p.clone()
+    let board = n.board
+    let mug = n.mug
+    if x.sub == 0 { lab_screen(p, t) }
+    let f = Folk { who, at: folk_at(vec(0.0, 0.0, 0.0), 0.0), does: SIT, amount: 0.47, act: n.a.clone(), held: [1.0, 1.0], hold: n.hold, pose: n.pose.clone(), seed: 2.0, lean: n.lean }
+    let s = EngScene { folk: [f], keys: lab_keys(), mid: vec(0.0, 0.9, 0.3), wide: 1.5, soft: 0.16 }
+    s.light = FolkLight { key: vec(0.70, 0.62, 0.42), key_col: vec(3.7, 3.45, 3.05), rim: vec(-0.55, 0.45, 0.60), rim_col: vec(0.35, 0.42, 0.55), sky: vec(0.36, 0.40, 0.46), haze: vec(0.42, 0.41, 0.38), ground: vec(0.16, 0.11, 0.07), fill: 0.9 }
+    s.pane(vec(2.6, 1.7, 1.3), vec(0.0, 0.0, 0.8), vec(0.0, 0.8, 0.0), vec(2.6, 2.8, 3.1), 0.6)
+    s.pane(vec(0.0, 1.14, 0.86), vec(0.28, 0.0, 0.0), vec(0.0, 0.165, 0.0), vec(0.10, 0.10, 0.11), 1.0)
+    for i in 0..p.strokes.len() { let k = p.strokes[i]; let e = stroke_deep(k, t); if e > 0.00001 { let n: u64 = 0; for g in keyboard() { if g.sign == k.what { s.keys[n * 4 + 3] = std.f32.max(s.keys[n * 4 + 3], e) }; n += 1 } } }
+    s.add(LAB_M_DESK, sav_id())
+    s.add(LAB_M_KEYS, board)
+    s.add(LAB_M_ROOM, sav_id())
+    s.add(LAB_M_SCREEN, math.Mat4.from_translation(vec(0.0, 1.075, 0.88)).mul(math.Mat4.from_rotation_x(0.06)))
+    s.add(LAB_M_CHAIR, sav_at(0.0, 0.47, -0.02))
+    s.add(LAB_M_MUG, mug)
+    match x.shot % 5 {
+        0 => { s.eye = vec(-0.30, 0.965, 0.80); s.aim = vec(0.010, 0.755, 0.435); s.fov = 26.0; s.lens = 0.006 },
+        1 => { s.eye = vec(0.20, 1.20, 0.34); s.aim = vec(0.0, 0.75, 0.45); s.fov = 30.0; s.lens = 0.003 },
+        2 => { s.eye = vec(-1.35, 1.30, 1.55); s.aim = vec(0.0, 0.92, 0.22); s.fov = 36.0; s.lens = 0.012 },
+        3 => { s.eye = vec(-0.62, 0.86, 0.40); s.aim = vec(0.0, 0.79, 0.40); s.fov = 24.0; s.lens = 0.004 },
+        _ => { s.eye = vec(0.55, 1.25, 1.10); s.aim = vec(0.02, 1.05, 0.10); s.fov = 34.0; s.lens = 0.010 },
+    }
+    if sips { match x.shot % 5 {
+        0 => { s.eye = vec(0.62, 0.98, 0.98); s.aim = vec(0.20, 0.79, 0.42); s.fov = 28.0; s.lens = 0.005 },
+        1 => { s.eye = vec(0.50, 1.22, 0.30); s.aim = vec(0.24, 0.76, 0.43); s.fov = 26.0; s.lens = 0.003 },
+        2 => { s.eye = vec(-0.95, 1.22, 1.35); s.aim = vec(0.05, 0.97, 0.22); s.fov = 32.0; s.lens = 0.008 },
+        3 => { s.eye = vec(0.86, 0.92, 0.62); s.aim = vec(0.24, 0.80, 0.42); s.fov = 24.0; s.lens = 0.004 },
+        _ => {},
+    } }
+    s.focus = s.aim.distance(s.eye)
+    eng_show(s, x, q, bin, topo, mut mem)
+}
+
+pub fn lab_take(shot: u32, t: f32) -> Take { let _ = shot; let _ = t; let m = Take {}; m.exposure = 1.25; m.film = 1.2; m }

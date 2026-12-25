@@ -1,0 +1,279 @@
+namespace wood
+
+// What hands do with things, one after another. The film says where each thing is and when it is taken and let go; the hand, its fingers, the eyes and
+// the back follow from that, for any person and any thing. Nothing can float: while it is held, the hand stands on the thing exactly as it closed on it.
+
+/// One thing taken and let go again. All places are the world's, all sizes metres.
+pub struct Job {
+    side: u64
+    thing: Thing
+    /// How it is held. `along` and `palm` are in the person's own space, at the moment it is let go.
+    by: HoldBy
+    /// The hand sets out, has it, lets go, and is away from it.
+    from: f32
+    on: f32
+    off: f32
+    free: f32
+    /// Where the thing is now, where it is taken, and where it is let go.
+    now: math.Mat4
+    start: math.Mat4
+    end: math.Mat4
+    /// How far back along the fingers and off the palm the hand comes from and goes to.
+    back: f32 = 0.06
+    away: f32 = 0.07
+    /// Whether the eyes go to it.
+    seen: bool = true
+    /// More than nothing: it is held between the tips of thumb and first finger, by faces this far apart, its own y pointing from the thumb to the finger.
+    pinch: f32 = 0.0
+    /// How freely the engine may turn the hand about the thing to spare the wrist, 1 being about 50 degrees; 0 keeps to `by`.
+    easy: f32 = 0.0
+}
+
+/// How a hand is turned whose fingers point `along` and whose palm looks to `palm`; the thumb follows from that.
+pub fn hand_turned(side: u64, along: math.Vec3, palm: math.Vec3) -> math.Mat3 {
+    let n = palm.normalize_or_zero()
+    let f = along.sub(n.scale(along.dot(n))).normalize_or_zero()
+    math.Mat3.from_cols(f, n.cross(f).scale(if side == 0 { 1.0 } else { -1.0 }), n)
+}
+/// How something is turned after a hand that held it turned from one way to another. `own` turns the person's space into the world.
+pub fn turned_by(own: math.Mat3, was: math.Mat3, from: math.Mat3, to: math.Mat3) -> math.Mat3 { own.mul(to).mul(from.transpose()).mul(own.transpose()).mul(was) }
+
+/// The fingers of a hand that holds nothing: at ease; opened flat with `curl` -1, or closed further up to 2; and with `point` the first one stretched out and the others folded.
+pub fn hand_shape(curl: f32, point: f32) -> [[f32; 4]; 5] {
+    let out = HAND_EASY
+    for f in 0..5u64 { for j in 1..4u64 {
+        let k = if f == 0 { 1.0 + 0.5 * curl } else { 1.0 + curl }
+        let folded: f32 = if f == 0 { [0.0f32, 30.0, 26.0, 18.0][j] } else if f == 1 { [0.0f32, 4.0, 8.0, 3.0][j] } else { [0.0f32, 58.0, 82.0, 42.0][j] }
+        out[f][j] = mix(out[f][j] * k, folded, point)
+    } }
+    if point > 0.0 { out[0][0] = mix(out[0][0], 52.0, point) }
+    out
+}
+
+/// Turned as `m` is and where it is, whatever its size.
+fn mat_even(m: math.Mat4) -> math.Mat4 {
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(m.x_axis.truncate().normalize_or_zero(), m.y_axis.truncate().normalize_or_zero(), m.z_axis.truncate().normalize_or_zero()), m.w_axis.truncate())
+}
+
+/// A thing carried from `a` to `b` between two times: straight up off what it lies on, over, and straight down, `up` metres higher than a straight line on the way.
+pub fn thing_goes(a: math.Mat4, b: math.Mat4, from: f32, to: f32, up: f32, t: f32) -> math.Mat4 {
+    if t <= from { return a }
+    if t >= to { return b }
+    let u = (t - from) / (to - from)
+    // Set down more slowly than picked up.
+    let s = ease5(std.f32.pow(u, 0.86))
+    let p = a.w_axis.truncate()
+    let q = b.w_axis.truncate()
+    let v = vec(0.0, up * 1.333, 0.0)
+    // Two handles straight above the ends.
+    let r = 1.0 - s
+    let at = p.scale(r * r * r).add(p.add(v).scale(3.0 * r * r * s)).add(q.add(v).scale(3.0 * r * s * s)).add(q.scale(s * s * s))
+    math.Mat4.from_mat3_translation(turn_mix(sav_turned(a), sav_turned(b), ease5((u - 0.10) / 0.75)), at)
+}
+
+/// A hand at ease somewhere in the person's own space.
+pub fn hand_at_rest(side: u64, wrist: math.Vec3, along: math.Vec3, palm: math.Vec3, curl: f32, point: f32) -> HandAt {
+    HandAt { wrist, way: hand_turned(side, along, palm), ang: hand_shape(curl, point) }
+}
+
+/// Where hand `side` is at `t`. `home` takes the world into the person's own space, where a metre is `1/k` long; `rest` is where the hand is with nothing to do.
+pub fn hand_jobs(q: [f32], d: [f32], side: u64, home: math.Mat4, k: f32, jobs: Vec<Job>, rest: HandAt, t: f32) -> HandAt {
+    let last = rest.clone()
+    // When the hand left the thing before, if it goes straight on to the next, and by which way.
+    let since: f32 = -99.0
+    let clear = vec(0.0, 0.0, 0.0)
+    for i in 0..jobs.len() {
+        let j = jobs[i].clone()
+        if j.side != side { continue }
+        let from = if since > -90.0 { since } else { j.from }
+        if t <= from { return last }
+        let on: bool = false
+        for n in i + 1..jobs.len() { if jobs[n].side == side { on = jobs[n].from < j.free; break } }
+        // Long done, and back at rest.
+        if !on && t >= j.free { last = rest.clone(); since = -99.0; clear = vec(0.0, 0.0, 0.0); continue }
+        let start = mat_even(home.mul(j.start))
+        let end = mat_even(home.mul(j.end))
+        let undo = end.try_inverse() ?? end
+        let thing = Thing { kind: j.thing.kind, size: j.thing.size.scale(1.0 / k), soft: j.thing.soft / k }
+        let along = j.by.along
+        let palm = j.by.palm
+        if j.easy > 0.0 { let w = way_easy(d, side, start, end, hand_turned(side, along, palm), j.easy); along = w.x_axis; palm = w.z_axis }
+        let by = HoldBy { along: undo.transform_vector3(along), palm: undo.transform_vector3(palm), at: j.by.at.scale(1.0 / k), room: j.by.room / k, task: j.by.task, when: j.by.when }
+        let held = if j.pinch > 0.0 { hand_pinch_on(q, d, side, PinchBy { at: by.at, n: vec(0.0, 1.0, 0.0), along: by.along, palm: by.palm, gap: j.pinch / k }) } else { hand_hold_on(q, d, side, thing, by) }
+        if t < j.on {
+            let b = hand_in(start, held)
+            return take_go(q, d, side, last, b, TakeWay { task: j.by.task, from: 0.05, to: take_part(q, j.by.task, 1), round: hold_from(b, j.back, j.away), leave: clear }, (t - from) / (j.on - from))
+        }
+        if t <= j.off { return hand_in(mat_even(home.mul(j.now)), held) }
+        // Let go: the fingers open first, then the hand draws off and goes to its rest, or straight on to the next thing.
+        let b = hand_in(end, held)
+        clear = hold_from(b, j.back, j.away)
+        if on { last = b; since = j.off; continue }
+        let go = take_part(q, j.by.task, 2)
+        return take_go(q, d, side, b, rest, TakeWay { task: j.by.task, from: go, to: go + 0.9, leave: clear, lead: 0.94 }, (t - j.off) / (j.free - j.off))
+    }
+    last
+}
+
+/// How hard a wrist is bent, 1 being as far as it goes without strain: about 68 degrees toward the palm, 58 back, 34 to the little finger, 24 to the thumb.
+/// `way` is the hand, `fore` the way of the forearm.
+pub fn wrist_strain(way: math.Mat3, fore: math.Vec3) -> f32 {
+    let f = way.transpose().mul_vec3(fore.normalize_or_zero())
+    let bend = std.f32.atan2(0.0 - f.z, f.x) / DEG
+    let side = std.f32.atan2(f.y, std.f32.sqrt(f.x * f.x + f.z * f.z)) / DEG
+    let a = std.f32.max(0.0 - bend / 58.0, bend / 68.0)
+    let b = std.f32.max(side / 34.0, 0.0 - side / 24.0)
+    std.f32.sqrt(a * a + b * b)
+}
+/// Where the elbow goes for a hand that is held somewhere, turned some way: an arm swings about the line from shoulder to wrist until the wrist is easy, but it hangs, too,
+/// and does not like to be lifted. `like` is where it would point by itself.
+pub fn elbow_ease(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, way: math.Mat3, like: math.Vec3) -> math.Vec3 {
+    let j = 8 + side * 9
+    let l1 = run_joint(d, j).distance(run_joint(d, j + 1))
+    let l2 = run_joint(d, j + 1).distance(run_joint(d, j + 2))
+    let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+    let line = wrist.sub(shoulder).normalize_or_zero()
+    let u = like.sub(line.scale(like.dot(line))).normalize_or_zero()
+    let v = line.cross(u)
+    let sum = vec(0.0, 0.0, 0.0)
+    for i in 0..33u64 {
+        let a = (i.to_f32() - 16.0) * 6.0 * DEG
+        let e = u.scale(std.f32.cos(a)).add(v.scale(std.f32.sin(a)))
+        let fore = limb_to(shoulder, wrist, l1, l2, e)[1]
+        let s = wrist_strain(way, fore)
+        // Lifted above the shoulder's height, or pressed into the ribs, it tires.
+        let cost = s * s * 1.2 + 1.1 * (a / 1.6) * (a / 1.6) + 1.6 * std.f32.max(e.y - 0.05, 0.0) + 1.4 * std.f32.max(0.0 - sg * e.x - 0.15, 0.0)
+        // All of them count, the easiest most, so that the elbow never jumps.
+        sum = sum.add(e.scale(std.f32.exp(0.0 - 5.0 * cost)))
+    }
+    sum.normalize_or_zero()
+}
+/// How hard a wrist must bend for a hand turned `way` that has something at `at`, with the elbow where that is least. The shoulder comes along toward what is far off.
+fn way_cost(d: [f32], side: u64, at: math.Vec3, way: math.Mat3) -> f32 {
+    let j = 8 + side * 9
+    let l1 = run_joint(d, j).distance(run_joint(d, j + 1))
+    let l2 = run_joint(d, j + 1).distance(run_joint(d, j + 2))
+    let wrist = at.sub(way.x_axis.scale(0.085)).sub(way.z_axis.scale(0.045))
+    let s = run_joint(d, j)
+    let v = wrist.sub(s)
+    let far = v.length()
+    s = s.add(v.normalize_or_zero().scale(std.f32.max(far - 0.80 * (l1 + l2), 0.0)))
+    let line = wrist.sub(s).normalize_or_zero()
+    let like = vec(if side == 0 { 0.45 } else { -0.45 }, -1.0, -0.35)
+    let u = like.sub(line.scale(like.dot(line))).normalize_or_zero()
+    let w = line.cross(u)
+    let best: f32 = 99.0
+    for i in 0..9u64 {
+        let a = (i.to_f32() - 4.0) * 20.0 * DEG
+        let k = wrist_strain(way, limb_to(s, wrist, l1, l2, u.scale(std.f32.cos(a)).add(w.scale(std.f32.sin(a))))[1])
+        best = std.f32.min(best, k * k + 0.35 * a * a)
+    }
+    best
+}
+/// The way of the hand that is kindest to the wrist both where a thing is taken and where it is let go, not far from the `way` that was asked for. `start` and `end` in the person's space.
+fn way_easy(d: [f32], side: u64, start: math.Mat4, end: math.Mat4, way: math.Mat3, much: f32) -> math.Mat3 {
+    let back = sav_turned(start).mul(sav_turned(end).transpose())
+    let best: f32 = 999.0
+    let out = way
+    for a in 0..7u64 { for b in 0..5u64 { for c in 0..5u64 {
+        let x = (a.to_f32() - 3.0) / 3.0
+        let y = (b.to_f32() - 2.0) / 2.0
+        let z = (c.to_f32() - 2.0) / 2.0
+        let r = way.mul(math.Mat3.from_rotation_z(x * 60.0 * much * DEG)).mul(math.Mat3.from_rotation_x(y * 45.0 * much * DEG)).mul(math.Mat3.from_rotation_y(z * 35.0 * much * DEG))
+        let cost = way_cost(d, side, end.w_axis.truncate(), r) + way_cost(d, side, start.w_axis.truncate(), back.mul(r)) + 0.10 * (x * x + y * y + z * z)
+        if cost < best { best = cost; out = r }
+    } } }
+    out
+}
+/// `way`, turned toward the forearm just as far as a wrist needs to be bent no harder than `most`.
+pub fn wrist_within(way: math.Mat3, fore: math.Vec3, most: f32) -> math.Mat3 {
+    if wrist_strain(way, fore) <= most { return way }
+    let x = way.x_axis
+    let f = fore.normalize_or_zero()
+    let n = x.cross(f)
+    let s = n.length()
+    if s < 0.0001 { return way }
+    let all = std.f32.atan2(s, x.dot(f))
+    let lo: f32 = 0.0
+    let hi: f32 = 1.0
+    for i in 0..9u64 {
+        let u = (lo + hi) * 0.5
+        if wrist_strain(math.Mat3.from_axis_angle(n.scale(1.0 / s), all * u).mul(way), f) > most { lo = u } else { hi = u }
+    }
+    math.Mat3.from_axis_angle(n.scale(1.0 / s), all * hi).mul(way)
+}
+/// Turns hands that hold by keys about what they hold, so that no wrist is broken; what they hold stays where it is.
+pub fn wrists_ease(q: Files, f: Folk, works: [f32; 2], t: f32) -> [math.Mat3; 2] {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let home = f.at.try_inverse() ?? f.at
+    let g = f.clone()
+    let out: [math.Mat3; 2] = [f.pose[0].way, f.pose[1].way]
+    for round in 0..3u64 {
+        let z = folk_stance(q, g, t)
+        for side in 0..2u64 {
+            if works[side] <= 0.0 { continue }
+            let w = z.bones[13 + side * 6].transform_point3(run_joint(d, 10 + side * 9))
+            let e = z.bones[11 + side * 6].transform_point3(run_joint(d, 9 + side * 9))
+            out[side] = wrist_within(out[side], home.transform_vector3(w.sub(e)), 1.05)
+            g.pose[side].way = out[side]
+        }
+    }
+    out
+}
+/// Gives both arms of `f` easy elbows, `f` standing as it will be drawn.
+pub fn arms_ease(q: Files, f: Folk, works: [f32; 2], t: f32) -> [math.Vec3; 2] {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let home = f.at.try_inverse() ?? f.at
+    let z = folk_stance(q, f, t)
+    let out: [math.Vec3; 2] = [f.pose[0].elbow, f.pose[1].elbow]
+    for side in 0..2u64 {
+        if works[side] <= 0.0 { continue }
+        let s = home.transform_point3(z.bones[10 + side * 6].transform_point3(run_joint(d, 8 + side * 9)))
+        out[side] = elbow_ease(d, side, s, f.hold[side], f.pose[side].way, f.pose[side].elbow)
+    }
+    out
+}
+
+/// What the eyes are on at `t`: each thing a moment before the hand sets out for it, then the place it goes to, until it is let go there.
+pub fn jobs_eye(jobs: Vec<Job>, rest: math.Vec3, t: f32) -> math.Vec3 {
+    let at = rest
+    for j in jobs {
+        if !j.seen { continue }
+        at = at.lerp(j.start.w_axis.truncate(), smooth(j.from - 0.30, j.from - 0.06, t))
+        at = at.lerp(j.end.w_axis.truncate(), smooth(j.on + 0.02, j.on + 0.30, t))
+    }
+    at
+}
+
+/// Nobody's arm is too short: bends, turns and tips the back of `f` until every hand in `works` comes to where it is held with the elbow still a little bent.
+/// What it gives is the lean; what is left over then, as a share of the arm, is a fault of the scene (somebody stands too far away).
+pub fn body_reach(q: Files, f: Folk, works: [bool; 2], t: f32) -> [f32; 3] {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let home = f.at.try_inverse() ?? f.at
+    let g = f.clone()
+    let bend: f32 = 0.90
+    for _ in 0..5u64 {
+        let z = folk_stance(q, g, t)
+        let done: bool = true
+        for side in 0..2u64 {
+            if !works[side] { continue }
+            let j = 8 + side * 9
+            let arm = run_joint(d, j).distance(run_joint(d, j + 1)) + run_joint(d, j + 1).distance(run_joint(d, j + 2))
+            let v = g.hold[side].sub(home.transform_point3(z.bones[10 + side * 6].transform_point3(run_joint(d, j))))
+            // A hand only half on its way there pulls half as much.
+            let over = (v.length() - bend * arm) * g.held[side]
+            if over <= 0.0005 { continue }
+            done = false
+            let w = v.normalize_or_zero()
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            g.lean[0] = std.f32.clamp(g.lean[0] + over * (1.5 * w.z - 0.5 * w.y), -0.30, 0.85)
+            g.lean[1] = std.f32.clamp(g.lean[1] - over * sg * 1.6 * std.f32.max(w.z + 0.6 * (0.0 - sg * w.x), 0.0), -0.75, 0.75)
+            g.lean[2] = std.f32.clamp(g.lean[2] - over * 1.3 * w.x, -0.38, 0.38)
+        }
+        if done { break }
+    }
+    g.lean
+}

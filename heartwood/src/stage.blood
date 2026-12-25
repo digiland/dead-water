@@ -686,12 +686,15 @@ pub fn wood_sub(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u
 }
 
 /// Adds the picture in `R_SCENE` to the frame being exposed.
-fn expose(sub: u32, subs: u32) needs { Gl } {
+fn expose(sub: u32, subs: u32) needs { Gl } { expose_as(sub, subs, 0.0) }
+/// `keep`: how bright a glint may be before it is held down while exposures are added; nought is the older way.
+fn expose_as(sub: u32, subs: u32, keep: f32) needs { Gl } {
     Gl.bind(R_SUM)
     if sub == 0 { Gl.clear(0.0, 0.0, 0.0, 1.0) }
     Gl.state(0, ADD)
     Gl.use_program(P_RESOLVE)
     tex("uTex", 2, R_SCENE)
+    set1("uKeep", keep)
     set1("uBack", 0.0)
     set1("uGain", 1.0 / subs.to_f32())
     Gl.fill()
@@ -800,7 +803,7 @@ pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32) {
         tex("uTex", 2, R_SUM)
         tex("uBloom", 3, R_RISE)
         tex("uCard", 6, T_CARD)
-        set("uLook", [m.exposure, 0.0, m.fade, 0.0])
+        set("uLook", [m.exposure, 0.0, m.fade, m.film])
         set("uCardP", [m.card, 1.0 + 0.012 * t, 0.62, m.plate])
         set("uSize", [w.to_f32(), h.to_f32()])
         set1("uTime", frame.to_f32() / 24.0)

@@ -291,6 +291,7 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
     let w = Crowd { folk: [], posed: [], near: [], fine: [], cast: FolkCast { on: true, m: c.vp, deep: 1.0 }, t: x.t }
     let table: Vec<f32> = Vec.filled(192 * 128 * 4, 0.0)
     let size: Vec<f32> = []
+    let close: Vec<f32> = []
     let lag: f32 = 0.06
     for f in people {
         let i = w.folk.len()
@@ -308,6 +309,13 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
         let mid = p.neck.transform_point3(vec(0.0, 0.0, -0.6))
         let off = mid.sub(c.eye)
         size.push(if off.dot(c.dir) < -0.6 { 0.0 } else { 0.25 / (std.f32.max(off.length(), 0.05) * c.px) })
+        // A body is as near as the nearest of its parts that is in front of the lens: a hand may fill the picture when the head is nowhere in it.
+        let part: f32 = 0.0
+        for b in [0u64, 5, 13, 19, 21, 25] {
+            let o = p.bones[b].transform_point3(run_joint(q.folk[folk_span(q.folk, body)[0]..folk_span(q.folk, body)[1]], match b { 0 => 12, 5 => 5, 13 => 10, 19 => 19, 21 => 13, _ => 22 })).sub(c.eye)
+            if o.dot(c.dir) > 0.0 { part = std.f32.max(part, 0.25 / (std.f32.max(o.length(), 0.05) * c.px)) }
+        }
+        close.push(part)
         w.posed.push(p)
         w.folk.push(f.clone())
         w.near.push(false)
@@ -324,7 +332,7 @@ pub fn folk_gather(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32],
         left -= 1
         folk_ready(bin, topo, mut mem, w.folk[best].who)
     }
-    for i in 0..w.folk.len() { w.fine[i] = w.folk[i].detail % 2 == 1 || (size[i] > 20.0 && w.folk[i].detail != 2) }
+    for i in 0..w.folk.len() { w.fine[i] = w.folk[i].detail % 2 == 1 || (std.f32.max(size[i], close[i]) > 20.0 && w.folk[i].detail != 2) }
     // Their shadows, over as many of the nearest as fit seven metres.
     if w.folk.len() > 0 {
         let first: u64 = 0

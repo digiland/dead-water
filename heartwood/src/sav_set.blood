@@ -3,7 +3,7 @@ namespace wood
 // The hours of the day, and the places of the story: home, the market, the road, the stall.
 
 /// A light held near the camera, as from a pale wall or a sheet, so that a face in the shade can be read.
-fn sav_fill(mut m: SavTake, p: math.Vec3, warm: f32, k: f32) { m.lamp = [p.x, p.y, p.z, 0.8]; m.lamp_col = [k, k * mix(0.96, 0.70, warm), k * mix(1.02, 0.42, warm), 0.0] }
+fn sav_fill(mut m: SavTake, p: math.Vec3, warm_: f32, k: f32) { let warm = clamp01(warm_); m.lamp = [p.x, p.y, p.z, 0.8]; m.lamp_col = [k, k * mix(0.96, 0.70, warm), k * mix(1.02, 0.42, warm), 0.0] }
 
 fn sav_toward(az: f32, el: f32) -> math.Vec3 { let c = std.f32.cos(el * DEG); vec(std.f32.sin(az * DEG) * c, std.f32.sin(el * DEG), std.f32.cos(az * DEG) * c) }
 

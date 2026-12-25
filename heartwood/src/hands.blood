@@ -11,7 +11,7 @@ const BONE_BOW: u64 = 62
 /// thumb about itself and `swing` brings it out before the palm, so that it can meet the fingertips; `second` folds the middle finger
 /// so much more than the first at every joint. With `bar` (a round bar along the thumb's axis) or `ball` (something round in the palm), both radii in
 /// metres, the fingers fold until they touch it, as far as `close` says; `off` opens each finger again by itself, thumb first: 1 is straight. `long` draws a ball out by so much both ways along the thumb's axis.
-pub struct Grip { thumb: [f32; 3], point: [f32; 3], rest: [f32; 3], lean: f32 = 0.75, twist: f32 = 0.0, swing: f32 = 0.0, second: [f32; 3] = [0.0, 0.0, 0.0], bar: f32 = 0.0, ball: f32 = 0.0, close: f32 = 0.0, long: f32 = 0.0, off: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0] }
+pub struct Grip { thumb: [f32; 3], point: [f32; 3], rest: [f32; 3], lean: f32 = 0.75, twist: f32 = 0.0, swing: f32 = 0.0, second: [f32; 3] = [0.0, 0.0, 0.0], bar: f32 = 0.0, ball: f32 = 0.0, close: f32 = 0.0, long: f32 = 0.0, off: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0], tell: f32 = 0.0, told: [f32; 20] = [0.0; 20] }
 
 /// Hanging easy, reaching, pinching an arrow, and closed round a bow.
 pub fn grip_easy() -> Grip { Grip { thumb: [6.0, 12.0, 14.0], point: [22.0, 30.0, 18.0], rest: [32.0, 38.0, 24.0] } }
@@ -31,6 +31,9 @@ fn grip_size(a: f32, b: f32, k: f32) -> f32 { if a <= 0.0 { b } else if b <= 0.0
 
 pub fn grip_mix(a: Grip, b: Grip, k: f32) -> Grip {
     let g = Grip { thumb: a.thumb, point: a.point, rest: a.rest, lean: mix(a.lean, b.lean, k), twist: mix(a.twist, b.twist, k), swing: mix(a.swing, b.swing, k), second: [mix(a.second[0], b.second[0], k), mix(a.second[1], b.second[1], k), mix(a.second[2], b.second[2], k)], bar: grip_size(a.bar, b.bar, k), ball: grip_size(a.ball, b.ball, k), close: mix(a.close, b.close, k), long: grip_size(a.long, b.long, k) }
+    // A told hand keeps its fingers while another one lets go of them.
+    g.tell = mix(a.tell, b.tell, k)
+    for i in 0..20u64 { g.told[i] = if a.tell <= 0.0 { b.told[i] } else if b.tell <= 0.0 { a.told[i] } else { mix(a.told[i], b.told[i], k) } }
     for i in 0..5u64 { g.off[i] = mix(a.off[i], b.off[i], k) }
     for i in 0..3u64 { g.thumb[i] = mix(a.thumb[i], b.thumb[i], k); g.point[i] = mix(a.point[i], b.point[i], k); g.rest[i] = mix(a.rest[i], b.rest[i], k) }
     g
@@ -105,7 +108,7 @@ fn thumb_round(g: Grip, q: f32) -> Grip {
         to.swing = mix(5.0, 15.0, k) + 3.0 * l
     }
     Grip { thumb: [mix(g.thumb[0], to.thumb[0], g.close), mix(g.thumb[1], to.thumb[1], g.close), mix(g.thumb[2], to.thumb[2], g.close)], point: g.point, rest: g.rest, lean: mix(g.lean, to.lean, g.close), twist: mix(g.twist, to.twist, g.close),
-        swing: mix(g.swing, to.swing, g.close), second: g.second, bar: g.bar, ball: g.ball, close: g.close, long: g.long, off: g.off }
+        swing: mix(g.swing, to.swing, g.close), second: g.second, bar: g.bar, ball: g.ball, close: g.close, long: g.long, off: g.off, tell: g.tell, told: g.told }
 }
 
 /// Folds the fingers of one hand, whose own bone is already in place.
@@ -119,9 +122,12 @@ fn hand_bones(d: [f32], mut m: Vec<math.Mat4>, side: u64, g: Grip) {
     for f in 0..5u64 {
         let turn = math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0))
         let from = finger_joint(d, side, f, 0)
-        if f == 0 && (g.twist != 0.0 || g.swing != 0.0) {
-            let s: f32 = if side == 0 { DEG } else { 0.0 - DEG }
-            turn = math.Mat3.from_axis_angle(a.x_axis, g.swing * s).mul(math.Mat3.from_axis_angle(finger_joint(d, side, 0, 1).sub(from).normalize_or_zero(), g.twist * s))
+        let sign: f32 = if side == 0 { DEG } else { 0.0 - DEG }
+        // Fingers spread about the line that stands out of the palm.
+        if f > 0 && g.tell > 0.0 { turn = math.Mat3.from_axis_angle(a.z_axis, g.told[f * 4] * g.tell * sign) }
+        if f == 0 && (g.twist != 0.0 || g.swing != 0.0 || g.tell > 0.0) {
+            let s = sign
+            turn = math.Mat3.from_axis_angle(a.x_axis, mix(g.swing, g.told[0], g.tell) * s).mul(math.Mat3.from_axis_angle(finger_joint(d, side, 0, 1).sub(from).normalize_or_zero(), g.twist * s))
         }
         let base = from
         for j in 0..3u64 {
@@ -136,6 +142,7 @@ fn hand_bones(d: [f32], mut m: Vec<math.Mat4>, side: u64, g: Grip) {
                 let flesh = long * (if f == 4 { [0.125f32, 0.115, 0.115][j] } else { [0.150f32, 0.134, 0.098][j] })
                 deg = mix(deg, hand_meets(turn, axis, base, finger_joint(d, side, f, j + 1).sub(h), a.y_axis, about, r + flesh, if g.bar > 0.0 { 1.0 } else { g.long }, 100.0), g.close)
             }
+            if g.tell > 0.0 { deg = mix(deg, g.told[f * 4 + 1 + j], g.tell) }
             if g.off[f] > 0.0 { deg = mix(deg, if f == 0 { -6.0 } else { [8.0f32, 10.0, 6.0][j] }, g.off[f]) }
             turn = turn.mul(math.Mat3.from_axis_angle(axis, deg * DEG))
             // The little finger's last two joints share a bone.
@@ -157,6 +164,8 @@ fn hand_tips(d: [f32], side: u64, g: Grip) -> [math.Vec3; 3] {
 /// The place of a hand that touches, about the resting hand closed by `g`: 0 the middle of the grip, 1 the pad of the first finger, 2 a small
 /// thing held between thumb and first finger, a little out from the tips.
 fn hand_touch(d: [f32], side: u64, g: Grip, tip: f32) -> math.Vec3 {
+    // Below nought it is the wrist itself that is put there.
+    if tip < 0.0 { return run_joint(d, 10 + side * 9) }
     let hold = hand_hold(d, side)
     if g.close > 0.0 && (g.bar > 0.0 || g.ball > 0.0) { hold = hold.lerp(hand_round(d, side, if g.bar > 0.0 { g.bar } else { g.ball }), g.close) }
     if tip <= 0.0 { return hold }

@@ -9,7 +9,7 @@ pub fn des_shapes() { provide { Gl, Skin } { des_ready() } }
 /// a hundred meshes how many numbers and the numbers, as they go to be drawn.
 @export("wood_des_probe")
 pub fn des_probe(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
-    let q = Files { man, woman, moves, suit, leaps, folk }
+    let q = Files { man, woman, moves, suit, leaps, folk, takes: folk, falls: folk }
     let m = des_take(shot, t)
     let cast = des_cast(shot, t)
     let k: u64 = 1

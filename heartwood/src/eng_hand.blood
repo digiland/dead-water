@@ -1,0 +1,250 @@
+namespace wood
+
+// ENGINE: hands. Any film asks here for a hand; none has to know how fingers work.
+//
+// A hand is never faded from one shape to another. Every finger is led by where its pad has to be, joint by joint, and the
+// joints find the easiest way to put it there; the wrist goes along with the finger that needs it, a little before; and the neighbours of a
+// moving finger are pulled along, as tendons do. What each finger does has its own beginning and its own end.
+//
+//   finger_pad(d, side, f, ang)              where the pad of a finger is for four angles, about the resting hand
+//   finger_to(d, side, f, want, easy)        the four angles that bring it to a place, as near to `easy` as that allows
+//
+// Fingers are 0 thumb, 1 first, 2 middle, 3 ring, 4 little. The angles are degrees: sideways (toward the thumb), then the three joints from the knuckle out.
+
+/// How a finger lies when nothing asks anything of it.
+pub const HAND_EASY: [[f32; 4]; 5] = [[16.0, 6.0, 10.0, 12.0], [2.0, 16.0, 28.0, 14.0], [0.5, 19.0, 31.0, 15.0], [-1.0, 21.0, 32.0, 15.0], [-3.0, 20.0, 29.0, 13.0]]
+/// The least and the most each angle may come to.
+const HAND_LEAST: [f32; 4] = [-20.0, -28.0, -4.0, -8.0]
+const HAND_MOST: [f32; 4] = [20.0, 88.0, 105.0, 72.0]
+const THUMB_LEAN: f32 = 0.75
+
+/// Where the soft end of a finger is, about the resting hand, and the way its last joint points.
+pub struct Pad { at: math.Vec3, dir: math.Vec3, out: math.Vec3 }
+pub fn finger_pad(d: [f32], side: u64, f: u64, ang: [f32; 4]) -> Pad { finger_pad_(d, side, f, ang, 0.0) }
+/// `twist`: how far a thumb is turned about its own first bone. It has to be, to lie flat against what the fingers hold.
+pub fn finger_pad_(d: [f32], side: u64, f: u64, ang: [f32; 4], twist: f32) -> Pad {
+    let a = hand_axes(d, side)
+    let s: f32 = if side == 0 { DEG } else { 0.0 - DEG }
+    let turn = math.Mat3.from_axis_angle(if f == 0 { a.x_axis } else { a.z_axis }, ang[0] * s)
+    let base = finger_joint(d, side, f, 0)
+    if twist != 0.0 { turn = turn.mul(math.Mat3.from_axis_angle(finger_joint(d, side, f, 1).sub(base).normalize_or_zero(), twist * s)) }
+    let dir = a.x_axis
+    for j in 0..3u64 {
+        let h = finger_joint(d, side, f, j)
+        let long = finger_joint(d, side, f, j + 1).sub(h)
+        dir = long.normalize_or_zero()
+        let axis = dir.cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(THUMB_LEAN)) } else { a.z_axis }).normalize_or_zero()
+        // The little finger's last two joints share a bone.
+        if !(f == 4 && j == 2) { turn = turn.mul(math.Mat3.from_axis_angle(axis, ang[1 + j] * DEG)) }
+        if j == 2 {
+            let l = long.length()
+            // The soft side of the thumb looks across the palm.
+            let n = if f == 0 { a.z_axis.scale(0.35).sub(a.y_axis) } else { a.z_axis }
+            n = n.sub(dir.scale(n.dot(dir))).normalize_or_zero()
+            let thick = if f == 0 { 0.30 } else { 0.26 }
+            return Pad { at: base.add(turn.mul_vec3(dir.scale(0.70 * l).add(n.scale(thick * l)))), dir: turn.mul_vec3(dir), out: turn.mul_vec3(n) }
+        }
+        base = base.add(turn.mul_vec3(long))
+    }
+    Pad { at: base, dir, out: dir }
+}
+
+/// The angles that bring a pad to `want`. Three of them are looked for; the last joint goes with the one before it, as it does in a hand.
+pub fn finger_to(d: [f32], side: u64, f: u64, want: math.Vec3, easy: [f32; 4]) -> [f32; 4] { finger_to_(d, side, f, want, easy, 0.0) }
+pub fn finger_to_(d: [f32], side: u64, f: u64, want: math.Vec3, easy: [f32; 4], twist: f32) -> [f32; 4] {
+    let x: [f32; 3] = [easy[0], easy[1], easy[2]]
+    let share = easy[3] / std.f32.max(easy[2], 1.0)
+    let hold: f32 = 0.0000000015
+    for _ in 0..14u64 {
+        let p = finger_pad_(d, side, f, [x[0], x[1], x[2], x[2] * share], twist).at
+        let miss = want.sub(p)
+        let e: f32 = 0.5
+        let g = [miss, miss, miss]
+        for i in 0..3u64 {
+            let y = x
+            y[i] += e
+            g[i] = finger_pad_(d, side, f, [y[0], y[1], y[2], y[2] * share], twist).at.sub(p).scale(1.0 / e)
+        }
+        // Least squares, with a slight wish to lie easy.
+        let m = [[g[0].dot(g[0]), g[0].dot(g[1]), g[0].dot(g[2])], [g[1].dot(g[0]), g[1].dot(g[1]), g[1].dot(g[2])], [g[2].dot(g[0]), g[2].dot(g[1]), g[2].dot(g[2])]]
+        let r = [g[0].dot(miss), g[1].dot(miss), g[2].dot(miss)]
+        let w: [f32; 3] = [6.0, 1.0, 1.0]
+        for i in 0..3u64 { m[i][i] += hold * w[i] + 0.00000000001; r[i] += hold * w[i] * (easy[i] - x[i]) }
+        let step = solve3(m, r)
+        for i in 0..3u64 { x[i] = std.f32.clamp(x[i] + std.f32.clamp(step[i], -18.0, 18.0), if f == 0 { [-40.0f32, -62.0, -8.0][i] } else { HAND_LEAST[i] }, if f == 0 { [122.0f32, 75.0, 60.0][i] } else { HAND_MOST[i] }) }
+    }
+    [x[0], x[1], x[2], x[2] * share]
+}
+fn solve3(m: [[f32; 3]; 3], r: [f32; 3]) -> [f32; 3] {
+    let a = vec(m[0][0], m[1][0], m[2][0])
+    let b = vec(m[0][1], m[1][1], m[2][1])
+    let c = vec(m[0][2], m[1][2], m[2][2])
+    let v = vec(r[0], r[1], r[2])
+    let det = a.dot(b.cross(c))
+    if det.abs() < 0.0000000000000000000000001 { return [0.0, 0.0, 0.0] }
+    [v.dot(b.cross(c)) / det, a.dot(v.cross(c)) / det, a.dot(b.cross(v)) / det]
+}
+
+/// A movement that starts and ends at rest without a jerk: how far, for how much of the time.
+pub fn ease5(u: f32) -> f32 { let x = clamp01(u); x * x * x * (10.0 + x * (6.0 * x - 15.0)) }
+/// A small thing that swells and is gone: nought at `a` and `b`, one at `top`.
+pub fn swell(a: f32, top: f32, b: f32, t: f32) -> f32 { if t <= a || t >= b { 0.0 } else if t < top { ease5((t - a) / (top - a)) } else { 1.0 - ease5((t - top) / (b - top)) } }
+
+/// One finger going down on one thing: when it is fully down, where its pad is when it first touches, how far it pushes that in, and how long it stays.
+pub struct Stroke { at: f32, spot: math.Vec3, side: u64, f: u64, stay: f32, deep: f32, what: u32 }
+
+/// What two hands are to do with keys, strings, buttons or a drum: where each finger waits, and everything it strikes, in order of time.
+/// All places are in the space of the thing played on: +y up out of it, +x to the player's left, +z away from the player.
+pub struct Playing { home: [math.Vec3; 10], strokes: Vec<Stroke>, seed: f32, hover: f32, lift: f32 }
+
+const STRIKE: f32 = 0.055
+const LEAVE: f32 = 0.060
+
+/// How far down a thing is pushed by a stroke at `t`.
+pub fn stroke_deep(s: Stroke, t: f32) -> f32 { s.deep * ease5((t - s.at + 0.022) / 0.026) * (1.0 - ease5((t - s.at - s.stay) / 0.050)) }
+
+struct Lead { at: math.Vec3, over: math.Vec3, up: f32, busy: f32 }
+/// Where one finger wants its pad to be: over the keys it goes to, up before each stroke, down on it, and home again when it has time. `over` is how far from home that is.
+fn finger_lead(p: Playing, side: u64, f: u64, t: f32) -> Lead {
+    let home = p.home[side * 5 + f]
+    let last = p.strokes.len()
+    let next = last
+    for i in 0..last {
+        let s = p.strokes[i]
+        if s.side != side || s.f != f { continue }
+        if s.at + s.stay + 0.012 <= t { last = i } else { next = i; break }
+    }
+    let n = p.strokes.len()
+    let from = home
+    let free: f32 = -9.0
+    if last < n { from = p.strokes[last].spot; free = p.strokes[last].at + p.strokes[last].stay + 0.012 }
+    let at = home
+    let up: f32 = 0.0
+    let busy: f32 = 0.0
+    if next < n {
+        let s = p.strokes[next]
+        // It sets out in good time, or as soon as it can.
+        let way = std.f32.sqrt((s.spot.x - from.x) * (s.spot.x - from.x) + (s.spot.z - from.z) * (s.spot.z - from.z))
+        let need = 0.13 + 2.6 * way
+        let go = std.f32.max(s.at - need, free)
+        let rest = home
+        // Long idle: first home.
+        if last < n { rest = from.lerp(home, ease5((t - free - 0.05) / 0.34)) }
+        if last < n && go - free < 0.38 { rest = from.lerp(home, ease5((go - free - 0.05) / 0.34) * ease5((t - free) / std.f32.max(go - free, 0.02))) }
+        let there = s.at - STRIKE * 0.75
+        at = rest.lerp(s.spot, ease5((t - go) / std.f32.max(there - go, 0.03)))
+        busy = ease5((t - go) / std.f32.max(there - go, 0.03))
+        // Up on the way, higher over a longer way, then down ever faster.
+        let high = p.lift * (0.75 + 0.5 * rand((s.at * 977.0).to_u32())) + 0.16 * way
+        let top = s.at - STRIKE
+        let rise = ease5((t - go) / std.f32.max(top - go, 0.02))
+        let u = clamp01((t - top) / (STRIKE - 0.022))
+        up = p.hover + high * rise * (1.0 - u * u * (1.6 - 0.6 * u))
+        if t > s.at - 0.022 { up = 0.0 - stroke_deep(s, t) }
+        else if t > top { up = std.f32.max(up - p.hover * u * u, 0.0) }
+    } else if last < n {
+        at = from.lerp(home, ease5((t - free - 0.05) / 0.34))
+        up = p.hover
+    } else { up = p.hover }
+    if last < n && t < free + LEAVE { up = mix(0.0 - stroke_deep(p.strokes[last], t), up, ease5((t - free + 0.012) / (LEAVE + 0.012))) }
+    Lead { at, over: at.sub(home), up, busy }
+}
+
+/// How much a finger is pulled along by the one beside it: the ring finger most, the first and the thumb hardly.
+const TIED: [f32; 5] = [0.0, 0.10, 0.20, 0.30, 0.26]
+
+/// How the hand itself is carried for its fingers at a moment: out over the keys, up, and turned.
+struct Carry { over: math.Vec3, up: f32, roll: f32, yaw: f32, pitch: f32 }
+fn hand_carry(p: Playing, side: u64, t: f32) -> Carry {
+    let c = Carry { over: vec(0.0, 0.0, 0.0), up: 0.0, roll: 0.0, yaw: 0.0, pitch: 0.0 }
+    let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+    // The mean over a tenth of a second, a little ahead of the fingers: a hand is heavier than a finger and knows where it is going.
+    for i in 0..7u64 {
+        let q = t + 0.035 + (i.to_f32() - 3.0) * 0.022
+        let w = [0.06f32, 0.13, 0.19, 0.24, 0.19, 0.13, 0.06][i]
+        let sum = vec(0.0, 0.0, 0.0)
+        let much: f32 = 0.0
+        for f in 1..5u64 {
+            let l = finger_lead(p, side, f, q)
+            let g = 0.15 + l.busy
+            sum = sum.add(l.over.scale(g))
+            much += g
+            c.up += w * 0.10 * std.f32.max(l.up - p.hover, -0.002)
+            c.roll += w * l.busy * [0.0f32, 2.4, 0.8, -1.4, -3.6][f] * clamp01(l.over.length() / 0.02 + 0.25)
+            c.pitch -= w * std.f32.max(0.0 - l.up, 0.0) * 260.0
+        }
+        c.over = c.over.add(sum.scale(w / std.f32.max(much, 0.6)))
+    }
+    c.over = c.over.scale(0.90)
+    c.yaw = sg * c.over.x * 160.0
+    c.pitch += c.over.z * 130.0
+    c
+}
+
+/// How a hand lies over keys: how far it is turned in towards the other one, how far the back of it rises from the wrist, and how far it leans to its thumb; in degrees.
+pub struct Lie { inward: f32 = 18.0, rise: f32 = 11.0, lean: f32 = 7.0 }
+
+/// Both hands of `body` at a moment of playing, on something that lies at `board` in the person's own space. Goes into `pose`, `hold` and `held` of a `Folk`.
+pub struct Played { pose: [HandPose; 2], hold: [math.Vec3; 2] }
+/// Over keys the fingers lie longer and flatter than at rest.
+/// Its side strikes, so the thumb is turned that way.
+const THUMB_KEYS: f32 = -45.0
+const HAND_KEYS: [[f32; 4]; 5] = [[55.0, -44.0, 6.0, 4.0], [2.0, 3.0, 32.0, 12.0], [0.5, 4.0, 47.0, 17.0], [-0.5, 7.0, 42.0, 14.0], [-2.0, -12.0, 8.0, 3.0]]
+/// How far the lowest skin of a finger's last bone lies under its pad, for a hand turned by `r`: a finger that comes down steeply touches with its tip.
+fn finger_under(d: [f32], side: u64, f: u64, ang: [f32; 4], twist: f32, r: math.Mat3) -> f32 {
+    let b = finger_bent(d, side, f, ang, twist)
+    let long = finger_joint(d, side, 2, 0).distance(run_joint(d, 10 + side * 9))
+    let low: f32 = 9.0
+    for k in 0..4u64 { low = std.f32.min(low, r.mul_vec3(b.base[2].lerp(b.base[3], TOUCH_AT[2][k])).y - FLESH[f][2] * long * [1.0f32, 1.0, 0.92, 0.72][k]) }
+    r.mul_vec3(finger_pad_(d, side, f, ang, twist).at).y - low
+}
+pub fn hands_play(d: [f32], p: Playing, board: math.Mat4, lie: Lie, t: f32) -> Played {
+    let out = Played { pose: [HandPose {}, HandPose {}], hold: [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)] }
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let a = hand_axes(d, side)
+        let c = hand_carry(p, side, t)
+        let life = vec(idle(t * 0.7, p.seed + side.to_f32() * 3.0), idle(t * 0.9, p.seed + 5.0 + side.to_f32()), idle(t * 0.6, p.seed + 9.0 + side.to_f32()))
+        // Fingers away from the player and in; palm down.
+        let yaw = (0.0 - sg * lie.inward + c.yaw + 0.5 * life.x) * DEG
+        let rise = (lie.rise + c.pitch + 0.4 * life.y) * DEG
+        let along = vec(std.f32.sin(yaw) * std.f32.cos(rise), std.f32.sin(rise), std.f32.cos(yaw) * std.f32.cos(rise))
+        let lean = (lie.lean + c.roll) * DEG
+        let flat = vec(0.0 - sg * std.f32.cos(yaw), 0.0, sg * std.f32.sin(yaw))
+        let thumb = flat.scale(std.f32.cos(lean)).add(vec(0.0, 0.0 - std.f32.sin(lean), 0.0))
+        let way = hand_way(side, along, thumb)
+        // In the board's space the resting hand is turned by this.
+        let r = way.mul(a.transpose())
+        // Where the hand has to be for four easy fingers to lie on their keys.
+        let mid = vec(0.0, 0.0, 0.0)
+        for f in 1..5u64 { mid = mid.add(p.home[side * 5 + f].sub(r.mul_vec3(finger_pad(d, side, f, HAND_KEYS[f]).at)).add(vec(0.0, finger_under(d, side, f, HAND_KEYS[f], 0.0, r), 0.0)).scale(0.25)) }
+        let set_ = mid.add(c.over).add(vec(0.0, p.hover + c.up, 0.0)).add(life.scale(0.0005))
+        let g = grip_easy()
+        g.lean = THUMB_LEAN
+        g.twist = THUMB_KEYS
+        g.tell = 1.0
+        let leads: Vec<Lead> = []
+        for f in 0..5u64 { leads.push(finger_lead(p, side, f, t)) }
+        for f in 0..5u64 {
+            let l = leads[f]
+            let up = l.up
+            // Tied to its neighbours, but not through a key.
+            for b in [if f == 0 { 0 } else { f - 1 }, if f < 4 { f + 1 } else { f }] {
+                if b == f || b == 0 || f == 0 { continue }
+                up += (leads[b].up - p.hover) * TIED[f] * (1.0 - l.busy * 0.8)
+            }
+            if l.up >= 0.0 { up = std.f32.max(up, 0.0006) }
+            let life2 = 0.0005 * idle(t * 1.3 + f.to_f32() * 2.7, p.seed + side.to_f32())
+            let want = l.at.add(vec(0.0, up + (if l.up > p.hover * 0.9 { life2 } else { 0.0 }), 0.0))
+            let twist = if f == 0 { THUMB_KEYS } else { 0.0 }
+            let ang = HAND_KEYS[f]
+            // Skin on the key, whichever part of the fingertip gets there first.
+            for _ in 0..3u64 { ang = finger_to_(d, side, f, r.transpose().mul_vec3(want.add(vec(0.0, finger_under(d, side, f, ang, twist, r), 0.0)).sub(set_)), HAND_KEYS[f], twist) }
+            for j in 0..4u64 { g.told[f * 4 + j] = ang[j] }
+        }
+        let turn = math.Mat3.from_cols(board.transform_vector3(vec(1.0, 0.0, 0.0)), board.transform_vector3(vec(0.0, 1.0, 0.0)), board.transform_vector3(vec(0.0, 0.0, 1.0)))
+        out.pose[side] = HandPose { on: 1.0, way: turn.mul(way), grip: g, tip: -1.0, elbow: vec(sg * 0.55, -0.80, -0.35) }
+        out.hold[side] = board.transform_point3(set_.add(r.mul_vec3(run_joint(d, 10 + side * 9))))
+    }
+    out
+}

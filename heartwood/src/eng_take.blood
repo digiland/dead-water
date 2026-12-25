@@ -1,0 +1,351 @@
+namespace wood
+
+// ENGINE: taking hold of things. How real people's fingers go to a thing, close on it and let it go is recorded (web/takes.bin; see
+// cast/hand_takes.py for what is in it). Where they end is worked out for the very thing that is held: the palm is laid against it, each finger closes
+// from the knuckle out until its skin touches, and the thumb comes round to the other side. The recording leads the way there and back.
+//
+//   thing_can(r, high) thing_box(size) thing_ball(size)      something to hold, about its own middle
+//   hand_hold_on(...)                                        a hand that has hold of it
+//   take_go(...)                                             the way from one state of a hand to another, led by a recorded take
+
+/// Something to hold: a upright can (radius, half its height), a box with soft edges, or an egg (half sizes).
+pub struct Thing { kind: u32, size: math.Vec3, soft: f32 = 0.004 }
+pub fn thing_can(r: f32, high: f32) -> Thing { Thing { kind: 0, size: vec(r, high, r) } }
+pub fn thing_box(size: math.Vec3) -> Thing { Thing { kind: 1, size } }
+pub fn thing_ball(size: math.Vec3) -> Thing { Thing { kind: 2, size } }
+
+/// How far a point is out of the thing.
+pub fn thing_far(s: Thing, p: math.Vec3) -> f32 {
+    if s.kind == 2 {
+        let q = vec(p.x / s.size.x, p.y / s.size.y, p.z / s.size.z)
+        let g = vec(q.x / s.size.x, q.y / s.size.y, q.z / s.size.z)
+        let k = q.length()
+        return k * (k - 1.0) / std.f32.max(g.length(), 0.0001)
+    }
+    let d = if s.kind == 0 { vec(std.f32.sqrt(p.x * p.x + p.z * p.z) - s.size.x + s.soft, p.y.abs() - s.size.y + s.soft, -1.0) } else { vec(p.x.abs() - s.size.x + s.soft, p.y.abs() - s.size.y + s.soft, p.z.abs() - s.size.z + s.soft) }
+    vec(std.f32.max(d.x, 0.0), std.f32.max(d.y, 0.0), std.f32.max(d.z, 0.0)).length() + std.f32.min(std.f32.max(d.x, std.f32.max(d.y, d.z)), 0.0) - s.soft
+}
+/// The way straight out of it.
+fn thing_out(s: Thing, p: math.Vec3) -> math.Vec3 {
+    let e: f32 = 0.0005
+    vec(thing_far(s, p.add(vec(e, 0.0, 0.0))) - thing_far(s, p.sub(vec(e, 0.0, 0.0))), thing_far(s, p.add(vec(0.0, e, 0.0))) - thing_far(s, p.sub(vec(0.0, e, 0.0))), thing_far(s, p.add(vec(0.0, 0.0, e))) - thing_far(s, p.sub(vec(0.0, 0.0, e)))).normalize_or_zero()
+}
+
+/// The state of a hand: where the wrist is, which way fingers, thumb and palm look, and the angles of every finger (see eng_hand).
+pub struct HandAt { wrist: math.Vec3, way: math.Mat3, ang: [[f32; 4]; 5], twist: f32 = 0.0 }
+
+/// How the resting hand's own fingers lie, in the recordings' terms, where nought is flat on a table.
+fn hand_flat(d: [f32], side: u64, f: u64) -> [f32; 4] {
+    let a = hand_axes(d, side)
+    let e: [f32; 3] = [0.0, 0.0, 0.0]
+    let out: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    for j in 0..3u64 {
+        let g = finger_joint(d, side, f, j + 1).sub(finger_joint(d, side, f, j))
+        e[j] = std.f32.atan2(g.dot(a.z_axis), g.dot(a.x_axis)) / DEG
+        if j == 0 { out[0] = std.f32.atan2(g.dot(a.y_axis), g.dot(a.x_axis)) / DEG }
+    }
+    out[1] = e[0]
+    out[2] = e[1] - e[0]
+    out[3] = e[2] - e[1]
+    out
+}
+
+const TAKE_WIDE: u64 = 36
+/// One recorded take at a moment: eighteen angles of one hand. `side` is ours: 0 left. An action done with one hand can be had for either.
+fn take_raw(q: [f32], task: u32, side: u64, t: f32) -> [f32; 18] {
+    let out: [f32; 18] = [0.0; 18]
+    let n = q[0].to_u64()
+    for i in 0..n {
+        let h = 1 + i * 16
+        if q[h].to_u32() != task { continue }
+        let from = 1 + n * 16 + q[h + 1].to_u64() * TAKE_WIDE + (if side == 0 && q[h + 4] > 1.5 { 18 } else { 0 })
+        let last = q[h + 2].to_u64() - 1
+        let x = std.f32.clamp(t * q[h + 3], 0.0, last.to_f32() - 0.001)
+        let k = x.to_u64()
+        let u = x - k.to_f32()
+        let a = if k == 0 { 0 } else { k - 1 }
+        let c = if k + 1 < last { k + 1 } else { last }
+        let e = if k + 2 < last { k + 2 } else { last }
+        for j in 0..18u64 {
+            let p0 = q[from + a * TAKE_WIDE + j]
+            let p1 = q[from + k * TAKE_WIDE + j]
+            let p2 = q[from + c * TAKE_WIDE + j]
+            let p3 = q[from + e * TAKE_WIDE + j]
+            out[j] = p1 + 0.5 * u * (p2 - p0 + u * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + u * (3.0 * (p1 - p2) + p3 - p0)))
+        }
+        break
+    }
+    out
+}
+/// When part `k` of a take begins.
+pub fn take_part(q: [f32], task: u32, k: u64) -> f32 {
+    let n = q[0].to_u64()
+    for i in 0..n { let h = 1 + i * 16; if q[h].to_u32() == task { return if k < q[h + 5].to_u64() { q[h + 6 + k] } else { q[h + 2] / q[h + 3] } } }
+    0.0
+}
+/// The same as angles for a hand of ours. The thumb's are only near: its root sits otherwise in every hand.
+pub fn take_at(q: [f32], d: [f32], task: u32, side: u64, t: f32) -> [[f32; 4]; 5] {
+    let r = take_raw(q, task, side, t)
+    let out: [[f32; 4]; 5] = HAND_EASY
+    out[0] = [12.0 + 0.9 * (r[1] - 16.0), 4.0 + 0.6 * r[0], 8.0 + 0.8 * r[2], 0.8 * r[3]]
+    let bend: [[f32; 3]; 4] = [[r[5], r[4], r[6]], [0.0, r[7], r[8]], [0.0 - r[10], r[9], r[11]], [0.0 - r[10] - r[14], r[13], r[15]]]
+    let mid = hand_flat(d, side, 2)[0]
+    for f in 1..5u64 {
+        let b = bend[f - 1]
+        let z = hand_flat(d, side, f)
+        // Side by side when the recording has them so. They part less than the glove says, and a bent finger hardly parts at all.
+        out[f] = [std.f32.clamp(b[0] * 0.6, -12.0, 12.0) * (1.0 - 0.7 * smooth(15.0, 70.0, b[1])) - (z[0] - mid) * [0.0f32, 0.80, 1.0, 0.85, 0.75][f], b[1] - z[1], b[2] - z[2], 0.66 * b[2] - z[3]]
+    }
+    out
+}
+
+/// How thick the flesh is on the inner side of every finger bone, in parts of the hand from wrist to knuckle.
+const FLESH: [[f32; 3]; 5] = [[0.150, 0.115, 0.108], [0.118, 0.122, 0.094], [0.140, 0.122, 0.089], [0.130, 0.110, 0.087], [0.088, 0.093, 0.075]]
+
+/// How far each bone of a finger is out of the thing, skin and all, for a hand that `put` brings from its rest to the thing.
+fn finger_far(d: [f32], side: u64, f: u64, ang: [f32; 4], twist: f32, put: math.Mat4, s: Thing) -> [f32; 3] {
+    let a = hand_axes(d, side)
+    let long = finger_joint(d, side, 2, 0).distance(run_joint(d, 10 + side * 9))
+    let sg: f32 = if side == 0 { DEG } else { 0.0 - DEG }
+    let turn = math.Mat3.from_axis_angle(if f == 0 { a.x_axis } else { a.z_axis }, ang[0] * sg)
+    let base = finger_joint(d, side, f, 0)
+    if twist != 0.0 { turn = turn.mul(math.Mat3.from_axis_angle(finger_joint(d, side, f, 1).sub(base).normalize_or_zero(), twist * sg)) }
+    let out: [f32; 3] = [9.0, 9.0, 9.0]
+    for j in 0..3u64 {
+        let h = finger_joint(d, side, f, j)
+        let bone = finger_joint(d, side, f, j + 1).sub(h)
+        let axis = bone.normalize_or_zero().cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(THUMB_LEAN)) } else { a.z_axis }).normalize_or_zero()
+        if !(f == 4 && j == 2) { turn = turn.mul(math.Mat3.from_axis_angle(axis, ang[1 + j] * DEG)) }
+        let way = turn.mul_vec3(bone)
+        for k in 0..3u64 {
+            let p = base.add(way.scale(if j == 2 { [0.25f32, 0.55, 0.82][k] } else { [0.35f32, 0.60, 0.85][k] }))
+            out[j] = std.f32.min(out[j], thing_far(s, put.transform_point3(p)) - FLESH[f][j] * long * (if j == 2 && k == 2 { 0.80 } else { 1.0 }))
+        }
+        base = base.add(way)
+    }
+    out
+}
+
+/// Closes one finger on the thing: from open toward the shape it has in the recording and beyond, bone after bone, until skin touches.
+fn finger_close(d: [f32], side: u64, f: u64, shape: [f32; 4], put: math.Mat4, s: Thing) -> [f32; 4] {
+    let z = hand_flat(d, side, f)
+    let ang: [f32; 4] = [shape[0], -8.0 - z[1], 2.0 - z[2], 1.0 - z[3]]
+    // How the joints share the closing: as they did in the recording.
+    let k = std.f32.max(shape[1] - ang[1], 8.0)
+    let m = std.f32.max(shape[2] - ang[2], 8.0)
+    let all = k + m
+    let go: [f32; 3] = [k / all, m / all, 0.62 * m / all]
+    let most: [f32; 3] = [88.0 - z[1], 106.0 - z[2], 64.0 - z[3]]
+    let free: u64 = 0
+    let step: f32 = 5.0
+    for _ in 0..90u64 {
+        if free > 2 { break }
+        let next = ang
+        for j in free..3u64 { next[1 + j] = std.f32.min(ang[1 + j] + step * (if free > 0 { std.f32.max(go[j], 0.5) } else { go[j] }), most[j]) }
+        let far = finger_far(d, side, f, next, 0.0, put, s)
+        let hit: u64 = 9
+        for j in free..3u64 { if far[j] < 0.0 { hit = j; break } }
+        if hit == 9 {
+            if (next[1] - ang[1]).abs() + (next[2] - ang[2]).abs() + (next[3] - ang[3]).abs() < 0.001 { break }
+            ang = next
+        } else if step > 0.15 { step = step * 0.5 } else { free = hit + 1; step = 4.0 }
+    }
+    ang
+}
+
+/// Brings the thumb to the other side: of all the ways it can bend, the one whose soft side lies on the thing best against the first two fingers.
+fn thumb_close(d: [f32], side: u64, put: math.Mat4, s: Thing, over: math.Vec3, against: math.Vec3) -> [f32; 5] {
+    // Sideways, about itself, and the three joints.
+    let best: [f32; 5] = [75.0, 30.0, -25.0, 12.0, 10.0]
+    let least: f32 = 9999.0
+    let wide: [f32; 5] = [15.0, 15.0, 12.0, 14.0, 12.0]
+    let low: [f32; 5] = [0.0, 0.0, -62.0, -8.0, -8.0]
+    let high: [f32; 5] = [122.0, 62.0, 46.0, 52.0, 50.0]
+    let many: [u64; 5] = [7, 5, 7, 3, 2]
+    for round in 0..5u64 {
+        let c = best
+        let w: f32 = [1.0f32, 0.55, 0.30, 0.15, 0.07][round]
+        let n = if round == 0 { many } else { [3u64, 3, 3, 3, 3] }
+        for i in 0..n[0] * n[1] * n[2] * n[3] * n[4] {
+            let k = i
+            let x = c
+            for j in 0..5u64 {
+                x[j] = std.f32.clamp(c[j] + ((k % n[j]).to_f32() - (n[j] - 1).to_f32() * 0.5) * wide[j] * w, low[j], high[j])
+                k = k / n[j]
+            }
+            let a = [x[0], x[2], x[3], x[4]]
+            let p = finger_pad_(d, side, 0, a, x[1])
+            let at = put.transform_point3(p.at)
+            let far = finger_far(d, side, 0, a, x[1], put, s)
+            let out = thing_out(s, at)
+            // Flesh gives a little; the ball of the thumb more than the tip.
+            let deep = std.f32.min(far[0] + 0.009, 0.0) + std.f32.min(far[1] + 0.002, 0.0) + std.f32.min(far[2] + 0.002, 0.0)
+            let face = 1.0 + put.transform_vector3(p.out).normalize_or_zero().dot(out)
+            let off = at.sub(over)
+            let cost = thing_far(s, at).abs() * 330.0 - deep * 500.0 + face * 2.0 + 1.6 * (1.0 + against.dot(out)) + off.length() * 7.0
+                + (x[1] / 75.0) * (x[1] / 75.0) * 0.5 + (x[3] - 14.0).abs() / 70.0 + (x[4] - 10.0).abs() / 80.0 + (x[0] - 75.0).abs() / 200.0
+            if cost < least { least = cost; best = x }
+        }
+    }
+    best
+}
+
+/// How a thing is held. `along` is where the fingers point and `palm` where the palm looks, in the thing's own space; `at` is the place on it the middle of the
+/// palm goes to, and `room` how much air stays between them (nothing for a fist, a few fingers' breadth for a hold with the tips).
+pub struct HoldBy { along: math.Vec3, palm: math.Vec3, at: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), room: f32 = 0.0, task: u32 = 102, when: f32 = 2.6 }
+
+/// A hand that has hold of `s`, in the thing's own space.
+pub fn hand_hold_on(q: [f32], d: [f32], side: u64, s: Thing, by: HoldBy) -> HandAt {
+    let a = hand_axes(d, side)
+    let palm = by.palm.normalize_or_zero()
+    let f = by.along.sub(palm.scale(by.along.dot(palm))).normalize_or_zero()
+    // Which way the thumb looks follows from the other two.
+    let t = palm.cross(f).scale(if side == 0 { 1.0 } else { -1.0 })
+    let way = math.Mat3.from_cols(f, t, palm)
+    let r = way.mul(a.transpose())
+    let root = run_joint(d, 10 + side * 9)
+    let long = finger_joint(d, side, 2, 0).distance(root)
+    // The palm comes on from outside until it touches.
+    let mid = a.x_axis.scale(0.72 * long)
+    let back: f32 = 0.30
+    let pts: Vec<math.Vec3> = []
+    for x in [0.35f32, 0.55, 0.75, 0.95] { for y in [-0.22f32, -0.05, 0.14] { pts.push(r.mul_vec3(a.x_axis.scale(x * long).add(a.y_axis.scale(y * long)).add(a.z_axis.scale(0.195 * long)).sub(mid))) } }
+    for _ in 0..40u64 {
+        let near: f32 = 9.0
+        for p in pts { near = std.f32.min(near, thing_far(s, by.at.sub(palm.scale(back)).add(p))) }
+        near -= by.room
+        if near.abs() < 0.0002 { break }
+        back -= near * 0.9
+    }
+    let wrist = by.at.sub(palm.scale(back)).sub(r.mul_vec3(mid))
+    let put = math.Mat4.from_mat3_translation(r, wrist.sub(r.mul_vec3(root)))
+    let ang = take_at(q, d, by.task, side, by.when)
+    let over = vec(0.0, 0.0, 0.0)
+    for i in 1..5u64 {
+        ang[i] = finger_close(d, side, i, ang[i], put, s)
+        if i < 3 { over = over.add(put.transform_point3(finger_pad(d, side, i, ang[i]).at).scale(0.5)) }
+    }
+    // Straight across from the first two fingers.
+    let n = thing_out(s, over)
+    let c = over
+    for _ in 0..60u64 { c = c.sub(n.scale(0.004)); if thing_far(s, c) > 0.0 { break } }
+    let th = thumb_close(d, side, put, s, c, n)
+    ang[0] = [th[0], th[2], th[3], th[4]]
+    HandAt { wrist, way, ang, twist: th[1] }
+}
+
+/// A hand in the space of something, seen from outside it.
+pub fn hand_in(m: math.Mat4, h: HandAt) -> HandAt {
+    let r = math.Mat3.from_cols(m.transform_vector3(vec(1.0, 0.0, 0.0)), m.transform_vector3(vec(0.0, 1.0, 0.0)), m.transform_vector3(vec(0.0, 0.0, 1.0)))
+    HandAt { wrist: m.transform_point3(h.wrist), way: r.mul(h.way), ang: h.ang, twist: h.twist }
+}
+/// What a Folk needs to have its hand there.
+pub fn hand_pose(h: HandAt, elbow: math.Vec3) -> HandPose {
+    let g = grip_easy()
+    g.lean = THUMB_LEAN
+    g.twist = h.twist
+    g.tell = 1.0
+    for f in 0..5u64 { for j in 0..4u64 { g.told[f * 4 + j] = h.ang[f][j] } }
+    HandPose { on: 1.0, way: h.way, grip: g, tip: -1.0, elbow }
+}
+/// And back: the hand a Folk was given.
+pub fn hand_of(p: HandPose, hold: math.Vec3) -> HandAt {
+    let ang: [[f32; 4]; 5] = HAND_EASY
+    for f in 0..5u64 { for j in 0..4u64 { ang[f][j] = p.grip.told[f * 4 + j] } }
+    HandAt { wrist: hold, way: p.way, ang, twist: p.grip.twist }
+}
+
+/// Where a hand that has hold of something comes from: back along its fingers and off its palm.
+pub fn hold_from(h: HandAt, back: f32, off: f32) -> math.Vec3 { h.way.x_axis.scale(0.0 - back).add(h.way.z_axis.scale(0.0 - off)) }
+
+/// The way from `a` to `b`, `u` of the time gone (0 to 1). The wrist sets out at once and is nearly there when the fingers begin to close; it goes over `up` on the way
+/// and turns early. It comes to its end by way of `round` before it, and leaves its start by way of `leave`, so that it goes about a thing and not through it. The fingers do what a recorded hand did from `from` to `to` in `task`, brought onto the two ends.
+pub struct TakeWay { task: u32, from: f32, to: f32, up: math.Vec3 = math.Vec3.new(0.0, 0.03, 0.0), lead: f32 = 0.80, open: f32 = 1.0, round: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), leave: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+pub fn take_go(q: [f32], d: [f32], side: u64, a: HandAt, b: HandAt, w: TakeWay, u: f32) -> HandAt {
+    let x = clamp01(u)
+    // A reach is quick to start and slow to arrive: its top speed comes at two fifths of the way.
+    let s = ease5(std.f32.pow(x / w.lead, 0.88) * (if x < w.lead { 1.0 } else { 0.0 }) + (if x < w.lead { 0.0 } else { 1.0 }))
+    let v = ease5(x / (w.lead * 0.92))
+    let wrist = a.wrist.lerp(b.wrist, s).add(w.up.scale(4.0 * s * (1.0 - s))).add(w.leave.scale(3.0 * s * (1.0 - s) * (1.0 - s))).add(w.round.scale(3.0 * s * s * (1.0 - s)))
+    let now = take_at(q, d, w.task, side, mix(w.from, w.to, x))
+    let one = take_at(q, d, w.task, side, w.from)
+    let two = take_at(q, d, w.task, side, w.to)
+    let ang = a.ang
+    let k = ease5(x)
+    for f in 0..5u64 { for j in 0..4u64 {
+        // What the recording does beyond a straight fade from its own first shape to its last.
+        let more = now[f][j] - mix(one[f][j], two[f][j], k)
+        ang[f][j] = mix(a.ang[f][j], b.ang[f][j], k) + more * w.open
+    } }
+    HandAt { wrist, way: turn_mix(a.way, b.way, v), ang, twist: mix(a.twist, b.twist, k) }
+}
+
+/// A body goes along with its hands: how far the chest nods, turns and tips (radians, for `Folk.lean`) when the hands are at `hold`, in the person's own
+/// space, and `rest` is where they are when nobody reaches. The further out, the more; a hand near its place asks for nothing.
+pub fn body_follow(d: [f32], hold: [math.Vec3; 2], rest: [math.Vec3; 2]) -> [f32; 3] {
+    let arm = run_joint(d, 8).distance(run_joint(d, 9)) + run_joint(d, 9).distance(run_joint(d, 10))
+    let out: [f32; 3] = [0.0, 0.0, 0.0]
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let v = hold[side].sub(rest[side]).scale(1.0 / arm)
+        // Up to the face it is the arm's work alone.
+        let low = 1.0 - smooth(0.25, 0.60, v.y)
+        let far = std.f32.sqrt(v.x * v.x + v.z * v.z)
+        let k = low * smooth(0.02, 0.30, far)
+        out[0] += k * (0.34 * std.f32.max(v.z, 0.0) + 0.05 * far) - 0.05 * (1.0 - low)
+        out[1] -= sg * k * (0.26 * far + 0.18 * v.z)
+        out[2] -= sg * k * 0.24 * sg * v.x
+    }
+    out
+}
+
+/// Something small between the pads of thumb and first finger (the middle finger behind it with `three`): a coin by its edges, a note, a pencil. `at` is its middle, `n` points from
+/// the thumb to the finger, `gap` is how thick it is that way. `along` and `palm` say how the hand is turned, as in `HoldBy`.
+pub struct PinchBy { at: math.Vec3, n: math.Vec3, along: math.Vec3, palm: math.Vec3, gap: f32 = 0.002, three: bool = false, task: u32 = 155, when: f32 = 4.0, bend: f32 = 1.0 }
+pub fn hand_pinch_on(q: [f32], d: [f32], side: u64, by: PinchBy) -> HandAt {
+    let a = hand_axes(d, side)
+    let palm = by.palm.normalize_or_zero()
+    let f = by.along.sub(palm.scale(by.along.dot(palm))).normalize_or_zero()
+    let way = math.Mat3.from_cols(f, palm.cross(f).scale(if side == 0 { 1.0 } else { -1.0 }), palm)
+    let r = way.mul(a.transpose())
+    let root = run_joint(d, 10 + side * 9)
+    let ang = take_at(q, d, by.task, side, by.when)
+    let z = hand_flat(d, side, 1)
+    let first: [f32; 4] = [ang[1][0] * 0.4, 34.0 * by.bend - z[1], 38.0 * by.bend - z[2], 14.0 * by.bend - z[3]]
+    let n = by.n.normalize_or_zero()
+    let up = by.at.add(n.scale(by.gap * 0.5))
+    // The wrist goes to where an easy first finger has its pad on the thing.
+    let wrist = up.sub(r.mul_vec3(finger_pad(d, side, 1, first).at.sub(root)))
+    ang[1] = first
+    let put = math.Mat4.from_mat3_translation(r, wrist.sub(r.mul_vec3(root)).sub(by.at))
+    if by.three {
+        // Beside the first, as close as two fingers lie.
+        let beside = up.sub(way.y_axis.scale(0.0165)).add(f.scale(0.002))
+        ang[2] = finger_to(d, side, 2, r.transpose().mul_vec3(beside.sub(wrist)).add(root), [ang[2][0], first[1], first[2] + 6.0, first[3]])
+    }
+    let bead = thing_ball(vec(1.0, 1.0, 1.0).scale(std.f32.max(by.gap * 0.5, 0.001)))
+    let th = thumb_close(d, side, put, bead, n.scale(0.0 - by.gap * 0.5), n)
+    ang[0] = [th[0], th[2], th[3], th[4]]
+    HandAt { wrist, way, ang, twist: th[1] }
+}
+
+/// One thing after another for one hand: it leaves for `at` at `from`, and is there at `t`.
+pub struct HandDeed { from: f32, t: f32, at: HandAt, way: TakeWay }
+pub fn hand_deeds(q: [f32], d: [f32], side: u64, start: HandAt, deeds: Vec<HandDeed>, t: f32) -> HandAt {
+    let now = start.clone()
+    for i in 0..deeds.len() {
+        if t <= deeds[i].from { break }
+        if t >= deeds[i].t { now = deeds[i].at.clone(); continue }
+        now = take_go(q, d, side, now, deeds[i].at.clone(), deeds[i].way.clone(), (t - deeds[i].from) / (deeds[i].t - deeds[i].from))
+        break
+    }
+    now
+}
+/// Carrying: nothing but the wrist moves, and the fingers keep their hold.
+pub fn carry_way(up: math.Vec3) -> TakeWay { TakeWay { task: 0, from: 0.0, to: 0.0, up, lead: 1.0, open: 0.0 } }
+
+/// Where a held thing is, from the hand that has it: `held` is the hand in the thing's own space.
+pub fn thing_at(now: HandAt, held: HandAt) -> math.Mat4 {
+    let r = now.way.mul(held.way.transpose())
+    math.Mat4.from_mat3_translation(r, now.wrist.sub(r.mul_vec3(held.wrist)))
+}

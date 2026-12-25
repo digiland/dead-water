@@ -1,0 +1,172 @@
+namespace wood
+
+// Nothing goes through anything. A scene says what is solid; after every movement is worked out, hands are pushed out of what they would go through: the fingers
+// give first, joint by joint, as real ones do when they meet something, and only what they cannot give moves the hand and with it the arm.
+
+/// A thing that is in the way. `at` may turn and move it but not stretch it.
+pub struct Solid { thing: Thing, to: math.Mat4, at: math.Mat4, mid: math.Vec3, wide: f32 }
+pub fn solid(thing: Thing, at: math.Mat4) -> Solid {
+    let e = mat_even(at)
+    let wide = if thing.kind == 0 { std.f32.sqrt(thing.size.x * thing.size.x + thing.size.y * thing.size.y) } else if thing.kind == 2 { std.f32.max(thing.size.x, std.f32.max(thing.size.y, thing.size.z)) } else { thing.size.length() }
+    Solid { thing: thing.clone(), to: e.try_inverse() ?? e, at: e, mid: e.w_axis.truncate(), wide }
+}
+/// The same thing in a person's own space, where a metre is `1/k` long.
+pub fn solid_in(s: Solid, home: math.Mat4, k: f32) -> Solid { solid(Thing { kind: s.thing.kind, size: s.thing.size.scale(1.0 / k), soft: s.thing.soft / k }, home.mul(s.at)) }
+pub struct Hit { far: f32, out: math.Vec3 }
+/// What is nearest to `p`: how far it is, less than nothing inside, and the way out.
+pub fn solids_hit(list: Vec<Solid>, p: math.Vec3) -> Hit {
+    let far: f32 = 9.0
+    let which = list.len()
+    for i in 0..list.len() {
+        if list[i].mid.distance(p) - list[i].wide > std.f32.min(far, 0.05) { continue }
+        let f = thing_far(list[i].thing, list[i].to.transform_point3(p))
+        if f < far { far = f; which = i }
+    }
+    if which == list.len() { return Hit { far, out: vec(0.0, 1.0, 0.0) } }
+    Hit { far, out: list[which].at.transform_vector3(thing_out(list[which].thing, list[which].to.transform_point3(p))).normalize_or_zero() }
+}
+/// Only what is near enough to matter for a hand at `p`.
+pub fn solids_near(list: Vec<Solid>, p: math.Vec3, reach: f32) -> Vec<Solid> {
+    let out: Vec<Solid> = []
+    for s in list { if s.mid.distance(p) - s.wide < reach { out.push(s.clone()) } }
+    out
+}
+
+/// Where the balls that make up a hand are, at rest, along each bone, and how thick: enough of them that no key fits between.
+const TOUCH_AT: [[f32; 4]; 3] = [[0.20, 0.45, 0.70, 0.95], [0.20, 0.45, 0.70, 0.95], [0.20, 0.45, 0.70, 0.90]]
+
+/// One finger as it stands: for every joint where it is, about which axis it bends, and its bone, all about the resting hand.
+struct Bent { base: [math.Vec3; 4], axis: [math.Vec3; 3], side: math.Vec3 }
+fn finger_bent(d: [f32], side: u64, f: u64, ang: [f32; 4], twist: f32) -> Bent {
+    let a = hand_axes(d, side)
+    let sg: f32 = if side == 0 { DEG } else { 0.0 - DEG }
+    let about = if f == 0 { a.x_axis } else { a.z_axis }
+    let turn = math.Mat3.from_axis_angle(about, ang[0] * sg)
+    let base = finger_joint(d, side, f, 0)
+    if twist != 0.0 { turn = turn.mul(math.Mat3.from_axis_angle(finger_joint(d, side, f, 1).sub(base).normalize_or_zero(), twist * sg)) }
+    let o = vec(0.0, 0.0, 0.0)
+    let out = Bent { base: [base, base, base, base], axis: [o, o, o], side: about.scale(if side == 0 { 1.0 } else { -1.0 }) }
+    for j in 0..3u64 {
+        let bone = finger_joint(d, side, f, j + 1).sub(finger_joint(d, side, f, j))
+        let axis = bone.normalize_or_zero().cross(if f == 0 { a.z_axis.sub(a.y_axis.scale(THUMB_LEAN)) } else { a.z_axis }).normalize_or_zero()
+        out.axis[j] = turn.mul_vec3(axis)
+        if !(f == 4 && j == 2) { turn = turn.mul(math.Mat3.from_axis_angle(axis, ang[1 + j] * DEG)) }
+        base = base.add(turn.mul_vec3(bone))
+        out.base[j + 1] = base
+    }
+    out
+}
+
+struct Deep { depth: f32, bone: u64, at: math.Vec3, out: math.Vec3 }
+/// The deepest place of a finger in what is solid; all in the world of `list`.
+fn finger_deep(d: [f32], side: u64, f: u64, b: Bent, put: math.Mat4, long: f32, list: Vec<Solid>) -> Deep {
+    let deep = Deep { depth: 0.0, bone: 0, at: vec(0.0, 0.0, 0.0), out: vec(0.0, 1.0, 0.0) }
+    // The first bone starts inside the palm.
+    for j in 0..3u64 { let first: u64 = if j == 0 { 1 } else { 0 }; for k in first..4u64 {
+        let p = b.base[j].lerp(b.base[j + 1], TOUCH_AT[j][k])
+        let q = put.transform_point3(p)
+        let h = solids_hit(list, q)
+        let depth = FLESH[f][j] * long * (if j == 2 { [1.0f32, 1.0, 0.92, 0.72][k] } else { 1.0 }) - h.far
+        if depth > deep.depth { deep = Deep { depth, bone: j, at: p, out: h.out } }
+    } }
+    let _ = d
+    let _ = side
+    deep
+}
+
+/// The palm and the root of the hand as balls: along, across, out of the palm, and how thick, in parts of the hand from wrist to knuckles.
+const TOUCH_PALM: [[f32; 4]; 9] = [[0.0, 0.0, 0.0, 0.20], [0.25, 0.10, 0.04, 0.17], [0.25, -0.16, 0.04, 0.17], [0.50, 0.16, 0.05, 0.15], [0.50, -0.05, 0.05, 0.15], [0.50, -0.24, 0.05, 0.14], [0.85, 0.20, 0.03, 0.14], [0.90, 0.0, 0.03, 0.14], [0.80, -0.22, 0.03, 0.13]]
+
+/// How deep a hand is in things, in metres: the palm, then every finger.
+pub fn hand_depth(d: [f32], side: u64, h: HandAt, list: Vec<Solid>) -> [f32; 6] {
+    let a = hand_axes(d, side)
+    let r = h.way.mul(a.transpose())
+    let root = run_joint(d, 10 + side * 9)
+    let long = finger_joint(d, side, 2, 0).distance(root)
+    let put = math.Mat4.from_mat3_translation(r, h.wrist.sub(r.mul_vec3(root)))
+    let out: [f32; 6] = [0.0; 6]
+    for b in TOUCH_PALM { out[0] = std.f32.max(out[0], b[3] * long - solids_hit(list, h.wrist.add(h.way.mul_vec3(vec(b[0], b[1], b[2]).scale(long)))).far) }
+    for f in 0..5u64 { out[1 + f] = finger_deep(d, side, f, finger_bent(d, side, f, h.ang[f], if f == 0 { h.twist } else { 0.0 }), put, long, list).depth }
+    out
+}
+
+fn hand_worst(d: [f32], side: u64, h: HandAt, list: Vec<Solid>) -> f32 {
+    let e = hand_depth(d, side, h, list)
+    let out: f32 = 0.0
+    for x in e { out = std.f32.max(out, x) }
+    out
+}
+/// The hand `h`, out of everything in `list`. `give` is how far skin may sink in: flesh is soft.
+pub fn hand_clear(d: [f32], side: u64, h: HandAt, all: Vec<Solid>, give: f32) -> HandAt {
+    let a = hand_axes(d, side)
+    let root = run_joint(d, 10 + side * 9)
+    let long = finger_joint(d, side, 2, 0).distance(root)
+    let list = solids_near(all, h.wrist, 0.30)
+    let now = h.clone()
+    if list.len() == 0 { return now }
+    let r = h.way.mul(a.transpose())
+    let undo = r.transpose()
+    let flat: Vec<[f32; 4]> = []
+    for f in 0..5u64 { flat.push(hand_flat(d, side, f)) }
+    for round in 0..14u64 {
+        let worst: f32 = 0.0
+        // The palm cannot give: the hand goes out.
+        let push = vec(0.0, 0.0, 0.0)
+        for b in TOUCH_PALM {
+            let p = now.wrist.add(now.way.mul_vec3(vec(b[0], b[1], b[2]).scale(long)))
+            let q = solids_hit(list, p)
+            let depth = b[3] * long - q.far - give
+            if depth > push.length() { push = q.out.scale(depth) }
+        }
+        now.wrist = now.wrist.add(push.scale(0.9))
+        worst = push.length()
+        let put = math.Mat4.from_mat3_translation(r, now.wrist.sub(r.mul_vec3(root)))
+        let left = vec(0.0, 0.0, 0.0)
+        for f in 0..5u64 {
+            let b = finger_bent(d, side, f, now.ang[f], if f == 0 { now.twist } else { 0.0 })
+            let deep = finger_deep(d, side, f, b, put, long, list)
+            let depth = deep.depth - give
+            if depth <= 0.0 { continue }
+            worst = std.f32.max(worst, depth)
+            let n = undo.mul_vec3(deep.out)
+            // What every joint can do for this place, the knuckle most.
+            let go: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+            let much: f32 = 0.0
+            go[0] = b.side.cross(deep.at.sub(b.base[0])).dot(n) * 0.35
+            much += go[0] * go[0] / 0.35
+            for j in 0..deep.bone + 1 {
+                if f == 4 && j == 2 { continue }
+                let w: f32 = [1.0f32, 0.55, 0.40][j]
+                go[1 + j] = b.axis[j].cross(deep.at.sub(b.base[j])).dot(n) * w
+                much += go[1 + j] * go[1 + j] / w
+            }
+            // Radians for a metre, softened where a joint has hardly any lever.
+            let k = depth / (much + 0.00012)
+            for j in 0..4u64 {
+                let by = std.f32.clamp(go[j] * k / DEG, -14.0, 14.0)
+                let low = if f == 0 { [-40.0f32, -70.0, -12.0, -12.0][j] } else { [now.ang[f][0] - 9.0, -34.0 - flat[f][1], -3.0 - flat[f][2], -10.0 - flat[f][3]][j] }
+                now.ang[f][j] = std.f32.max(now.ang[f][j] + by, low)
+            }
+            // What fingers cannot give in time the hand must.
+            if round > 4 && depth > left.length() { left = deep.out.scale(depth) }
+        }
+        now.wrist = now.wrist.add(left.scale(0.45))
+        if worst < 0.00015 { break }
+    }
+    // Wedged between things that all push: it draws back off its palm till only the tips are among them.
+    let rest = hand_worst(d, side, now, list)
+    if rest > give + 0.002 {
+        let away = h.way.z_axis.neg().add(h.way.x_axis.scale(-0.35)).normalize_or_zero()
+        let best = rest
+        let from = now.wrist
+        let still = now.clone()
+        for n in 1..13u64 {
+            let c = still.clone()
+            c.wrist = from.add(away.scale(n.to_f32() * 0.005))
+            let e = hand_worst(d, side, c, list)
+            if e < best - 0.0015 { best = e; now = c }
+            if e < give + 0.002 { break }
+        }
+    }
+    now
+}

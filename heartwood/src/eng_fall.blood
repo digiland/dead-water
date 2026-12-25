@@ -1,0 +1,445 @@
+namespace wood
+
+// Weight. Things that fall, roll, slide, pile up and knock into one another, and people whose muscles let go: solid bodies made of the same shapes that hands are kept out of
+// (`Thing`), joined where they are joined. Everything is worked out in small even steps, several hundred to a second, as in "Detailed Rigid Body Simulation with Extended Position
+// Based Dynamics" (Mueller and others, 2020): places are put right first and speeds follow from the places.
+//
+// It runs once, when a film is prepared (`cast/falls.js`), and what comes out is kept in `web/falls.bin`; a shot then asks `fall_at` where a body is at any instant. So a picture
+// is the same on every machine, no matter in which order pictures are drawn, and slow motion costs nothing.
+
+/// Turns, as (x, y, z, w).
+pub fn rot_none() -> math.Vec4 { math.Vec4.new(0.0, 0.0, 0.0, 1.0) }
+pub fn rot_mul(a: math.Vec4, b: math.Vec4) -> math.Vec4 {
+    math.Vec4.new(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+}
+pub fn rot_back(a: math.Vec4) -> math.Vec4 { math.Vec4.new(0.0 - a.x, 0.0 - a.y, 0.0 - a.z, a.w) }
+pub fn rot_even(a: math.Vec4) -> math.Vec4 { let k = 1.0 / std.f32.sqrt(std.f32.max(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w, 0.000000000001)); math.Vec4.new(a.x * k, a.y * k, a.z * k, a.w * k) }
+pub fn rot_vec(a: math.Vec4, v: math.Vec3) -> math.Vec3 {
+    let u = vec(a.x, a.y, a.z)
+    let c = u.cross(v).scale(2.0)
+    v.add(c.scale(a.w)).add(u.cross(c))
+}
+pub fn rot_mat(a: math.Vec4) -> math.Mat3 { math.Mat3.from_cols(rot_vec(a, vec(1.0, 0.0, 0.0)), rot_vec(a, vec(0.0, 1.0, 0.0)), rot_vec(a, vec(0.0, 0.0, 1.0))) }
+pub fn rot_of(m: math.Mat3) -> math.Vec4 {
+    let a = m.x_axis
+    let b = m.y_axis
+    let c = m.z_axis
+    let s = a.x + b.y + c.z
+    let q = rot_none()
+    if s > 0.0 { q = math.Vec4.new(b.z - c.y, c.x - a.z, a.y - b.x, 1.0 + s) }
+    else if a.x >= b.y && a.x >= c.z { q = math.Vec4.new(1.0 + a.x - b.y - c.z, b.x + a.y, c.x + a.z, b.z - c.y) }
+    else if b.y >= c.z { q = math.Vec4.new(b.x + a.y, 1.0 + b.y - a.x - c.z, c.y + b.z, c.x - a.z) }
+    else { q = math.Vec4.new(c.x + a.z, c.y + b.z, 1.0 + c.z - a.x - b.y, a.y - b.x) }
+    rot_even(q)
+}
+/// Turned about `v` by its length, in radians.
+pub fn rot_about(v: math.Vec3) -> math.Vec4 {
+    let l = v.length()
+    let s = if l < 0.0001 { 0.5 } else { std.f32.sin(l * 0.5) / l }
+    math.Vec4.new(v.x * s, v.y * s, v.z * s, std.f32.cos(l * 0.5))
+}
+/// And back: the axis, as long as the turn in radians, the short way round.
+pub fn rot_axis(a: math.Vec4) -> math.Vec3 {
+    let q = if a.w < 0.0 { math.Vec4.new(0.0 - a.x, 0.0 - a.y, 0.0 - a.z, 0.0 - a.w) } else { a }
+    let u = vec(q.x, q.y, q.z)
+    let l = u.length()
+    if l < 0.00001 { return u.scale(2.0) }
+    u.scale(2.0 * std.f32.atan2(l, q.w) / l)
+}
+
+/// One shape of a body; a crate is five boards. `at` is in the body's own space, whose middle is where it balances.
+pub struct Lump { thing: Thing, at: math.Vec3, turn: math.Vec4, wide: f32, touch: Vec<math.Vec3> }
+pub struct Body {
+    first: u64
+    count: u64
+    /// One over the weight in kilograms; 0 stands fast. `lazy` is one over how it resists turning about its own axes.
+    light: f32
+    lazy: math.Vec3
+    x: math.Vec3
+    q: math.Vec4
+    v: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    w: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    x0: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    q0: math.Vec4 = math.Vec4.new(0.0, 0.0, 0.0, 1.0)
+    /// How far any part of it reaches from its middle.
+    wide: f32 = 0.0
+    rub: f32 = 0.6
+    bounce: f32 = 0.2
+    /// How soon it stops rolling: soft or lumpy things soon, a ball late.
+    drag: f32 = 0.4
+    /// How the air slows it, for one square metre and kilogram; and whether spin bends its flight.
+    air: f32 = 0.0
+    curl: f32 = 0.0
+    /// Bodies of one team do not touch, unless it is 0.
+    team: u32 = 0
+}
+/// Two bodies held together at a point, `pa` and `pb` in their own spaces. How `b` is turned against `a`, as an axis in the frame `axes` of `a`, stays between `lo` and `hi`;
+/// muscles pull it to `aim` with `pull` newton metres a radian and `calm` against quick turning.
+pub struct Joint { a: u64, b: u64, pa: math.Vec3, pb: math.Vec3, axes: math.Vec4, lo: math.Vec3, hi: math.Vec3, aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pull: f32 = 0.0, calm: f32 = 0.0, tear: f32 = 0.0, whole: bool = true }
+struct Press { a: u64, b: u64, ra: math.Vec3, rb: math.Vec3, n: math.Vec3, was: f32, press: f32 }
+pub struct Weights { bodies: Vec<Body>, parts: Vec<Lump>, joints: Vec<Joint>, touches: Vec<Press>, pairs: Vec<[u64; 2]>, down: f32 = 9.81, loose: f32 = 0.35, hits: Vec<Knock> }
+/// Something struck something hard enough to matter: for sounds, dents and dust.
+pub struct Knock { t: f32, a: u64, b: u64, at: math.Vec3, n: math.Vec3, speed: f32 }
+
+pub fn weights() -> Weights { Weights { bodies: [], parts: [], joints: [], touches: [], pairs: [], hits: [] } }
+
+pub fn lump(thing: Thing, at: math.Vec3, turn: math.Vec4) -> Lump {
+    let s = thing.size
+    let touch: Vec<math.Vec3> = []
+    if thing.kind == 1 {
+        for i in 0..8u32 { touch.push(vec(if i % 2 == 0 { s.x } else { 0.0 - s.x }, if i / 2 % 2 == 0 { s.y } else { 0.0 - s.y }, if i / 4 == 0 { s.z } else { 0.0 - s.z })) }
+        // Long edges are felt along their length too.
+        for a in 0..4u32 {
+            let g: f32 = if a % 2 == 0 { 1.0 } else { -1.0 }
+            let h: f32 = if a / 2 == 0 { 1.0 } else { -1.0 }
+            for k in [-0.5f32, 0.0, 0.5] {
+                if s.x > 0.08 { touch.push(vec(k * s.x, g * s.y, h * s.z)) }
+                if s.y > 0.08 { touch.push(vec(g * s.x, k * s.y, h * s.z)) }
+                if s.z > 0.08 { touch.push(vec(g * s.x, h * s.y, k * s.z)) }
+            }
+        }
+    } else if thing.kind == 0 {
+        for i in 0..10u32 { let a = i.to_f32() * 0.628318; for y in [-1.0f32, 0.0, 1.0] { touch.push(vec(std.f32.cos(a) * s.x, y * s.y, std.f32.sin(a) * s.x)) } }
+    }
+    Lump { thing: thing.clone(), at, turn, wide: solid(thing, sav_id()).wide, touch }
+}
+/// A body of some shapes, `mass` kilograms, about as long, high and deep as `size` (half of each) for how it turns.
+pub fn weigh(mut w: Weights, parts: Vec<Lump>, mass: f32, size: math.Vec3, x: math.Vec3, q: math.Vec4) -> u64 {
+    let first = w.parts.len()
+    let wide: f32 = 0.0
+    for p in parts { wide = std.f32.max(wide, p.at.length() + p.wide); w.parts.push(p.clone()) }
+    let light: f32 = if mass > 0.0 { 1.0 / mass } else { 0.0 }
+    let s = vec(size.x * size.x, size.y * size.y, size.z * size.z)
+    let lazy = if mass > 0.0 { vec(3.0 / (mass * (s.y + s.z)), 3.0 / (mass * (s.x + s.z)), 3.0 / (mass * (s.x + s.y))) } else { vec(0.0, 0.0, 0.0) }
+    w.bodies.push(Body { first, count: parts.len(), light, lazy, x, q: rot_even(q), x0: x, q0: q, wide })
+    w.bodies.len() - 1
+}
+/// Something that stands fast.
+pub fn weigh_still(mut w: Weights, thing: Thing, at: math.Mat4) -> u64 { weigh(mut w, [lump(thing, vec(0.0, 0.0, 0.0), rot_none())], 0.0, vec(1.0, 1.0, 1.0), at.w_axis.truncate(), rot_of(sav_turned(at))) }
+
+fn body_at(b: Body, p: math.Vec3) -> math.Vec3 { b.x.add(rot_vec(b.q, p)) }
+/// What a push along `n` at `r` from the middle meets: weight and the unwillingness to turn.
+fn body_give(b: Body, r: math.Vec3, n: math.Vec3) -> f32 {
+    if b.light <= 0.0 { return 0.0 }
+    let c = rot_vec(rot_back(b.q), r.cross(n))
+    b.light + c.x * c.x * b.lazy.x + c.y * c.y * b.lazy.y + c.z * c.z * b.lazy.z
+}
+fn body_lazy(b: Body, v: math.Vec3) -> math.Vec3 {
+    let c = rot_vec(rot_back(b.q), v)
+    rot_vec(b.q, vec(c.x * b.lazy.x, c.y * b.lazy.y, c.z * b.lazy.z))
+}
+/// Shifts and turns a body by a push `p` at `r` from its middle, in place, not in speed.
+fn body_push(mut w: Weights, i: u64, r: math.Vec3, p: math.Vec3) {
+    let b = w.bodies[i]
+    if b.light <= 0.0 { return }
+    w.bodies[i].x = b.x.add(p.scale(b.light))
+    body_turn(mut w, i, body_lazy(b, r.cross(p)))
+}
+fn body_turn(mut w: Weights, i: u64, by: math.Vec3) {
+    let q = w.bodies[i].q
+    let d = rot_mul(math.Vec4.new(by.x * 0.5, by.y * 0.5, by.z * 0.5, 0.0), q)
+    w.bodies[i].q = rot_even(math.Vec4.new(q.x + d.x, q.y + d.y, q.z + d.z, q.w + d.w))
+}
+
+/// The point of a shape that lies farthest along `n`, in its own space.
+fn thing_tip(s: Thing, n: math.Vec3) -> math.Vec3 {
+    let z = s.size
+    if s.kind == 2 {
+        let m = vec(n.x * z.x, n.y * z.y, n.z * z.z)
+        let l = std.f32.max(m.length(), 0.000001)
+        return vec(m.x * z.x / l, m.y * z.y / l, m.z * z.z / l)
+    }
+    if s.kind == 0 {
+        let l = std.f32.max(std.f32.sqrt(n.x * n.x + n.z * n.z), 0.000001)
+        return vec(n.x / l * z.x, if n.y > 0.0 { z.y } else { 0.0 - z.y }, n.z / l * z.x)
+    }
+    vec(if n.x > 0.0 { z.x } else { 0.0 - z.x }, if n.y > 0.0 { z.y } else { 0.0 - z.y }, if n.z > 0.0 { z.z } else { 0.0 - z.z })
+}
+/// Where two bodies are in one another.
+fn bodies_meet(mut w: Weights, i: u64, j: u64) {
+    let a = w.bodies[i]
+    let b = w.bodies[j]
+    for k in a.first..a.first + a.count { for l in b.first..b.first + b.count {
+        let ka = body_at(a, w.parts[k].at)
+        let kb = body_at(b, w.parts[l].at)
+        if ka.distance(kb) > w.parts[k].wide + w.parts[l].wide + 0.002 { continue }
+        let qa = rot_mul(a.q, w.parts[k].turn)
+        let qb = rot_mul(b.q, w.parts[l].turn)
+        let found = parts_meet(mut w, i, j, k, l, ka, kb, qa, qb)
+        found += parts_meet(mut w, j, i, l, k, kb, ka, qb, qa)
+        // Round things, and edges crossing, are found by feeling for the deepest place.
+        let ra = w.parts[k].thing.kind == 2
+        let rb = w.parts[l].thing.kind == 2
+        if ra && rb { balls_feel(mut w, i, j, k, l, ka, kb, qa, qb) } else if ra { ball_feel(mut w, i, j, k, l, ka, kb, qa, qb) } else if rb { ball_feel(mut w, j, i, l, k, kb, ka, qb, qa) } else if found == 0 { parts_feel(mut w, i, j, k, l, ka, kb, qa, qb) }
+    } }
+}
+/// Corners of part `k` of body `i` that are in part `l` of body `j`.
+fn parts_meet(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) -> u32 {
+    let n: u32 = 0
+    let back = rot_back(qb)
+    let wide = w.parts[l].wide
+    for c in 0..w.parts[k].touch.len() {
+        let p = ka.add(rot_vec(qa, w.parts[k].touch[c]))
+        if p.distance(kb) > wide { continue }
+        let q = rot_vec(back, p.sub(kb))
+        let far = thing_far(w.parts[l].thing, q)
+        if far < 0.0 { touch_add(mut w, i, j, p, rot_vec(qb, thing_out(w.parts[l].thing, q)).normalize_or_zero(), 0.0 - far); n += 1 }
+    }
+    n
+}
+/// Two round things: the way in which they are least in one another, looked for from middle to middle, so that it never turns over however deep they are.
+fn balls_feel(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) {
+    let d = ka.sub(kb)
+    let n = if d.length() > 0.00001 { d.normalize_or_zero() } else { vec(0.0, 1.0, 0.0) }
+    let sa = w.parts[k].thing.clone()
+    let sb = w.parts[l].thing.clone()
+    let step = 0.7 / (w.parts[k].wide + w.parts[l].wide)
+    let mine = vec(0.0, 0.0, 0.0)
+    let deep: f32 = 0.0
+    for r in 0..7u32 {
+        mine = rot_vec(qa, thing_tip(sa, rot_vec(rot_back(qa), n.neg())))
+        let gap = rot_vec(qb, thing_tip(sb, rot_vec(rot_back(qb), n))).sub(mine).sub(d)
+        deep = gap.dot(n)
+        if deep < 0.0 { return }
+        if r < 6 { n = n.sub(gap.sub(n.scale(deep)).scale(step)).normalize_or_zero() }
+    }
+    touch_add(mut w, i, j, ka.add(mine), n, deep)
+}
+/// A round thing against a flat one: the way out is felt well inside the round thing, which stays on its own side of a thin board.
+fn ball_feel(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) {
+    let back = rot_back(qb)
+    let n = vec(0.0, 1.0, 0.0)
+    let tip = vec(0.0, 0.0, 0.0)
+    let deep: f32 = 0.0
+    for r in 0..3u32 {
+        let q = rot_vec(back, ka.add(tip.scale(0.35)).sub(kb))
+        n = rot_vec(qb, thing_out(w.parts[l].thing, q)).normalize_or_zero()
+        deep = 0.0 - thing_far(w.parts[l].thing, q) - tip.scale(0.65).dot(n)
+        tip = rot_vec(qa, thing_tip(w.parts[k].thing, rot_vec(rot_back(qa), n.neg())))
+    }
+    if deep > 0.0 { touch_add(mut w, i, j, ka.add(tip), n, deep) }
+}
+fn parts_feel(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) {
+    let back = rot_back(qb)
+    let mine = rot_back(qa)
+    let p = ka
+    let n = vec(0.0, 1.0, 0.0)
+    for r in 0..4u32 {
+        n = rot_vec(qb, thing_out(w.parts[l].thing, rot_vec(back, p.sub(kb)))).normalize_or_zero()
+        p = ka.add(rot_vec(qa, thing_tip(w.parts[k].thing, rot_vec(mine, n.neg()))))
+    }
+    let q = rot_vec(back, p.sub(kb))
+    let far = thing_far(w.parts[l].thing, q)
+    if far < 0.0 { touch_add(mut w, i, j, p, rot_vec(qb, thing_out(w.parts[l].thing, q)).normalize_or_zero(), 0.0 - far) }
+}
+/// `p` on body `i` is `deep` in body `j`, whose nearest way out is `n`.
+fn touch_add(mut w: Weights, i: u64, j: u64, p: math.Vec3, n: math.Vec3, deep: f32) {
+    let a = w.bodies[i]
+    let b = w.bodies[j]
+    let q = p.add(n.scale(deep))
+    let fast = body_speed(a, p.sub(a.x)).sub(body_speed(b, q.sub(b.x))).dot(n)
+    w.touches.push(Press { a: i, b: j, ra: rot_vec(rot_back(a.q), p.sub(a.x)), rb: rot_vec(rot_back(b.q), q.sub(b.x)), n, was: fast, press: 0.0 })
+}
+fn body_speed(b: Body, r: math.Vec3) -> math.Vec3 { b.v.add(b.w.cross(r)) }
+
+/// Which bodies may meet in the next `dt` seconds.
+fn weights_near(mut w: Weights, dt: f32) {
+    let out: Vec<[u64; 2]> = []
+    let n = w.bodies.len()
+    for i in 0..n { for j in i + 1..n {
+        let a = w.bodies[i]
+        let b = w.bodies[j]
+        if a.light <= 0.0 && b.light <= 0.0 { continue }
+        if a.team != 0 && a.team == b.team { continue }
+        if a.x.distance(b.x) < a.wide + b.wide + (a.v.length() + b.v.length() + 0.5) * dt { out.push([i, j]) }
+    } }
+    w.pairs = out
+}
+/// One step of `h` seconds.
+fn weights_step(mut w: Weights, h: f32, t: f32) {
+    let n = w.bodies.len()
+    for i in 0..n {
+        let b = w.bodies[i]
+        w.bodies[i].x0 = b.x
+        w.bodies[i].q0 = b.q
+        if b.light <= 0.0 { w.bodies[i].x = b.x.add(b.v.scale(h)); if b.w.length() > 0.0 { body_turn(mut w, i, b.w.scale(h)) }; continue }
+        let v = b.v.add(vec(0.0, 0.0 - w.down * h, 0.0))
+        let s = v.length()
+        if b.air > 0.0 { v = v.sub(v.scale(std.f32.min(b.air * s * h, 0.5))).add(b.w.cross(v).scale(b.curl * h)) }
+        w.bodies[i].v = v
+        w.bodies[i].x = b.x.add(v.scale(h))
+        body_turn(mut w, i, b.w.scale(h))
+    }
+    w.touches = []
+    for k in 0..w.pairs.len() { let p = w.pairs[k]; if w.bodies[p[0]].x.distance(w.bodies[p[1]].x) < w.bodies[p[0]].wide + w.bodies[p[1]].wide { bodies_meet(mut w, p[0], p[1]) } }
+    for round in 0..2u32 {
+        for k in 0..w.joints.len() { joint_hold(mut w, k, h, round == 0) }
+        for k in 0..w.touches.len() { touch_hold(mut w, k, h) }
+    }
+    // Speeds are what the places say.
+    for i in 0..n {
+        let b = w.bodies[i]
+        if b.light <= 0.0 { continue }
+        w.bodies[i].v = b.x.sub(b.x0).scale(1.0 / h)
+        w.bodies[i].w = rot_axis(rot_mul(b.q, rot_back(b.q0))).scale(1.0 / h)
+    }
+    for k in 0..w.touches.len() { touch_rub(mut w, k, h, t) }
+    for k in 0..w.joints.len() { joint_calm(mut w, k, h) }
+}
+fn touch_hold(mut w: Weights, k: u64, h: f32) {
+    let c = w.touches[k]
+    let a = w.bodies[c.a]
+    let b = w.bodies[c.b]
+    let ra = rot_vec(a.q, c.ra)
+    let rb = rot_vec(b.q, c.rb)
+    let pa = a.x.add(ra)
+    let pb = b.x.add(rb)
+    let deep = pb.sub(pa).dot(c.n)
+    if deep <= 0.0 { return }
+    let give = body_give(a, ra, c.n) + body_give(b, rb, c.n)
+    if give <= 0.0 { return }
+    // What it came in by in this step goes back at once; what was deep before comes out slowly, at a hand's breadth a second or so, and gives no push.
+    let old = std.f32.max(b.x0.add(rot_vec(b.q0, c.rb)).sub(a.x0.add(rot_vec(a.q0, c.ra))).dot(c.n), 0.0)
+    let p = std.f32.min(std.f32.max(deep - old, 0.0) + std.f32.min(old, w.loose * h), deep) / give
+    w.touches[k].press = c.press + p
+    body_push(mut w, c.a, ra, c.n.scale(p))
+    body_push(mut w, c.b, rb, c.n.scale(0.0 - p))
+    // What rests does not creep.
+    let a2 = w.bodies[c.a]
+    let b2 = w.bodies[c.b]
+    let sa = rot_vec(a2.q, c.ra)
+    let sb = rot_vec(b2.q, c.rb)
+    let slid = a2.x.add(sa).sub(a2.x0.add(rot_vec(a2.q0, c.ra))).sub(b2.x.add(sb).sub(b2.x0.add(rot_vec(b2.q0, c.rb))))
+    let side = slid.sub(c.n.scale(slid.dot(c.n)))
+    let l = side.length()
+    if l < 0.0000001 { return }
+    let u = side.scale(1.0 / l)
+    let need = l / std.f32.max(body_give(a2, sa, u) + body_give(b2, sb, u), 0.0000001)
+    if need < std.f32.sqrt(a.rub * b.rub) * 1.15 * w.touches[k].press {
+        body_push(mut w, c.a, sa, u.scale(0.0 - need))
+        body_push(mut w, c.b, sb, u.scale(need))
+    }
+}
+fn body_kick(mut w: Weights, i: u64, r: math.Vec3, p: math.Vec3) {
+    let b = w.bodies[i]
+    if b.light <= 0.0 { return }
+    w.bodies[i].v = b.v.add(p.scale(b.light))
+    w.bodies[i].w = b.w.add(body_lazy(b, r.cross(p)))
+}
+fn touch_rub(mut w: Weights, k: u64, h: f32, t: f32) {
+    let c = w.touches[k]
+    if c.press <= 0.0 { return }
+    let a = w.bodies[c.a]
+    let b = w.bodies[c.b]
+    let ra = rot_vec(a.q, c.ra)
+    let rb = rot_vec(b.q, c.rb)
+    let v = body_speed(a, ra).sub(body_speed(b, rb))
+    let out = v.dot(c.n)
+    let side = v.sub(c.n.scale(out))
+    let l = side.length()
+    if l > 0.00001 {
+        let u = side.scale(1.0 / l)
+        let much = std.f32.min(std.f32.sqrt(a.rub * b.rub) * c.press / h, l / std.f32.max(body_give(a, ra, u) + body_give(b, rb, u), 0.0000001))
+        body_kick(mut w, c.a, ra, u.scale(0.0 - much))
+        body_kick(mut w, c.b, rb, u.scale(much))
+    }
+    // It leaves as fast as it came, times how much it springs; nothing that lies still springs.
+    let spring = std.f32.sqrt(a.bounce * b.bounce)
+    let hard = 0.0 - c.was
+    let want = if hard > 0.35 { spring * hard } else { std.f32.max(c.was, 0.0) }
+    // Being pushed out of something is no speed of its own.
+    let kick = (want - out) / std.f32.max(body_give(a, ra, c.n) + body_give(b, rb, c.n), 0.0000001)
+    body_kick(mut w, c.a, ra, c.n.scale(kick))
+    body_kick(mut w, c.b, rb, c.n.scale(0.0 - kick))
+    for i in [c.a, c.b] { if w.bodies[i].light > 0.0 { w.bodies[i].w = w.bodies[i].w.scale(1.0 - std.f32.min(w.bodies[i].drag * 6.0 * h, 0.5)) } }
+    if hard > 0.9 { w.hits.push(Knock { t, a: c.a, b: c.b, at: a.x.add(ra), n: c.n, speed: hard }) }
+}
+/// Turns two bodies against each other about `by` (radians, in the world), each as far as its weight lets it; `soft` is how much the joint itself gives.
+fn joint_turn(mut w: Weights, a: u64, b: u64, by: math.Vec3, soft: f32) {
+    let l = by.length()
+    if l < 0.000001 { return }
+    let n = by.scale(1.0 / l)
+    let ga = body_lazy(w.bodies[a], n)
+    let gb = body_lazy(w.bodies[b], n)
+    let much = l / (ga.dot(n) + gb.dot(n) + soft)
+    if w.bodies[a].light > 0.0 { body_turn(mut w, a, ga.scale(much)) }
+    if w.bodies[b].light > 0.0 { body_turn(mut w, b, gb.scale(0.0 - much)) }
+}
+fn joint_hold(mut w: Weights, k: u64, h: f32, pulls: bool) {
+    let c = w.joints[k]
+    if !c.whole { return }
+    let a = w.bodies[c.a]
+    let b = w.bodies[c.b]
+    // Which way b is turned against a.
+    let axes = rot_mul(a.q, c.axes)
+    let r = rot_axis(rot_mul(rot_mul(rot_back(axes), b.q), rot_mul(rot_back(rot_none()), c.axes)))
+    let inside = vec(std.f32.clamp(r.x, c.lo.x, c.hi.x), std.f32.clamp(r.y, c.lo.y, c.hi.y), std.f32.clamp(r.z, c.lo.z, c.hi.z))
+    joint_turn(mut w, c.a, c.b, rot_vec(axes, r.sub(inside)).scale(0.6), 0.0)
+    if pulls && c.pull > 0.0 { joint_turn(mut w, c.a, c.b, rot_vec(axes, inside.sub(c.aim)), 1.0 / (c.pull * h * h)) }
+    let a2 = w.bodies[c.a]
+    let b2 = w.bodies[c.b]
+    let ra = rot_vec(a2.q, c.pa)
+    let rb = rot_vec(b2.q, c.pb)
+    let off = b2.x.add(rb).sub(a2.x.add(ra))
+    let l = off.length()
+    if l < 0.0000001 { return }
+    let n = off.scale(1.0 / l)
+    let p = l / std.f32.max(body_give(a2, ra, n) + body_give(b2, rb, n), 0.0000001)
+    if c.tear > 0.0 && p / (h * h) > c.tear { w.joints[k].whole = false; return }
+    body_push(mut w, c.a, ra, n.scale(p))
+    body_push(mut w, c.b, rb, n.scale(0.0 - p))
+}
+fn joint_calm(mut w: Weights, k: u64, h: f32) {
+    let c = w.joints[k]
+    if !c.whole || c.calm <= 0.0 { return }
+    let d = w.bodies[c.b].w.sub(w.bodies[c.a].w)
+    let l = d.length()
+    if l < 0.00001 { return }
+    let n = d.scale(1.0 / l)
+    let ga = body_lazy(w.bodies[c.a], n)
+    let gb = body_lazy(w.bodies[c.b], n)
+    let much = std.f32.min(c.calm * l * h, l / (ga.dot(n) + gb.dot(n)))
+    if w.bodies[c.a].light > 0.0 { w.bodies[c.a].w = w.bodies[c.a].w.add(ga.scale(much)) }
+    if w.bodies[c.b].light > 0.0 { w.bodies[c.b].w = w.bodies[c.b].w.sub(gb.scale(much)) }
+}
+/// Goes on for `dt` seconds in `steps` steps.
+pub fn weights_go(mut w: Weights, dt: f32, steps: u32, t: f32) {
+    weights_near(mut w, dt)
+    let h = dt / steps.to_f32()
+    for i in 0..steps { weights_step(mut w, h, t + h * i.to_f32()) }
+}
+/// Lets a heap find its rest before anything happens: it moves, but gathers no speed.
+pub fn weights_settle(mut w: Weights, seconds: f32) {
+    let was = w.loose
+    w.loose = 4.0
+    let n = (seconds * 120.0).to_u32()
+    for i in 0..n {
+        weights_go(mut w, 0.0083333, 8, 0.0)
+        let keep = 0.90 - 0.4 * (i.to_f32() / n.to_f32())
+        for k in 0..w.bodies.len() { if w.bodies[k].light > 0.0 { let v = w.bodies[k].v.scale(keep); let l = v.length(); w.bodies[k].v = if l > 0.6 { v.scale(0.6 / l) } else { v }; w.bodies[k].w = w.bodies[k].w.scale(keep) } }
+    }
+    w.hits = []
+    w.loose = was
+}
+
+/// How a film's falls lie in `web/falls.bin`: how many; for each where it starts, how many bodies, how many moments, and moments in a second; then place and turn of every body.
+pub const FALL_HEAD: u64 = 4
+pub fn fall_at(falls: [f32], which: u64, body: u64, t: f32) -> math.Mat4 {
+    let h = 1 + which * FALL_HEAD
+    if falls.len() < h + FALL_HEAD || which >= falls[0].to_u64() { return sav_id() }
+    let from = falls[h].to_u64()
+    let bodies = falls[h + 1].to_u64()
+    let many = falls[h + 2].to_u64()
+    if body >= bodies || many < 2 { return sav_id() }
+    let u = std.f32.clamp(t * falls[h + 3], 0.0, many.to_f32() - 1.001)
+    let i = u.to_u64()
+    let k = u - i.to_f32()
+    let a = from + (i * bodies + body) * 7
+    let b = a + bodies * 7
+    let p = vec(falls[a], falls[a + 1], falls[a + 2]).lerp(vec(falls[b], falls[b + 1], falls[b + 2]), k)
+    let q = math.Vec4.new(falls[a + 3], falls[a + 4], falls[a + 5], falls[a + 6])
+    let r = math.Vec4.new(falls[b + 3], falls[b + 4], falls[b + 5], falls[b + 6])
+    let g: f32 = if q.x * r.x + q.y * r.y + q.z * r.z + q.w * r.w < 0.0 { -1.0 } else { 1.0 }
+    let m = rot_even(math.Vec4.new(mix(q.x, r.x * g, k), mix(q.y, r.y * g, k), mix(q.z, r.z * g, k), mix(q.w, r.w * g, k)))
+    math.Mat4.from_mat3_translation(rot_mat(m), p)
+}

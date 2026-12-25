@@ -33,6 +33,8 @@ pub struct Take {
     card: f32 = 0.0
     /// The title in one plain warm colour on a darkened picture, for pale skies: how much.
     plate: f32 = 0.0
+    /// The engine's own way of developing: film's tone curve, with this much contrast. Nought is the older way.
+    film: f32 = 0.0
 }
 
 fn ramp(a: f32, b: f32, t: f32) -> f32 { smooth(a, b, t) }

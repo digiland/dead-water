@@ -123,6 +123,22 @@ fn sav_pick(mut m: SavTake, from: math.Vec3) -> SavOne {
     m.things[kind] = rest
     one
 }
+/// Every mango that stands within `reach` of a place, as something no hand goes through.
+fn sav_solids(m: SavTake, p: math.Vec3, reach: f32) -> Vec<Solid> {
+    let out: Vec<Solid> = []
+    for kind in [MG_MANGO, MG_MANGO_LOW] {
+        let q = m.things[kind].clone()
+        for i in 0..q.len() / 16 {
+            let o = i * 16
+            let at = vec(q[o + 12], q[o + 13], q[o + 14])
+            if at.distance(p) > reach { continue }
+            let x = vec(q[o], q[o + 1], q[o + 2])
+            let r = math.Mat3.from_cols(x.normalize_or_zero(), vec(q[o + 4], q[o + 5], q[o + 6]).normalize_or_zero(), vec(q[o + 8], q[o + 9], q[o + 10]).normalize_or_zero())
+            out.push(solid(thing_ball(SAV_MANGO_SIZE.scale(x.length())), math.Mat4.from_mat3_translation(r, at)))
+        }
+    }
+    out
+}
 /// The thin sheet cloths are made of: `a`, `b` its colours, how far it sags and how it flutters.
 fn sav_cloth(mut m: SavTake, at: math.Mat4, a: f32, b: f32, sag: f32, flutter: f32) { sav_put(mut m, MG_CLOTH, at, a + 32.0 * b, sag, flutter) }
 

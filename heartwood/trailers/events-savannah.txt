@@ -56,11 +56,11 @@
 512 3.90 0.2 his father steps up on a crate
 512 4.16 0.1 he takes the board: hands on wood
 512 5.50 0.1 the sign hung, wood on wood
-513 0.55 0.0 mango put on the pyramid
-513 1.55 0.0 mango put on the pyramid
-513 2.55 0.0 mango put on the pyramid
-513 3.50 0.0 mango put on the pyramid
-513 4.65 0.0 the last mango, on top
+513 0.62 0.0 mango put on the pyramid
+513 1.72 -0.1 a mango taken out of the crate: soft bump of fruit
+513 3.02 0.0 mango put on the pyramid
+513 3.86 -0.1 a mango taken out of the crate: soft bump of fruit
+513 5.12 0.0 the last mango, on top
 514 0.0 0.0 wind, cloth moving a little, nobody; whole shot
 515 0.2 0.0 a few coins chink in an open palm
 515 0.8 0.2 far thunder
