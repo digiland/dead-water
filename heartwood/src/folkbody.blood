@@ -494,7 +494,8 @@ void main(){
   ao*=mix(.55,1.,clamp(.5+.6*N.y,0.,1.)); if(m==2||(m==0&&u<-5.&&q.y<uMarks.z)) ao*=mix(1.,mix(.50,1.,smoothstep(.0,.07,abs(q.x)+abs(q.z)*.35)),1.-smoothstep(-.30,-.23,q.y-uMarks.z)); if(m==3||m==4) ao*=.8;
   // Thin cotton lets some light through, most of all where it is seen edge on.
   float sheer_=m==1&&(k==1.||k==3.||k==6.)&&uCutF.x<2.5?.05+.30*pow(1.-nv,2.):0.;
-  for(int i=0;i<2;i++){ vec3 L=normalize(i==0?uKey:uRim+vec3(1e-5)),Lc=i==0?uKeyCol:uRimCol; float raw=dot(N,L),nl=max(raw,0.),s=i==0?sh:1.; vec3 H=normalize(L+V); float sp=ggx(max(dot(N,H),0.),al)*smithv(max(nl,.02),nv,al)*fres(f0,max(dot(V,H),0.)); vec3 dif=c/PI*nl; if(m==0){ float wr=max((raw+.35)/1.35,0.); dif=c/PI*mix(vec3(nl),vec3(wr*wr),vec3(.75,.42,.30)); sp*=1.1; } r+=Lc*s*(dif+sp*nl); r+=Lc*c*sheer_*max(-raw,0.)*(i==0?.35:.6); r+=Lc*s*c*fuzz*.045*pow(1.-nv,3.)*smoothstep(-.4,.4,raw); }
+  // Woven cloth does not gleam against the light, and in the shade of a leg some light still comes back off the ground.
+  for(int i=0;i<2;i++){ vec3 L=normalize(i==0?uKey:uRim+vec3(1e-5)),Lc=i==0?uKeyCol:uRimCol; float raw=dot(N,L),nl=max(raw,0.),s=i==0?sh:1.; vec3 H=normalize(L+V); float sp=ggx(max(dot(N,H),0.),al)*smithv(max(nl,.02),nv,al)*fres(f0,max(dot(V,H),0.)); vec3 dif=c/PI*nl; if(m==0){ float wr=max((raw+.35)/1.35,0.); dif=c/PI*mix(vec3(nl),vec3(wr*wr),vec3(.75,.42,.30)); sp*=1.1; } if(fuzz>0.){ if(i==1){ sp*=.05; dif*=.55; } else if(m==2) s=max(s,.13); } r+=Lc*s*(dif+sp*nl); r+=Lc*c*sheer_*max(-raw,0.)*(i==0?.35:.6); r+=Lc*s*c*fuzz*.045*pow(1.-nv,3.)*smoothstep(-.4,.4,raw); }
   vec3 E=envM(N,6.5)*.62+envM(normalize(N+vec3(0.,.9,0.)),6.5)*.38; r+=c*E*ao*uEnvGain; r+=envM(reflect(-V,N),1.+ro*6.)*fres(f0,nv)*ao*(1.-ro*.55)*uEnvGain; r+=c*envM(normalize(N+V*.3),6.)*fuzz*.30*pow(1.-nv,2.5)*ao;
   o=vec4(air(r,length(uEye-wp)),1.);
 }

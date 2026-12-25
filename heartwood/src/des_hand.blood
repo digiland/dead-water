@@ -43,7 +43,7 @@ fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: 
             let x = if i == 0 { one } else { two }
             let wrist = arm.from.add(e.scale(x * s)).sub(w.scale(std.f32.sqrt(arm.upper * arm.upper - x * x))).add(u.scale(arm.fore * s))
             let axes = math.Mat3.from_cols(u.scale(s), w, n.scale(s))
-            let hold = wrist.add(axes.mul_vec3(vec(0.0614, -0.0489, 0.0276)).scale(arm.k)).add(w.scale(0.022 * des_jerk(t)))
+            let hold = wrist.add(axes.mul_vec3(vec(0.0614, -0.0489, 0.0276)).scale(arm.k)).add(w.scale(0.034 * des_jerk(t)))
             let f = if i == 0 { a.clone() } else { b.clone() }
             let home = f.at.try_inverse() ?? f.at
             f.held[1] = raised[i]
@@ -54,26 +54,36 @@ fn des_grasp(q: Files, mut a: Folk, mut b: Folk, t: f32, up: math.Vec3, raised: 
     }
 }
 
-/// How the two bodies go in 418. The soldier: down on one knee; then off it, both boots against the block, hips low, all his weight back.
-/// The captain: his legs go from under him and he hangs stretched from the grip; the left boot comes down on the ramp; he stumbles upright.
+/// How the two bodies go in 418. The soldier: down on one knee; then off it, both boots flat on the ramp, hips low, all his weight back.
+/// The captain: bent low at the hip, stumbling along on his toes; a push off the right; the left boot comes down on the ramp's lip; the other follows.
 fn des_haul(mut f: Folk, p: DesPerson, k: f32, t: f32) {
     let small = math.Mat4.from_scale(math.Vec3.splat(k))
     if p.who == DES_ROOKIE {
-        let back = smooth(3.92, 4.42, t)
         // Resting on the knee and the toes behind it, and on the whole of the front boot.
-        let down = (1.0 - p.rise) * (1.0 - back)
-        let tilt = 0.050 * down + 0.12 * std.f32.sin(back * 3.14159265) - 0.36 * back * (1.0 - 0.35 * smooth(4.75, 5.20, t))
-        let pivot = vec(0.0, 0.0, mix(-0.16, 0.24, down))
-        f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, 0.010 * down - 0.045 * back * (1.0 - 0.35 * smooth(4.75, 5.20, t)), 0.0))).mul(math.Mat4.from_translation(pivot)).mul(math.Mat4.from_rotation_x(tilt)).mul(math.Mat4.from_translation(pivot.neg())).mul(small)
-        if t < 4.60 {
-            if back > 0.0 { f.next = CROUCH; f.next_amount = 0.55; f.blend = back }
-        } else { f.does = CROUCH; f.amount = 0.55; f.next = STAND; f.blend = 0.72 * smooth(4.72, 5.25, t) }
+        if des_braced(t) == 0.0 {
+            let down = 1.0 - p.rise
+            f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, 0.010 * down, 0.24 * down))).mul(math.Mat4.from_rotation_x(0.050 * down)).mul(math.Mat4.from_translation(vec(0.0, 0.0, -0.24 * down))).mul(small)
+            return
+        }
+        // Both boots flat and wide apart, and they stay there; hips low and behind them, lower as he hauls, up again at the end.
+        f.does = SIT
+        f.amount = 0.36 - 0.10 * smooth(4.25, 4.65, t) + 0.44 * smooth(4.80, 5.30, t)
+        f.next = GUARD
+        f.blend = 0.50
+        f.lean[1] = 0.10
+        // Heels in, and all of him behind them.
+        let tilt = -0.04
+        f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.004, 0.10))).mul(math.Mat4.from_rotation_x(tilt)).mul(math.Mat4.from_translation(vec(0.0, 0.0, -0.10))).mul(small)
         return
     }
-    if t < 4.42 { f.next = STAND; f.blend = smooth(3.60, 4.05, t) }
-    else {
-        if t < 4.78 { f.does = STAND; f.next = KNEEL; f.blend = des_lunge(t) } else { f.does = KNEEL; f.next = STAND; f.blend = 1.0 - des_lunge(t) }
-    }
+    if des_braced(t) == 0.0 { f.next = STAND; f.blend = smooth(3.60, 4.05, t) }
+    else if t < 4.70 { if t > 4.50 { f.next = KNEEL; f.blend = des_lunge(t) } }
+    else { f.does = KNEEL; f.next = STAND; f.blend = 1.0 - des_lunge(t) }
+}
+/// The captain's free hand: flung back by the jerk, then out and forward for balance.
+fn des_claw(t: f32) -> math.Vec3 {
+    let a = vec(0.46, 0.98, -0.34).lerp(vec(0.62, 1.30, 0.12), smooth(3.86, 4.12, t))
+    a.lerp(vec(0.44, 1.22, 0.46), smooth(4.08, 4.36, t)).lerp(vec(0.40, 1.02, 0.30), smooth(4.50, 4.80, t))
 }
 /// `f` lets go with that hand and takes the other's webbing by the strap down his left side, from the moment `from` on.
 fn des_seize(q: Files, mut f: Folk, side: u64, other: Folk, t: f32, from: f32) {
@@ -116,8 +126,6 @@ fn des_sleeves(q: Files, w: Crowd, t: f32) needs { Skin } {
 const DES_M_RAIL: u32 = 4212
 const DES_POST: math.Vec3 = math.Vec3.new(-1.08, 0.0, -2.95)
 const DES_POST_R: f32 = 0.021
-/// Where the stop block's low edge lies, along the ramp.
-const DES_BLOCK: f32 = -2.98
 fn des_build_rail() needs { Gl } {
     let m = des_mesh()
     for s in 0..2u32 {
@@ -131,11 +139,6 @@ fn des_build_rail() needs { Gl } {
             des_ball(mut m, vec(x, 1.02, z), vec(0.028, 0.028, 0.028), 10, DES_METAL, 0.5)
             if i < 2 { for h in [0.94f32, 0.50] { let path: Vec<math.Vec3> = []; for j in 0..9u32 { let v = j.to_f32() / 8.0; path.push(vec(x + 0.07 * g * v, h - 0.055 * 4.0 * v * (1.0 - v), z + 1.25 * v)) }; des_rod(mut m, path, 0.013, 0.013, 8, DES_WEB, 0.5) } }
         }
-    }
-    // A stop block on the deck by the first post: a wedge to set the boots against.
-    for i in 0..6u32 {
-        let a = i.to_f32() * 0.040
-        des_box(mut m, vec(-0.60, 0.010 + 0.0085 * i.to_f32(), DES_BLOCK - 0.020 - a), vec(0.15, 0.010 + 0.0085 * i.to_f32(), 0.0201), DES_WOOD, 0.6)
     }
     Gl.mesh(DES_M_RAIL, m.v, m.t)
 }

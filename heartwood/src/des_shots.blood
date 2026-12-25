@@ -557,7 +557,7 @@ fn des_field_take(shot: u32, t: f32, mut m: DesTake) {
                 1 => [-1.06 + 0.05 * u, -1.40, -11.45 + 0.12 * u, -0.40, -1.33, -9.50, 28.0, 0.014],
                 2 => [-1.75, -1.42 + 0.02 * u, -9.35 - 0.10 * u, -0.20, -1.42, man[1] + 0.30, 37.0, 0.014],
                 3 => [-1.15, -1.21, -10.10 + 0.03 * u, -0.31, -1.555, -10.10, 17.0, 0.006],
-                _ => [-2.75 + 0.25 * u, -1.50 + 0.20 * u, -11.15 - 0.10 * u, -0.25, mix(-1.62, -1.16, smooth(0.2, 1.7, u)), mix(-9.95, -9.40, smooth(0.1, 1.0, u)), 40.0 - 1.0 * u, 0.012],
+                _ => [-2.75 + 0.25 * u, -1.50 + 0.20 * u, -11.15 - 0.10 * u, -0.25, mix(-1.66, -1.16, smooth(0.35, 1.8, u)), mix(-10.05, -9.40, smooth(0.35, 1.2, u)), 46.0 - 7.0 * smooth(0.4, 1.4, u), 0.012],
             }
             m.eye = des_in(c, look[0], look[1], look[2]).add(shake.scale(look[7]))
             m.aim = des_in(c, look[3], look[4], look[5]).add(shake.scale(look[7] * 0.4))
@@ -732,12 +732,12 @@ pub fn des_cast(shot: u32, t: f32) -> Vec<DesPerson> {
                 // `des_grasp`, `des_seize`; how the bodies go: `des_haul`.
                 let deck = des_ramp(c)
                 let r = des_run418(t)
-                let back = smooth(3.92, 4.42, t)
-                let bent = 0.10 + 0.13 * smooth(0.6, 1.2, t) + 0.12 * smooth(1.40, 1.70, t) + 0.16 * smooth(2.10, 2.60, t) + 0.05 * smooth(3.46, 3.60, t) - 0.05 * des_jerk(t) - 0.57 * back + 0.10 * smooth(4.75, 5.20, t)
+                let back = des_braced(t)
+                let bent = 0.10 + 0.13 * smooth(0.6, 1.2, t) + 0.12 * smooth(1.40, 1.70, t) + 0.16 * smooth(2.10, 2.60, t) + 0.05 * smooth(3.46, 3.60, t) - 0.05 * des_jerk(t) - 1.52 * back - 0.14 * back * smooth(4.25, 4.65, t) + 1.12 * smooth(4.80, 5.25, t)
                 let far = 0.04 * smooth(1.40, 1.70, t) + 0.02 * smooth(2.10, 2.60, t)
-                let seat = deck.mul(des_on_ramp(c, mix(-0.47 - 0.08 * smooth(0.9, 1.6, t) - 0.07 * smooth(2.10, 2.50, t), -0.56, back), -9.00 - far * (1.0 - back) + 0.20 * back - 0.10 * smooth(4.75, 5.20, t))).mul(math.Mat4.from_rotation_y(3.14159265 + 0.10))
+                let seat = deck.mul(des_on_ramp(c, mix(-0.47 - 0.08 * smooth(0.9, 1.6, t) - 0.07 * smooth(2.10, 2.50, t), -0.56, back), -9.00 - far * (1.0 - back) + 0.20 * back)).mul(math.Mat4.from_rotation_y(3.14159265 + 0.10))
                 all.push(DesPerson { who: DES_ROOKIE, id: 3, at: seat, does: DES_KNEELS, phase: t, rise: 1.0 - smooth(0.05, 0.95, t), tall: 1.74, bent, look: des_in(c, -0.02, mix(-1.05, -0.62, smooth(4.7, 5.3, t)), if t < 4.2 { r[1] + 0.1 } else { mix(-10.64, -9.4, smooth(4.2, 5.0, t)) }), turns: 0.95, speaks: t - 1.5, inside: false })
-                all.push(DesPerson { who: DES_CAPTAIN, id: 0, at: des_dragged(c, t), does: DES_RUNS, gone: -0.95 * des_in(c, r[0], 0.0, r[1]).z, bent: 0.10 + 0.10 * smooth(1.4, 3.3, t) + 0.05 * des_jerk(t) + 0.30 * smooth(4.45, 4.75, t) * (1.0 - 0.45 * smooth(4.9, 5.3, t)), tall: 1.82, look: des_in(c, -0.42, mix(-0.95, -0.55, smooth(4.8, 5.4, t)), -9.0), turns: 0.9, helmet: true })
+                all.push(DesPerson { who: DES_CAPTAIN, id: 0, at: des_dragged(c, t), does: DES_RUNS, gone: des_strides(c, t), bent: 0.10 + 0.10 * smooth(1.4, 3.3, t) + 0.05 * des_jerk(t) + (if back > 0.0 { 0.42 } else { 0.0 }) * (1.0 - 0.45 * smooth(4.9, 5.3, t)), tall: 1.82, look: des_in(c, -0.42, mix(-0.95, -0.55, smooth(4.8, 5.4, t)), -9.0), turns: 0.9, helmet: true })
             }
             // Those already aboard, sitting on the floor of the hold and holding on.
             for i in 0..10u32 { let g: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }; all.push(DesPerson { who: if i == 3 { DES_DOCTOR } else { if i % 5 == 2 { DES_CHILD } else { DES_VILLAGER } }, id: i + 60, at: c.at.mul(math.Mat4.from_translation(vec(1.40 * g, DES_BENCH, -4.75 + 0.88 * (i / 2u32).to_f32() + 0.12 * rand(i + 2)))).mul(math.Mat4.from_rotation_y(-1.5707963 * g - 0.5 * g * rand(i + 8))), does: DES_SITS, phase: t, tall: if i % 5 == 2 { 1.25 } else { 1.60 + 0.16 * rand(i + 3) }, look: des_in(c, 0.0, -1.0, -11.0), turns: 0.75, inside: true, helmet: false }) }
@@ -748,7 +748,7 @@ pub fn des_cast(shot: u32, t: f32) -> Vec<DesPerson> {
     all
 }
 /// Where 418 cuts: always between two pictures, at so many twenty-fourths of a second on the screen.
-const DES_CUTS: [f32; 5] = [0.0, 31.0, 62.0, 82.0, 101.0]
+const DES_CUTS: [f32; 5] = [0.0, 31.0, 62.0, 82.0, 97.0]
 fn des_cut(i: u64) -> f32 { pace(418, DES_CUTS[i] / 24.0) }
 fn des_cut418(t: f32) -> u64 { let k: u64 = 0; for i in 1..5u64 { if t >= des_cut(i) - 0.0005 { k = i } }; k }
 /// A place on the ramp's deck, by how far across and how far along the plane.
@@ -758,7 +758,9 @@ fn des_turn_of(m: math.Mat4) -> math.Mat3 { math.Mat3.from_cols(m.transform_vect
 fn des_run418(t: f32) -> [f32; 2] {
     // Once they have hold of each other: just as far off as two straight arms.
     let taut: [f32; 13] = [-0.036, -0.079, -0.041, -0.149, -0.285, -0.475, -0.608, -0.591, -0.399, -0.107, 0.063, 0.233, 0.317]
-    let u = std.f32.clamp((t - 3.4) * 10.0, 0.0, 10.999)
+    let wide = des_cut418(t) == 4
+    if wide { taut = [0.294, 0.294, 0.345, 0.300, 0.312, 0.444, 0.421, 0.370, 0.370, 0.370, 0.370, 0.370, 0.370] }
+    let u = std.f32.clamp((t - (if wide { 3.7 } else { 3.4 })) * 10.0, 0.0, 10.999)
     let i = u.to_u64()
     let w = std.f32.fract(u)
     let a = taut[if i == 0 { 0 } else { i - 1 }]
@@ -768,24 +770,36 @@ fn des_run418(t: f32) -> [f32; 2] {
     let more = b + 0.5 * w * (c - a + w * (2.0 * a - 5.0 * b + 4.0 * c - d + w * (3.0 * (b - c) + d - a)))
     [0.02, -10.79 - 4.2 * std.f32.pow(1.0 - clamp01(t / 3.5), 1.25) + more]
 }
-/// Where the captain is in 418: on the sand, then drawn along it on the toes of his boots, then up the ramp.
+/// Where the captain is in 418: running, then stumbling along on the sand as fast as he is pulled, then up the ramp.
 fn des_dragged(c: DesCraft, t: f32) -> math.Mat4 {
     let r = des_run418(t)
     let foot = des_in(c, r[0], 0.0, r[1])
-    let over = 0.50 * smooth(3.60, 4.10, t) - 0.20 * smooth(4.44, 4.80, t)
-    // Over the toes, not the heels.
+    let wide = des_cut418(t) == 4
+    // Pitched forward over his toes, which plough the sand.
+    let over = if wide { 0.24 + 0.05 * std.f32.sin((t - 3.84) * 11.0) } else { 0.50 * smooth(3.60, 4.10, t) }
     let tip = math.Mat4.from_translation(vec(0.0, 0.0, 0.18)).mul(math.Mat4.from_rotation_x(over)).mul(math.Mat4.from_translation(vec(0.0, 0.0, -0.18)))
     let sand = math.Mat4.from_translation(vec(foot.x, DES_FIELD_Y, foot.z)).mul(math.Mat4.from_rotation_y(3.14159265 - 0.06)).mul(tip)
-    let up = smooth(4.46, 4.76, t)
-    if up <= 0.0 { return sand }
+    let up = smooth(4.34, 4.70, t)
+    // Down on the right toes for the push, till the left boot has cleared the ramp's edge.
+    let hop = -0.06 * smooth(4.14, 4.27, t) * (1.0 - smooth(4.40, 4.50, t))
+    if up <= 0.0 { return math.Mat4.from_translation(vec(0.0, hop, 0.0)).mul(sand) }
     // The left boot stays where it came down; the body falls forward over it and straightens.
-    let step = 0.015 + 0.30 * des_lunge(t)
+    let step = 0.015 + 0.30 * 0.85 * (1.0 - 0.84 * smooth(4.84, 5.26, t))
     let fall = math.Mat4.from_translation(vec(0.0, 0.0, step)).mul(math.Mat4.from_rotation_x(0.05)).mul(math.Mat4.from_translation(vec(0.0, 0.0, 0.0 - step)))
     let deck = des_ramp(c).mul(des_on_ramp(c, -0.17, -9.31 - step)).mul(math.Mat4.from_rotation_y(-0.10)).mul(fall)
-    math.Mat4.from_translation(vec(0.0, 0.17 * std.f32.sin(3.14159265 * up), 0.0)).mul(des_between(sand, deck, up))
+    math.Mat4.from_translation(vec(0.0, 0.05 * std.f32.sin(3.14159265 * up) + hop, 0.0)).mul(des_between(sand, deck, up))
 }
-/// How far his left boot is ahead of him, on the ramp.
-fn des_lunge(t: f32) -> f32 { 0.85 * smooth(4.46, 4.76, t) * (1.0 - 0.84 * smooth(4.84, 5.26, t)) }
+/// The soldier is up off his knee and braced against the pull: from the cut to the last look on.
+fn des_braced(t: f32) -> f32 { if des_cut418(t) == 4 { 1.0 } else { 0.0 } }
+/// How far he is down over his left boot, on the ramp.
+fn des_lunge(t: f32) -> f32 { 0.85 * smooth(4.50, 4.70, t) * (1.0 - 0.84 * smooth(4.84, 5.26, t)) }
+/// The way his legs have run. The last stride stops with the left knee high, and the boot comes down from there.
+fn des_strides(c: DesCraft, t: f32) -> f32 {
+    let left = 1.0 - std.f32.clamp((t - 4.12) / 0.28, 0.0, 1.0)
+    let at = if t < 4.12 { t } else { 4.12 + 0.14 * (1.0 - left * left) }
+    let r = des_run418(at)
+    -0.95 * des_in(des_grounded(418, at), r[0], 0.0, r[1]).z
+}
 /// Part way from one place to another, turning on the way.
 fn des_between(a: math.Mat4, b: math.Mat4, k: f32) -> math.Mat4 {
     let o = vec(0.0, 0.0, 0.0)

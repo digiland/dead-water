@@ -214,6 +214,17 @@ fn folk_show_bodies(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]
         eye = vec(0.0, 1.15, 7.5)
         fov = 15.5
     }
+    if n == 59 {
+        // Feet: a few people from the side and from the front, standing, then at moments of a step by the second.
+        let k = x.t.to_u64()
+        for i in 0..6u64 {
+            let who = (if k < 10 { [SON, CUSTOMER, FATHER] } else { [SELLER, DOCTOR, DRIVER] })[i / 2]
+            people.push(Folk { who, at: folk_at(vec([-1.45f32, -0.88, -0.22, 0.34, 1.00, 1.58][i], 0.0, 0.0), if i % 2 == 0 { 1.5708 } else { 0.0 }), does: if k % 10 == 0 { STAND } else { WALK }, phase: (k % 10).to_f32() * 0.25 - 0.23, act: Act { who, sweat: 0.05 }, detail: 1 })
+        }
+        aim = vec(0.0, 0.20, 0.0)
+        eye = vec(0.0, 0.42, 7.0)
+        fov = 6.2
+    }
     if n == 69 {
         // The armpits: at the wheel from both sides, and with something carried.
         for i in 0..4u64 {

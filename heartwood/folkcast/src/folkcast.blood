@@ -935,6 +935,89 @@ fn pouch(mut s: Suit, c: math.Vec3, half: math.Vec3, w: Vec<f32>, mat: f32, lean
     }
 }
 
+/// The outline of a low shoe's sole at `a`, seen from above, and how high the foot stands there.
+fn plan(a: f32, o: f32, foot: f32, back: f32, tip: f32, block: f32) -> math.Vec3 {
+    let t = 0.5 + 0.5 * std.f32.cos(a)
+    let b = boot(0.0, a, 0.0)
+    let n = vec(std.f32.sin(a), 0.0, std.f32.cos(a) * 0.55).normalize_or_zero()
+    vec(b.x * foot * 0.90 * (1.0 - 0.12 * smooth(0.55, 0.90, t)) + n.x * o, block * smooth(0.60, 0.24, t) + 0.05 * std.f32.pow(smooth(0.74, 1.0, t), 1.6), mix(back, tip, t) + n.z * o)
+}
+/// How far the sole is off the ground: only between the heel and the ball of the foot, and at the tip.
+fn under_sole(t: f32, block: f32) -> f32 { block * smooth(0.60, 0.24, t) * smooth(0.270, 0.276, t) + 0.05 * std.f32.pow(smooth(0.74, 1.0, t), 1.6) }
+/// A low shoe: a flat sole of even thickness, a rounded upright heel, and an opening that dips below the ankle.
+/// `back` and `tip` are where it ends behind and in front of the ankle, `thick` is the sole and `block` the heel under it.
+fn low_shoe(mut s: Suit, ankle: math.Vec3, side: u64, foot: f32, back: f32, tip: f32, thick: f32, block: f32) {
+    let around: u64 = 40
+    let rows: u64 = 26
+    let first = s.p.len()
+    let first_quad = s.quad.len()
+    for i in 0..rows + 4 {
+        let over: f32 = if i < rows { 0.0 } else { (i - rows + 1).to_f32() }
+        let k = std.f32.min(i.to_f32() / (rows - 1).to_f32(), 1.0)
+        for j in 0..around {
+            let a = j.to_f32() / around.to_f32() * 6.2831853
+            let t = 0.5 + 0.5 * std.f32.cos(a)
+            let sn = std.f32.sin(a)
+            let b = plan(a, 0.0, foot, back, tip, block)
+            let p0 = vec(b.x, b.y + thick, b.z)
+            // The edge of the opening: up behind, down below the ankle, and up on the instep.
+            let wide = std.f32.pow(sn.abs(), 0.80) * (if sn < 0.0 { -0.36 } else { 0.36 }) * foot
+            let ey = b.y + thick + foot * (mix(0.54, if block > 0.0 { 0.84 } else { 0.72 }, smooth(0.35, 0.95, t)) - (if block > 0.0 { 0.10 } else { 0.17 }) * smooth(0.02, 0.30, t) * smooth(0.95, 0.45, t))
+            let p3 = vec(wide + 0.02 * foot, ey, mix(back + 0.05 * foot, (if block > 0.0 { 0.92 } else { 1.02 }) * foot, t))
+            let front = smooth(0.55, 1.0, t)
+            let out_ = vec(sn, 0.0, std.f32.cos(a)).scale(foot)
+            let p1 = p0.add(out_.scale(mix(0.045, 0.02, front))).add(vec(0.0, mix(0.22, 0.46, front) * foot, 0.0))
+            let p2 = p3.add(out_.scale(0.035)).add(vec(0.0, -0.18 - 0.02 * front, 0.52 * front).scale(foot))
+            let u = 1.0 - k
+            let p = p0.scale(u * u * u).add(p1.scale(3.0 * u * u * k)).add(p2.scale(3.0 * u * k * k)).add(p3.scale(k * k * k))
+            // A soft edge, turned in.
+            p = p.add(out_.scale(0.022 * bump(0.95, 0.06, k)))
+            if over > 0.0 { p = p.sub(out_.scale(0.030 + 0.012 * over)); p.y -= (over - 1.0) * 0.10 }
+            let _ = add_point(mut s, seat(ankle, p), boot_hold(p.scale(1.0 / foot), side), [LEATHER, 0.0, k * 6.0 + over * 0.1, if a > 3.14159265 { a - 6.2831853 } else { a }])
+        }
+        if i > 0 { join(mut s, first + (i - 1) * around, first + i * around, around, true) }
+    }
+    // The sole, then the heel under it with an upright front.
+    let was = first
+    let form: [(f32, f32); 9] = [(0.010, 1.03), (0.045, 1.0), (0.055, 0.82), (0.055, 0.20), (0.040, 0.0), (0.030, -0.06), (0.044, -0.20), (0.040, -1.0), (-0.20, -1.0)]
+    for r in 0..9u64 {
+        let ring = s.p.len()
+        for j in 0..around {
+            let a = j.to_f32() / around.to_f32() * 6.2831853
+            let t = 0.5 + 0.5 * std.f32.cos(a)
+            if r > 1 && t > 0.20 && t < 0.35 { let to: f32 = if t > 0.273 { 0.278 } else { 0.268 }; let q = std.f32.acos(to * 2.0 - 1.0); a = if a > 3.14159265 { 6.2831853 - q } else { q }; t = to }
+            let o = form[r].0
+            let b = plan(a, o, foot, back, tip, block)
+            let y = if form[r].1 >= 0.0 { b.y + thick * form[r].1 } else { mix(b.y, under_sole(t, block), 0.0 - form[r].1) }
+            let p = vec(b.x, y, b.z)
+            let _ = add_point(mut s, seat(ankle, p), boot_hold(vec(p.x, 0.3, p.z).scale(1.0 / foot), side), [SOLE, 0.0, y, t])
+        }
+        if r > 0 { join(mut s, ring, was, around, true) }
+        was = ring
+    }
+    // Underneath.
+    let under = s.p.len()
+    let nz: u64 = 30
+    let nx: u64 = 7
+    for i in 0..nz {
+        let t = (i.to_f32() + 0.5) / nz.to_f32()
+        let a = std.f32.acos(std.f32.clamp(t * 2.0 - 1.0, -1.0, 1.0))
+        let l = plan(0.0 - a, 0.0, foot, back, tip, block)
+        let q = plan(a, 0.0, foot, back, tip, block)
+        for j in 0..nx {
+            let u = j.to_f32() / (nx - 1).to_f32()
+            let y = under_sole(t, block) + 0.002
+            let p = vec(mix(l.x, q.x, u), y, mix(l.z, q.z, u))
+            let _ = add_point(mut s, seat(ankle, p), boot_hold(vec(p.x, 0.3, p.z).scale(1.0 / foot), side), [SOLE, 0.0, y, t])
+        }
+        if i > 0 { for j in 0..nx - 1 { let k = under + (i - 1) * nx + j; for q in [k, k + 1, k + nx + 1, k + nx] { s.quad.push(q) } } }
+    }
+    if side == 1 {
+        for i in first..s.p.len() { s.p[i].x = ankle.x * 2.0 - s.p[i].x }
+        for f in first_quad / 4..s.quad.len() / 4 { let t = s.quad[f * 4 + 1]; s.quad[f * 4 + 1] = s.quad[f * 4 + 3]; s.quad[f * 4 + 3] = t }
+    }
+}
+
 /// What fills a low shoe: the ankle and the instep in a sock, or bare. `edge` is the first of the forty points round the opening of the shoe.
 fn sock(mut s: Suit, flesh: [math.Vec3], hold: [f32], edge: u64, c: math.Vec3, side: u64, top: f32, bare: bool, mat: f32) {
     let pts: Vec<math.Vec3> = []
@@ -1240,7 +1323,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
     for i in skin { if flesh[i].y < 0.8 - GROUND { toe = std.f32.max(toe, flesh[i].z); heel = std.f32.min(heel, flesh[i].z) } }
     // The last is three decimetres and a tenth long inside.
     let foot = std.f32.min((toe - heel) / 2.72, 1.0)
-    std.sys.Stdio.eprintln("  hip ${hip.y + GROUND}, neck ${neck.y + GROUND}, foot ${toe - heel}, arm ${shoulder[0].distance(elbow[0])} ${elbow[0].distance(wrist[0])}")
+    std.sys.Stdio.eprintln("  hip ${hip.y + GROUND}, neck ${neck.y + GROUND}, foot ${toe - heel} from ${heel - ankle[0].z}, arm ${shoulder[0].distance(elbow[0])} ${elbow[0].distance(wrist[0])}")
 
     {
         // Landmarks as parts of the whole height, the arm hanging straight.
@@ -1379,7 +1462,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                     let e = vec(0.0, 0.93, 0.37)
                     let v = fit.deep * (if fit.collar == CROSS { clamp_(1.0 - p.x.abs() / 0.92) } else { smooth(0.95, 0.0, p.x.abs()) }) * smooth(0.0, 0.4, p.z - dz)
                     let high_ = (if fit.collar == BOAT { -0.10 } else { 0.02 }) * smooth(0.3, 1.0, p.x.abs())
-                    c.inside.push(6.46 + 0.16 * p.x * p.x / tall + high_ - v - p.sub(vec(0.0, dy, 0.3 + dz)).dot(e) + 0.30 * smooth(0.5, -0.4, p.z - dz))
+                    c.inside.push(6.46 + 0.16 * p.x * p.x / tall + high_ - v - p.sub(vec(0.0, dy, 0.3 + dz)).dot(e) + (if fit.who == 7 { -0.10 } else { 0.30 }) * smooth(0.5, -0.4, p.z - dz))
                     c.along.push(vec(0.0, -1.0, -0.2))
                     continue
                 }
@@ -1656,7 +1739,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
         for i in 0..body.len() { let side: u64 = if body[i].x > 0.0 { 0 } else { 1 }; if arm_of(at[i * wide + 3..i * wide + wide], side) < 0.2 && body[i].y < belt_y + 0.6 { under.push(body[i]) } }
         for i in 0..worn.len() { let side: u64 = if worn[i].x > 0.0 { 0 } else { 1 }; if s.tag[i * 4 + 2] < 10.0 && arm_of(s.w[i * BONES..i * BONES + BONES], side) < 0.2 && worn[i].y < belt_y + 0.6 && (worn[i].y > belt_y - fit.skirt[0] * tall - 0.25 || s.tag[i * 4] == TROUSER) { under.push(worn[i]) } }
         let gap = fit.skirt[4]
-        hang(mut s, under, Hang { top: belt_y - fit.skirt[0] * tall, low: ground + fit.skirt[1], flare: fit.skirt[2], folds: fit.skirt[3], from: gap, to: 6.2831853 - gap, off: if fit.who == 5 { 0.05 } else if fit.who == 11 { 0.13 } else { 0.06 }, mat: if fit.collar == OPEN || fit.collar == CROSS { SKIRT } else { SKIRT }, hip, knee: knee[0].y, seed: fit.who.to_f32(), taper: 0.0 })
+        hang(mut s, under, Hang { top: belt_y - fit.skirt[0] * tall, low: ground + fit.skirt[1], flare: fit.skirt[2], folds: fit.skirt[3], from: gap, to: 6.2831853 - gap, off: if fit.who == 5 { 0.05 } else if fit.who == 11 { 0.13 } else if fit.who == 8 { -0.03 } else { 0.06 }, mat: if fit.collar == OPEN || fit.collar == CROSS { SKIRT } else { SKIRT }, hip, knee: knee[0].y, seed: fit.who.to_f32(), taper: 0.0 })
     }
     if fit.apron {
         let under: Vec<math.Vec3> = []
@@ -1835,8 +1918,14 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
     if fit.shoe > 0.0 {
         for side in 0..2u64 {
             let first = s.p.len()
+            if fit.shoe < 8.0 {
+                let light = fit.who == 7 || fit.who == 8 || fit.collar == CROSS
+                low_shoe(mut s, ankle[side], side, foot, heel - 0.04 - ankle[side].z, toe + 0.12 - ankle[side].z, if light { 0.15 } else { 0.19 }, if light { 0.0 } else { 0.10 })
+                sock(mut s, flesh[0..13380], hold, first + 25 * 40, vec(ankle[side].x + 0.02, 0.0, ankle[side].z + 0.03), side, ground + (if fit.who == 7 { 2.25 } else { 1.95 }) * foot, fit.who == 8, if fit.who == 7 { INNER } else { LEATHER })
+                continue
+            }
             boots(mut s, ankle[side], side, fit.shoe)
-            let slim: f32 = if fit.shoe < 8.0 { 0.90 } else { 0.91 }
+            let slim: f32 = 0.91
             // A sole of ordinary thickness with a heel under it, and a toe that narrows.
             for i in first..s.p.len() {
                 let p = s.p[i]
@@ -1848,8 +1937,7 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
                 let ahead = smooth(ankle[side].z + 1.0, ankle[side].z + 2.1, p.z)
                 s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * (1.0 - 0.14 * ahead) * shaft, ground + y, ankle[side].z + (p.z - ankle[side].z) * shaft)
             }
-            for i in first..s.p.len() { let p = s.p[i]; s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * foot * slim, ground + (p.y - ground) * std.f32.max(foot, 0.75) * (if fit.shoe < 8.0 { mix(1.0, 0.86, smooth(ankle[side].z + 0.3, ankle[side].z + 1.3, p.z)) } else { 1.0 }), ankle[side].z + (p.z - ankle[side].z) * foot * (if fit.shoe > 8.0 { 0.93 } else { 1.0 })) }
-            if fit.shoe < 8.0 { sock(mut s, flesh[0..13380], hold, first + 25 * 40, vec(ankle[side].x + 0.02, 0.0, ankle[side].z + 0.03), side, ground + (if fit.who == 7 { 2.25 } else { 1.95 }) * foot, fit.who == 8, if fit.collar == CROSS { LEATHER } else { INNER }) }
+            for i in first..s.p.len() { let p = s.p[i]; s.p[i] = vec(ankle[side].x + (p.x - ankle[side].x) * foot * slim, ground + (p.y - ground) * std.f32.max(foot, 0.75), ankle[side].z + (p.z - ankle[side].z) * foot * 0.93) }
         }
     }
 

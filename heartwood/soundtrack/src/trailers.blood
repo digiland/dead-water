@@ -435,16 +435,15 @@ fn desert(mut b: Layer, grains: Vec<Vec<f32>>) {
     creak(mut b, 111.60, 0.42, 520.0, 0.42, 0.1, 17)
     rustle(mut b, 111.60, 0.50, 0.42, 0.1)
     breath(mut b, 111.63, 0.42, false, 0.42, 0.74, 0.05)
-    // His legs go: the boots drag through sand. The other sets his own against the block and throws himself back.
+    // He stumbles: his toes drag through sand, then two hard steps. The other, braced on both boots, leans back and hauls.
     whoosh(mut b, 111.90, 0.78, 0.35, 500.0, 2200.0, 0.42, -0.3, -0.12)
     rustle(mut b, 111.90, 0.76, 0.34, -0.25)
-    knock(mut b, 112.15, 150.0, 1.30, 0.15, 363)
-    blow(mut b, 112.15, 0.50, 0.15, 0.7, 363)
+    for q in 0..2u32 { let t = [112.09f32, 112.27][q.to_u64()]; step(mut b, t, 1.75, -0.32 + 0.06 * q.to_f32(), 360.0, 317 + q); blow(mut b, t, 0.42, -0.3, 0.6, 347 + q) }
     rustle(mut b, 112.15, 0.60, 0.36, 0.1)
     creak(mut b, 112.20, 0.60, 430.0, 0.24, 0.1, 18)
     breath(mut b, 112.18, 0.55, false, 0.28, 0.80, 0.15)
     // One boot on the plate, then the other; the ramp comes up; they have each other by the webbing.
-    for q in 0..2u32 { let t = [112.96f32, 113.38][q.to_u64()]; knock(mut b, t, 118.0 + 9.0 * q.to_f32(), 1.7 + 0.3 * q.to_f32(), -0.05, 364 + q); clang(mut b, t, 0.95 - 0.1 * q.to_f32(), -0.05, 2.0, 0.10, 364 + q) }
+    for q in 0..2u32 { let t = [112.83f32, 113.38][q.to_u64()]; knock(mut b, t, 118.0 + 9.0 * q.to_f32(), 1.7 + 0.3 * q.to_f32(), -0.05, 364 + q); clang(mut b, t, 0.95 - 0.1 * q.to_f32(), -0.05, 2.0, 0.10, 364 + q) }
     motor(mut b, 113.35, 0.65, 66.0, 0.28, 0.2)
     for q in 0..6u32 { clang(mut b, 113.40 + 0.10 * q.to_f32(), 0.18, 0.2, 0.45, 0.05, 370 + q) }
     slap(mut b, 113.45, 0.85, 0.1, 300.0)

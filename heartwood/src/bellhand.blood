@@ -162,10 +162,12 @@ fn bind_lay(u: f32) -> f32 { eased([(0.0, 0.0016), (0.08, 0.0024), (0.28, 0.0024
 const BIND_FROM: f32 = -0.14
 const BIND_END: f32 = 4.20
 /// What is left over to tie it off with: under the last turn at the wrist and out on the other side.
-const BIND_LAST: f32 = 0.125
+const BIND_LAST: f32 = 0.155
 /// How far it runs hidden under that turn, and what sticks out in the end.
 const END_UNDER: f32 = 0.049
-const END_OUT: f32 = 0.040
+const END_OUT: f32 = 0.062
+/// How much further it comes while he pulls: the turns give it, and take it back.
+const END_GIVE: f32 = 0.022
 
 /// The strip's middle after `v` turns: how far before the wrist, the angle, how far out the hand is there.
 fn bind_mid(v: f32) -> (f32, f32, f32) {
@@ -242,13 +244,13 @@ fn bind_even(a: f32, b: f32, k: f32) -> f32 {
 /// Where the end goes in under the last turn, at which angle round the wrist, and which way it is pulled on the other side: along the fingers, out and down.
 const END_IN: f32 = -0.037
 const END_AT: f32 = 1.95
-const END_WAY: math.Vec3 = math.Vec3 { x: 0.40, y: -0.66, z: -0.63 }
+const END_WAY: math.Vec3 = math.Vec3 { x: 0.12, y: -0.97, z: 0.08 }
 /// The binding is told over 5.6 seconds and done a little quicker: the shot has five.
 const BIND_PACE: f32 = 1.16
 /// One moment of the binding: how many turns are on, how far the leading fingers are from the last touch, how hard they pull,
 /// how far the end has been carried to the edge of the last turn, how much of it is out on the other side, how far the fingers have
-/// come round to it there, how hard they pull it, whether they hold it, how far the leading hand has gone away, how far the bound hand is closed.
-struct Bind { u: f32, lead: f32, pull: f32, tie: f32, out: f32, round: f32, tug: f32, held: f32, gone: f32, fist: f32 }
+/// come round to it there, how hard they pull it, whether they hold it, how far the leading hand has gone away, how far the bound hand is closed, how far the last turn is drawn in.
+struct Bind { u: f32, lead: f32, pull: f32, tie: f32, out: f32, round: f32, tug: f32, held: f32, gone: f32, fist: f32, cinch: f32 }
 fn bind_when(t: f32) -> Bind {
     let u: f32 = 0.36
     let pull: f32 = 0.0
@@ -258,9 +260,10 @@ fn bind_when(t: f32) -> Bind {
     }
     pull = std.f32.max(pull, 0.4 * smooth(0.12, -0.10, t))
     let last = smooth(3.55, 4.20, t)
-    let tug = smooth(5.02, 5.12, t)
-    let out = mix(0.006 - END_UNDER, 0.024, smooth(4.64, 4.84, t)) + (END_OUT - 0.024) * tug
-    Bind { u, lead: mix(0.128 + 0.016 * pull, BIND_LAST - 0.008, last), pull, tie: smooth(4.30, 4.62, t), out, round: smooth(4.80, 4.98, t), tug: tug * smooth(5.32, 5.16, t), held: smooth(5.40, 5.18, t), gone: smooth(5.18, 5.85, t), fist: smooth(5.26, 5.58, t) }
+    let tug = smooth(4.98, 5.14, t)
+    let back = smooth(5.36, 5.46, t)
+    let out = mix(0.006 - END_UNDER, 0.028, smooth(4.62, 4.80, t)) + (END_OUT + END_GIVE * (1.0 - back) - 0.028) * tug
+    Bind { u, lead: mix(0.128 + 0.016 * pull, BIND_LAST - 0.008, last), pull, tie: smooth(4.30, 4.62, t), out, round: smooth(4.78, 4.95, t), tug: tug * smooth(5.50, 5.36, t), held: smooth(5.56, 5.36, t), gone: smooth(5.36, 5.95, t), fist: smooth(5.32, 5.60, t), cinch: smooth(5.04, 5.16, t) * (1.0 - 0.25 * back) }
 }
 
 /// How far a point must give way so as to stay `far` metres from the hand that starts at `heel` and runs along `x`.
@@ -281,7 +284,7 @@ fn bind_hands(d: [f32], t: f32) -> BindHands {
     let along = vec(-0.94, 0.15 + 0.30 * smooth(1.95, 2.55, t) - 0.12 * b.fist + 0.03 * std.f32.sin(t * 1.3), 0.20).normalize_or_zero()
     let roll = 0.52 + 0.05 * std.f32.sin(t * 0.9 + 1.0) - 0.10 * b.pull
     let own = hand_way(0, along, vec(0.0, std.f32.cos(roll), 0.0 - std.f32.sin(roll)))
-    let far = smooth(1.95, 2.5, t) * smooth(5.5, 5.15, t)
+    let far = smooth(1.95, 2.5, t) * smooth(5.7, 5.36, t)
     let w = vec(0.085 - 0.025 * far, 1.250 + 0.015 * far + 0.004 * std.f32.sin(t * 1.7), 0.395 - 0.035 * far).add(vec(0.004, -0.016, 0.006).scale(b.pull)).add(vec(-0.018, -0.024, 0.012).scale(b.tug)).add(vec(0.0, 0.035, 0.030).scale(b.fist))
     let hand = bind_bone(d, 0, own, w)
     let u = b.u
@@ -298,7 +301,7 @@ fn bind_hands(d: [f32], t: f32) -> BindHands {
     if b.tie > 0.0 {
         // The end: round to the near edge of the last turn and in under it, then over that turn to the far edge, where it comes out.
         let near = bind_on(d, hand, hand, 0, END_IN - 0.004 + 0.012 * smooth(4.64, 4.82, t), END_AT, 0.016)
-        let there = bind_on(d, hand, hand, 0, END_IN + END_UNDER, END_AT, 0.0066).add(own.mul_vec3(END_WAY).normalize_or_zero().scale(std.f32.max(b.out - 0.005, 0.0))).sub(own.z_axis.scale(0.008 * smooth(5.12, 5.00, t)))
+        let there = bind_on(d, hand, hand, 0, END_IN + END_UNDER, END_AT, 0.0066).add(own.mul_vec3(END_WAY).normalize_or_zero().scale(std.f32.max(b.out - 0.007, 0.0))).sub(own.z_axis.scale(0.018 * smooth(5.12, 4.98, t)))
         p = p.lerp(near, b.tie).add(own.mul_vec3(vec(-0.2, -0.3, -1.0)).scale(0.030 * std.f32.sin(b.tie * 3.1415927)))
         p = p.lerp(there, b.round).add(own.mul_vec3(vec(0.0, -0.2, -1.0)).scale(0.024 * std.f32.sin(b.round * 3.1415927)))
     }
@@ -332,7 +335,7 @@ fn bind_hands(d: [f32], t: f32) -> BindHands {
     let wrist = p.sub(r.mul_vec3(touch)).add(vec(-0.16, -0.20, -0.02).scale(away)).add(vec(-0.05, 0.0, 0.05).scale(std.f32.sin(away * 3.1415927)))
     let open = Grip { thumb: [16.0, 16.0, 12.0], lean: 1.1, point: [16.0, 24.0, 14.0], rest: [26.0, 32.0, 20.0] }
     let fist = Grip { thumb: [44.0, 42.0, 14.0], point: [64.0, 60.0, 40.0], rest: [66.0, 62.0, 42.0], lean: 1.10 }
-    BindHands { way: [own, way], wrist: [w, wrist], grip: [grip_mix(open, fist, std.f32.max(b.fist, 0.62 * smooth(1.9, 2.5, t))), grip_mix(g, grip_easy(), std.f32.max(0.55 * smooth(4.80, 4.86, t) * smooth(5.00, 4.92, t), smooth(5.18, 5.36, t)))], b, contact: c, go, pinch: p, over }
+    BindHands { way: [own, way], wrist: [w, wrist], grip: [grip_mix(open, fist, std.f32.max(b.fist, 0.62 * smooth(1.9, 2.5, t))), grip_mix(g, grip_easy(), std.f32.max(0.55 * smooth(4.80, 4.86, t) * smooth(4.97, 4.90, t), smooth(5.36, 5.50, t)))], b, contact: c, go, pinch: p, over }
 }
 
 /// Puts both arms of the resting body `m` to it.
@@ -388,7 +391,7 @@ fn strip_lay(ribs: Vec<Rib>, long: f32, d: [f32], hand: math.Mat4, fore: math.Ma
         let fold = std.f32.sqrt(std.f32.max(1.0 - wide * wide, 0.0)) * STRIP_WIDE * 0.16
         for j in 0..STRIP_W {
             let c = j.to_f32() / (STRIP_W - 1).to_f32() - 0.5
-            if a.turn >= 0.0 && b.turn >= 0.0 { pts.push(bind_spot(d, hand, fore, side, mix(a.turn, b.turn, f), c * STRIP_WIDE, mix(a.lift, b.lift, f)))
+            if a.turn >= 0.0 && b.turn >= 0.0 { pts.push(bind_spot(d, hand, fore, side, mix(a.turn, b.turn, f), c * STRIP_WIDE * wide, mix(a.lift, b.lift, f) + 0.006 * (1.0 - wide) * (1.0 + std.f32.cos(c * 18.85))))
                 lit.push(bind_shade(mix(a.turn, b.turn, f), c * STRIP_WIDE, done)) } else {
                 lit.push(1.0)
                 pts.push(a.at.lerp(b.at, f).add(a.side.lerp(b.side, f).normalize_or_zero().scale(c * STRIP_WIDE * wide)).add(a.up.lerp(b.up, f).normalize_or_zero().scale(fold * std.f32.sin(c * 14.0 + 0.6))))
@@ -430,10 +433,18 @@ fn strip_end(d: [f32], hand: math.Mat4, fore: math.Mat4, side: u64, l: f32, go: 
     let y_ = hand.transform_vector3(ax.y_axis).normalize_or_zero()
     let z_ = hand.transform_vector3(ax.z_axis).normalize_or_zero()
     let from = ribs[ribs.len() - 1].at
+    // Drawn tight, the turn it goes under is gathered over it.
+    if b.cinch > 0.0 {
+        for i in 0..ribs.len() {
+            let q = ribs[i]
+            let z = (q.turn - 3.333) / 0.085
+            if z.abs() < 1.0 { let w = (1.0 - z * z) * (1.0 - z * z); ribs[i] = Rib { l: q.l, at: q.at, side: q.side, up: q.up, wide: 1.0 - 0.34 * b.cinch * w, turn: q.turn, lift: q.lift } }
+        }
+    }
     let in_ = bind_on(d, hand, fore, side, END_IN, END_AT, 0.003)
     // How much of it is on this side of the turn, and where that piece ends.
     let hid = std.f32.min(b.out, 0.0) + END_UNDER
-    let free = BIND_LAST - hid - std.f32.max(b.out, 0.0)
+    let free = std.f32.max(BIND_LAST - hid - std.f32.max(b.out, 0.0), 0.034)
     let k = smooth(0.80, 1.0, b.tie)
     let to = pinch.add(palm.sub(pinch).normalize_or_zero().scale(0.008)).lerp(in_, k)
     let gone = l
@@ -494,7 +505,7 @@ fn strip_end(d: [f32], hand: math.Mat4, fore: math.Mat4, side: u64, l: f32, go: 
         p = n
         let flat = way.cross(out_).normalize_or_zero()
         if flat.dot(y_.add(x_)) < 0.0 { flat = flat.neg() }
-        ribs.push(Rib { l: gone, at: p, side: flat, up: out_, wide: mix(0.44, 0.74, smooth(0.0, 0.7, x) * (1.0 - 0.6 * hold * b.round)), turn: -1.0, lift: 0.0 })
+        ribs.push(Rib { l: gone, at: p, side: flat, up: out_, wide: mix(0.44, 0.80, smooth(0.0, 0.7, x) * (1.0 - 0.55 * hold * b.round)), turn: -1.0, lift: 0.0 })
     }
 }
 fn end_loop(a: math.Vec3, go: math.Vec3, back: math.Vec3, b: math.Vec3, h: f32, x: f32) -> math.Vec3 {
@@ -517,7 +528,8 @@ fn strip_binding(d: [f32], m: Vec<math.Mat4>, now: f32) -> Vec<f32> {
     let face = h.over
     if h.b.tie > 0.0 {
         strip_end(d, hand, fore, 0, l, h.go, h.b, h.pinch, h.wrist[1].add(h.way[1].mul_vec3(vec(0.092, 0.012, 0.040))), mut ribs)
-        return strip_lay(ribs, long, d, hand, fore, 0)
+        // All of it, with what the turns give.
+        return strip_lay(ribs, ribs[ribs.len() - 1].l, d, hand, fore, 0)
     }
     // Free: from the last touch to the fingers, a little slack when they do not pull.
     let from = ribs[ribs.len() - 1].at
@@ -536,6 +548,11 @@ fn strip_binding(d: [f32], m: Vec<math.Mat4>, now: f32) -> Vec<f32> {
         let last = h.pinch
         let go = done
         for e in [vec(0.092, 0.012, 0.040), vec(0.080, -0.010, 0.036), vec(0.074, -0.032, 0.034), vec(0.068, -0.056, 0.032)] { let p = h.wrist[1].add(way.mul_vec3(e)); go += p.distance(last); last = p; ribs.push(Rib { l: go, at: p, side: way.x_axis, up: way.z_axis, wide: 0.42, turn: -1.0, lift: 0.0 }) }
+        // Some of it is gathered in the palm, so that what hangs out grows shorter evenly and does not end at once.
+        let rest = std.f32.max(long - go, 0.0)
+        let held = rest * 0.13 / (rest + 0.13)
+        go += held
+        ribs.push(Rib { l: go, at: last, side: way.x_axis, up: way.z_axis, wide: 0.42, turn: -1.0, lift: 0.0 })
         // Each piece hangs from the one above and follows where the hand has been.
         let been: Vec<math.Vec3> = []
         for i in 0..76u32 { let was = bind_hands(d, t - 0.0065 * i.to_f32()); been.push(was.wrist[1].add(was.way[1].mul_vec3(vec(0.066, -0.060, 0.032)))) }

@@ -84,59 +84,50 @@ fn city_handover(mut s: CityScene, t: f32) {
     if t > 3.9 {
         // His fingers open one after the other and the hand comes off; only then the case goes down, the other hand still under it, and that one goes last.
         let kept = city_kept(meet, turn_him, 0.0, t)
-        let free = city_beat(4.36, 4.68, t)
+        let free = city_beat(4.36, 4.74, t)
         r = city_on_handle(kept, 1.0, 0.0)
-        // The back of the hand comes level as the fingers let go; then it slides off along the bar toward him and drops to his side, loose.
-        r.along = r.along.lerp(vec(0.98, 0.10, -0.15), city_beat(3.92, 4.40, t)).lerp(vec(0.55, -0.75, 0.10), city_beat(4.50, 4.95, t))
-        r.at = r.at.add(vec(-0.030, 0.004, 0.0).scale(city_beat(4.24, 4.46, t))).add(vec(-0.015, 0.036, -0.06).scale(free)).add(vec(0.0, -0.06, -0.20).scale(city_beat(4.46, 4.84, t)))
+        // The back of the hand comes level as the fingers let go; then it slides off along the bar toward him and waits there, loose.
+        r.along = r.along.lerp(vec(0.98, 0.10, -0.15), city_beat(3.92, 4.40, t)).lerp(vec(0.62, -0.62, 0.32), city_beat(4.50, 5.00, t))
+        r.at = r.at.add(vec(-0.030, 0.004, 0.0).scale(city_beat(4.24, 4.46, t))).add(vec(-0.015, 0.036, -0.06).scale(free)).add(vec(0.0, -0.10, -0.20).scale(city_beat(4.46, 4.98, t)))
         r.elbow = vec(-0.75, -0.55, -0.30)
         city_opening(mut r.grip, 3.92, 0.085, t)
         r.grip.off[0] *= 0.6
         for f in 1..5u64 { r.grip.off[f] *= 0.85 }
         r.grip = grip_mix(r.grip, grip_easy(), city_beat(4.50, 4.85, t))
-        let down_ = city_beat(4.62, 5.30, t)
+        // Nothing is in them any more: they stay a moment, then sink to his sides, this one first, and hang.
+        let down_ = city_beat(5.12, 5.76, t)
         r.on = 1.0 - down_
-        r.shape = 1.0 - city_beat(4.70, 5.40, t)
+        r.shape = 1.0 - city_beat(5.10, 5.70, t)
         l = city_under(city_kept(meet, turn_him, sink, t), 1.0, 0.085 * city_beat(4.70, 4.92, t))
         l.at = l.at.add(vec(0.03, 0.0, -0.14).scale(city_beat(4.80, 5.10, t)))
         l.grip.off[0] = city_beat(4.66, 4.84, t)
-        l.on = 1.0 - city_beat(4.88, 5.38, t)
-        l.shape = 1.0 - city_beat(4.92, 5.40, t)
-    }
-    if t > 5.7 {
-        // Empty: they come up before him, well apart, open, and he looks at them; then they sink.
-        let up = city_beat(5.88, 6.40, t)
-        let sinks = city_beat(6.46, 7.04, t)
-        let puff = 0.012 * std.f32.sin(TAU * 1.15 * t)
-        for i in 0..2u64 {
-            let g: f32 = if i == 0 { 1.0 } else { -1.0 }
-            let e = CityHand { on: up, shape: up, at: at0.transform_point3(vec(g * 0.170, 0.985 + puff - 0.012 * g - 0.170 * sinks, 0.325 - 0.085 * g - 0.03 * sinks)), along: at0.transform_vector3(vec(g * -0.04, 0.04 - 0.32 * sinks, 0.98)), thumb: at0.transform_vector3(vec(g * 0.97, 0.18, 0.04)), grip: grip_mix(grip_open(), grip_easy(), 0.35 + 0.35 * sinks), elbow: vec(g * 0.45, -0.80, -0.40) }
-            if i == 0 { l = e } else { r = e }
-        }
+        l.grip = grip_mix(l.grip, grip_easy(), 0.8 * city_beat(4.84, 5.20, t))
+        l.on = 1.0 - city_beat(5.30, 5.98, t)
+        l.shape = 1.0 - city_beat(5.26, 5.90, t)
     }
     // Hers, the left over the handle and the right under the far end: they start for it as he holds it out, open, and close when they are there.
     let h = city_on_handle(c, -1.0, 0.0)
     h.elbow = vec(0.75, -0.55, -0.30)
-    let reach_ = city_beat(2.55, 3.28, t)
+    let reach_ = city_beat(1.98, 2.80, t)
     h.on = reach_
-    h.shape = city_beat(2.45, 3.05, t)
-    h.at = h.at.add(vec(-0.030, 0.050, 0.030).scale(1.0 - city_beat(3.05, 3.46, t))).add(vec(-0.02, 0.26, 0.08).scale(1.0 - city_beat(2.85, 3.34, t)))
+    h.shape = city_beat(1.95, 2.65, t)
+    h.at = h.at.add(vec(-0.030, 0.050, 0.030).scale(1.0 - city_beat(3.05, 3.46, t))).add(vec(-0.20, -0.02, 0.05).scale(1.0 - city_beat(2.60, 3.36, t)))
     h.along = h.along.lerp(vec(0.92, 0.12, -0.30), 1.0 - city_beat(3.20, 3.54, t))
     for f in 0..5u64 { h.grip.off[f] = 1.0 - city_beat(3.24 + 0.03 * f.to_f32(), 3.46 + 0.03 * f.to_f32(), t) }
     // In her arms her elbow comes down, and the hand with it: it turns about the bar.
     h.along = h.along.lerp(c.transform_vector3(vec(0.0, -0.30, 1.0)), city_beat(4.95, 5.45, t))
     h.elbow = h.elbow.lerp(vec(0.45, -0.95, -0.25), city_beat(4.90, 5.40, t))
     let u = city_under(c, -1.0, 0.0)
-    u.on = city_beat(2.80, 3.56, t)
-    u.shape = city_beat(2.70, 3.40, t)
+    u.on = city_beat(2.20, 3.05, t)
+    u.shape = city_beat(2.15, 2.95, t)
     u.grip.off[0] = 1.0 - city_beat(3.36, 3.62, t)
-    u.at = u.at.add(vec(0.0, -0.060, 0.060).scale(1.0 - city_beat(3.30, 3.66, t)))
+    u.at = u.at.add(vec(0.0, -0.060, 0.050).scale(1.0 - city_beat(3.30, 3.66, t)))
 
     let faces = her.add(vec(0.0, 1.56, 0.0))
     let him_eyes = him.add(vec(0.0, 1.66, 0.0))
     let thing = c.transform_point3(vec(0.0, 0.27, 0.0))
     // He looks at her, down at their hands, at her face while he says it, at the hands as he lets go, and after her.
-    let see0 = city_eyes(t, [(0.0, faces), (2.35, thing), (2.95, faces), (4.00, thing), (4.95, faces), (5.98, at0.transform_point3(vec(0.0, 1.02, 0.36)))])
+    let see0 = city_eyes(t, [(0.0, faces), (2.35, thing), (2.95, faces), (4.00, thing), (4.95, faces)])
     let see1 = city_eyes(t, [(0.0, him_eyes), (2.15, thing), (3.80, him_eyes), (4.55, thing), (5.12, her.add(vec(-2.2, 1.45, 6.0)))])
     let gone0 = 2.05 * 1.85 - to_go + 0.3
     let heave = 0.030 * std.f32.sin(TAU * 1.15 * t) * city_beat(5.3, 5.8, t)

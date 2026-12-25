@@ -38,8 +38,9 @@ fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     // His arm goes out, and further out each time he calls.
     let far = 0.60 + 0.12 * smooth(0.95, 1.25, t) + 0.12 * smooth(1.40, 1.70, t) + 0.132 * smooth(2.10, 2.60, t)
     des_grasp(q, mut a, mut b, t, up, [smooth(0.25, 1.0, t), smooth(1.7, 2.75, t)], smooth(3.38, 3.52, t), far)
-    let low = smooth(3.15, 3.40, t) * (1.0 - smooth(4.60, 4.90, t))
-    if low > 0.0 { b.held[0] = low; b.hold[0] = vec(0.34, 0.86, -0.16) }
+    let low = smooth(3.15, 3.40, t)
+    let free = if des_braced(t) > 0.0 { des_claw(t) } else { vec(0.34, 0.86, -0.16) }
+    if low > 0.0 { b.held[0] = low; b.hold[0] = free; if des_braced(t) > 0.0 { b.pose[0] = HandPose { on: 1.0, way: hand_way(0, vec(0.35, 0.25, 0.9), vec(-0.5, 0.8, -0.1)), grip: grip_open() } } }
     // Aboard: they let go of each other's wrists and take hold of each other's webbing.
     if t > 4.85 {
         let one = a.clone()
@@ -54,7 +55,7 @@ fn des_folk(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
             let own = m.bones[RUN_CHEST]
             let home = b.at.try_inverse() ?? b.at
             b.held[0] = std.f32.max(on, b.held[0])
-            b.hold[0] = vec(0.34, 0.86, -0.16).lerp(home.transform_point3(j.add(own.transform_vector3(vec(-0.040, 0.004, 0.030)))), on)
+            b.hold[0] = free.lerp(home.transform_point3(j.add(own.transform_vector3(vec(-0.040, 0.004, 0.030)))), on)
             b.pose[0] = HandPose { on, way: hand_way(0, home.transform_vector3(own.transform_vector3(vec(0.10, 0.10, -0.95))), home.transform_vector3(own.transform_vector3(vec(0.2, 0.95, 0.1)))), grip: Grip { thumb: [0.0, 12.0, 10.0], point: [10.0, 16.0, 10.0], rest: [13.0, 18.0, 11.0] }, elbow: vec(0.6, -0.8, -0.1) }
         }
     }
@@ -119,7 +120,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
         // The left hand closed round the post; it runs up it as he gets to his feet.
         let home = f.at.try_inverse() ?? f.at
         let deck = des_ramp(des_grounded(shot, t))
-        let post = home.transform_point3(deck.transform_point3(DES_POST.add(vec(0.0, 0.62 + 0.20 * smooth(3.92, 4.42, t) + 0.12 * smooth(4.75, 5.20, t), 0.0))))
+        let post = home.transform_point3(deck.transform_point3(DES_POST.add(vec(0.0, 0.62 + 0.20 * des_braced(t) + 0.12 * smooth(4.80, 5.25, t), 0.0))))
         let stem = home.transform_vector3(deck.transform_vector3(vec(0.0, 1.0, 0.0))).normalize_or_zero()
         f.held[0] = 1.0
         f.hold[0] = post
