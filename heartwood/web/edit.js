@@ -160,6 +160,7 @@ chat: [[594, 9]],       // four people stand and talk
 day: [[391, 5], [392, 5]], // a street in the late sun
 evening: [[393, 6]],    // the lamps have just come on
 bikes: [[596, 2.75], [597, 2.25]], // a funeral among motorbikes
+walkers: [[598, 4], [599, 6]], // people who find their own way
 };
 // Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.
 const wanted = globalThis.CUT || (globalThis.location ? location.search.slice(1) : '');

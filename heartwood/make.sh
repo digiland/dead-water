@@ -50,7 +50,7 @@ video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundt
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
 clips) # What the engine can do, a short clip each. ONLY="bikes crash" makes just those. A Mac or a machine without a big card: WIDTH=960 HEIGHT=402 EXPOSURES=8.
-  for c in ${ONLY:-typing mug crash spill trip football chat day evening bikes}; do
+  for c in ${ONLY:-typing mug crash spill trip football chat day evening bikes walkers}; do
     echo "== $c"; CUT=$c bash ./make.sh frames "${2:-2}" || exit 1
     sound=(); if [ -f "trailers/mix/$c.m4a" ]; then sound=(-i "trailers/mix/$c.m4a" -c:a copy); fi
     ffmpeg -loglevel error -y -framerate 24 -i "frames-$c/%05d.jpg" ${sound[@]+"${sound[@]}"} -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "out/$c.mp4"; echo "out/$c.mp4"

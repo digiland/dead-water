@@ -1,0 +1,242 @@
+namespace wood
+
+// Scenes that are played and written down: who is there, what each has to do, what stands in the way. See eng_way.blood. `node cast/play.js` plays them all.
+
+/// One scene: the number its people are kept under in web/leaps.bin, how long it lasts, and the place itself.
+struct Play { shot: u32, long: f32, from: f32, live: Live }
+pub const PLAY_LAB: u32 = 9200
+/// The market wakes: whoever passes, looks and goes on (504 to 506).
+pub const PLAY_MARKET: u32 = 9504
+pub const PLAY_LOAD: u32 = 9507
+pub const PLAY_HORN: u32 = 9510
+pub const PLAY_STALL: u32 = 9512
+pub const PLAY_BUYER: u32 = 9516
+pub const PLAY_QUEUE: u32 = 9518
+/// Everybody who walks behind the cart, each on their own line.
+pub const PLAY_CART: u32 = 9520
+const PLAYS: u32 = 8
+
+fn go(x: f32, z: f32, fast: f32) -> Errand { Errand { to: vec(x, 0.0, z), fast } }
+/// Goes there and stays a while, facing `face`.
+fn go_stay(x: f32, z: f32, fast: f32, wait: f32, face: f32) -> Errand { Errand { to: vec(x, 0.0, z), fast, wait, face } }
+fn goer(x: f32, z: f32, yaw: f32, seed: f32, plan: Vec<Errand>) -> Goer { Goer { at: vec(x, 0.0, z), yaw, seed, plan: plan.clone() } }
+
+/// A child out of one of the crowd.
+fn sav_child(p: SavPerson) -> SavPerson { let c = p.clone(); c.face = SON; c.body = 0; c.hat = BARE; c.tall = 1.12 + 0.2 * rand(p.who * 7 + 8); c }
+/// How long somebody's legs are against those of the recordings.
+fn play_size(q: Files, p: SavPerson) -> f32 {
+    let body = if p.body < 2 { p.face } else { p.body }
+    let at = folk_span(q.folk, body)
+    p.tall / (folk_eyes(q.folk, body) + 0.115) * leg_long(q.folk[at[0]..at[1]]) / BOUT_LEG
+}
+fn play_empty(q: Files, shot: u32, from: f32, long: f32) -> Play { let none: Vec<Goer> = []; Play { shot, long, from, live: Live { ways: ways_open(q.leaps), folks: none, round: [], t: from } } }
+/// Puts one of the savannah's people in, with what they have to do.
+fn play_who(q: Files, mut p: Play, who: SavPerson, x: f32, z: f32, yaw: f32, plan: Vec<Errand>) { let g = goer(x, z, yaw, who.who.to_f32(), plan); g.size = play_size(q, who); p.live.folks.push(g) }
+/// Or with a way laid for them.
+fn play_laid(q: Files, mut p: Play, who: SavPerson, trail: Vec<[f32; 4]>) { let g = goer(trail[0][1], trail[0][2], trail[0][3], who.who.to_f32(), []); g.size = play_size(q, who); g.trail = trail.clone(); p.live.folks.push(g) }
+
+fn play_of(which: u32, q: Files) -> Play {
+    let zero = vec(0.0, 0.0, 0.0)
+    if which == 1 {
+        let w = play_empty(q, PLAY_MARKET, -3.0, 16.0)
+        for i in 0..13u32 {
+            let away = i % 3 != 0
+            let go_ = 1.0 + 0.35 * rand(i + 30)
+            let z = -1.0 - 21.0 * rand(i * 3 + 31)
+            let x = (rand(i * 3 + 33) - 0.5) * 2.6 + (if away { 0.4 } else { -0.4 })
+            let d: f32 = if away { -1.0 } else { 1.0 }
+            let g: f32 = if x > 0.0 { 1.0 } else { -1.0 }
+            // Some have a look at a stall on the way.
+            let stops = rand(i * 5 + 2) > 0.55
+            let plan: Vec<Errand> = if stops { [go_stay(g * (2.35 + 0.3 * rand(i + 8)), z + d * (2.5 + 5.0 * rand(i + 9)), go_, 2.0 + 2.5 * rand(i + 10), g * 1.5708), go(x * 0.6, z + d * 14.0, go_), go(x, z + d * 40.0, go_)] } else { [go(x, z + d * 60.0, go_)] }
+            play_who(q, mut w, sav_person(WHO_CROWD + 20 + i, zero, 0.0), x, z - d * go_ * 3.0, if away { 3.14159 } else { 0.0 }, plan)
+        }
+        // The cart and whoever pushes it: nobody walks into it.
+        let cart = goer(0.95, 4.4 - 0.8 + 0.95 * 3.0, 3.14159, 0.0, [])
+        cart.trail = [[-3.0, 0.95, 4.4 - 0.8 + 0.95 * 3.0, 3.14159], [13.0, 0.95, 4.4 - 0.8 - 0.95 * 13.0, 3.14159]]
+        cart.wide = 0.8
+        w.live.folks.push(cart)
+        return w
+    }
+    if which == 2 {
+        let w = play_empty(q, PLAY_LOAD, -0.6, 7.0)
+        let v: Vec<[f32; 4]> = []
+        for i in 0..70u32 { let t = -0.6 + 0.1 * i.to_f32(); v.push([t, -2.13 - sav_507_away(t), SAV_LINE, 1.5708]) }
+        play_laid(q, mut w, sav_person(WHO_SON, zero, 0.0), v)
+        return w
+    }
+    if which == 3 {
+        let w = play_empty(q, PLAY_HORN, 1.7, 5.3)
+        let a: Vec<[f32; 4]> = []
+        let b: Vec<[f32; 4]> = []
+        for i in 0..53u32 {
+            let t = 1.7 + 0.1 * i.to_f32()
+            let s = sav_510_son(std.f32.max(t, SAV_DOWN))
+            let f = sav_510_dad(std.f32.max(t, 2.70))
+            let g = sav_510_dad(std.f32.max(t, 2.70) + 0.1).sub(f)
+            a.push([t, s.x, s.z, sav_510_way(t)])
+            b.push([t, f.x, f.z, if g.length() > 0.004 { std.f32.atan2(g.x, g.z) } else { 0.12 }])
+        }
+        // Angles one after another, without going round.
+        for i in 1..53u64 { b[i][3] = b[i - 1][3] + way_even(b[i][3] - b[i - 1][3]) }
+        play_laid(q, mut w, sav_person(WHO_SON, zero, 0.0), a)
+        play_laid(q, mut w, sav_person(WHO_FATHER, zero, 0.0), b)
+        return w
+    }
+    if which == 4 {
+        let w = play_empty(q, PLAY_STALL, -1.2, 7.4)
+        let st = sav_stall_at()
+        let a: Vec<[f32; 4]> = []
+        let b: Vec<[f32; 4]> = []
+        for i in 0..75u32 {
+            let t = -1.2 + 0.1 * i.to_f32()
+            let f = st.transform_point3(sav_512_dad(t))
+            let s = st.transform_point3(sav_512_son(t))
+            a.push([t, f.x, f.z, sav_512_dad_way(t)])
+            b.push([t, s.x, s.z, sav_512_son_way(t)])
+        }
+        play_laid(q, mut w, sav_person(WHO_FATHER, zero, 0.0), a)
+        play_laid(q, mut w, sav_person(WHO_SON, zero, 0.0), b)
+        return w
+    }
+    if which == 5 {
+        // One woman comes by, and stops.
+        let w = play_empty(q, PLAY_BUYER, -1.6, 9.0)
+        let st = sav_stall_at()
+        let a = st.transform_point3(vec(-3.8, 0.0, 3.3))
+        let b = st.transform_point3(SAV_BUYS)
+        play_who(q, mut w, sav_person(WHO_CUSTOMER, zero, 0.0), a.x, a.z, -2.45, [Errand { to: b.add(vec(0.08, 0.0, 0.08)), fast: 1.45, wait: 60.0, face: -1.5708, near: 0.08 }])
+        return w
+    }
+    if which == 6 {
+        let w = play_empty(q, PLAY_QUEUE, -2.0, 8.0)
+        for i in 0..3u32 { let u = i.to_f32(); play_who(q, mut w, sav_person(WHO_CROWD + 90 + i, zero, 0.0), -1.6 + 0.8 * u, -11.8 - 2.2 * u, -0.12, [go(-1.5 + 0.7 * u, 1.0 + u, 1.2)]) }
+        // One child runs, the other after it.
+        play_who(q, mut w, sav_child(sav_person(WHO_CROWD + 113, zero, 0.0)), -1.4, -5.0, 0.0, [go(-0.7, -0.6, 2.3), go(1.0, 1.6, 2.3), go(2.4, -0.8, 2.2), go(1.0, -3.4, 2.3), go(-1.2, -1.0, 2.3), go(-0.6, 3.0, 2.3)])
+        play_who(q, mut w, sav_child(sav_person(WHO_CROWD + 114, zero, 0.0)), -1.2, -6.3, 0.0, [])
+        w.live.folks[4].beside = 4
+        w.live.folks[4].off = [0.25, -1.15]
+        for i in 0..2u32 { let u = i.to_f32(); play_who(q, mut w, sav_person(WHO_CROWD + 95 + i, zero, 0.0), -2.4 + 0.7 * u, 1.0, 0.12, [go(-1.6 + 0.8 * u, 14.0, 1.05 + 0.05 * u)]) }
+        for i in 1..13u32 { let u = i.to_f32(); w.live.round.push([-3.72 + 0.10 * u + 0.012 * u * u, 0.10 - 0.70 * u, 0.42]) }
+        return w
+    }
+    if which == 7 {
+        let w = play_empty(q, PLAY_CART, -1.5, 9.5)
+        let fast: [f32; 4] = [1.18, 0.95, 0.86, 1.05]
+        for i in 0..4u32 { for j in 0..2u32 {
+            let k = i * 2 + j
+            let v = fast[i.to_u64()]
+            let x = 4.0 * k.to_f32()
+            play_laid(q, mut w, sav_person(j, zero, 0.0), [[-1.5, x, -1.5 * v, 0.0], [9.0, x, 9.0 * v, 0.0]])
+        } }
+        return w
+    }
+    let w = play_empty(q, PLAY_LAB, 0.0, 9.0)
+    // To try it: eight people with errands across each other, a pair side by side, one who runs, a post in the middle.
+    w.live.round.push([0.0, 0.0, 0.35])
+    w.live.folks.push(goer(-5.0, 0.2, 1.57, 1.0, [go_stay(5.0, -0.2, 1.35, 1.0, 1.57)]))
+    w.live.folks.push(goer(5.0, 0.3, -1.57, 2.0, [go_stay(-5.0, 0.2, 1.25, 1.0, -1.57)]))
+    w.live.folks.push(goer(0.3, -5.0, 0.0, 3.0, [go_stay(0.2, 4.5, 1.15, 1.0, 0.0)]))
+    let pair = goer(0.92, -5.05, 0.0, 4.0, [])
+    pair.beside = 3
+    pair.off = [0.62, -0.05]
+    pair.size = 0.76
+    w.live.folks.push(pair)
+    w.live.folks.push(goer(-3.5, 4.2, 2.4, 5.0, [go_stay(-1.6, 1.6, 1.1, 1.6, 0.8), go_stay(-4.0, -3.0, 1.2, 1.0, 0.0)]))
+    w.live.folks.push(goer(6.0, -4.2, -0.9, 6.0, [go(1.0, 2.6, 2.9), go_stay(-4.0, 5.0, 2.9, 1.0, 1.57)]))
+    w.live.folks.push(goer(2.6, 2.4, 3.1, 7.0, [go_stay(2.7, 2.3, 1.0, 2.5, -2.4), go_stay(2.5, -3.0, 1.2, 1.0, 1.57)]))
+    w.live.folks.push(goer(3.4, 1.8, -1.0, 8.0, []))
+    w
+}
+@export("wood_play")
+pub fn play_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], mut out: [f32]) {
+    let p = play_of(which, Files { man, woman, moves, suit, leaps, folk, takes, falls: takes })
+    let many = (p.long * LIVE_RATE).to_u64()
+    let n = p.live.folks.len()
+    out[0] = n.to_f32()
+    out[1] = many.to_f32()
+    out[2] = LIVE_RATE
+    out[3] = p.shot.to_f32()
+    out[4] = p.from
+    for f in 0..many {
+        live_step(leaps, mut p.live, 1.0 / LIVE_RATE)
+        for i in 0..n { goer_write(leaps, p.live.ways, p.live.folks[i], mut out, 5 + i * many * BOUT_ROW + f * BOUT_ROW) }
+    }
+}
+@export("wood_plays")
+pub fn plays_many() -> u32 { PLAYS }
+
+/// Somebody who goes as in a played scene; hands, looks and words can still be told to them.
+fn sav_went(q: Files, mut p: SavPerson, shot: u32, who: u32, t: f32) -> Went {
+    p.went = Acted { on: true, shot, who, t }
+    let w = went_at(q.leaps, p.went)
+    let old = p.at
+    let seen = p.look.distance(p.spot(0.0, p.tall * 0.90, 6.0)) < 0.01
+    p.at = sav_turn(w.at, w.yaw)
+    if seen { p.look = p.spot(0.0, p.tall * 0.90, 6.0) }
+    let back = old.try_inverse() ?? old
+    for s in 0..2u64 { p.hands[s] = p.at.transform_point3(back.transform_point3(p.hands[s])); p.rest[s] = p.at.transform_point3(back.transform_point3(p.rest[s])) }
+    p.doing = "walking"
+    w
+}
+/// Behind the cart, whose way is known: only the steps are taken from the played scene, and how far they are ahead or behind for a moment.
+fn sav_paces(q: Files, mut p: SavPerson, who: u32, t: f32) {
+    let fast: [f32; 4] = [1.18, 0.95, 0.86, 1.05]
+    p.went = Acted { on: true, shot: PLAY_CART, who, t }
+    let w = went_at(q.leaps, p.went)
+    let d = p.at.transform_vector3(vec(w.at.x - 4.0 * who.to_f32(), 0.0, w.at.z - fast[(who / 2).to_u64()] * t))
+    p.at.w_axis.x += d.x
+    p.at.w_axis.z += d.z
+    p.rest = p.hands
+    p.doing = "walking"
+}
+/// Whether somebody comes too near one of these places (x, how near, z) between two moments.
+fn went_near(lp: [f32], a: Acted, clear: Vec<math.Vec3>, span: [f32; 2]) -> bool {
+    if clear.len() == 0 { return false }
+    for i in 0..25u32 {
+        let b = a.clone()
+        b.t = mix(span[0], span[1], i.to_f32() / 24.0)
+        let w = went_at(lp, b)
+        for c in clear { if w.at.distance(vec(c.x, 0.0, c.z)) < c.y { return true } }
+    }
+    false
+}
+fn plays_scene(q: Files, shot: u32, mut m: SavTake, t: f32) -> Vec<SavPerson> {
+    m.time = 340.0 + t
+    sav_late(mut m, 292.0, 24.0)
+    m.land = [0.7, 0.0, 0.0, 0.0]
+    m.flat = [0.0, 0.0, 24.0, 0.0]
+    m.clear = [0.0, 0.0, 0.0, 9.0]
+    m.grass = [0.6, 0.5, 0.0, 0.0]
+    m.litter = 0.5
+    sav_plain(mut m, 23, 120, 300, 60.0, 500.0)
+    m.eye = vec(1.5, 4.6, -10.5)
+    m.aim = vec(0.0, 0.55, 0.0)
+    m.fov = 40.0
+    m.focus = 10.5
+    m.lens = 0.002
+    m.near = vec(0.0, 0.9, 0.0)
+    m.near_r = 6.5
+    let cast: Vec<SavPerson> = []
+    let who: [u32; 8] = [0, 2, 3, 1, WHO_CROWD + 5, WHO_CROWD + 11, WHO_CROWD + 7, WHO_CROWD + 21]
+    for i in 0..8u32 {
+        let p = sav_person(who[i.to_u64()], vec(0.0, 0.0, 0.0), 0.0)
+        let _ = sav_went(q, mut p, PLAY_LAB, i, t)
+        cast.push(p)
+    }
+    // 599: beside one after another of them.
+    if shot == 599 {
+        let i = (t / 3.0).to_u64()
+        let n: u64 = match i { 0 => 5, 1 => 0, _ => 2 }
+        let p = cast[n].clone()
+        let g = went_at(q.leaps, Acted { on: true, shot: PLAY_LAB, who: n.to_u32(), t: i.to_f32() * 3.0 + 1.5 })
+        let side = sav_turn(p.at.w_axis.truncate(), g.yaw)
+        m.eye = side.transform_point3(vec(-3.1, 1.05, 1.9))
+        m.aim = side.transform_point3(vec(0.0, 0.88, 0.0))
+        m.fov = 33.0
+        m.focus = 3.6
+        m.near = m.aim
+        m.near_r = 1.6
+    }
+    cast
+}

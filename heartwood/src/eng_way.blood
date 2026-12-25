@@ -1,0 +1,490 @@
+namespace wood
+
+// Getting about without being keyed. Everybody here has only an errand (go there, this fast, wait, face that way, or keep beside somebody); how they do it is worked out thirty
+// times a second: which way leads there, who is in the way, and which piece of recorded walking, running, turning or stopping (`trailers/bout/ways.py`) comes nearest to what the
+// body is doing now and wants to do next. Pieces go over into each other without a seam and a foot that stands is held to the ground.
+//
+// The same steps serve for playing (`live_step` once a frame) and for film: `wood_play` lets a scene run and writes down where everybody was, `cast/play.js` keeps that in
+// web/leaps.bin, and shots read it by time with `went_at`, as sharp and as slowly as they like, always the same.
+
+pub const WAYS: u32 = 9100
+const WAYS_MANY: u32 = 64
+pub const LIVE_RATE: f32 = 30.0
+const WAY_TELLS: u64 = 28
+/// Seconds between looking for a better piece.
+const WAY_LOOKS: f32 = 0.133
+
+/// Everything there is to choose from: for every moment of every piece where the body was, and what tells it from other moments.
+pub struct Ways { part: Vec<Part>, piece: Vec<u32>, more: Vec<f32>, first: Vec<u64>, tell: Vec<f32> }
+
+/// A difference and how fast it was changing when it was made. It dies away without a jerk.
+pub struct Rest { x: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), v: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+fn Rest.now(r: Rest, t: f32) -> math.Vec3 { r.x.add(r.v.add(r.x.scale(REST_DIES)).scale(t)).scale(std.f32.exp(0.0 - REST_DIES * t)) }
+fn Rest.fast(r: Rest, t: f32) -> math.Vec3 { r.v.sub(r.v.add(r.x.scale(REST_DIES)).scale(REST_DIES * t)).scale(std.f32.exp(0.0 - REST_DIES * t)) }
+const REST_DIES: f32 = 12.0
+/// Where in `rest` hips and ankles are kept, after the turns.
+const REST_HIP: u64 = 21
+const REST_FOOT: u64 = 22
+
+/// One errand. `face` is which way they stand there (radians; 99 leaves it), `wait` how long, `not_before` when it may begin at the earliest.
+pub struct Errand { to: math.Vec3, fast: f32 = 1.25, wait: f32 = 0.0, face: f32 = 99.0, not_before: f32 = 0.0, near: f32 = 0.24 }
+/// Somebody on the way. `beside` above 0 keeps them at `off` (left, ahead) of number `beside - 1`.
+pub struct Goer {
+    at: math.Vec3
+    yaw: f32
+    size: f32 = 1.0
+    plan: Vec<Errand>
+    beside: u64 = 0
+    /// Or a way that has been laid down for them: when, where (x, z) and how they face there. They keep to it as closely as a body can.
+    trail: Vec<[f32; 4]> = []
+    off: [f32; 2] = [0.8, 0.0]
+    seed: f32 = 0.0
+    /// How wide a berth they need.
+    wide: f32 = 0.30
+    now: u64 = 0
+    since: f32 = 0.0
+    going: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    piece: u32 = 0
+    row: f32 = 0.0
+    look: f32 = 0.0
+    age: f32 = 9.0
+    /// What was left over when a piece went over into the next: turns, hips, ankles. It dies away.
+    rest: Vec<Rest> = []
+    /// How fast they really went, and what of that a new piece does not have yet.
+    speed: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    drift: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// What has to be added, metres a second, for the piece to end where they are going.
+    steer: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// How far each foot is held back from where the piece has it, on the ground and in its turn.
+    held: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
+    twist: [f32; 2] = [0.0, 0.0]
+    /// What of a foot is on the ground (1 heel, 2 ball) and where.
+    touch: [u64; 2] = [0, 0]
+    stood: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
+    ready: bool = false
+}
+/// A place that is played: people, and round things that are in the way (x, z, how wide).
+pub struct Live { ways: Ways, folks: Vec<Goer>, round: Vec<[f32; 3]>, t: f32 }
+
+fn way_turn(y: f32) -> math.Mat3 { math.Mat3.from_rotation_y(y) }
+fn way_even(a: f32) -> f32 { let x = std.f32.fract(a / TAU + 0.5); (if x < 0.0 { x + 1.0 } else { x }) * TAU - TAU * 0.5 }
+
+/// A moment of a piece, in the body's own space: turns, hips, ankles, and the place and heading it had.
+struct WayRow { turn: Vec<math.Vec4>, hip: math.Vec3, foot: [math.Vec3; 2], x: f32, z: f32, yaw: f32, fast: f32, stand: [f32; 2] }
+fn way_root(lp: [f32], p: Part, row: f32) -> math.Vec3 {
+    let x = std.f32.clamp(row, 0.0, p.rows - 1.001)
+    let i = x.to_u64()
+    let a = p.at + i * BOUT_ROW + 87
+    get3(lp, a).lerp(get3(lp, a + BOUT_ROW), x - i.to_f32())
+}
+fn way_row(lp: [f32], p: Part, row: f32) -> WayRow {
+    let x = std.f32.clamp(row, 0.0, p.rows - 1.001)
+    let i = x.to_u64()
+    let f = x - i.to_f32()
+    let a = p.at + i * BOUT_ROW
+    let b = a + BOUT_ROW
+    let r = way_root(lp, p, row)
+    let home = way_turn(0.0 - r.z)
+    let spin = rot_about(vec(0.0, 0.0 - r.z, 0.0))
+    let base = vec(r.x, 0.0, r.y)
+    let w = WayRow { turn: [], hip: home.mul_vec3(get3(lp, a + 84).lerp(get3(lp, b + 84), f).sub(base)), foot: [base, base], x: r.x, z: r.y, yaw: r.z, fast: mix(lp[a + 90], lp[b + 90], f), stand: [mix(lp[a + 91], lp[b + 91], f), mix(lp[a + 92], lp[b + 92], f)] }
+    for s in 0..2u64 { w.foot[s] = home.mul_vec3(get3(lp, a + 93 + s * 3).lerp(get3(lp, b + 93 + s * 3), f).sub(base)) }
+    for q in 0..21u64 {
+        let j = a + q * 4
+        let k = b + q * 4
+        w.turn.push(rot_mul(spin, quat_mix(math.Vec4.new(lp[j], lp[j + 1], lp[j + 2], lp[j + 3]), math.Vec4.new(lp[k], lp[k + 1], lp[k + 2], lp[k + 3]), f)))
+    }
+    w
+}
+
+/// What tells a moment from another: where the feet are against the hips and how they move, how the body moves, and where it will be and head in the coming second.
+fn way_tell(lp: [f32], p: Part, i: f32, mut v: Vec<f32>) {
+    let n = way_row(lp, p, i)
+    let e = way_row(lp, p, std.f32.max(i - 1.0, 0.0))
+    let l = way_row(lp, p, i + 1.0)
+    let rate = p.rate / (if i < 1.0 { 1.0 } else { 2.0 })
+    let home = way_turn(0.0 - n.yaw)
+    for s in 0..2u64 {
+        let f = n.foot[s].sub(vec(n.hip.x, 0.0, n.hip.z))
+        for x in [f.x, f.y, f.z] { v.push(x * 1.0) }
+        // How a foot moves over the ground.
+        let a = way_turn(e.yaw).mul_vec3(e.foot[s]).add(vec(e.x, 0.0, e.z))
+        let b = way_turn(l.yaw).mul_vec3(l.foot[s]).add(vec(l.x, 0.0, l.z))
+        let m = home.mul_vec3(b.sub(a)).scale(rate)
+        for x in [m.x, m.y, m.z] { v.push(x * 0.13) }
+    }
+    let go = home.mul_vec3(vec(l.x - e.x, 0.0, l.z - e.z)).scale(rate)
+    // Whether a foot stands: one in the air cannot go on from one on the ground.
+    v.push(n.stand[0] * 0.24)
+    v.push(n.stand[1] * 0.24)
+    v.push(go.x * 0.35)
+    v.push(go.z * 0.35)
+    for k in 1..4u32 {
+        let ahead = k.to_f32() * 10.0
+        let r = way_root(lp, p, i + ahead)
+        let over = std.f32.max(i + ahead - (p.rows - 1.001), 0.0) / p.rate
+        let at = home.mul_vec3(vec(r.x - n.x, 0.0, r.y - n.z))
+        // Past its end a piece is taken to go on as it did.
+        if over > 0.0 {
+            let c = way_root(lp, p, p.rows - 1.001)
+            let d = way_root(lp, p, p.rows - 7.0)
+            at = at.add(home.mul_vec3(vec(c.x - d.x, 0.0, c.y - d.y)).scale(over * p.rate / 6.0))
+        }
+        v.push(at.x * 1.0)
+        v.push(at.z * 1.0)
+        v.push(std.f32.sin(r.z - n.yaw) * 0.55)
+        v.push(std.f32.cos(r.z - n.yaw) * 0.55)
+    }
+}
+pub fn ways_open(lp: [f32]) -> Ways {
+    let w = Ways { part: [], piece: [], more: [], first: [], tell: [] }
+    for i in 0..WAYS_MANY {
+        let p = bout_part(lp, WAYS, i)
+        if p.rows < 12.0 { continue }
+        w.first.push(w.piece.len())
+        // The last few moments lead nowhere.
+        for r in 0..(p.rows.to_u64() - 5) { w.piece.push(w.part.len().to_u32()); w.more.push(p.rows - r.to_f32()); way_tell(lp, p, r.to_f32(), mut w.tell) }
+        w.part.push(p)
+    }
+    w
+}
+
+/// Where a laid way has somebody at `t`: x, z and which way they face.
+fn trail_at(v: Vec<[f32; 4]>, t: f32) -> math.Vec3 {
+    let n = v.len()
+    if t <= v[0][0] { return vec(v[0][1], v[0][2], v[0][3]) }
+    for i in 1..n { if t < v[i][0] { let a = v[i - 1]; let b = v[i]; let f = (t - a[0]) / (b[0] - a[0]); return vec(mix(a[1], b[1], f), mix(a[2], b[2], f), mix(a[3], b[3], f)) } }
+    vec(v[n - 1][1], v[n - 1][2], v[n - 1][3])
+}
+/// Where somebody wants to go now: the speed and the way, before anyone is in it.
+fn goer_wants(all: Vec<Goer>, i: u64, at: math.Vec3, t: f32) -> math.Vec3 {
+    let g = all[i]
+    if g.trail.len() > 0 {
+        let a = trail_at(g.trail, t - 0.10)
+        let b = trail_at(g.trail, t + 0.10)
+        let to = trail_at(g.trail, t)
+        let go = vec(b.x - a.x, 0.0, b.y - a.y).scale(5.0)
+        let off = vec(to.x - at.x, 0.0, to.y - at.z)
+        if go.length() < 0.03 && off.length() < 0.12 { return vec(0.0, 0.0, 0.0) }
+        return go.add(off.scale(2.5))
+    }
+    if g.beside > 0 {
+        let o = all[g.beside - 1]
+        let to = o.at.add(way_turn(o.yaw).mul_vec3(vec(g.off[0], 0.0, g.off[1]))).sub(at)
+        let l = to.length()
+        let own = o.going
+        if own.length() < 0.15 && l < 0.30 { return vec(0.0, 0.0, 0.0) }
+        let more = to.scale(1.1)
+        if more.length() > 1.6 { more = more.scale(1.6 / more.length()) }
+        return own.add(more)
+    }
+    if g.now >= g.plan.len() { return vec(0.0, 0.0, 0.0) }
+    let e = g.plan[g.now]
+    let to = vec(e.to.x - at.x, 0.0, e.to.z - at.z)
+    let l = to.length()
+    // Whoever has come to a stand near enough does not fidget about the last few centimetres.
+    if l < 0.05 || (l < 0.11 && g.going.length() < 0.16) { return vec(0.0, 0.0, 0.0) }
+    // Somebody who only passes a place does not slow down for it.
+    let ends = e.wait > 0.0 || g.now + 1 >= g.plan.len()
+    let fast = if ends { std.f32.min(e.fast, 0.10 + l * 1.45) } else { e.fast }
+    to.scale(fast / l)
+}
+/// Room for others: whoever would come too near within two and a half seconds is passed on the side where they already are, a little slower.
+fn goer_gives_way(all: Vec<Goer>, round: Vec<[f32; 3]>, i: u64, want: math.Vec3) -> math.Vec3 {
+    let g = all[i]
+    let v = want
+    let push = vec(0.0, 0.0, 0.0)
+    for j in 0..all.len() {
+        if j == i { continue }
+        let o = all[j]
+        let kin = g.beside == j + 1 || o.beside == i + 1
+        let near = g.wide + o.wide + (if kin { -0.05 } else { 0.25 })
+        push = push.add(way_room(o.at.sub(g.at), o.going.sub(v), near, if kin { 0.4 } else { 1.0 }, o.going))
+    }
+    for r in round { push = push.add(way_room(vec(r[0], 0.0, r[1]).sub(g.at), v.neg(), g.wide + r[2] + 0.05, 1.0, vec(0.0, 0.0, 0.0))) }
+    if push.length() > 1.1 { push = push.scale(1.1 / push.length()) }
+    let out = v.add(push)
+    let most = std.f32.max(v.length(), 0.35)
+    if out.length() > most { out = out.scale(most / out.length()) }
+    if v.length() < 0.08 { return v }
+    out
+}
+fn way_room(to: math.Vec3, go: math.Vec3, near: f32, much: f32, other: math.Vec3) -> math.Vec3 {
+    let gone = to.length()
+    if gone > 7.0 { return vec(0.0, 0.0, 0.0) }
+    let speed = go.dot(go)
+    let when = if speed > 0.01 { std.f32.clamp(0.0 - to.dot(go) / speed, 0.0, 2.5) } else { 0.0 }
+    let then = to.add(go.scale(when))
+    let miss = then.length()
+    if miss >= near { return vec(0.0, 0.0, 0.0) }
+    // Nobody waits for the last moment, and nobody steps aside for what is far off.
+    let k = much * (1.0 - miss / near) * smooth(2.5, 0.7, when)
+    let side = if miss > 0.04 { then.scale(-1.0 / miss) } else { let l = std.f32.max(go.length(), 0.01); vec(go.z / l, 0.0, 0.0 - go.x / l) }
+    // Two who meet head on both keep to their right.
+    let l = std.f32.max(go.length(), 0.01)
+    let right = vec(go.z / l, 0.0, 0.0 - go.x / l)
+    if other.length() > 0.3 && miss < near * 0.5 && side.dot(right) < 0.0 && to.dot(other) < 0.0 { side = side.lerp(right, 0.5 * (1.0 - miss / (near * 0.5)) + 0.5) }
+    let press = if gone < near { to.scale(-0.9 * (near - gone) / (near * std.f32.max(gone, 0.05))) } else { vec(0.0, 0.0, 0.0) }
+    side.scale(1.25 * k).add(press)
+}
+
+/// The best moment to go on from: `want` is as `way_tell` writes them. Gives which, and how far off it is; `stay` is told as well.
+fn ways_best(w: Ways, want: Vec<f32>, seed: f32, now: u64) -> (u64, f32, f32) {
+    let best: f32 = 1000000.0
+    let which: u64 = 0
+    let stay: f32 = 1000000.0
+    for i in 0..w.piece.len() {
+        // Everybody likes some pieces better than others, or all would walk alike.
+        let c: f32 = 0.028 * rand(w.piece[i] * 31 + (seed * 13.0).to_u32())
+        let o = i * WAY_TELLS
+        for k in 0..WAY_TELLS { let d = w.tell[o + k] - want[k]; c += d * d; if c > best && i != now { break } }
+        if i == now { stay = c }
+        // Nobody begins with the end of something.
+        if c < best && w.more[i] > 14.0 { best = c; which = i }
+    }
+    (which, best, stay)
+}
+
+/// One step of somebody's body: what they want, the piece that does it, the ground under the feet.
+fn goer_step(lp: [f32], w: Ways, all: Vec<Goer>, round: Vec<[f32; 3]>, i: u64, t: f32, dt: f32) -> Goer {
+    let g = all[i].clone()
+    let k = g.size
+    // Short legs step quicker.
+    let quick = 1.0 / std.f32.sqrt(k)
+    if !g.ready { g.ready = true; g.look = -1.0; for q in 0..24u64 { g.rest.push(Rest {}) } }
+    let want = goer_wants(all, i, g.at, t)
+    let laid = g.trail.len() > 0
+    let give = if laid { vec(0.0, 0.0, 0.0) } else { goer_gives_way(all, round, i, want).sub(want) }
+    let idle_ = want.length() < 0.08
+    let face = if laid { trail_at(g.trail, t).z } else if g.beside > 0 { all[g.beside - 1].yaw } else if g.now < g.plan.len() && g.plan[g.now].face < 90.0 { g.plan[g.now].face } else if g.now > 0 && g.now >= g.plan.len() && g.plan[g.now - 1].face < 90.0 { g.plan[g.now - 1].face } else { g.yaw }
+    g.look -= dt
+    let p = w.part[g.piece]
+    let ends = g.row + 2.0 >= p.rows - 6.0
+    if g.look <= 0.0 || ends {
+        g.look = WAY_LOOKS
+        // Where they would like to be in the coming second, as a body can: speed and heading come round in time.
+        let tell: Vec<f32> = []
+        let at = g.at
+        let v = g.going
+        let yaw = g.yaw
+        let home = way_turn(0.0 - g.yaw)
+        let coming: Vec<f32> = []
+        for s in 1..11u32 {
+            let h: f32 = 0.1
+            let e = goer_wants(all, i, at, t + s.to_f32() * h)
+            if e.length() > 0.08 { e = e.add(give) }
+            v = v.add(e.sub(v).scale(1.0 - std.f32.exp(0.0 - h * 3.4)))
+            at = at.add(v.scale(h))
+            let to = if laid { trail_at(g.trail, t + s.to_f32() * h).z } else if v.length() > 0.22 { std.f32.atan2(v.x, v.z) } else { face }
+            yaw += std.f32.clamp(way_even(to - yaw), -0.42, 0.42) * 0.62
+            if s == 3 || s == 7 || s == 10 {
+                let d = home.mul_vec3(at.sub(g.at)).scale(1.0 / k)
+                coming.push(d.x)
+                coming.push(d.z)
+                coming.push(std.f32.sin(yaw - g.yaw) * 0.55)
+                coming.push(std.f32.cos(yaw - g.yaw) * 0.55)
+            }
+        }
+        let hope = at
+        let here = w.first[g.piece] + std.f32.min(g.row, p.rows - 7.0).to_u64()
+        // What the body does now is what the piece it is in does now.
+        for f in 0..16u64 { tell.push(w.tell[here * WAY_TELLS + f]) }
+        for f in 0..12u64 { tell.push(coming[f]) }
+        let b = ways_best(w, tell, g.seed, here)
+        let to = b.0
+        let piece = w.piece[to]
+        let row = (to - w.first[piece]).to_f32()
+        let same = !ends && piece == g.piece && (row - g.row).abs() < 9.0
+        if !same && (ends || g.age > 90.0 || (b.1 < b.2 * 0.80 - 0.006 && g.age > 0.20)) {
+            let was_ = way_row(lp, p, std.f32.max(g.row - 0.5, 0.0))
+            let is_ = way_row(lp, p, g.row)
+            let old = way_row(lp, w.part[piece], std.f32.max(row - 0.5, 0.0))
+            let new = way_row(lp, w.part[piece], row)
+            let per = LIVE_RATE * 2.0 * quick
+            let first_ = g.age > 90.0
+            for q in 0..24u64 {
+                let e = Rest {}
+                if first_ { g.rest[q] = e; continue }
+                let r = g.rest[q].clone()
+                let x = r.now(g.age)
+                let v = r.fast(g.age)
+                if q < 21 {
+                    let turn = rot_about(x)
+                    e.x = rot_axis(rot_mul(rot_mul(turn, is_.turn[q]), rot_back(new.turn[q])))
+                    e.v = v.add(rot_axis(rot_mul(is_.turn[q], rot_back(was_.turn[q]))).sub(rot_axis(rot_mul(new.turn[q], rot_back(old.turn[q])))).scale(per))
+                } else if q == REST_HIP {
+                    e.x = x.add(is_.hip).sub(new.hip)
+                    e.v = v.add(is_.hip.sub(was_.hip).sub(new.hip.sub(old.hip)).scale(per))
+                } else {
+                    let f = q - REST_FOOT
+                    e.x = x.add(is_.foot[f]).sub(new.foot[f])
+                    e.v = v.add(is_.foot[f].sub(was_.foot[f]).sub(new.foot[f].sub(old.foot[f])).scale(per))
+                }
+                if e.v.length() > 9.0 { e.v = e.v.scale(9.0 / e.v.length()) }
+                g.rest[q] = e
+            }
+            let n0 = way_root(lp, w.part[piece], row)
+            let n1 = way_root(lp, w.part[piece], row + 1.0)
+            g.drift = g.speed.sub(way_turn(g.yaw - n0.z).mul_vec3(vec(n1.x - n0.x, 0.0, n1.y - n0.y)).scale(LIVE_RATE * k * quick))
+            if first_ { g.drift = vec(0.0, 0.0, 0.0) }
+            g.piece = piece
+            g.row = row
+            g.age = 0.0
+        }
+        // Where the piece as it is would take them in that second.
+        let r0 = way_root(lp, w.part[g.piece], g.row)
+        let r1 = way_root(lp, w.part[g.piece], g.row + LIVE_RATE * quick)
+        g.steer = hope.sub(g.at.add(way_turn(g.yaw - r0.z).mul_vec3(vec(r1.x - r0.x, 0.0, r1.y - r0.y)).scale(k)))
+        if g.steer.length() > 0.45 { g.steer = g.steer.scale(0.45 / g.steer.length()) }
+    }
+    let u = w.part[g.piece]
+    let a = way_root(lp, u, g.row)
+    let next = std.f32.min(g.row + dt * u.rate * quick, u.rows - 1.01)
+    let b = way_root(lp, u, next)
+    let step = way_turn(0.0 - a.z).mul_vec3(vec(b.x - a.x, 0.0, b.y - a.y)).scale(k)
+    let turned = b.z - a.z
+    g.row = next
+    g.age += dt
+    // The piece is never quite what was wanted: the last of it is steered, as little as goes unseen.
+    let fix: f32 = 0.0
+    let moves = step.length() / dt
+    let aim = want.add(give)
+    if moves > 0.30 && aim.length() > 0.2 {
+        fix = std.f32.clamp(way_even((if laid { face } else { std.f32.atan2(aim.x, aim.z) }) - g.yaw) * 1.6, -0.75, 0.75) * dt
+        step = step.scale(std.f32.clamp(aim.length() / moves, 0.95, 1.05))
+    } else if idle_ && face < 90.0 { fix = std.f32.clamp(way_even(face - g.yaw) * 0.8, -0.25, 0.25) * dt * smooth(0.02, 0.25, turned.abs() / dt + 0.10) }
+    let was = g.at
+    g.at = g.at.add(way_turn(g.yaw).mul_vec3(step)).add(g.drift.scale(dt))
+    g.drift = g.drift.scale(std.f32.exp(0.0 - dt * 8.0))
+    // The steps are measured so that they end on the spot.
+    let comes: f32 = if laid { 1.0 } else if g.beside > 0 || g.now >= g.plan.len() || (g.plan[g.now].wait <= 0.0 && g.now + 1 < g.plan.len()) { 0.0 } else { smooth(1.5, 0.8, vec(g.plan[g.now].to.x - g.at.x, 0.0, g.plan[g.now].to.z - g.at.z).length()) }
+    g.at = g.at.add(g.steer.scale(dt * comes * smooth(0.05, 0.35, moves)))
+    if laid { let to = trail_at(g.trail, t + dt); g.at = g.at.lerp(vec(to.x, 0.0, to.y), 0.07) }
+    g.yaw += turned + fix
+    g.speed = g.at.sub(was).scale(1.0 / dt)
+    g.going = g.going.lerp(g.at.sub(was).scale(1.0 / dt), 0.25)
+    // Feet that stand are where they stood.
+    let r = way_row(lp, u, g.row)
+    for s in 0..2u64 {
+        let c: u64 = if s == 0 { 11 } else { 19 }
+        let foot = rot_mul(rot_about(vec(0.0, g.twist[s], 0.0)), rot_mul(rot_about(g.rest[c].now(g.age)), r.turn[c]))
+        let ankle = r.foot[s].add(g.rest[REST_FOOT + s].now(g.age))
+        let heel = ankle.add(rot_vec(foot, vec(0.0, -0.0974, -0.055)))
+        let ball = ankle.add(rot_vec(foot, vec(0.0, -0.0974, 0.14)))
+        // What touches: the lower of the two. Where it came down it stays, until the foot lifts or rolls on to the other.
+        let first: u64 = if heel.y < ball.y { 1 } else { 2 }
+        let point = if first == 1 { heel } else { ball }
+        let free = g.at.add(way_turn(g.yaw).mul_vec3(point.scale(k)))
+        if r.stand[s] > 0.45 && point.y < 0.05 {
+            if g.touch[s] != first { g.touch[s] = first; g.stood[s] = free.add(g.held[s]) }
+            g.twist[s] -= fix
+            let off = g.stood[s].sub(free)
+            off.y = 0.0
+            let far = off.length()
+            let most = 0.16 * k
+            if far > most { off = off.scale(most / far); g.stood[s] = free.add(off) }
+            g.held[s] = off
+        } else {
+            g.touch[s] = 0
+            g.held[s] = g.held[s].scale(std.f32.exp(0.0 - dt * 9.0))
+            g.twist[s] = g.twist[s] * std.f32.exp(0.0 - dt * 9.0)
+        }
+    }
+    // On to the next errand.
+    if g.beside == 0 && g.now < g.plan.len() {
+        let e = g.plan[g.now]
+        let far = vec(e.to.x - g.at.x, 0.0, e.to.z - g.at.z).length()
+        let ends_ = e.wait > 0.0 || g.now + 1 >= g.plan.len()
+        if far < (if ends_ { e.near } else { 0.45 }) { g.since += dt; if g.since >= e.wait && g.now + 1 < g.plan.len() && t >= g.plan[g.now + 1].not_before { g.now += 1; g.since = 0.0 } }
+    }
+    g
+}
+/// One step of the whole place.
+pub fn live_step(lp: [f32], mut w: Live, dt: f32) {
+    let before = w.folks.clone()
+    for i in 0..before.len() { w.folks[i] = goer_step(lp, w.ways, before, w.round, i, w.t, dt) }
+    w.t += dt
+}
+/// Writes down how somebody is: a row as in web/leaps.bin, in their own space, with their own place where others have wrists.
+pub fn goer_write(lp: [f32], w: Ways, g: Goer, mut out: [f32], o: u64) {
+    let r = way_row(lp, w.part[g.piece], g.row)
+    for q in 0..21u64 {
+        let v = rot_mul(rot_about(g.rest[q].now(g.age)), r.turn[q])
+        if q == 11 || q == 19 || q == 12 || q == 20 { let i: u64 = if q < 13 { 0 } else { 1 }; v = rot_mul(rot_about(vec(0.0, g.twist[i], 0.0)), v) }
+        // The same turn can be told in two ways; the one nearer to the row before is kept.
+        if o >= BOUT_ROW + 4 { let e = o - BOUT_ROW + q * 4; if out[e] * v.x + out[e + 1] * v.y + out[e + 2] * v.z + out[e + 3] * v.w < 0.0 { v = v.neg() } }
+        out[o + q * 4] = v.x
+        out[o + q * 4 + 1] = v.y
+        out[o + q * 4 + 2] = v.z
+        out[o + q * 4 + 3] = v.w
+    }
+    let hip = r.hip.add(g.rest[REST_HIP].now(g.age))
+    let home = way_turn(0.0 - g.yaw)
+    watch_put(mut out, o + 84, hip)
+    watch_put(mut out, o + 87, vec(g.at.x, g.at.z, g.yaw))
+    watch_put(mut out, o + 90, vec(g.going.length(), r.stand[0], r.stand[1]))
+    for s in 0..2u64 { watch_put(mut out, o + 93 + s * 3, r.foot[s].add(g.rest[REST_FOOT + s].now(g.age)).add(home.mul_vec3(g.held[s]).scale(1.0 / g.size))) }
+    out[o + 99] = g.size
+    out[o + 100] = g.piece.to_f32()
+}
+
+// ---- Reading it back ----
+
+/// Somebody who goes as a played scene had them go: `shot` and `who` as in web/leaps.bin, `t` in seconds from its beginning.
+pub struct Went { at: math.Vec3, yaw: f32, fast: f32, size: f32 }
+pub fn went_at(lp: [f32], a: Acted) -> Went {
+    let p = bout_part(lp, a.shot, a.who)
+    let r = way_root(lp, p, (a.t - p.from) * p.rate)
+    let i = p.at + std.f32.clamp((a.t - p.from) * p.rate, 0.0, p.rows - 2.0).to_u64() * BOUT_ROW
+    Went { at: vec(r.x, 0.0, r.y), yaw: r.z, fast: lp[i + 90], size: lp[i + 99] }
+}
+/// The same moment as a stance, so that arms can carry, hold and point, and the face can look, on top of it.
+fn stance_went(d: [f32], lp: [f32], m: Frame, a: Acted, t: f32, seed: f32) -> Stance {
+    let z = stance_stand(m, t, seed)
+    let p = bout_part(lp, a.shot, a.who)
+    let x = std.f32.clamp((a.t - p.from) * p.rate, 0.0, p.rows - 1.001)
+    let i = x.to_u64()
+    let f = x - i.to_f32()
+    let o = p.at + i * BOUT_ROW
+    let e = o + BOUT_ROW
+    let s = m.leg / BOUT_LEG
+    let turn: Vec<math.Mat3> = []
+    for q in 0..21u64 { let j = o + q * 4; let k = e + q * 4; turn.push(quat_mat(quat_mix(math.Vec4.new(lp[j], lp[j + 1], lp[j + 2], lp[j + 3]), math.Vec4.new(lp[k], lp[k + 1], lp[k + 2], lp[k + 3]), f))) }
+    let hip = get3(lp, o + 84).lerp(get3(lp, e + 84), f)
+    z.hip = vec(hip.x * s, hip.y * s + m.ankle - 0.0974 * s + 0.03 * s, hip.z * s)
+    z.pel = turn[0]
+    z.low = turn_mix(turn[0], turn[1], 0.8)
+    z.chest = turn_mix(no_turn(), turn[2], 0.85)
+    z.head = turn_mix(no_turn(), turn[4], 0.22)
+    for side in 0..2u64 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let j = 7 + side * 9
+        let g = 5 + side * 8
+        let foot = turn[g + 6]
+        let ankle = get3(lp, o + 93 + side * 3).lerp(get3(lp, e + 93 + side * 3), f)
+        // The recording's sole stands as high as this one's.
+        let heel = vec(0.0, -1.0, 0.0)
+        let up = ankle.y + std.f32.min(foot.mul_vec3(vec(0.0, -0.0974, -0.055)).y, foot.mul_vec3(vec(0.0, -0.0974, 0.14)).y)
+        let own = std.f32.min(foot.mul_vec3(heel.scale(m.ankle).add(vec(0.0, 0.0, -0.055 * s))).y, foot.mul_vec3(heel.scale(m.ankle).add(vec(0.0, 0.0, 0.14 * s))).y)
+        z.ankle[side] = vec(ankle.x * s, up * s - own, ankle.z * s)
+        z.foot[side] = foot
+        z.toe[side] = turn[g + 7]
+        z.knee[side] = turn[g + 4].mul_vec3(vec(0.0, 0.0, 1.0))
+        let out = vec(sg * 0.99, -0.14, 0.0).normalize_or_zero()
+        let hinge = vec(0.0, 0.0 - sg, 0.0)
+        let d0 = run_joint(d, j + 2).sub(run_joint(d, j + 1))
+        let f0 = run_joint(d, j + 3).sub(run_joint(d, j + 2))
+        let h0 = d0.cross(f0)
+        let wide = math.Mat3.from_axis_angle(z.chest.z_axis, sg * std.f32.max(m.out - 0.075, 0.0) * 1.1)
+        let upper = wide.mul(turn[g + 1].mul(run_turn(out, hinge, d0, h0))).mul_vec3(d0)
+        let fore = wide.mul(turn[g + 2].mul(run_turn(out, hinge, f0, h0))).mul_vec3(f0)
+        z.wrist[side] = upper.add(fore).scale(1.0 / m.arm)
+        z.elbow[side] = upper.sub(upper.add(fore).scale(0.5)).normalize_or_zero().add(vec(sg * 0.10, 0.0, -0.12))
+        let line_ = fore.normalize_or_zero()
+        let lead = line_.cross(z.chest.x_axis).add(z.chest.x_axis.scale(0.0 - sg * 0.35))
+        z.hand[side] = hand_way(side, line_.add(vec(0.0 - sg * 0.05, -0.1, 0.0)), lead)
+        z.grip[side] = grip_mix(grip_easy(), grip_hold(), smooth(1.8, 2.8, lp[o + 90]))
+        z.shrug[side] = 0.0
+    }
+    z
+}

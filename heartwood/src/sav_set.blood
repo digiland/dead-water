@@ -69,6 +69,7 @@ fn sav_late(mut m: SavTake, az: f32, el: f32) {
 fn sav_storm(mut m: SavTake, az: f32) {
     m.sun = sav_toward(az, 24.0)
     m.sun_col = vec(0.85, 0.82, 0.78)
+    m.faces = 0.55
     m.zen = vec(0.105, 0.125, 0.155)
     m.mid = vec(0.20, 0.225, 0.26)
     m.hor = vec(0.40, 0.40, 0.385)

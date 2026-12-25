@@ -82,6 +82,8 @@ struct SavPerson {
     fall: Fallen = Fallen {}
     /// Plays a recorded part.
     part: Acted = Acted {}
+    /// Goes as somebody in a played scene; see eng_way.blood.
+    went: Acted = Acted {}
     /// Whose face, whose body, which colours, what is on the head; as in folk.blood.
     face: u64 = FATHER
     body: u64 = 0
@@ -160,14 +162,18 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     let k = p.tall / (eyes + 0.115)
     let at = p.at.mul(math.Mat4.from_scale(math.Vec3.splat(k)))
     let home = at.try_inverse() ?? at
-    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone() }
+    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone(), went: p.went.clone() }
     f.does = p.does
     f.arms = p.arms
     f.arms_in = p.arms_in
     f.reach = p.reach / k
     f.pose = p.pose.clone()
     let lean = p.lean
-    if p.does == WALK || p.does == RUN {
+    if p.went.on {
+        f.does = STAND
+        f.next_amount = clamp01((0.53 - p.hip) * p.tall / (0.55 * k))
+        if f.next_amount > 0.03 { f.next = CROUCH; lean -= 0.42 * f.next_amount }
+    } else if p.does == WALK || p.does == RUN {
         f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == RUN { 1.0 } else { 0.0 }) * k)
         f.next = STAND
         f.blend = p.still

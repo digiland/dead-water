@@ -11,7 +11,7 @@ pub fn sav_shapes() { provide { Gl } { sav_make_fruit(); sav_make_market(); sav_
 @export("wood_probe")
 pub fn sav_probe(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], mut out: [f32]) {
     let q = Files { man, woman, moves, suit, leaps, folk, takes: folk, falls: folk }
-    let s = sav_scene(shot, t)
+    let s = sav_scene(q, shot, t)
     let k: u64 = 1
     out[0] = s.cast.len().to_f32()
     for p in s.cast {

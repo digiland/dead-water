@@ -15,7 +15,7 @@ people come from motion capture (below).
   in `data/LICENSE.ICT-FaceKit.txt`). It is an average head, a hundred ways a head can differ from it, and 53 facial movements. `cast/` blends
   those into two invented people. They are nobody in particular.
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
-- **Strides and moves**: thirty-one recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells and the football match from them.
+- **Strides and moves**: 73 recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells, the football match and everybody's walking from them.
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - **Title**: set in Anton (SIL Open Font Licence).
 
@@ -114,12 +114,15 @@ Parts that any film here can use, in `src/eng_*.blood`:
 - **Hands that hold**: a fist turns round the bar it holds, and the elbow finds its place, before a wrist bends past what it bears; a hand on its way swings round the shoulder instead of going through it. This holds for everybody, without being asked for; `worked: true` leaves hands alone that something else has worked out.
 - **Prints** on cloth come in eight palettes with a trim of their own, by the wearer's number.
 - **Motorbikes** (`eng_bike.blood`): a cruiser and a scooter with working forks, springs, bars, lamps and lids. `Bike` says how one stands, and `bike_put` places it; with its lamp looking about, it is somebody. Umbrellas, lacquer with rain in beads, chrome and leather come with them. `bikes.blood` is a funeral among them (596 and 597).
+- **People who find their own way** (`eng_way.blood`): somebody is told where to be, how fast and which way to look then, and the rest is worked out: the engine picks, seven times a second, the piece of recorded walking, running, turning or stepping back that leads there best, keeps each foot where it came down, and lets people make way for each other, walk side by side or follow somebody. Arms, holds, faces and clothes lie on top.
+- **Played, then filmed** (`plays.blood`): a scene of such people is played once with `node cast/play.js` (all of them in about a second) and kept in `web/leaps.bin`, so that every machine, every exposure and every size of picture shows the same steps. `cast/play.js` also says how much feet slide, how hard hips are jerked and how near people come to each other. Shots 598 and 599 show such people; the market, the queue, the carts and the buyer of MANGO SEASON walk this way.
+- **Faces in every light**: whoever a shot is about gets as much soft light from the camera's side as the exposure lacks (`sav_faces`), and never more.
 - **Checks**: `node check/watch.js savannah` (or `city`, or `desert`) goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
 
 To see what it can do, one short clip each, on a Linux machine with a graphics card or on a Mac (there it draws through Metal). Nothing needs to be built first; the program comes along as `web/ready.wasm`. Needed are Node, `npm install -g playwright`, `npx playwright install chromium` and ffmpeg.
 
 ```sh
-GPU=1 ./make.sh clips 2                                          # out/typing.mp4, mug, crash, spill, trip, football, chat, day, evening, bikes
+GPU=1 ./make.sh clips 2                                          # out/typing.mp4, mug, crash, spill, trip, football, chat, day, evening, bikes, walkers
 ONLY="bikes chat" WIDTH=960 HEIGHT=402 EXPOSURES=8 GPU=1 ./make.sh clips 2   # two of them, small and quick
 ```
 

@@ -3,7 +3,7 @@
 const fs = require('fs'), d = __dirname + '/../web/', film = process.argv[2], shots = process.argv.slice(3).map(Number), ONE = 32, FPS = 24;
 const FILMS = { savannah: { from: 500, to: 520, who: ['father', 'son', 'seller', 'customer', 'driver'],
   // Out of sight: behind the bus they go from sitting on its step to walking.
-  unseen: { 510: [2.2, 2.45] } },
+  unseen: { 510: [2.2, 2.72] } },
   city: { from: 300, to: 320, who: ['driver', 'chief', 'police', 'doctor', 'nurse'] }, desert: { from: 400, to: 420, who: [],
   // A cut inside the shot.
   unseen: { 418: [3.84, 3.96] } } }, LIMIT = { jump: 110, deep: 3, short: 15, bent: 1.25 };
