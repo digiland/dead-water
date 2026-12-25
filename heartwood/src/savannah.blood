@@ -1936,6 +1936,7 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
     if own[1] != size { own[1] = size; sav_sizes(x.w, x.h) }
     if x.shot == 592 || x.shot == 593 { let m = sav_blank(); let cast = match_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 594 || x.shot == 595 { let m = sav_blank(); let cast = chat_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
+    if x.shot == 596 || x.shot == 597 { let m = sav_blank(); rite_scene(x.shot, mut m, x.t); sav_show(m, [], x, q, bin, topo, mut mem); return }
     if x.shot == 591 { let m = sav_blank(); let cast = sav_591(q, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 590 { let m = sav_blank(); sav_590(q, mut m, x.t); sav_show(m, [], x, q, bin, topo, mut mem); return }
     let s = sav_scene(x.shot, x.t)
@@ -1945,7 +1946,7 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
 /// How its frames are developed: exposure, fade, title.
 pub fn savannah_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 | 591 => 0.72, 508 => 0.62, 515 => 1.0, 516 | 517 | 518 => 0.85, 520 => 0.55, _ => 0.80 }
+    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 | 591 => 0.72, 508 => 0.62, 515 => 1.0, 596 | 597 => 1.32, 516 | 517 | 518 => 0.85, 520 => 0.55, _ => 0.80 }
     if shot == 500 { m.fade = smooth(0.0, 0.9, t) }
     if shot % 100 == 20 { m.card = smooth(0.3, 0.9, t); m.plate = 1.0 }
     m

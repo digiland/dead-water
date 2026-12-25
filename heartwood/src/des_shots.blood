@@ -654,16 +654,20 @@ pub fn des_cast(shot: u32, t: f32) -> Vec<DesPerson> {
                 let hip = des_jumper(i, t)
                 if a < 0.0 {
                     p.does = if a > -1.6 { DES_RUNS } else { DES_STANDS }
+                    if a > -1.6 { p.rise = 1.0 - smooth(-1.6, -1.1, a) }
                     p.phase = a * 1.35
                     p.inside = false
-                    let z = c.at.try_inverse()
-                    let _ = z
+                    // Strides as long as the way over the floor asks for.
+                    p.gone = des_leap_gone(i, t)
                     p.at = math.Mat4.from_translation(hip.sub(vec(0.0, 0.90, 0.0))).mul(math.Mat4.from_rotation_y(0.0))
                 } else {
                     // Out of the door upright, then the air lays them flat.
                     p.does = DES_FALLS
                     let flat_ = smooth(0.0, 0.9, a)
-                    p.at = math.Mat4.from_translation(hip).mul(des_turn(mix(-1.05, 0.10 + 0.10 * std.f32.sin(a * 2.0 + i.to_f32()), flat_), 0.35 * (rand(i.to_u32() + 60) - 0.5) * a, 0.16 * std.f32.sin(a * 1.7 + i.to_f32() * 2.0)))
+                    // The last stride goes over into the fall.
+                    p.rise = 1.0 - smooth(0.0, 0.42, a)
+                    p.gone = des_leap_gone(i, t)
+                    p.at = math.Mat4.from_translation(hip).mul(des_turn(mix(-1.5708, 0.10 + 0.10 * std.f32.sin(a * 2.0 + i.to_f32()), flat_), 0.35 * (rand(i.to_u32() + 60) - 0.5) * a, 0.16 * std.f32.sin(a * 1.7 + i.to_f32() * 2.0)))
                 }
                 all.push(p)
             }
@@ -964,3 +968,11 @@ fn des_puffs(m: DesTake, shot: u32, t: f32) -> Vec<f32> {
     out
 }
 fn des_puff(mut out: Vec<f32>, p: math.Vec3, size: f32, thick: f32) { for x in [p.x, p.y, p.z, size, thick] { out.push(x) } }
+
+/// How far one of those who jump has run over the plane's floor by now; it goes on evenly after the edge.
+fn des_leap_gone(i: u64, t: f32) -> f32 {
+    let edge = DES_LEAPS[i]
+    let fast = std.f32.max((des_leap_along(i, edge - 0.02) - des_leap_along(i, edge - 0.12)) / 0.10, 0.0)
+    12.0 + fast * (t - edge)
+}
+fn des_leap_along(i: u64, u: f32) -> f32 { let h = des_leaving(u).at.try_inverse() ?? math.Mat4.IDENTITY; 0.0 - h.transform_point3(des_jumper(i, u)).z }

@@ -61,7 +61,7 @@ bash movecast.sh    # web/moves.bin, web/leaps.bin
 ./make.sh film      # web/wood.wasm
 ./make.sh sound     # out/soundtrack.wav
 ./make.sh frames 2  # frames/, two workers; can be stopped and resumed
-GPU=1 ./make.sh frames 4   # the same on a graphics card, through Vulkan
+GPU=1 ./make.sh frames 4   # the same on a graphics card, through Vulkan (Metal on a Mac)
 ./make.sh video     # out/heartwood.mp4
 ```
 
@@ -108,10 +108,22 @@ Parts that any film here can use, in `src/eng_*.blood`:
 - **Hands** (`eng_take`, `eng_job`, `eng_touch`, `eng_hand`, `eng_type`): a hand is given jobs (reach, take, place, hand over, press, steady) and moves with the timing of recorded hands (`web/takes.bin`). Fingers close until they touch and are pushed out of whatever they would sink into; wrists and elbows keep within what a body can do.
 - **Weight** (`eng_fall`): things that fall, slide, roll, pile up and knock each other over. `src/falls.blood` says what stands where and what sets it off; `node cast/falls.js` works it out once into `web/falls.bin`, so every machine draws the same fall.
 - **A city by day and by night** (`streets.blood`, `cityshade.blood`): a scene sets `day` and a sun, and houses, balconies, trees, cars and people throw true shadows, sharp near by and soft far off. With `round` above 0, what lights a place is what the street round it sends back: sunlit walls by day, shop fronts and windows by night. Shots 391 and 392 (late sun) and 393 (the lamps have just come on).
-- **Checks**: `node check/watch.js savannah` goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
-
 - **Weight** goes further than crates: people fall as bodies do, from whatever pose they are in (`eng_body.blood`); cars roll on springs and tyres and their metal gives way (`eng_car.blood`); nets and ropes hang, catch and swing (`eng_net.blood`); a ball flies with spin and air, and `ball_sent` finds the kick that takes it to a place (`match.blood`).
 - **Recorded parts**: anybody in any world can play a recording. `trailers/bout` cuts and joins them, keeps feet where they stand, and writes them to `web/leaps.bin`; a person takes one with `part: Acted { .. }`.
+- **People who stand and talk** (`eng_life.blood`): nobody stands still. `life` lays the recorded sway, turning and shifting of weight of a listener over any pose; `talk` gives somebody the arms of the one who explains, and `tells` says where in the recording they are. Hands that hold something stay where they are.
+- **Hands that hold**: a fist turns round the bar it holds, and the elbow finds its place, before a wrist bends past what it bears; a hand on its way swings round the shoulder instead of going through it. This holds for everybody, without being asked for; `worked: true` leaves hands alone that something else has worked out.
+- **Prints** on cloth come in eight palettes with a trim of their own, by the wearer's number.
+- **Motorbikes** (`eng_bike.blood`): a cruiser and a scooter with working forks, springs, bars, lamps and lids. `Bike` says how one stands, and `bike_put` places it; with its lamp looking about, it is somebody. Umbrellas, lacquer with rain in beads, chrome and leather come with them. `bikes.blood` is a funeral among them (596 and 597).
+- **Checks**: `node check/watch.js savannah` (or `city`, or `desert`) goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
+
+To see what it can do, one short clip each, on a Linux machine with a graphics card or on a Mac (there it draws through Metal). Nothing needs to be built first; the program comes along as `web/ready.wasm`. Needed are Node, `npm install -g playwright`, `npx playwright install chromium` and ffmpeg.
+
+```sh
+GPU=1 ./make.sh clips 2                                          # out/typing.mp4, mug, crash, spill, trip, football, chat, day, evening, bikes
+ONLY="bikes chat" WIDTH=960 HEIGHT=402 EXPOSURES=8 GPU=1 ./make.sh clips 2   # two of them, small and quick
+```
+
+If the browser does not see the card, it says so and stops.
 
 Places to try them: shots 800 to 839 (typing, a mug), 590 (a crate goes over a table's edge), 591 (somebody runs into one), 390 (two cars at a crossing), 592 and 593 (a football match, from the pitch and from behind the net). After a change to a fall, `node cast/falls.js` works them out again. MANGO SEASON is the first film moved onto the engine; the others follow.
 

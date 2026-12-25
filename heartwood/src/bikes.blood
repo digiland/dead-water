@@ -1,0 +1,287 @@
+namespace wood
+
+// A funeral in the rain (shots 596 and 597, five seconds together). Everybody is a motorbike. One has died; an old one says a few words; a scooter cannot
+// bear it, and the big one next to it moves its umbrella over.
+
+/// What stands in the yard: the coffin, headstones, a wreath, cypresses, drops.
+fn yard_make() needs { Gl } {
+    // A coffin of six sides, wide at -z where the bars are, padded, open. Its floor is at 0.
+    let k = sav_kit()
+    let six: [math.Vec3; 6] = [vec(0.34, 0.0, -1.24), vec(0.52, 0.0, -0.62), vec(0.30, 0.0, 1.16), vec(-0.30, 0.0, 1.16), vec(-0.52, 0.0, -0.62), vec(-0.34, 0.0, -1.24)]
+    let deep: f32 = 0.56
+    for i in 0..6u64 {
+        let a = six[i]
+        let b = six[(i + 1) % 6]
+        let f = b.sub(a).normalize_or_zero()
+        let out = vec(f.z, 0.0, 0.0 - f.x)
+        if out.dot(a.add(b)) < 0.0 { out = out.neg() }
+        let up = vec(0.0, 1.0, 0.0)
+        sav_plank(mut k, a.sub(f.scale(0.018)).add(up.scale(deep * 0.5)), b.add(f.scale(0.018)).add(up.scale(deep * 0.5)), out, deep, 0.030, SM_LACQUER, 0.0)
+        sav_plank(mut k, a.sub(f.scale(0.036)).add(up.scale(deep)), b.add(f.scale(0.036)).add(up.scale(deep)), up, 0.075, 0.030, SM_LACQUER, 0.0)
+        sav_plank(mut k, a.sub(f.scale(0.036)).add(up.scale(0.02)).add(out.scale(0.012)), b.add(f.scale(0.036)).add(up.scale(0.02)).add(out.scale(0.012)), out, 0.080, 0.050, SM_LACQUER, 0.0)
+        // Satin inside, and a roll of it over the rim.
+        sav_plank(mut k, a.sub(out.scale(0.030)).add(up.scale(deep * 0.5)), b.sub(out.scale(0.030)).add(up.scale(deep * 0.5)), out, deep * 0.98, 0.028, SM_SATIN, 0.0)
+        let roll: Vec<math.Vec3> = []
+        let thick: Vec<f32> = []
+        let long = a.distance(b)
+        let n = (long / 0.035).to_u32() + 2
+        for j in 0..n + 1 { let u = j.to_f32() / n.to_f32(); roll.push(a.lerp(b, u).sub(out.scale(0.040)).add(up.scale(deep + 0.004))); thick.push(0.026 + 0.006 * std.f32.sin(u * long * 70.0)) }
+        sav_tube(mut k, roll, thick, 10, SM_SATIN, 0.0, 0.0)
+        if i == 1 || i == 4 { for h in 0..3u32 {
+            let c = a.lerp(b, 0.18 + 0.32 * h.to_f32()).add(up.scale(0.30)).add(out.scale(0.020))
+            sav_tube(mut k, [c.sub(f.scale(0.09)), c.sub(f.scale(0.088)).add(out.scale(0.045)), c.add(f.scale(0.088)).add(out.scale(0.045)), c.add(f.scale(0.09))], [0.008, 0.010, 0.010, 0.008], 10, SM_CHROME, 0.0, 0.0)
+        } }
+    }
+    for z in [-0.92f32, -0.30, 0.30, 0.85] { sav_box(mut k, sav_at(0.0, 0.0, z), vec(if z < -0.6 { 0.40 } else if z < 0.0 { 0.46 } else { 0.34 }, 0.020, 0.31), 0.004, SM_SATIN, 0.0) }
+    // Two trestles.
+    for z in [-0.75f32, 0.70] { for s in [1.0f32, -1.0] {
+        sav_bar(mut k, vec(s * 0.40, -0.03, z), vec(s * 0.46, -0.36, z + 0.10), 0.020, 8, SM_LACQUER, 0.0)
+        sav_bar(mut k, vec(s * 0.40, -0.03, z), vec(s * 0.46, -0.36, z - 0.10), 0.020, 8, SM_LACQUER, 0.0)
+    }; sav_box(mut k, sav_at(0.0, -0.045, z), vec(0.44, 0.022, 0.030), 0.006, SM_LACQUER, 0.0) }
+    sav_keep(MG_COFFIN, k)
+
+    // A headstone with a round top and a wheel cut in it; it faces -z.
+    k = sav_kit()
+    let outline: Vec<math.Vec3> = [vec(0.34, -0.2, 0.0), vec(0.34, 0.0, 0.0), vec(0.34, 0.35, 0.0), vec(0.34, 0.66, 0.0)]
+    for i in 1..24u32 { let a = i.to_f32() / 24.0 * 3.14159265; outline.push(vec(std.f32.cos(a) * 0.34, 0.66 + std.f32.sin(a) * 0.30, 0.0)) }
+    for p in [vec(-0.34, 0.66, 0.0), vec(-0.34, 0.35, 0.0), vec(-0.34, 0.0, 0.0), vec(-0.34, -0.2, 0.0)] { outline.push(p) }
+    let mid = vec(0.0, 0.45, 0.0)
+    for s in [1.0f32, -1.0] {
+        let n = vec(0.0, 0.0, s)
+        let c = sav_dot(mut k, mid.add(n.scale(0.065)), n, SM_STONE, 0.0)
+        for p in outline { let _ = sav_dot(mut k, mid.add(p.sub(mid).scale(0.965)).add(n.scale(0.065)), n, SM_STONE, 0.0) }
+        for i in 0..(outline.len() - 1).to_u32() { sav_tri(mut k, c, c + 1 + i, c + 2 + i) }
+        sav_tri(mut k, c, c + outline.len().to_u32(), c + 1)
+        let r0 = (k.v.len() / 8).to_u32()
+        for p in outline { let o = p.sub(mid).normalize_or_zero(); let _ = sav_dot(mut k, mid.add(p.sub(mid).scale(0.965)).add(n.scale(0.065)), o.add(n).normalize_or_zero(), SM_STONE, 0.0); let _ = sav_dot(mut k, p.add(n.scale(0.045)), o, SM_STONE, 0.0) }
+        for i in 0..(outline.len() - 1).to_u32() { let o = r0 + i * 2; sav_quad(mut k, o, o + 1, o + 3, o + 2) }
+    }
+    let w0 = (k.v.len() / 8).to_u32()
+    for p in outline { let o = p.sub(mid).normalize_or_zero(); let _ = sav_dot(mut k, p.add(vec(0.0, 0.0, 0.045)), o, SM_STONE, 0.0); let _ = sav_dot(mut k, p.sub(vec(0.0, 0.0, 0.045)), o, SM_STONE, 0.0) }
+    for i in 0..(outline.len() - 1).to_u32() { let o = w0 + i * 2; sav_quad(mut k, o, o + 1, o + 3, o + 2) }
+    sav_box(mut k, sav_at(0.0, 0.03, 0.0), vec(0.43, 0.07, 0.14), 0.015, SM_STONE, 0.0)
+    let face = bike_toward(vec(0.0, 0.660, -0.066), vec(0.0, 0.0, -1.0))
+    sav_lathe(mut k, face, [(0.175, 0.0), (0.172, 0.014), (0.150, 0.016), (0.146, 0.0)], 40, SM_STONE, 0.0)
+    sav_lathe(mut k, face, [(0.032, 0.0), (0.030, 0.014), (0.0, 0.016)], 20, SM_STONE, 0.0)
+    for i in 0..8u32 { let a = i.to_f32() / 8.0 * TAU; sav_bar(mut k, vec(std.f32.cos(a) * 0.028, 0.660 + std.f32.sin(a) * 0.028, -0.068), vec(std.f32.cos(a) * 0.150, 0.660 + std.f32.sin(a) * 0.150, -0.068), 0.008, 6, SM_STONE, 0.0) }
+    sav_keep(MG_GRAVE, k)
+
+    // A wreath: a tyre with flowers all round and a ribbon; upright, facing -z, its middle at the origin.
+    k = sav_kit()
+    let tyre: [(f32, f32); 9] = [(0.245, -0.046), (0.272, -0.056), (0.298, -0.052), (0.3215, -0.022), (0.3245, 0.0), (0.3215, 0.022), (0.298, 0.052), (0.272, 0.056), (0.245, 0.046)]
+    sav_lathe(mut k, face_front(), tyre, 48, SM_RUBBER, 0.0)
+    for i in 0..150u32 {
+        let a = rand(i * 5 + 1) * TAU
+        let r = 0.285 + 0.075 * (rand(i * 5 + 2) - 0.5)
+        let z = -0.050 - 0.030 * rand(i * 5 + 3)
+        let leaf = i % 3 == 0
+        let s = if leaf { 0.036 } else { 0.026 + 0.016 * rand(i * 5 + 4) }
+        flower(mut k, vec(std.f32.cos(a) * r, std.f32.sin(a) * r, z), vec(std.f32.cos(a) * 0.4, std.f32.sin(a) * 0.4, -1.0), s, if leaf { 2.0 } else if i % 7 == 1 { 1.0 } else { 0.0 }, i)
+    }
+    sav_keep(MG_WREATH, k)
+
+    // A cypress seven metres high: cards of leaves round a spindle.
+    k = sav_kit()
+    for i in 0..1500u32 {
+        let v = std.f32.pow(rand(i * 7 + 1), 0.85)
+        let r = 0.86 * std.f32.pow(std.f32.max(1.0 - v, 0.0), 0.62) * smooth(-0.10, 0.12, v) + 0.03
+        let a = rand(i * 7 + 2) * TAU
+        let d = vec(std.f32.cos(a), 0.0, std.f32.sin(a))
+        let lump = 0.80 + 0.22 * std.f32.sin(a * 3.0 + v * 17.0)
+        let p = d.scale(r * lump * (0.75 + 0.25 * rand(i * 7 + 3))).add(vec(0.0, 0.15 + v * 6.7, 0.0))
+        sav_leaf(mut k, p, a + (rand(i * 7 + 4) - 0.5) * 1.2, 1.15 + 0.3 * (rand(i * 7 + 5) - 0.5), 0.62, d.add(vec(0.0, 0.35, 0.0)).normalize_or_zero())
+    }
+    sav_keep(MG_CYPRESS, k)
+    // A drop, one long.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.0, -0.5), (0.12, -0.47), (0.21, -0.38), (0.245, -0.25), (0.22, -0.10), (0.14, 0.12), (0.06, 0.34), (0.0, 0.5)], 14, SM_DROP, 0.0)
+    sav_keep(MG_DROP, k)
+    // Who speaks at funerals wears a collar.
+    k = sav_kit()
+    sav_lathe(mut k, sav_id(), [(0.060, -0.020), (0.064, -0.018), (0.062, 0.018), (0.058, 0.020)], 30, SM_SATIN, 0.0)
+    sav_keep(MG_COLLAR, k)
+}
+fn face_front() -> math.Mat4 { math.Mat4.from_rotation_x(1.5707963) }
+/// A flower of eight petals, or a leaf.
+fn flower(mut k: SavKit, p: math.Vec3, n: math.Vec3, s: f32, tag: f32, seed: u32) {
+    let at = bike_toward(p, n).mul(math.Mat4.from_rotation_y(rand(seed + 900) * TAU))
+    let c = sav_dot(mut k, at.transform_point3(vec(0.0, 0.0, 0.0)), n.normalize_or_zero(), SM_FLOWER, tag)
+    let many: u32 = if tag == 2.0 { 3 } else { 8 }
+    for i in 0..many {
+        let a = i.to_f32() / many.to_f32() * TAU
+        let h: f32 = if tag == 2.0 { 0.16 } else { 0.42 }
+        let up: f32 = if i % 2 == 0 { 0.55 } else { 0.30 }
+        let x = sav_dot(mut k, at.transform_point3(petal(a - h, 0.72, up * 0.8, s)), at.transform_vector3(petal(a, -0.4, 1.0, 1.0)).normalize_or_zero(), SM_FLOWER, tag)
+        let y = sav_dot(mut k, at.transform_point3(petal(a, 1.15, up, s)), at.transform_vector3(petal(a, 0.2, 1.0, 1.0)).normalize_or_zero(), SM_FLOWER, tag)
+        let z = sav_dot(mut k, at.transform_point3(petal(a + h, 0.72, up * 0.8, s)), at.transform_vector3(petal(a, -0.4, 1.0, 1.0)).normalize_or_zero(), SM_FLOWER, tag)
+        sav_quad(mut k, c, x, y, z)
+    }
+}
+fn petal(g: f32, r: f32, y: f32, s: f32) -> math.Vec3 { vec(std.f32.cos(g) * r * s, y * s, std.f32.sin(g) * r * s) }
+
+const RITE_CUT: f32 = 2.75
+/// How loud the old one speaks at a moment: words as an engine says them. The sound (trailers/bikes.py) keeps to the same beats.
+const RITE_WORDS: [[f32; 3]; 13] = [[0.10, 0.16, 0.8], [0.30, 0.14, 0.6], [0.48, 0.26, 1.0], [0.92, 0.12, 0.6], [1.08, 0.14, 0.7], [1.26, 0.32, 1.0], [1.78, 0.13, 0.7], [1.95, 0.30, 0.9], [2.45, 0.45, 0.6], [3.10, 0.20, 0.7], [3.36, 0.24, 0.8], [3.75, 0.40, 0.6], [4.40, 0.35, 0.5]]
+fn rite_voice(t: f32) -> f32 { let v: f32 = 0.0; for w in RITE_WORDS { v = std.f32.max(v, w[2] * smooth(w[0] - 0.02, w[0] + 0.05, t) * (1.0 - smooth(w[0] + w[1] - 0.05, w[0] + w[1] + 0.06, t))) }; v }
+/// The scooter's sobs.
+const RITE_SOBS: [f32; 5] = [2.86, 3.12, 3.36, 3.86, 4.42]
+
+/// Everybody at `t` (0 to 5, over both shots).
+fn rite_all(t: f32) -> Vec<Bike> {
+    let all: Vec<Bike> = []
+    let voice = rite_voice(t)
+    // The old one, at the head of the grave.
+    let bow = smooth(2.2, 2.8, t)
+    all.push(Bike { at: sav_turn(vec(-0.82, 0.0, 2.35), 3.02), paint: 12.0, glow: 0.75 + 0.75 * voice, look: [0.45 * std.f32.sin(t * 2.1 + 0.3), 0.06 - 0.45 * bow], shut: 0.22 + 0.42 * bow - 0.10 * voice,
+        steer: 0.24 * std.f32.sin(t * 2.1) * (1.0 - bow), dive: 0.012 + 0.020 * voice + 0.075 * bow, squat: 0.006 * voice, umbrella: 1.35, tip: [0.05, -0.04], wet: 0.8, seed: 1.0 })
+    // Rows on both sides: where, facing, paint, one lamp or two.
+    let rows: [(f32, f32, f32, f32, u32); 13] = [(-2.15, 1.30, 1.95, 2.0, 1), (-2.20, 0.05, 1.45, 13.0, 2), (-2.10, -1.20, 1.10, 5.0, 1), (2.20, 1.45, -1.95, 15.0, 2), (-3.75, 0.75, 1.75, 9.0, 1), (-3.85, -0.60, 1.40, 14.0, 1), (-3.60, -1.95, 1.05, 3.0, 2),
+        (3.85, 1.95, -2.00, 5.0, 1), (3.90, 0.65, -1.65, 11.0, 2), (3.75, -0.75, -1.30, 12.0, 1), (3.45, -2.10, -1.0, 2.0, 1), (-2.60, 3.05, 2.35, 8.0, 1), (2.15, 3.20, -2.45, 9.0, 1)]
+    for i in 0..13u64 {
+        let q = rows[i]
+        let s = i.to_u32() * 13 + 7
+        let slow = t * (0.8 + 0.5 * rand(s)) + rand(s + 1) * 9.0
+        all.push(Bike { at: sav_turn(vec(q.0, 0.0, q.1), q.2 + 0.16 * (rand(s + 2) - 0.5)), paint: q.3, lamps: q.4, glow: 0.42 + 0.10 * rand(s + 3), look: [0.25 * (rand(s + 4) - 0.5) + 0.06 * std.f32.sin(slow), -0.35 - 0.20 * rand(s + 5)],
+            shut: 0.46 + 0.16 * rand(s + 6) + 0.10 * std.f32.sin(slow * 0.9), sorrow: 0.9, steer: 0.10 * std.f32.sin(slow * 0.8) + 0.24 * (rand(s + 7) - 0.5), dive: 0.030 + 0.022 * rand(s + 8) + 0.004 * std.f32.sin(slow * 1.9), squat: 0.002 * std.f32.sin(slow * 1.9),
+            lean: 0.02 * (rand(s + 9) - 0.5), umbrella: 1.25 + 0.15 * rand(s + 10), tip: [0.12 * (rand(s + 11) - 0.5) + 0.015 * std.f32.sin(slow), 0.12 * (rand(s + 12) - 0.5)], wet: 0.8, seed: i.to_f32() * 1.7 + 2.0 })
+    }
+    // The scooter: sobs shake it on its springs; each one shuts its eye.
+    let shake: f32 = 0.0
+    let sob: f32 = 0.0
+    for b in RITE_SOBS { shake += spring_after(t - b, 5.2, 7.5); sob = std.f32.max(sob, smooth(b - 0.05, b + 0.05, t) * (1.0 - smooth(b + 0.12, b + 0.36, t))) }
+    let near = smooth(3.45, 4.25, t)
+    let yaw: f32 = -1.10
+    all.push(Bike { kind: BIKE_SMALL, at: sav_turn(vec(2.02, 0.0, -0.86), yaw), paint: 1.0, glow: 0.95 - 0.30 * sob + 0.05 * std.f32.sin(t * 31.0) * sob, look: [0.40 * near, mix(-0.55, 0.30, smooth(3.95, 4.35, t))], shut: 0.34 + 0.46 * sob - 0.18 * smooth(3.95, 4.35, t), sorrow: 1.0,
+        steer: 0.08 * shake + 0.20 * near, dive: 0.020 + 0.022 * shake + 0.016 * sob, squat: 0.004 - 0.012 * shake, lean: 0.115 * smooth(3.95, 4.7, t) + 0.012 * shake, wet: 1.0, seed: 31.0 })
+    // And the one beside it, which has seen that.
+    let turn = smooth(3.15, 3.75, t)
+    all.push(Bike { at: sav_turn(vec(2.32, 0.0, -0.02), yaw - 0.05), paint: 6.0, glow: 0.66, look: [0.0 - 0.75 * turn, mix(-0.15, -0.55, turn)], shut: 0.36 + 0.10 * smooth(4.2, 4.6, t), sorrow: 0.6, steer: 0.0 - 0.30 * turn,
+        dive: 0.020 + 0.018 * turn, lean: 0.0 - 0.075 * near, umbrella: 1.50, tip: [0.02 + 0.40 * near, -0.05], wet: 0.8, seed: 47.0 })
+    all
+}
+
+fn rite_scene(shot: u32, mut m: SavTake, t_: f32) {
+    let t = if shot == 597 { RITE_CUT + t_ } else { t_ }
+    m.time = 400.0 + t
+    sav_storm(mut m, 24.0)
+    m.sun_col = vec(1.55, 1.62, 1.75)
+    m.zen = vec(0.15, 0.17, 0.20)
+    m.mid = vec(0.27, 0.295, 0.33)
+    m.hor = vec(0.42, 0.44, 0.465)
+    m.glow = vec(0.52, 0.54, 0.56)
+    m.gnd = vec(0.045, 0.052, 0.040)
+    m.fog = [0.017, 0.045, 0.0, 0.98]
+    m.hill = [0.7, 0.97, 0.4, 0.0]
+    m.land = [0.4, 0.0, 0.0, 0.0]
+    m.road = [0.0, 0.01, 0.0, 1.3]
+    m.flat = [0.0, 0.0, 16.0, 0.0]
+    m.clear = [0.0, 0.0, -30.0, 2.0]
+    m.grass = [1.7, 0.21, 0.92, 1.0]
+    m.wet = [0.8, 0.75, 1.0, 0.0]
+    m.litter = 0.15
+    m.wind = [-0.35, -0.60, 0.22, 4.0]
+    m.rain = 0.85
+    m.soft = 0.004
+    let all = rite_all(t)
+    if shot == 596 {
+        // Down through the umbrellas to the one who speaks.
+        let k = smooth(-0.35, 2.9, t)
+        m.eye = vec(mix(-1.7, -0.80, k), mix(3.45, 1.40, k), mix(-7.2, -3.05, k))
+        m.aim = vec(mix(0.0, -0.47, k), mix(0.95, 1.10, k), mix(0.6, 1.6, k))
+        m.fov = mix(35.0, 31.0, k)
+        m.focus = mix(m.eye.distance(vec(0.0, 1.2, -0.6)), m.eye.distance(vec(-0.82, 0.95, 1.8)), smooth(0.9, 1.9, t))
+        m.lens = 0.010
+        m.near = vec(0.0, 0.8, 0.3)
+        m.near_r = 5.0
+    } else {
+        let own = rite_lamp(all[14])
+        let k = smooth(0.0, 2.3, t_)
+        m.eye = vec(mix(0.50, 0.28, k), mix(1.02, 0.97, k), mix(-0.06, -0.02, k))
+        m.aim = own.add(vec(0.02, mix(-0.01, 0.13, k), mix(0.19, 0.27, k)))
+        m.fov = mix(34.0, 40.0, k)
+        // The big one's own headlamp falls on the small one as it turns.
+        let o = bike_now(all[15]).lamp.transform_point3(vec(0.0, 0.0, 0.20))
+        m.lamp = [o.x, o.y, o.z, 0.03]
+        let warm = mix(0.35, 1.7, smooth(3.15, 3.85, t))
+        m.lamp_col = [1.0 * warm, 0.72 * warm, 0.40 * warm, 0.0]
+        m.focus = m.eye.distance(own)
+        m.lens = 0.011
+        m.near = own.add(vec(0.2, -0.1, 0.1))
+        m.near_r = 2.4
+    }
+    let i: u64 = 0
+    for b in all {
+        let n = bike_put(mut m, b)
+        if i == 0 { sav_put(mut m, MG_COLLAR, n.bars.mul(math.Mat4.from_rotation_x(0.0 - BIKE_RAKE)).mul(math.Mat4.from_scale(vec(2.35, 1.25, 1.5))), 0.0, 0.0, 0.0) }
+        if b.umbrella > 0.0 && (shot == 596 || i == 15 || i == 1 || i == 2) { umbrella_drips(mut m, n.brolly, b.umbrella, t, b.seed) }
+        i += 1
+    }
+    rite_tears(mut m, all[14], t)
+    // The dead one, in its coffin, lids down.
+    if shot == 596 {
+        let box_ = sav_at(0.0, 0.36, 0.0)
+        sav_put(mut m, MG_COFFIN, box_, 0.0, 0.5, 0.2)
+        let _ = bike_put(mut m, Bike { at: sav_turn(vec(0.0, 0.385, 0.02), 3.14159265), paint: 0.0, glow: 0.0, shut: 1.0, sorrow: 0.0, look: [0.0, -0.15], dive: 0.035, squat: 0.020, wet: 0.35, seed: 77.0 })
+    }
+    sav_put(mut m, MG_GRAVE, sav_size(sav_turn(vec(0.22, 0.0, 3.30), 0.0), 1.25, 1.25, 1.25), 0.0, 0.0, 0.4)
+    sav_put(mut m, MG_WREATH, sav_at(-1.62, 0.60, 3.10).mul(math.Mat4.from_rotation_y(0.28)).mul(math.Mat4.from_rotation_x(-0.20)).mul(math.Mat4.from_scale(math.Vec3.splat(1.35))), 0.0, 0.0, 0.0)
+    for s in [1.0f32, -1.0] { sav_put(mut m, MG_LIMB, math.Mat4.from_mat3_translation(math.Mat3.from_cols(vec(0.02, 0.0, 0.0), vec(s * 0.16, 1.22, -0.18), vec(0.0, 0.003, 0.02)), vec(-1.62 - s * 0.36, 0.0, 3.32)), 8.0, 0.0, 0.0) }
+    // The yard goes on: rows of stones, cypresses in the mist.
+    for r in 0..11u32 { for c in 0..14u32 {
+        let s = r * 31 + c * 7 + 11
+        let x = (c.to_f32() - 6.5) * 2.7 + 0.5 * (rand(s) - 0.5)
+        let z = if r < 7 { 6.6 + 3.1 * r.to_f32() } else { -3.0 - 3.2 * (r - 7).to_f32() } + 0.4 * (rand(s + 1) - 0.5)
+        if x.abs() < 1.7 || (r >= 7 && x.abs() < 6.0) || rand(s + 2) < 0.12 { continue }
+        let g = 0.85 + 0.55 * rand(s + 3)
+        sav_put(mut m, MG_GRAVE, sav_size(sav_turn(vec(x, sav_land(m, x, z) - 0.02, z), 0.2 * (rand(s + 4) - 0.5)).mul(math.Mat4.from_rotation_z(0.10 * (rand(s + 5) - 0.5))).mul(math.Mat4.from_rotation_x(0.12 * (rand(s + 6) - 0.5))), g * (0.85 + 0.4 * rand(s + 7)), g, g), 0.0, 0.0, rand(s + 8))
+    } }
+    for c in 0..26u32 {
+        let s = c * 17 + 3
+        let side: f32 = if c % 2 == 0 { 1.0 } else { -1.0 }
+        let deep = (c / 2).to_f32()
+        let x = side * (3.6 + 0.35 * deep + 0.6 * rand(s))
+        let z = 9.0 + 4.6 * deep
+        let p = if c < 16 { vec(x, 0.0, z) } else { vec(side * (9.5 + 2.2 * (deep - 8.0)), 0.0, 3.0 + 7.0 * rand(s + 1) - 2.0 * (deep - 8.0)) }
+        let g = 0.95 + 0.45 * rand(s + 2)
+        sav_put(mut m, MG_CYPRESS, sav_size(sav_turn(vec(p.x, sav_land(m, p.x, p.z) - 0.1, p.z), rand(s + 3) * TAU), g * 0.95, g * 1.15, g * 0.95), g * 1.7, -1.0, 0.0)
+    }
+}
+fn rite_lamp(b: Bike) -> math.Vec3 { bike_now(b).lamp.w_axis.truncate() }
+
+/// Rain gathers at the ends of the ribs and lets go.
+fn umbrella_drips(mut m: SavTake, at: math.Mat4, size: f32, t: f32, seed: f32) {
+    for r in 0..8u32 {
+        let s = (seed * 10.0).to_u32() * 9 + r
+        let tip = at.transform_point3(umbrella_at(1.012, r.to_f32() / 8.0 * TAU).scale(size))
+        let every = 0.34 + 0.40 * rand(s)
+        let u = (t + 7.0 * rand(s + 50)) / every
+        let e = std.f32.fract(u) * every
+        // It grows for a while and is then gone, faster and faster.
+        let hang = every * 0.45
+        let f = std.f32.max(e - hang, 0.0)
+        let drop = 4.9 * f * f
+        let big = 0.012 * smooth(0.0, hang, e)
+        if tip.y - drop > 0.0 { sav_put(mut m, MG_DROP, math.Mat4.from_translation(tip.sub(vec(0.0, 0.010 + drop, 0.0))).mul(math.Mat4.from_scale(vec(big, big * (1.0 + 3.0 * f), big))), 0.0, 0.0, 0.0) }
+    }
+}
+/// What runs out of the scooter's lamp: beads down the glass, over the rim, and off.
+fn rite_tears(mut m: SavTake, b: Bike, t: f32) {
+    let n = bike_now(b)
+    let glass = n.lamp
+    for i in 0..4u32 {
+        let born = [2.70f32, 3.18, 3.70, 4.20][i.to_u64()]
+        let x = [0.020f32, -0.026, 0.004, -0.014][i.to_u64()]
+        let e = t - born
+        if e <= 0.0 { continue }
+        // Slowly at first, then it lets go of the rim.
+        let y = mix(-0.030, -0.100, smooth(0.0, 0.62, e))
+        let r = std.f32.sqrt(x * x + y * y) / 0.092
+        let z = 0.092 * mix(0.387, 0.12, r * r) + 0.004
+        let p = glass.transform_point3(vec(x, y, z))
+        let f = std.f32.max(e - 0.70, 0.0)
+        p = p.sub(vec(0.0, 4.9 * f * f, 0.0))
+        if p.y < 0.02 { continue }
+        let big = 0.0125 * smooth(0.0, 0.15, e)
+        sav_put(mut m, MG_DROP, math.Mat4.from_translation(p).mul(math.Mat4.from_scale(vec(big, big * (1.25 + 2.0 * f), big))), 0.10, 0.0, 0.0)
+    }
+}

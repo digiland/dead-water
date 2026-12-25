@@ -45,3 +45,31 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
     out[o + 31] = body.to_f32()
 }
 fn watch_put(mut out: [f32], o: u64, p: math.Vec3) { out[o] = p.x; out[o + 1] = p.y; out[o + 2] = p.z }
+
+/// Everybody with a part in a shot of the city and of the desert, for the checker. The first number is how many.
+@export("wood_watch_city")
+pub fn city_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
+    let s = city_scene(shot, t, 0.0)
+    let n: u64 = 0
+    let all = city_cast(shot, s, q)
+    for f in all {
+        if (n + 1) * WATCH_ONE + 1 > out.len() { continue }
+        folk_watch(q, f, [], t, mut out, 1 + n * WATCH_ONE)
+        out[1 + n * WATCH_ONE + 31] = s.who[n].who.to_f32()
+        n += 1
+    }
+    out[0] = n.to_f32()
+}
+@export("wood_watch_desert")
+pub fn des_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
+    let n: u64 = 0
+    for p in des_cast(shot, t) {
+        if (n + 1) * WATCH_ONE + 1 > out.len() { continue }
+        folk_watch(q, des_folk(q, p, shot, t), [], t, mut out, 1 + n * WATCH_ONE)
+        out[1 + n * WATCH_ONE + 31] = (p.who * 100 + p.id).to_f32()
+        n += 1
+    }
+    out[0] = n.to_f32()
+}

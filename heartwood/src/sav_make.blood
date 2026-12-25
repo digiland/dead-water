@@ -218,7 +218,24 @@ const MG_BULB: u64 = 49
 const MG_GRAZER: u64 = 50
 const MG_GRAZER_NECK: u64 = 51
 const MG_FOOTBALL: u64 = 52
-const MG_KINDS: u64 = 53
+const MG_BIKE: u64 = 53
+const MG_BIKE_BARS: u64 = 54
+const MG_BIKE_LOW: u64 = 55
+const MG_BIKE_WHEEL: u64 = 56
+const MG_BIKE_LAMP: u64 = 57
+const MG_BIKE_EYE: u64 = 58
+const MG_BIKE_LID: u64 = 59
+const MG_SCOOTER: u64 = 60
+const MG_SCOOTER_BARS: u64 = 61
+const MG_SCOOTER_LOW: u64 = 62
+const MG_UMBRELLA: u64 = 63
+const MG_COFFIN: u64 = 64
+const MG_GRAVE: u64 = 65
+const MG_WREATH: u64 = 66
+const MG_CYPRESS: u64 = 67
+const MG_DROP: u64 = 68
+const MG_COLLAR: u64 = 69
+const MG_KINDS: u64 = 70
 
 fn sav_keep(id: u64, k: SavKit) needs { Gl } { Gl.mesh(SAV_M + id.to_u32(), k.v, k.t) }
 

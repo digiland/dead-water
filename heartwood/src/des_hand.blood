@@ -280,7 +280,7 @@ fn des_hang(mut f: Folk, p: DesPerson, c: DesCraft, shot: u32, t: f32) {
     bar = bar.scale(if bar.x * g > 0.0 { -1.0 } else { 1.0 })
     f.held[side] = on
     f.hold[side] = home.transform_point3(m.transform_point3(vec(0.0, 0.0 - DES_STRAP, 0.0)))
-    f.pose[side] = HandPose { on, way: hand_way(side, up, bar), grip: grip_mix(grip_open(), grip_bar(DES_STRAP_R / k), smooth(0.86, 1.0, on)), elbow: vec(g * 0.75, -0.55, 0.25) }
+    f.pose[side] = HandPose { on, way: hand_way(side, up, bar), grip: grip_mix(grip_open(), grip_bar(DES_STRAP_R / k), smooth(0.45, 1.0, on)), elbow: vec(g * 0.80, -0.10, 0.55) }
 }
 
 // The doctor and the two children beside her.

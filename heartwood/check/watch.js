@@ -1,14 +1,17 @@
-// node check/watch.js savannah [SHOT …] : looks at everybody in every shot of a film, frame by frame, and lists what no body does. Draws nothing.
+// node check/watch.js savannah|city|desert [SHOT …] : looks at everybody in every shot of a film, frame by frame, and lists what no body does. Draws nothing.
 // jump: a hand or elbow that changes its speed faster than muscles can; deep: a hand in something solid; short: a hand that does not get to where it was sent; bent: a wrist past what it bears.
 const fs = require('fs'), d = __dirname + '/../web/', film = process.argv[2], shots = process.argv.slice(3).map(Number), ONE = 32, FPS = 24;
 const FILMS = { savannah: { from: 500, to: 520, who: ['father', 'son', 'seller', 'customer', 'driver'],
   // Out of sight: behind the bus they go from sitting on its step to walking.
-  unseen: { 510: [2.2, 2.45] } } }, LIMIT = { jump: 110, deep: 3, short: 15, bent: 1.25 };
+  unseen: { 510: [2.2, 2.45] } },
+  city: { from: 300, to: 320, who: ['driver', 'chief', 'police', 'doctor', 'nurse'] }, desert: { from: 400, to: 420, who: [],
+  // A cut inside the shot.
+  unseen: { 418: [3.84, 3.96] } } }, LIMIT = { jump: 110, deep: 3, short: 15, bent: 1.25 };
 (async () => {
   const mod = await WebAssembly.compile(fs.readFileSync(d + 'wood.wasm')), env = {}; for (const i of WebAssembly.Module.imports(mod)) env[i.name] = () => {};
   const ex = (await WebAssembly.instantiate(mod, { env })).exports; ex.__wasm_call_ctors?.(); const f = (p, n) => new Float32Array(ex.memory.buffer, p >>> 0, n);
   const room = n => [ex.blood_alloc(n * 4, 16) >>> 0, n], file = n => { const b = fs.readFileSync(d + n), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), r = room(a.length); f(...r).set(a); return r; };
-  const files = ['runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin', 'falls.bin'].map(file).flat(), out = room(1 + 12 * ONE), F = FILMS[film]; let bad = 0;
+  const files = ['runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin', 'falls.bin'].map(file).flat(), out = room(1 + 48 * ONE), F = FILMS[film]; let bad = 0;
   const list = shots.length ? shots : Array.from({ length: F.to - F.from + 1 }, (_, i) => F.from + i);
   for (const s of list) {
     const [u0, u1] = (F.unseen || {})[s] || [9, 0];

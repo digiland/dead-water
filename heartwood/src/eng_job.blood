@@ -127,7 +127,9 @@ pub fn wrist_strain(way: math.Mat3, fore: math.Vec3) -> f32 {
 }
 /// Where the elbow goes for a hand that is held somewhere, turned some way: an arm swings about the line from shoulder to wrist until the wrist is easy, but it hangs, too,
 /// and does not like to be lifted. `like` is where it would point by itself.
-pub fn elbow_ease(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, way: math.Mat3, like: math.Vec3) -> math.Vec3 {
+pub fn elbow_ease(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, way: math.Mat3, like: math.Vec3) -> math.Vec3 { elbow_eases(d, side, shoulder, wrist, way, like, 1.0) }
+/// The same, only `k` of the way there from where it would point by itself.
+fn elbow_eases(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, way: math.Mat3, like: math.Vec3, k: f32) -> math.Vec3 {
     let j = 8 + side * 9
     let l1 = run_joint(d, j).distance(run_joint(d, j + 1))
     let l2 = run_joint(d, j + 1).distance(run_joint(d, j + 2))
@@ -135,7 +137,8 @@ pub fn elbow_ease(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, wa
     let line = wrist.sub(shoulder).normalize_or_zero()
     let u = like.sub(line.scale(like.dot(line))).normalize_or_zero()
     let v = line.cross(u)
-    let sum = vec(0.0, 0.0, 0.0)
+    let sum: f32 = 0.0
+    let all: f32 = 0.0
     for i in 0..33u64 {
         let a = (i.to_f32() - 16.0) * 6.0 * DEG
         let e = u.scale(std.f32.cos(a)).add(v.scale(std.f32.sin(a)))
@@ -143,10 +146,41 @@ pub fn elbow_ease(d: [f32], side: u64, shoulder: math.Vec3, wrist: math.Vec3, wa
         let s = wrist_strain(way, fore)
         // Lifted above the shoulder's height, or pressed into the ribs, it tires.
         let cost = s * s * 1.2 + 1.1 * (a / 1.6) * (a / 1.6) + 1.6 * std.f32.max(e.y - 0.05, 0.0) + 1.4 * std.f32.max(0.0 - sg * e.x - 0.15, 0.0)
-        // All of them count, the easiest most, so that the elbow never jumps.
-        sum = sum.add(e.scale(std.f32.exp(0.0 - 5.0 * cost)))
+        // All of them count, the easiest most, and it is the angle that is averaged: between two places as good as each other the elbow goes through the middle
+        // instead of jumping.
+        let much = std.f32.exp(0.0 - 5.0 * cost)
+        sum += a * much
+        all += much
     }
-    sum.normalize_or_zero()
+    if all <= 0.0 { return u }
+    let a = k * sum / all
+    u.scale(std.f32.cos(a)).add(v.scale(std.f32.sin(a)))
+}
+/// How a fist sits kindest round a bar: `way` turned about the thumb's direction, which is the bar's, not farther than it helps. `at` is where the bar is held and
+/// `touch` that place from the wrist in the hand's own space; the elbow is taken where it is best each time.
+fn bar_ease(shoulder: math.Vec3, at: math.Vec3, touch: math.Vec3, l1: f32, l2: f32, way: math.Mat3, like: math.Vec3) -> math.Mat3 {
+    let sum: f32 = 0.0
+    let all: f32 = 0.0
+    for i in 0..31u64 {
+        let a = (i.to_f32() - 15.0) * 6.0 * DEG
+        let w = math.Mat3.from_axis_angle(way.y_axis, a).mul(way)
+        let wrist = at.sub(w.mul_vec3(touch))
+        let line = wrist.sub(shoulder).normalize_or_zero()
+        let u = like.sub(line.scale(like.dot(line))).normalize_or_zero()
+        let v = line.cross(u)
+        let best: f32 = 99.0
+        for j in 0..9u64 {
+            let b = (j.to_f32() - 4.0) * 18.0 * DEG
+            let k = wrist_strain(w, limb_to(shoulder, wrist, l1, l2, u.scale(std.f32.cos(b)).add(v.scale(std.f32.sin(b))))[1])
+            let past = std.f32.max(k - 0.75, 0.0)
+            best = std.f32.min(best, 7.0 * past * past + 0.4 * b * b)
+        }
+        let much = std.f32.exp(0.0 - 5.0 * (best + 0.35 * a * a))
+        sum += a * much
+        all += much
+    }
+    if all <= 0.0 { return way }
+    math.Mat3.from_axis_angle(way.y_axis, sum / all).mul(way)
 }
 /// How hard a wrist must bend for a hand turned `way` that has something at `at`, with the elbow where that is least. The shoulder comes along toward what is far off.
 fn way_cost(d: [f32], side: u64, at: math.Vec3, way: math.Mat3) -> f32 {

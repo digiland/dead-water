@@ -319,6 +319,8 @@ fn sav_ready() needs { Gl } {
     sav_make_bus()
     sav_make_life()
     sav_make_trees()
+    bike_make()
+    yard_make()
     sav_make_grass()
 }
 fn sav_sizes(w: u32, h: u32) needs { Gl } {
@@ -400,10 +402,10 @@ fn sav_shine(m: SavTake, c: SavCam, s: SavSun, x: Expose) needs { Gl } {
     tex("uShC", 4, SAV_R_DOWN + DEPTH)
 }
 
-fn sav_leafy(k: u64) -> bool { k == MG_LEAVES || k == MG_LEAVES_LOW || k == MG_BUSH }
+fn sav_leafy(k: u64) -> bool { k == MG_LEAVES || k == MG_LEAVES_LOW || k == MG_BUSH || k == MG_CYPRESS }
 /// How far a thing reaches from its own place, for leaving out what cannot matter.
 fn sav_reach(k: u64) -> f32 {
-    match k { 16 | 17 | 41 => 6.0, 50 | 51 => 1.5, 20 | 22 | 23 | 24 | 36 => 7.0, 13 | 14 => 3.0, 12 | 18 | 37 | 44 => 2.5, _ => 1.2 }
+    match k { 16 | 17 | 41 | 67 => 6.0, 50 | 51 => 1.5, 20 | 22 | 23 | 24 | 36 => 7.0, 13 | 14 => 3.0, 12 | 18 | 37 | 44 => 2.5, _ => 1.2 }
 }
 
 /// Casts the shadows of whatever stands within `r` of `at`, and of the people if `folk` says so.

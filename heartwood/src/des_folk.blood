@@ -66,7 +66,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
     let body = w.1
     let k = p.tall / (folk_eyes(q.folk, body) + 0.115)
     let small = math.Mat4.from_scale(math.Vec3.splat(k))
-    let f = Folk { who: w.0, body, dye: w.2, hat: w.3, seed: p.id.to_f32() * 2.3 + p.who.to_f32() }
+    let f = Folk { who: w.0, body, dye: w.2, hat: w.3, seed: p.id.to_f32() * 2.3 + p.who.to_f32(), life: if shot == 418 || p.does == 6 || p.does == 7 { 0.0 } else { 0.75 } }
     f.at = p.at.mul(small)
     let lean = p.bent
     match p.does {
@@ -109,6 +109,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
         7 => {
             f.does = FALL
             f.at = p.at.mul(math.Mat4.from_cols(vec(1.0, 0.0, 0.0).extend(0.0), vec(0.0, 0.0, 1.0).extend(0.0), vec(0.0, -1.0, 0.0).extend(0.0), vec(0.0, 0.0, 0.0).extend(1.0))).mul(math.Mat4.from_translation(vec(0.0, -0.95 * k, 0.0))).mul(small)
+            if p.rise > 0.0 { f.next = RUN; f.next_phase = p.gone / (folk_cycle(q.folk, body, 1.0) * k) + p.id.to_f32() * 0.37; f.blend = p.rise }
         },
         _ => {},
     }

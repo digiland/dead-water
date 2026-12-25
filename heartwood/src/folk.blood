@@ -57,6 +57,8 @@ pub struct Folk {
     hold: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
     /// Either hand told exactly how to be; see `HandPose`.
     pose: [HandPose; 2] = [HandPose {}, HandPose {}]
+    /// Every hand has been worked out by whoever set this (`wrists_ease`): nothing is to be changed.
+    worked: bool = false
     /// Leans the whole upper body: forward, turned left, over to the right.
     lean: [f32; 3] = [0.0, 0.0, 0.0]
     act: Act = Act {}
@@ -121,8 +123,9 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         z.hand[i] = turn_mix(z.hand[i], h.way, h.on)
         z.grip[i] = grip_mix(z.grip[i], h.grip, h.on)
         z.tip[i] = h.tip
-        if h.elbow.length() > 0.0 { z.elbow[i] = z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) }
+        if h.elbow.length() > 0.0 { z.elbow[i] = if f.worked { z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) } else { way_mix(z.elbow[i], h.elbow, h.on) } }
     }
+    z.gives = if f.worked { 0.0 } else { 1.0 }
     let p = stance_set(d, z, run_euler(f.act.pitch, f.act.yaw, f.act.roll))
     if f.part.on {
         let g = f.part.clone()

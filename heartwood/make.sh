@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# ./make.sh cast | film | sound | effects | frames [workers] | video | trailers [workers]
+# ./make.sh cast | film | sound | effects | frames [workers] | video | trailers [workers] | clips [workers]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 export BLOOD_CC=${BLOOD_CC:-clang-20} BLOOD_WASM_LD=${BLOOD_WASM_LD:-$(command -v wasm-ld-20 || true)}
 export NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null || true)}
 mkdir -p out
+# The program comes built (web/ready.wasm). One built here is used instead, until a newer one arrives.
+if [ -f web/ready.wasm ] && { [ ! -f web/wood.wasm ] || [ web/ready.wasm -nt web/wood.wasm ]; }; then cp web/ready.wasm web/wood.wasm; fi
 case "${1:-}" in
 cast) # Two invented people. Needs data/ict-facekit (see the README).
   (cd cast && blood build --release casting.main -o ../out/cast)
@@ -24,7 +26,7 @@ frames) # Every frame at full quality. Frames already in frames/ are kept, so it
   if [ -n "${REDO:-}" ]; then node farm.js clear; fi
   # Marks left by a run that was cut off would make frames look taken.
   rm -f "${OUT:-frames${CUT:+-$CUT}}"/*.claim "${OUT:-frames${CUT:+-$CUT}}"/*.part
-  one() { for try in 1 2 3 4; do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$1" "$n" && return 0; echo "worker $1 stopped, starting it again"; sleep 3; done; return 1; }
+  one() { for try in 1 2 3 4; do node farm.js "${WIDTH:-1280}" "${HEIGHT:-536}" "${EXPOSURES:-$subs}" "$1" "$n" && return 0; [ $? = 4 ] && return 1; echo "worker $1 stopped, starting it again"; sleep 3; done; return 1; }
   for ((i = 0; i < n; i++)); do one "$i" & pids+=($!); done
   bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done
   if [ -z "${SHOTS:-}${EVERY:-}" ]; then node farm.js check || { echo "run the same command again to draw them"; exit 1; }; fi
@@ -47,6 +49,12 @@ video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundt
   ffmpeg -loglevel error -y -framerate 24 -i "$frames/%05d.jpg" -ss "$from" -i "$sound" -t "$long" -c:v libx264 -preset medium -crf 17 -maxrate 25M -bufsize 50M \
     -vf "scale=out_color_matrix=bt709:out_range=tv" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -pix_fmt yuv420p \
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
+clips) # What the engine can do, a short clip each. ONLY="bikes crash" makes just those. A Mac or a machine without a big card: WIDTH=960 HEIGHT=402 EXPOSURES=8.
+  for c in ${ONLY:-typing mug crash spill trip football chat day evening bikes}; do
+    echo "== $c"; CUT=$c bash ./make.sh frames "${2:-2}" || exit 1
+    sound=(); if [ -f "trailers/mix/$c.m4a" ]; then sound=(-i "trailers/mix/$c.m4a" -c:a copy); fi
+    ffmpeg -loglevel error -y -framerate 24 -i "frames-$c/%05d.jpg" ${sound[@]+"${sound[@]}"} -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "out/$c.mp4"; echo "out/$c.mp4"
+  done ;;
 trailers) # The five trailers one after another, frames and video. ONLY="city bells" makes just those. A trailer that fails does not stop the others.
   failed=
   for c in ${ONLY:-city desert savannah bells stag}; do

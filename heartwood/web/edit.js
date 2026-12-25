@@ -149,6 +149,17 @@ ninja: [
   [52, 2.7], // a leaping kick, at the camera, slowed in the air
   [53, 3.3], // a spinning kick, slowed in the air, and down into guard
 ],
+// What the engine can do, one short clip each: ./make.sh clips
+typing: [[810, 6]],     // hands on a keyboard
+mug: [[830, 6]],        // a mug is lifted, drunk from and put back
+crash: [[390, 5]],      // two cars at a crossing
+spill: [[590, 5]],      // a crate goes over the edge of a table
+trip: [[591, 5]],       // somebody runs into one
+football: [[592, 7], [593, 5]], // a match, from the pitch and from behind the net
+chat: [[594, 9]],       // four people stand and talk
+day: [[391, 5], [392, 5]], // a street in the late sun
+evening: [[393, 6]],    // the lamps have just come on
+bikes: [[596, 2.75], [597, 2.25]], // a funeral among motorbikes
 };
 // Another cut is asked for as lab.html?ninja, or CUT=ninja for farm.js.
 const wanted = globalThis.CUT || (globalThis.location ? location.search.slice(1) : '');

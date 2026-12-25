@@ -160,7 +160,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     let k = p.tall / (eyes + 0.115)
     let at = p.at.mul(math.Mat4.from_scale(math.Vec3.splat(k)))
     let home = at.try_inverse() ?? at
-    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone() }
+    let f = Folk { who: p.face, body, dye: p.dye, hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone() }
     f.does = p.does
     f.arms = p.arms
     f.arms_in = p.arms_in

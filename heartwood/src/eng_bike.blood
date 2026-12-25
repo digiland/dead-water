@@ -1,0 +1,392 @@
+namespace wood
+
+// Motorbikes, and what goes with them. A bike is made of parts that move against each other as on a real one: body, fork with bars, sliders with the front
+// wheel, wheels, headlamps and their lids. `Bike` says how one stands at a moment; `bike_put` works out the parts. A bike can be a thing in a street, or
+// somebody: its lamp looks, its lids close, it bows on its fork. Own designs, no maker's.
+//
+// Its own space: ground under the middle, front toward +z, in metres. `BIKE_BIG` is a grown cruiser, `BIKE_SMALL` a scooter.
+
+const BIKE_BIG: u32 = 0
+const BIKE_SMALL: u32 = 1
+const BIKE_R: f32 = 0.325
+const BIKE_AXLE: [f32; 2] = [-0.70, 0.78]
+/// Where the fork turns, and how it leans.
+const BIKE_HEAD: math.Vec3 = math.Vec3.new(0.0, 0.905, 0.405)
+const BIKE_RAKE: f32 = 0.5703
+const SMALL_R: f32 = 0.215
+const SMALL_AXLE: [f32; 2] = [-0.50, 0.56]
+const SMALL_HEAD: math.Vec3 = math.Vec3.new(0.0, 0.80, 0.365)
+const SMALL_RAKE: f32 = 0.322
+
+struct Bike {
+    kind: u32 = BIKE_BIG
+    at: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0))
+    paint: f32 = 2.0
+    /// One lamp or two, their light, and how warm it is.
+    lamps: u32 = 1
+    glow: f32 = 1.0
+    /// Where the lamp looks against the bars: to its left, and up. Then how far the lids are closed, and how much they slope: up is worried or sad.
+    look: [f32; 2] = [0.0, 0.0]
+    shut: f32 = 0.25
+    sorrow: f32 = 0.0
+    /// Bars turned to the left; how deep the front and the back are pressed down, in metres; how far it leans over, to its left.
+    steer: f32 = 0.0
+    dive: f32 = 0.0
+    squat: f32 = 0.0
+    lean: f32 = 0.0
+    roll: f32 = 0.0
+    /// The size of an umbrella on the left bar, and how that is tipped (sideways, forward).
+    umbrella: f32 = 0.0
+    tip: [f32; 2] = [0.0, 0.0]
+    wet: f32 = 0.6
+    seed: f32 = 0.0
+}
+/// Where parts of it have got to, in the world: the body, whatever turns with the bars, the lamp's middle, and the umbrella.
+struct BikeNow { body: math.Mat4, bars: math.Mat4, lamp: math.Mat4, brolly: math.Mat4 }
+
+fn bike_axis(p: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(p) }
+fn bike_now(b: Bike) -> BikeNow {
+    let small = b.kind == BIKE_SMALL
+    let ax = if small { SMALL_AXLE } else { BIKE_AXLE }
+    let head = if small { SMALL_HEAD } else { BIKE_HEAD }
+    let rake = if small { SMALL_RAKE } else { BIKE_RAKE }
+    let stand = b.at.mul(math.Mat4.from_rotation_z(b.lean))
+    // Pressed down in front it turns about the back axle, and the other way round.
+    let long = ax[1] - ax[0]
+    let body = stand.mul(sav_at(0.0, 0.0 - b.squat, ax[0])).mul(math.Mat4.from_rotation_x(std.f32.atan2(b.dive - b.squat, long))).mul(sav_at(0.0, 0.0, 0.0 - ax[0]))
+    let bars = body.mul(bike_axis(head)).mul(math.Mat4.from_rotation_x(0.0 - rake)).mul(math.Mat4.from_rotation_y(b.steer)).mul(math.Mat4.from_rotation_x(rake))
+    let lamp = bars.mul(if small { sav_at(0.0, 0.185, 0.118) } else { sav_at(0.0, 0.015, 0.175) }).mul(math.Mat4.from_rotation_x(0.0 - b.look[1])).mul(math.Mat4.from_rotation_y(b.look[0]))
+    let grip = if small { vec(0.27, 0.20, -0.075) } else { vec(0.335, 0.165, -0.20) }
+    // It hangs from the bar but is held upright.
+    let hold = bars.transform_point3(grip)
+    let yaw = std.f32.atan2(b.at.z_axis.x, b.at.z_axis.z)
+    let brolly = sav_turn(hold, yaw).mul(math.Mat4.from_rotation_x(b.tip[1])).mul(math.Mat4.from_rotation_z(b.tip[0]))
+    BikeNow { body, bars, lamp, brolly }
+}
+
+/// Puts one into a take.
+fn bike_put(mut m: SavTake, b: Bike) -> BikeNow {
+    let small = b.kind == BIKE_SMALL
+    let n = bike_now(b)
+    let ax = if small { SMALL_AXLE } else { BIKE_AXLE }
+    let r: f32 = if small { SMALL_R } else { BIKE_R }
+    let head = if small { SMALL_HEAD } else { BIKE_HEAD }
+    let stand = b.at.mul(math.Mat4.from_rotation_z(b.lean))
+    let kind: u64 = if small { 1 } else { 0 }
+    sav_put(mut m, [MG_BIKE, MG_SCOOTER][kind], n.body, b.paint, b.wet, b.seed)
+    sav_put(mut m, [MG_BIKE_BARS, MG_SCOOTER_BARS][kind], n.bars, b.paint, b.wet, b.seed)
+    // The front wheel keeps to the ground: it slides up the fork as the front goes down.
+    let rake = if small { SMALL_RAKE } else { BIKE_RAKE }
+    let low = stand.mul(bike_axis(head)).mul(math.Mat4.from_rotation_x(0.0 - rake)).mul(math.Mat4.from_rotation_y(b.steer)).mul(math.Mat4.from_rotation_x(rake)).mul(bike_axis(head.neg()))
+    sav_put(mut m, [MG_BIKE_LOW, MG_SCOOTER_LOW][kind], low, b.paint, b.wet, b.seed)
+    let w = math.Mat4.from_scale(math.Vec3.splat(r / BIKE_R))
+    let turn = math.Mat4.from_rotation_x(b.roll)
+    sav_put(mut m, MG_BIKE_WHEEL, low.mul(sav_at(0.0, r, ax[1])).mul(turn).mul(w), b.paint, b.wet, b.seed)
+    sav_put(mut m, MG_BIKE_WHEEL, stand.mul(sav_at(0.0, r, ax[0])).mul(turn).mul(w).mul(math.Mat4.from_scale(vec(1.25, 1.0, 1.0))), b.paint, b.wet, b.seed)
+    let many: u32 = if b.lamps == 2 { 2 } else { 1 }
+    for i in 0..many {
+        let sg: f32 = if many == 1 { 0.0 } else if i == 0 { 1.0 } else { -1.0 }
+        let size: f32 = (if small { 0.092 } else if many == 2 { 0.068 } else { 0.098 })
+        let at = n.lamp.mul(sav_at(sg * 0.080, 0.0, 0.0)).mul(math.Mat4.from_scale(math.Vec3.splat(size)))
+        sav_put(mut m, MG_BIKE_LAMP, at, b.paint, b.wet, b.seed)
+        // The glass: how bright, and where the bright middle sits in it.
+        sav_put(mut m, MG_BIKE_EYE, at, b.glow * (1.0 - 0.25 * b.shut), std.f32.floor(50.0 + 40.0 * std.f32.clamp(b.look[0], -1.0, 1.0)) + 0.5 + 0.4 * std.f32.clamp(b.look[1], -1.0, 1.0), size)
+        // Upper lid over it from above, lower lid from below; sorrow lets the outer ends hang.
+        let slope = b.sorrow * 0.42 * (if many == 1 { 0.45 } else { sg })
+        // A ball's shell, pressed flat onto the glass.
+        let flat_ = at.mul(math.Mat4.from_scale(vec(1.0, 1.0, 0.50)))
+        let up = mix(1.50, -0.30, clamp01(b.shut))
+        sav_put(mut m, MG_BIKE_LID, flat_.mul(math.Mat4.from_rotation_z(0.0 - slope)).mul(math.Mat4.from_rotation_x(0.0 - up)), b.paint, b.wet, b.seed)
+        sav_put(mut m, MG_BIKE_LID, flat_.mul(math.Mat4.from_rotation_z(3.14159265 - slope * 0.4)).mul(math.Mat4.from_rotation_x(0.0 - mix(1.50, 0.42, clamp01(b.shut * 0.9 + b.sorrow * 0.12 - 0.10)))), b.paint, b.wet, b.seed)
+    }
+    if b.umbrella > 0.0 { sav_put(mut m, MG_UMBRELLA, n.brolly.mul(math.Mat4.from_scale(math.Vec3.splat(b.umbrella))), 0.0, b.wet, b.seed) }
+    n
+}
+
+/// A spring that something pushes at moments: how far it is out `e` seconds after a push of one. `beats` a second, `dies` is how quickly.
+fn spring_after(e: f32, beats: f32, dies: f32) -> f32 { if e <= 0.0 { 0.0 } else { std.f32.sin(e * beats * TAU) * std.f32.exp(0.0 - e * dies) } }
+
+// ---- How they are made ----
+
+/// A strip bent round a wheel: from angle `a` to `b` (0 is up, going forward), `r` from the axle, `wide` across, its edges turned down.
+fn bike_guard(mut k: SavKit, axle: math.Vec3, r: f32, a: f32, b: f32, wide: f32, mat: f32, tag: f32) {
+    let first = (k.v.len() / 8).to_u32()
+    let n: u32 = 28
+    let c: u32 = 10
+    for i in 0..n + 1 { for j in 0..c + 1 {
+        let u = i.to_f32() / n.to_f32()
+        let v = j.to_f32() / c.to_f32() * 2.0 - 1.0
+        let g = mix(a, b, u)
+        // Rounded ends.
+        let end = std.f32.min(u, 1.0 - u) * (b - a) * r / (wide * 0.55)
+        let w = wide * 0.5 * (if end < 1.0 { std.f32.sqrt(std.f32.max(1.0 - (1.0 - end) * (1.0 - end), 0.0)) } else { 1.0 })
+        let down = 0.030 * v * v * v * v + 0.012 * v * v
+        let o = vec(0.0, std.f32.cos(g), std.f32.sin(g))
+        let p = axle.add(o.scale(r - down)).add(vec(v * w, 0.0, 0.0))
+        let nn = o.add(vec(v * v * v * 1.1 + 0.25 * v, 0.0, 0.0)).normalize_or_zero()
+        let _ = sav_dot(mut k, p, nn, mat, tag)
+    } }
+    for i in 0..n { for j in 0..c { let o = first + i * (c + 1) + j; sav_quad(mut k, o, o + 1, o + c + 2, o + c + 1) } }
+}
+/// Turns a lathe's upright onto a direction.
+fn bike_toward(p: math.Vec3, up: math.Vec3) -> math.Mat4 {
+    let y = up.normalize_or_zero()
+    let x = (if y.x.abs() > 0.9 { vec(0.0, 0.0, 1.0) } else { vec(1.0, 0.0, 0.0) })
+    x = x.sub(y.scale(x.dot(y))).normalize_or_zero()
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(x, y, x.cross(y)), p)
+}
+/// A lump: a ball drawn out to three measures.
+fn bike_lump(mut k: SavKit, p: math.Vec3, h: math.Vec3, tilt: f32, shape: u32, mat: f32, tag: f32) { sav_ball(mut k, math.Mat4.from_translation(p).mul(math.Mat4.from_rotation_x(tilt)).mul(math.Mat4.from_scale(h)), shape, 16, mat, tag) }
+fn bike_coil(mut k: SavKit, a: math.Vec3, b: math.Vec3, r: f32, turns: f32, mat: f32) {
+    let m = bike_toward(a, b.sub(a))
+    let l = a.distance(b)
+    let path: Vec<math.Vec3> = []
+    let rs: Vec<f32> = []
+    for i in 0..61u32 { let u = i.to_f32() / 60.0; let g = u * turns * TAU; path.push(m.transform_point3(vec(std.f32.cos(g) * r, u * l, std.f32.sin(g) * r))); rs.push(0.0045) }
+    sav_tube(mut k, path, rs, 6, mat, 0.0, 0.0)
+}
+
+fn bike_make() needs { Gl } {
+    // A wheel of 0.325, its axle along x.
+    let k = sav_kit()
+    let side = math.Mat4.from_rotation_z(1.5707963)
+    let tyre: [(f32, f32); 13] = [(0.245, -0.046), (0.272, -0.056), (0.298, -0.052), (0.314, -0.038), (0.3215, -0.022), (0.3245, -0.007), (0.3245, 0.007), (0.3215, 0.022), (0.314, 0.038), (0.298, 0.052), (0.272, 0.056), (0.245, 0.046), (0.240, 0.0)]
+    sav_lathe(mut k, side, tyre, 56, SM_TYRE, 0.0)
+    let rim: [(f32, f32); 9] = [(0.248, -0.044), (0.252, -0.048), (0.236, -0.046), (0.228, -0.030), (0.226, 0.0), (0.228, 0.030), (0.236, 0.046), (0.252, 0.048), (0.248, 0.044)]
+    sav_lathe(mut k, side, rim, 56, SM_CHROME, 0.0)
+    let hub: [(f32, f32); 8] = [(0.0, -0.066), (0.026, -0.064), (0.036, -0.050), (0.030, -0.040), (0.030, 0.040), (0.036, 0.050), (0.026, 0.064), (0.0, 0.066)]
+    sav_lathe(mut k, side, hub, 24, SM_CHROME, 0.0)
+    for i in 0..36u32 {
+        let a = i.to_f32() / 36.0 * TAU
+        let s: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let o = a + s * 0.55 * (if i % 4 < 2 { 1.0 } else { -1.0 })
+        sav_bar(mut k, vec(s * 0.040, std.f32.cos(o) * 0.034, std.f32.sin(o) * 0.034), vec(s * 0.008, std.f32.cos(a) * 0.228, std.f32.sin(a) * 0.228), 0.0019, 5, SM_CHROME, 0.0)
+    }
+    let disc: [(f32, f32); 6] = [(0.075, 0.058), (0.135, 0.058), (0.137, 0.060), (0.135, 0.062), (0.075, 0.062), (0.075, 0.058)]
+    sav_lathe(mut k, side, disc, 40, SM_STEEL, 0.0)
+    sav_keep(MG_BIKE_WHEEL, k)
+
+    bike_make_big()
+    bike_make_small()
+
+    // The lamp's bowl, one across from middle to rim, opening to +z; its glass; and a lid: a quarter of a shell hinged across the middle.
+    let ahead = math.Mat4.from_rotation_x(1.5707963)
+    k = sav_kit()
+    let bowl: [(f32, f32); 12] = [(0.0, -1.02), (0.30, -0.98), (0.60, -0.82), (0.84, -0.55), (0.99, -0.20), (1.05, 0.0), (1.09, 0.04), (1.12, 0.10), (1.09, 0.16), (1.02, 0.17), (0.98, 0.13), (0.965, 0.06)]
+    sav_lathe(mut k, ahead, bowl, 40, SM_CHROME, 0.0)
+    sav_keep(MG_BIKE_LAMP, k)
+    k = sav_kit()
+    let glass: [(f32, f32); 8] = [(0.97, 0.10), (0.90, 0.17), (0.76, 0.25), (0.58, 0.315), (0.40, 0.355), (0.22, 0.378), (0.08, 0.386), (0.0, 0.387)]
+    sav_lathe(mut k, ahead, glass, 40, SM_EYE, 0.0)
+    sav_keep(MG_BIKE_EYE, k)
+    k = sav_kit()
+    for i in 0..13u32 { for j in 0..33u32 {
+        // From its lip (level, looking ahead) up and back to the hinge.
+        let e = i.to_f32() / 12.0 * 1.5707963
+        let a = (j.to_f32() / 32.0 - 0.5) * 3.14159265
+        let d = vec(std.f32.sin(a) * std.f32.cos(e), std.f32.sin(e), std.f32.cos(a) * std.f32.cos(e))
+        let p = d.scale(1.09)
+        let _ = sav_dot(mut k, p, d, SM_GLOSS, 100.0)
+    } }
+    for i in 0..12u32 { for j in 0..32u32 { let o = i * 33 + j; sav_quad(mut k, o, o + 1, o + 34, o + 33) } }
+    // The lip, bright and rolled.
+    let lip: Vec<math.Vec3> = []
+    let thick: Vec<f32> = []
+    for j in 0..33u32 { let a = (j.to_f32() / 32.0 - 0.5) * 3.14159265; lip.push(vec(std.f32.sin(a) * 1.10, 0.0, std.f32.cos(a) * 1.10)); thick.push(0.034) }
+    sav_tube(mut k, lip, thick, 8, SM_CHROME, 0.0, 0.0)
+    sav_keep(MG_BIKE_LID, k)
+    umbrella_make()
+}
+
+fn bike_make_big() needs { Gl } {
+    let rear = vec(0.0, BIKE_R, BIKE_AXLE[0])
+    let front = vec(0.0, BIKE_R, BIKE_AXLE[1])
+    let k = sav_kit()
+    // Tank, seat, side covers, tail.
+    bike_lump(mut k, vec(0.0, 0.830, 0.100), vec(0.158, 0.118, 0.290), 0.10, SB_ROUND, SM_GLOSS, 100.0)
+    bike_lump(mut k, vec(0.0, 0.800, -0.080), vec(0.110, 0.080, 0.200), 0.05, SB_ROUND, SM_GLOSS, 100.0)
+    sav_lathe(mut k, bike_toward(vec(0.0, 0.936, 0.150), vec(0.0, 1.0, -0.08)), [(0.043, 0.0), (0.043, 0.012), (0.036, 0.019), (0.0, 0.021)], 24, SM_CHROME, 0.0)
+    bike_lump(mut k, vec(0.0, 0.735, -0.330), vec(0.165, 0.062, 0.230), -0.10, SB_ROUND, SM_LEATHER, 0.0)
+    bike_lump(mut k, vec(0.0, 0.775, -0.560), vec(0.135, 0.058, 0.170), 0.16, SB_ROUND, SM_LEATHER, 0.0)
+    for s in [1.0f32, -1.0] { bike_lump(mut k, vec(s * 0.115, 0.575, -0.300), vec(0.050, 0.100, 0.125), 0.0, SB_ROUND, SM_GLOSS, 100.0) }
+    bike_guard(mut k, rear, 0.372, -2.05, 0.62, 0.200, SM_GLOSS, 100.0)
+    // Rack and tail lamp.
+    sav_lathe(mut k, bike_toward(vec(0.0, 0.612, -0.985), vec(0.0, 0.35, -1.0)), [(0.050, -0.03), (0.050, 0.018), (0.040, 0.030), (0.0, 0.036)], 24, SM_LAMP, 1.0)
+    for s in [1.0f32, -1.0] {
+        sav_bar(mut k, vec(0.0, 0.665, -0.930), vec(s * 0.150, 0.670, -0.945), 0.007, 8, SM_CHROME, 0.0)
+        bike_lump(mut k, vec(s * 0.165, 0.670, -0.950), vec(0.030, 0.030, 0.034), 0.0, SB_ROUND, SM_LAMP, 2.0)
+    }
+    // The frame.
+    for s in [1.0f32, -1.0] {
+        sav_tube(mut k, [vec(s * 0.03, 0.865, 0.385), vec(s * 0.085, 0.600, 0.345), vec(s * 0.110, 0.300, 0.290), vec(s * 0.115, 0.205, 0.180), vec(s * 0.115, 0.200, -0.250), vec(s * 0.115, 0.330, -0.360), vec(s * 0.110, 0.640, -0.420)], [0.016, 0.016, 0.016, 0.016, 0.016, 0.016, 0.016], 10, SM_GLOSS, 12.0, 12.0)
+        sav_bar(mut k, vec(s * 0.115, 0.330, -0.340), vec(s * 0.110, BIKE_R, BIKE_AXLE[0]), 0.019, 10, SM_CHROME, 0.0)
+        sav_bar(mut k, vec(s * 0.110, 0.660, -0.420), vec(s * 0.105, 0.640, -0.860), 0.013, 8, SM_CHROME, 0.0)
+        // Shock absorbers: a rod in a spring.
+        let a = vec(s * 0.150, 0.350, -0.660)
+        let b = vec(s * 0.140, 0.640, -0.560)
+        sav_bar(mut k, a, b, 0.011, 8, SM_CHROME, 0.0)
+        bike_coil(mut k, a.lerp(b, 0.15), a.lerp(b, 0.80), 0.024, 8.0, SM_CHROME)
+        sav_lathe(mut k, bike_toward(a.lerp(b, 0.78), b.sub(a)), [(0.0, 0.0), (0.028, 0.0), (0.028, 0.045), (0.018, 0.062), (0.0, 0.062)], 18, SM_CHROME, 0.0)
+        // Foot rests.
+        sav_bar(mut k, vec(s * 0.110, 0.260, 0.120), vec(s * 0.275, 0.275, 0.120), 0.014, 8, SM_RUBBER, 0.0)
+        sav_bar(mut k, vec(s * 0.120, 0.300, -0.420), vec(s * 0.255, 0.315, -0.420), 0.012, 8, SM_RUBBER, 0.0)
+    }
+    sav_bar(mut k, vec(0.0, 0.905, 0.405), vec(0.0, 0.660, -0.400), 0.024, 12, SM_GLOSS, 12.0)
+    // The engine: a crankcase, two cylinders in a V with their fins, heads, covers.
+    sav_box(mut k, sav_at(0.0, 0.330, -0.010), vec(0.105, 0.105, 0.175), 0.035, SM_STEELY, 0.0)
+    sav_box(mut k, sav_at(0.0, 0.370, -0.215), vec(0.095, 0.085, 0.080), 0.030, SM_STEELY, 0.0)
+    for s in [1.0f32, -1.0] {
+        sav_lathe(mut k, bike_toward(vec(s * 0.100, 0.345, 0.035), vec(s, 0.0, 0.0)), [(0.098, 0.0), (0.098, 0.022), (0.088, 0.034), (0.050, 0.040), (0.044, 0.046), (0.0, 0.047)], 36, SM_CHROME, 0.0)
+        sav_lathe(mut k, bike_toward(vec(s * 0.092, 0.370, -0.205), vec(s, 0.0, 0.0)), [(0.070, 0.0), (0.070, 0.020), (0.060, 0.032), (0.0, 0.036)], 32, SM_CHROME, 0.0)
+        for b in 0..6u32 { let g = b.to_f32() / 6.0 * TAU; sav_lathe(mut k, bike_toward(vec(s * 0.130, 0.345 + 0.076 * std.f32.cos(g), 0.035 + 0.076 * std.f32.sin(g)), vec(s, 0.0, 0.0)), [(0.006, 0.0), (0.006, 0.006), (0.0, 0.007)], 6, SM_STEEL, 0.0) }
+    }
+    for f in [1.0f32, -1.0] {
+        let up = vec(0.0, std.f32.cos(0.42), std.f32.sin(0.42) * f)
+        let from = vec(0.0, 0.415, 0.020 + 0.035 * f)
+        let prof: Vec<(f32, f32)> = []
+        for i in 0..11u32 { let y = i.to_f32() * 0.0165; prof.push((0.055, y)); prof.push((0.082, y + 0.0015)); prof.push((0.082, y + 0.0055)); prof.push((0.055, y + 0.007)) }
+        sav_lathe(mut k, bike_toward(from, up), prof, 32, SM_STEELY, 0.0)
+        sav_lathe(mut k, bike_toward(from.add(up.scale(0.180)), up), [(0.070, 0.0), (0.078, 0.008), (0.076, 0.040), (0.058, 0.060), (0.030, 0.068), (0.0, 0.070)], 32, SM_CHROME, 0.0)
+        // Exhaust: out of the head, down, and back along the right side.
+        let h = from.add(up.scale(0.195))
+        let low: f32 = if f > 0.0 { 0.255 } else { 0.335 }
+        sav_tube(mut k, [h.add(vec(-0.055, 0.0, 0.010 * f)), h.add(vec(-0.120, -0.005, 0.045 * f)), vec(-0.170, 0.480, h.z + 0.075 * f), vec(-0.175, low + 0.050, h.z + 0.020 * f), vec(-0.170, low, h.z - 0.090), vec(-0.170, low, -0.420), vec(-0.172, low + 0.010, -0.500), vec(-0.178, low + 0.030, -0.960), vec(-0.178, low + 0.031, -0.975)],
+            [0.020, 0.021, 0.021, 0.021, 0.021, 0.022, 0.036, 0.040, 0.030], 16, SM_CHROME, 0.0, 0.0)
+        sav_disc(mut k, bike_toward(vec(-0.178, low + 0.032, -0.984), vec(0.0, 0.06, -1.0)), 0.028, 16, SM_RUBBER, 0.0)
+    }
+    // Air cleaner on the right.
+    sav_lathe(mut k, bike_toward(vec(-0.070, 0.560, 0.010), vec(-1.0, 0.0, 0.0)), [(0.070, 0.0), (0.075, 0.020), (0.072, 0.045), (0.050, 0.054), (0.0, 0.057)], 32, SM_CHROME, 0.0)
+    // The stand, down on the left.
+    sav_bar(mut k, vec(0.115, 0.215, -0.080), vec(0.235, 0.012, 0.010), 0.010, 8, SM_STEEL, 0.0)
+    sav_keep(MG_BIKE, k)
+
+    // Whatever turns with the bars; origin where the fork turns.
+    k = sav_kit()
+    let down = front.sub(BIKE_HEAD)
+    let dir = down.normalize_or_zero()
+    let across = vec(0.0, dir.z, 0.0 - dir.y)
+    for s in [1.0f32, -1.0] {
+        let x = vec(s * 0.098, 0.0, 0.0).add(across.scale(0.050))
+        sav_bar(mut k, x.sub(dir.scale(0.080)), x.add(dir.scale(0.360)), 0.0190, 14, SM_CHROME, 0.0)
+        // Bars: up, out and back to the grips, with levers and mirrors.
+        sav_tube(mut k, [vec(0.0, 0.090, 0.010), vec(s * 0.070, 0.090, 0.010), vec(s * 0.120, 0.120, 0.005), vec(s * 0.190, 0.175, -0.050), vec(s * 0.260, 0.180, -0.120), vec(s * 0.300, 0.172, -0.165)], [0.0125, 0.0125, 0.0125, 0.0125, 0.0125, 0.0125], 10, SM_CHROME, 0.0, 0.0)
+        sav_tube(mut k, [vec(s * 0.290, 0.174, -0.155), vec(s * 0.305, 0.171, -0.170), vec(s * 0.375, 0.158, -0.245), vec(s * 0.383, 0.156, -0.253)], [0.0150, 0.0185, 0.0185, 0.0220], 12, SM_RUBBER, 0.0, 0.0)
+        sav_tube(mut k, [vec(s * 0.262, 0.178, -0.100), vec(s * 0.310, 0.180, -0.108), vec(s * 0.390, 0.165, -0.188)], [0.007, 0.0055, 0.0065], 8, SM_CHROME, 0.0, 0.0)
+        sav_tube(mut k, [vec(s * 0.235, 0.182, -0.095), vec(s * 0.255, 0.255, -0.070), vec(s * 0.305, 0.300, -0.075)], [0.0055, 0.0050, 0.0050], 7, SM_CHROME, 0.0, 0.0)
+        sav_lathe(mut k, bike_toward(vec(s * 0.330, 0.312, -0.070), vec(0.0, 0.0, 1.0)), [(0.0, -0.012), (0.053, -0.012), (0.057, -0.004), (0.050, 0.014), (0.025, 0.026), (0.0, 0.029)], 28, SM_CHROME, 0.0)
+        // Turn signals on stalks beside the lamp.
+        sav_bar(mut k, vec(s * 0.080, -0.010, 0.080), vec(s * 0.175, -0.010, 0.095), 0.006, 8, SM_CHROME, 0.0)
+        bike_lump(mut k, vec(s * 0.190, -0.010, 0.100), vec(0.030, 0.030, 0.036), 0.0, SB_ROUND, SM_LAMP, 2.0)
+    }
+    sav_box(mut k, sav_at(0.0, 0.055, 0.030).mul(math.Mat4.from_rotation_x(0.0 - BIKE_RAKE)), vec(0.122, 0.014, 0.036), 0.008, SM_CHROME, 0.0)
+    sav_box(mut k, sav_at(0.0, -0.070, 0.095).mul(math.Mat4.from_rotation_x(0.0 - BIKE_RAKE)), vec(0.122, 0.014, 0.036), 0.008, SM_CHROME, 0.0)
+    sav_lathe(mut k, bike_toward(vec(0.0, 0.105, 0.075), vec(0.0, 0.75, -0.66)), [(0.0, -0.045), (0.040, -0.040), (0.050, 0.0), (0.046, 0.010), (0.0, 0.010)], 28, SM_CHROME, 0.0)
+    sav_bar(mut k, vec(0.0, -0.045, 0.050), vec(0.0, -0.030, 0.120), 0.020, 10, SM_GLOSS, 12.0)
+    sav_keep(MG_BIKE_BARS, k)
+
+    // What stays with the front wheel, in the bike's own space.
+    k = sav_kit()
+    for s in [1.0f32, -1.0] {
+        let x = vec(s * 0.098, 0.0, 0.0).add(across.scale(0.050))
+        sav_tube(mut k, [BIKE_HEAD.add(x).add(dir.scale(0.270)), BIKE_HEAD.add(x).add(dir.scale(0.300)), BIKE_HEAD.add(x).add(dir.scale(0.600)), BIKE_HEAD.add(x).add(dir.scale(0.690))], [0.0255, 0.0270, 0.0270, 0.0200], 14, SM_STEELY, 0.0, 0.0)
+        sav_bar(mut k, front.add(vec(s * 0.030, 0.0, 0.0)), front.add(vec(s * 0.125, 0.0, 0.0)), 0.014, 10, SM_CHROME, 0.0)
+        for g in [-0.75f32, 0.10] { sav_bar(mut k, front.add(vec(s * 0.070, std.f32.cos(g) * 0.350, std.f32.sin(g) * 0.350)), BIKE_HEAD.add(x).add(dir.scale(0.560)), 0.005, 6, SM_CHROME, 0.0) }
+    }
+    bike_guard(mut k, front, 0.365, -1.75, 0.72, 0.165, SM_GLOSS, 100.0)
+    sav_keep(MG_BIKE_LOW, k)
+
+}
+
+fn bike_make_small() needs { Gl } {
+    let rear = vec(0.0, SMALL_R, SMALL_AXLE[0])
+    let front = vec(0.0, SMALL_R, SMALL_AXLE[1])
+    let k = sav_kit()
+    // A round back over the wheel, a floor to put feet on, a shield in front.
+    bike_lump(mut k, vec(0.0, 0.435, -0.400), vec(0.185, 0.205, 0.335), 0.10, SB_ROUND, SM_GLOSS, 100.0)
+    for s in [1.0f32, -1.0] { bike_lump(mut k, vec(s * 0.135, 0.390, -0.430), vec(0.090, 0.145, 0.230), 0.06, SB_ROUND, SM_GLOSS, 100.0) }
+    sav_box(mut k, sav_at(0.0, 0.215, 0.060), vec(0.150, 0.030, 0.260), 0.022, SM_GLOSS, 100.0)
+    for i in 0..4u32 { sav_box(mut k, sav_at(-0.090 + 0.060 * i.to_f32(), 0.248, 0.060), vec(0.012, 0.005, 0.200), 0.003, SM_RUBBER, 0.0) }
+    let first = (k.v.len() / 8).to_u32()
+    for i in 0..41u32 { for j in 0..17u32 {
+        let v = 1.0 - (1.0 - i.to_f32() / 40.0) * (1.0 - i.to_f32() / 40.0)
+        let u = j.to_f32() / 16.0 * 2.0 - 1.0
+        let w = mix(0.150, 0.205, smooth(0.0, 0.5, v)) * std.f32.sqrt(std.f32.max(1.0 - std.f32.pow(v, 6.0) * 0.93, 0.0))
+        let bow = 0.085 * u * u
+        // Before the steering column above, back behind the wheel below.
+        let y = 0.215 + 0.560 * v
+        let far = mix(0.305, 0.365 + (0.80 - y) * 0.334 + 0.050, smooth(0.36, 0.58, y))
+        let _ = sav_dot(mut k, vec(u * w, y, far - bow), vec(u * 0.75, 0.25, 1.0).normalize_or_zero(), SM_GLOSS, 100.0)
+    } }
+    for i in 0..40u32 { for j in 0..16u32 { let o = first + i * 17 + j; sav_quad(mut k, o, o + 1, o + 18, o + 17) } }
+    bike_lump(mut k, vec(0.0, 0.660, -0.300), vec(0.140, 0.052, 0.215), -0.03, SB_ROUND, SM_LEATHER, 1.0)
+    bike_lump(mut k, vec(0.0, 0.668, -0.500), vec(0.118, 0.045, 0.120), 0.12, SB_ROUND, SM_LEATHER, 1.0)
+    sav_lathe(mut k, bike_toward(vec(0.0, 0.520, -0.722), vec(0.0, 0.15, -1.0)), [(0.036, -0.03), (0.036, 0.014), (0.028, 0.024), (0.0, 0.028)], 20, SM_LAMP, 1.0)
+    sav_tube(mut k, [vec(-0.120, 0.215, -0.150), vec(-0.165, 0.190, -0.280), vec(-0.172, 0.200, -0.400), vec(-0.172, 0.215, -0.690)], [0.013, 0.016, 0.034, 0.030], 14, SM_CHROME, 0.0, 0.0)
+    sav_bar(mut k, rear.sub(vec(0.070, 0.0, 0.0)), rear.add(vec(0.070, 0.0, 0.0)), 0.016, 10, SM_CHROME, 0.0)
+    sav_bar(mut k, vec(0.060, 0.215, -0.060), vec(0.150, 0.010, -0.030), 0.008, 8, SM_STEEL, 0.0)
+    sav_keep(MG_SCOOTER, k)
+
+    k = sav_kit()
+    let dir = front.sub(SMALL_HEAD).normalize_or_zero()
+    sav_bar(mut k, dir.scale(-0.080), dir.scale(0.300), 0.020, 12, SM_CHROME, 0.0)
+    // The cowl the lamp sits in.
+    bike_lump(mut k, vec(0.0, 0.185, 0.000), vec(0.108, 0.098, 0.104), 0.0, SB_ROUND, SM_GLOSS, 100.0)
+    for s in [1.0f32, -1.0] {
+        sav_tube(mut k, [vec(0.0, 0.185, -0.020), vec(s * 0.120, 0.200, -0.030), vec(s * 0.220, 0.205, -0.055)], [0.022, 0.018, 0.013], 10, SM_GLOSS, 100.0, 100.0)
+        sav_tube(mut k, [vec(s * 0.215, 0.205, -0.054), vec(s * 0.228, 0.204, -0.058), vec(s * 0.305, 0.195, -0.090), vec(s * 0.312, 0.194, -0.093)], [0.0140, 0.0175, 0.0175, 0.0210], 12, SM_RUBBER, 0.0, 0.0)
+        sav_tube(mut k, [vec(s * 0.190, 0.208, -0.020), vec(s * 0.300, 0.200, -0.045)], [0.006, 0.006], 7, SM_CHROME, 0.0, 0.0)
+        sav_tube(mut k, [vec(s * 0.165, 0.210, -0.040), vec(s * 0.190, 0.290, -0.030), vec(s * 0.225, 0.325, -0.030)], [0.0045, 0.0045, 0.0045], 7, SM_CHROME, 0.0, 0.0)
+        sav_lathe(mut k, bike_toward(vec(s * 0.245, 0.338, -0.026), vec(0.0, 0.0, 1.0)), [(0.0, -0.010), (0.042, -0.010), (0.045, -0.003), (0.038, 0.012), (0.0, 0.022)], 24, SM_CHROME, 0.0)
+    }
+    sav_keep(MG_SCOOTER_BARS, k)
+
+    k = sav_kit()
+    sav_bar(mut k, SMALL_HEAD.add(dir.scale(0.220)), front.add(vec(0.0, 0.215, -0.04)), 0.024, 12, SM_STEELY, 0.0)
+    for s in [1.0f32, -1.0] { sav_tube(mut k, [front.add(vec(0.0, 0.235, -0.05)), front.add(vec(s * 0.070, 0.190, -0.03)), front.add(vec(s * 0.072, 0.0, 0.0))], [0.016, 0.014, 0.014], 10, SM_STEELY, 0.0, 0.0) }
+    sav_bar(mut k, front.sub(vec(0.078, 0.0, 0.0)), front.add(vec(0.078, 0.0, 0.0)), 0.011, 10, SM_CHROME, 0.0)
+    bike_guard(mut k, front, 0.248, -1.45, 1.00, 0.135, SM_GLOSS, 100.0)
+    sav_keep(MG_SCOOTER_LOW, k)
+}
+
+/// An umbrella, open: the hand's place at the origin, eight ribs, cloth that hangs a little between them.
+fn umbrella_make() needs { Gl } {
+    let k = sav_kit()
+    let top: f32 = 0.98
+    for i in 0..15u32 { for j in 0..97u32 {
+        let u = i.to_f32() / 14.0
+        let a = j.to_f32() / 96.0 * TAU
+        let p = umbrella_at(u, a)
+        let e: f32 = 0.02
+        let n = umbrella_at(u, a + e).sub(umbrella_at(u, a - e)).cross(umbrella_at(std.f32.min(u + e, 1.0), a).sub(umbrella_at(std.f32.max(u - e, 0.0), a))).normalize_or_zero()
+        if i == 0 { n = vec(0.0, 1.0, 0.0) }
+        if n.y < 0.0 { n = n.neg() }
+        let _ = sav_dot(mut k, p, n, SM_BROLLY, u)
+    } }
+    for i in 0..14u32 { for j in 0..96u32 { let o = i * 97 + j; sav_quad(mut k, o, o + 1, o + 98, o + 97) } }
+    for r in 0..8u32 {
+        let a = r.to_f32() / 8.0 * TAU
+        let path: Vec<math.Vec3> = []
+        let rs: Vec<f32> = []
+        for i in 0..9u32 { path.push(umbrella_at(i.to_f32() / 8.0 * 1.012, a).sub(vec(0.0, 0.006, 0.0))); rs.push(0.0022) }
+        sav_tube(mut k, path, rs, 5, SM_CHROME, 0.0, 0.0)
+        // The stay from the runner to the rib.
+        sav_bar(mut k, vec(std.f32.cos(a) * 0.012, top - 0.27, std.f32.sin(a) * 0.012), umbrella_at(0.52, a).sub(vec(0.0, 0.008, 0.0)), 0.0020, 5, SM_CHROME, 0.0)
+        bike_lump(mut k, umbrella_at(1.012, a), vec(0.006, 0.006, 0.006), 0.0, SB_ROUND, SM_CHROME, 0.0)
+    }
+    sav_bar(mut k, vec(0.0, -0.10, 0.0), vec(0.0, top + 0.055, 0.0), 0.0062, 10, SM_CHROME, 0.0)
+    sav_lathe(mut k, sav_at(0.0, top - 0.30, 0.0), [(0.006, 0.0), (0.014, 0.004), (0.014, 0.045), (0.006, 0.052)], 14, SM_LEATHER, 0.0)
+    // The crook.
+    let c: Vec<math.Vec3> = [vec(0.0, 0.03, 0.0)]
+    let cr: Vec<f32> = [0.0115]
+    for i in 0..12u32 { let g = i.to_f32() / 11.0 * 3.4; c.push(vec(0.0, -0.09 - 0.038 * std.f32.sin(g), 0.038 - 0.038 * std.f32.cos(g))); cr.push(0.0120) }
+    sav_tube(mut k, c, cr, 10, SM_LEATHER, 1.0, 1.0)
+    sav_keep(MG_UMBRELLA, k)
+}
+/// A point of the cloth: `u` from the top to the hem, `a` round.
+fn umbrella_at(u: f32, a: f32) -> math.Vec3 {
+    let s = std.f32.sin(a * 4.0).abs()
+    // Between two ribs the hem is drawn in and the cloth lies flatter.
+    let r = 0.61 * std.f32.sin(u * 1.32) / std.f32.sin(1.32) * (1.0 - 0.115 * s * u * u)
+    let y = 0.98 - 0.275 * (1.0 - std.f32.cos(u * 1.32)) / (1.0 - std.f32.cos(1.32)) + 0.022 * s * u * u - 0.020 * s * std.f32.sin(u * 3.14159)
+    vec(std.f32.cos(a) * r, y, std.f32.sin(a) * r)
+}

@@ -92,7 +92,7 @@ fn city_cast(shot: u32, s: CityScene, q: Files) -> Vec<Folk> {
         let at = if w.sits { w.at.mul(math.Mat4.from_translation(vec(0.0, 0.0 - high, 0.0))) } else { w.at }
         let back = at.try_inverse() ?? at
         let eyes = vec(0.0, if w.sits { high + 0.75 } else { folk_eyes(q.folk, if body > 0 { body } else { who }) }, 0.05)
-        let f = Folk { who, body, at, hat: if w.who == 1 || w.who == 2 { PEAKED } else { BARE }, seed: w.who.to_f32() * 3.1 }
+        let f = Folk { who, body, at, hat: if w.who == 1 || w.who == 2 { PEAKED } else { BARE }, seed: w.who.to_f32() * 3.1, life: if w.sits { 0.30 } else { 0.80 } }
         match w.who {
             0 => city_driver_act(shot, t, mut a),
             1 => {

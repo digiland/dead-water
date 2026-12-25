@@ -81,6 +81,8 @@ struct Stance {
     tip: [f32; 2] = [0.0, 0.0]
     /// How far a hand keeps in line with its forearm instead of pointing where `hand` says.
     line: [f32; 2] = [0.0, 0.0]
+    /// How far wrists that hold something may find a kinder place than they were given.
+    gives: f32 = 0.0
 }
 
 /// A person's measures, for placing things: legs, arms, height of ankle and hip, all in metres; `s` is their size against a grown man's.
@@ -91,6 +93,28 @@ fn frame_of(d: [f32]) -> Frame {
 }
 
 fn no_turn() -> math.Mat3 { math.Mat3.from_cols(vec(1.0, 0.0, 0.0), vec(0.0, 1.0, 0.0), vec(0.0, 0.0, 1.0)) }
+/// From one direction to another by turning, evenly; also where the two are opposite each other, and mixing them would jump.
+fn way_mix(a: math.Vec3, b: math.Vec3, k: f32) -> math.Vec3 {
+    let x = a.normalize_or_zero()
+    let y = b.normalize_or_zero()
+    let n = x.cross(y)
+    let s = n.length()
+    if s < 0.001 { return x.lerp(y, k) }
+    math.Mat3.from_axis_angle(n.scale(1.0 / s), std.f32.atan2(s, x.dot(y)) * k).mul_vec3(x)
+}
+/// On its way from one place to another a hand does not go straight past the shoulder: it swings out in front of it. How far it is off the straight way when it
+/// has gone `k` of it; both places from the shoulder, in the chest's space.
+fn hand_round_shoulder(a: math.Vec3, b: math.Vec3, k: f32, arm: f32, sg: f32) -> math.Vec3 {
+    let go = b.sub(a)
+    let long = std.f32.max(go.dot(go), 0.0001)
+    let u = std.f32.clamp(0.0 - a.dot(go) / long, 0.0, 1.0)
+    let near = a.add(go.scale(u)).length()
+    let need = std.f32.max(0.62 * arm - near, 0.0)
+    let out = vec(0.45 * sg, 0.0, 1.0)
+    out = out.sub(go.scale(out.dot(go) / long)).normalize_or_zero()
+    let s = std.f32.sin(3.14159265 * k)
+    out.scale(need * s * s)
+}
 /// A hand by the way its fingers and its thumb point.
 fn hand_way(side: u64, along: math.Vec3, thumb: math.Vec3) -> math.Mat3 {
     let f = along.normalize_or_zero()
@@ -609,14 +633,29 @@ fn stance_set(d: [f32], z: Stance, look_: math.Mat3) -> Posed {
                 way = hand_way(side, z.hand[side].x_axis.lerp(fore.sub(bar.scale(fore.dot(bar))).normalize_or_zero(), z.line[side]), bar)
                 r_ha = way.mul(hand_axes(d, side).transpose())
             }
-            to = ps.add(z.wrist[side].scale(l1 + l2)).lerp(z.hold[side].sub(r_ha.mul_vec3(touch)), z.held[side])
+            let from = ps.add(z.wrist[side].scale(l1 + l2))
+            let goal = z.hold[side].sub(r_ha.mul_vec3(touch))
+            to = from.lerp(goal, z.held[side])
+            if z.gives > 0.0 && z.held[side] > 0.0 && z.held[side] < 1.0 { to = to.add(chest.mul_vec3(hand_round_shoulder(chest.transpose().mul_vec3(from.sub(ps)), chest.transpose().mul_vec3(goal.sub(ps)), z.held[side], l1 + l2, sg)).scale(z.gives)) }
             let go = chest.transpose().mul_vec3(to.sub(ps)).scale(1.0 / (l1 + l2))
             clav = chest.mul(run_euler(0.0, 0.0 - sg * 0.24 * smooth(0.55, 1.0, go.z), sg * (rise + 0.42 * smooth(-0.35, 0.8, go.y) + 0.10 * smooth(0.7, 1.0, go.z))))
         }
         let arm = limb_to(ps, to, l1, l2, z.elbow[side])
+        let bow = z.elbow[side]
+        // A wrist past what it bears gives: a fist goes round the bar it holds, and the elbow finds its place. What it holds stays where it is.
+        let over = z.held[side] * z.gives
+        if over > 0.0 {
+            if z.grip[side].bar > 0.0 && z.tip[side] == 0.0 {
+                way = turn_mix(way, bar_ease(ps, to.add(r_ha.mul_vec3(touch)), hand_axes(d, side).transpose().mul_vec3(touch), l1, l2, way, bow), over * z.grip[side].close)
+                r_ha = way.mul(hand_axes(d, side).transpose())
+                to = to.lerp(z.hold[side].sub(r_ha.mul_vec3(touch)), z.held[side])
+            }
+            bow = elbow_eases(d, side, ps, to, way, bow, over)
+            arm = limb_to(ps, to, l1, l2, bow)
+        }
         let h1 = arm[0].cross(arm[1])
         // A straight arm still has an elbow, and it keeps to its side.
-        if h1.length() < 0.0005 { h1 = arm[0].cross(z.elbow[side].neg()) }
+        if h1.length() < 0.0005 { h1 = arm[0].cross(bow.neg()) }
         let r_up = run_turn(arm[0], h1, d0, h0)
         let r_fo = run_turn(arm[1], h1, f0, h0)
         let a = hand_axes(d, side)
