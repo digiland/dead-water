@@ -4,10 +4,11 @@ namespace wood
 // through anything. `check/watch.js` runs this over whole films and lists what jumps, sinks in or falls short.
 
 /// How many numbers `folk_watch` writes for one person.
-pub const WATCH_ONE: u64 = 36
+pub const WATCH_ONE: u64 = 38
 /// One person at `t`: world places of wrists (0..6), elbows (6..12), hips (12..15), head (15..18), feet (18..24); then for the left and the right hand how deep it is in `list` (24, 25),
 /// how far it stops short of where it was sent (26, 27), and how hard the wrist is bent, 1 being the most a wrist likes (28, 29). 30: whether hands are led, 1 left, 2 right. 31: which body.
 /// 34, 35: which way (x, z) the hand that lacks most would have to go.
+/// 36, 37: with how many fingers each hand touches something in `list`, the thumb counting ten; less than nothing for a hand that holds nothing.
 /// 32, 33: how deep the left and the right shin are in `list`.
 pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o: u64) {
     let body = body_of(f)
@@ -37,6 +38,7 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
         out[o + 24 + side] = 0.0
         out[o + 26 + side] = 0.0
         out[o + 28 + side] = 0.0
+        out[o + 36 + side] = -1.0
         if f.held[side] > 0.98 && f.pose[side].on > 0.98 {
             out[o + 30] += if side == 0 { 1.0 } else { 2.0 }
             let way = f.pose[side].way
@@ -53,7 +55,9 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
                 out[o + 26 + side] = home.transform_point3(w).distance(f.hold[side]) * k
                 let near: Vec<Solid> = []
                 for s in list { if s.mid.distance(w) - s.wide < 0.30 * k { near.push(solid_in(s, home, k)) } }
-                let deep = hand_depth(d, side, hand_of(f.pose[side], f.hold[side]), near)
+                let own = hand_of(f.pose[side], f.hold[side])
+                let deep = hand_depth(d, side, own, near)
+                if near.len() > 0 { out[o + 36 + side] = hand_touches(d, side, own, near, 0.004 / k) }
                 for i in 0..6u64 { out[o + 24 + side] = std.f32.max(out[o + 24 + side], deep[i] * k) }
             }
         }
@@ -61,6 +65,19 @@ pub fn folk_watch(q: Files, f: Folk, list: Vec<Solid>, t: f32, mut out: [f32], o
     watch_put(mut out, o + 15, z.bones[7].transform_point3(run_joint(d, 6)))
     watch_put(mut out, o + 12, z.bones[0].transform_point3(run_joint(d, 0)))
     out[o + 31] = body.to_f32()
+}
+/// With how many fingers a hand touches, any part of them: ten for the thumb, one for every finger.
+pub fn hand_touches(d: [f32], side: u64, h: HandAt, list: Vec<Solid>, near: f32) -> f32 {
+    let r = h.way.mul(hand_axes(d, side).transpose())
+    let root = run_joint(d, 10 + side * 9)
+    let put = math.Mat4.from_mat3_translation(r, h.wrist.sub(r.mul_vec3(root)))
+    let n: f32 = 0.0
+    for i in 0..5u64 {
+        let far: f32 = 9.0
+        for s in list { let g = finger_far(d, side, i, h.ang[i], if i == 0 { h.twist } else { 0.0 }, s.to.mul(put), s.thing.clone()); for x in g { far = std.f32.min(far, x) } }
+        if far < near { n += if i == 0 { 10.0 } else { 1.0 } }
+    }
+    n
 }
 fn watch_put(mut out: [f32], o: u64, p: math.Vec3) { out[o] = p.x; out[o + 1] = p.y; out[o + 2] = p.z }
 
@@ -90,4 +107,17 @@ pub fn des_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit
         n += 1
     }
     out[0] = n.to_f32()
+}
+
+/// The test set (eng_proof.blood): what is held is in the list, so that touching can be counted.
+@export("wood_watch_proof")
+pub fn proof_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
+    let n = proof_now(q, shot, t)
+    let list = n.solids.clone()
+    if n.prop.mesh > 0 { for i in 0..2u64 { let h = n.prop.hold[i].clone(); if h.kind == HOLD_BAR { list.push(solid(h.thing, n.at.mul(h.at))) } } }
+    folk_watch(q, n.f, list, t, mut out, 1)
+    out[0] = 1.0
+    out[32] = body_of(n.f).to_f32()
+    for i in 0..2u64 { if n.shut[i] < 0.999 || n.prop.hold[i].kind == HOLD_NONE { out[37 + i] = -1.0 } }
 }

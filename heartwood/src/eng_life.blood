@@ -59,7 +59,7 @@ fn stance_lives(lp: [f32], mut z: Stance, m: Frame, t: f32, seed: f32, much: f32
     for side in 0..2u64 {
         let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
         let now = life_wrist(r.now, side)
-        z.wrist[side] = z.wrist[side].add(now.sub(life_wrist(r.mid, side)).scale(much * 0.45 * (1.0 - talk)))
+        z.wrist[side] = z.wrist[side].add(now.sub(life_wrist(r.mid, side)).scale(much * 0.30 * (1.0 - talk)))
         if talk > 0.0 {
             z.wrist[side] = z.wrist[side].lerp(now, talk)
             let up = r.now.turn[6 + side * 8].mul_vec3(vec(sg * 0.99, -0.14, 0.0))

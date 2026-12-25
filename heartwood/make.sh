@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./make.sh cast | film | sound | effects | frames [workers] | video | trailers [workers] | clips [workers]
+# ./make.sh check | cast | film | sound | effects | frames [workers] | video | trailers [workers] | clips [workers]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 export BLOOD_CC=${BLOOD_CC:-clang-20} BLOOD_WASM_LD=${BLOOD_WASM_LD:-$(command -v wasm-ld-20 || true)}
@@ -7,7 +7,13 @@ export NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null || true)}
 mkdir -p out
 # The program comes built (web/ready.wasm). One built here is used instead, until a newer one arrives.
 if [ -f web/ready.wasm ] && { [ ! -f web/wood.wasm ] || [ web/ready.wasm -nt web/wood.wasm ]; }; then cp web/ready.wasm web/wood.wasm; fi
+# Before hours of drawing: everybody in the film is looked over first, which takes seconds. Anything new that no body does stops it; SKIP_CHECK=1 draws all the same.
+gate() { [ -z "${SKIP_CHECK:-}" ] || return 0; case "$1" in savannah|city|desert) node check/watch.js "$1" --gate ;; esac; }
 case "${1:-}" in
+check) # Looks everything over before a render: movement in the test set and the films, then the test pictures against the approved ones. PICTURES=0 leaves those out.
+  bad=0; pids=(); for f in proof savannah city desert; do node check/watch.js "$f" --gate & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || bad=1; done
+  if [ "${PICTURES:-1}" != 0 ]; then node check/bench.js || bad=1; fi
+  exit "$bad" ;;
 cast) # Two invented people. Needs data/ict-facekit (see the README).
   (cd cast && blood build --release casting.main -o ../out/cast)
   ./out/cast ;;
@@ -59,7 +65,7 @@ trailers) # The five trailers one after another, frames and video. ONLY="city be
   failed=
   for c in ${ONLY:-city desert savannah bells stag}; do
     echo "== $c"
-    if CUT=$c bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
+    if gate "$c" && CUT=$c bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
   done
   [ -z "$failed" ] || { echo "not finished:$failed (run the same command again, finished frames are kept)"; exit 1; } ;;
 *) sed -n 2p "$0"; exit 2 ;;

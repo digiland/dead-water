@@ -10,9 +10,9 @@ const PROOF_TABLE: u32 = 3436
 
 fn proof_make() needs { Gl } {
     let r = sav_kit()
-    sav_box(mut r, sav_at(0.0, -0.01, 0.0), vec(9.0, 0.01, 9.0), 0.0, 6.0, 0.72)
-    sav_box(mut r, sav_at(0.0, 2.0, -3.2), vec(9.0, 2.2, 0.05), 0.0, 6.0, 0.62)
-    for x in [-4.6f32, 4.6] { sav_box(mut r, sav_at(x, 2.0, 0.0), vec(0.05, 2.2, 9.0), 0.0, 6.0, 0.62) }
+    sav_box(mut r, sav_at(0.0, -0.01, 0.0), vec(12.0, 0.01, 42.0), 0.0, 6.0, 0.72)
+    sav_box(mut r, sav_at(0.0, 2.0, -3.2), vec(12.0, 2.2, 0.05), 0.0, 6.0, 0.62)
+    for x in [-4.9f32, 4.9] { sav_box(mut r, sav_at(x, 2.0, 0.0), vec(0.05, 2.2, 9.0), 0.0, 6.0, 0.62) }
     Gl.mesh(PROOF_ROOM, r.v, r.t)
     for i in 0..PROPS {
         let k = sav_kit()
@@ -34,7 +34,7 @@ fn proof_make() needs { Gl } {
             },
             8 | 9 | 10 => {
                 sav_box(mut k, sav_id(), PHONE_HALF, 0.0035, 12.0, 0.2)
-                sav_box(mut k, sav_at(0.0, 0.0, 0.0 - PHONE_HALF.z), vec(PHONE_HALF.x - 0.0025, PHONE_HALF.y - 0.0025, 0.0003), 0.0, 9.0, 0.35)
+                sav_box(mut k, sav_at(0.0, 0.0, 0.0 - PHONE_HALF.z), vec(PHONE_HALF.x - 0.0015, PHONE_HALF.y - 0.0015, 0.0003), 0.0, 15.0, if i == 9 { 2.0 } else { 1.0 })
             },
             11 => {
                 // Two straps and a cloth bag under them.
@@ -76,7 +76,7 @@ fn proof_mug(mut k: SavKit) {
     sav_tube(mut k, [vec(-0.039, 0.080, 0.0), vec(-0.057, 0.084, 0.0), vec(-0.0695, 0.076, 0.0), vec(-0.0720, 0.058, 0.0), vec(-0.0720, 0.040, 0.0), vec(-0.0665, 0.024, 0.0), vec(-0.052, 0.017, 0.0), vec(-0.039, 0.018, 0.0)], [0.0062, 0.0060, 0.0062, 0.0070, 0.0072, 0.0064, 0.0060, 0.0062], 12, 5.0, 0.0, 0.0)
 }
 /// Height, thickness at the edge, how far the edge is before the sitter's middle.
-const PROOF_SEAT: [[f32; 3]; 5] = [[0.300, 0.300, 0.19], [0.420, 0.045, 0.22], [0.455, 0.035, 0.24], [0.620, 0.040, 0.19], [0.780, 0.780, 0.20]]
+const PROOF_SEAT: [[f32; 3]; 5] = [[0.300, 0.300, 0.19], [0.420, 0.045, 0.22], [0.455, 0.035, 0.24], [0.620, 0.040, 0.19], [0.720, 0.720, 0.15]]
 
 /// Who shows which hold, where the thing is in their own space, and what they look at.
 struct Shown { who: u64, prop: u32, at: math.Mat4, look: math.Vec3 }
@@ -94,7 +94,7 @@ fn proof_shown(i: u32, t: f32) -> Shown {
         8 => vec(0.0, 1.20, 0.30),
         9 => vec(-0.092, 1.515, 0.060),
         10 => vec(-0.10, 1.22, 0.29),
-        11 => vec(-0.24, 0.74, 0.03),
+        11 => vec(-0.25, 0.79, 0.04),
         12 => vec(0.0, 1.16, 0.30),
         _ => vec(0.0, 1.06, 0.40),
     }
@@ -120,21 +120,88 @@ fn proof_face(q: Files, who: u64, p: math.Vec3, sit: f32) -> Act {
     a
 }
 
-pub struct ProofNow { f: Folk, prop: Prop, at: math.Mat4, solids: Vec<Solid>, seat: u32, table: f32 }
+pub struct ProofNow { f: Folk, prop: Prop, at: math.Mat4, solids: Vec<Solid>, seat: u32, table: f32, shut: [f32; 2] = [1.0, 1.0] }
+
+const PROOF_TEXT: str = "on my way _he scored twice"
+fn proof_texting() -> Vec<Stroke> { texting(PROOF_TEXT, 0.5, 1.0, 5) }
+
+/// 870 on: somebody does with a thing what it is for. Four seconds each.
+fn proof_does(q: Files, n: u32, t: f32) -> ProofNow {
+    let s = proof_shown(n, t)
+    let p = prop_flat(n)
+    let own: math.Mat4 = folk_at(vec(0.0, 0.0, 0.0), 0.0)
+    let f = Folk { who: s.who, hat: folk_hat_of(s.who), at: own, life: 1.0, seed: 2.0 }
+    let eyes = folk_eyes(q.folk, s.who)
+    let look = s.look
+    let at = s.at
+    let on: [f32; 2] = [1.0, 1.0]
+    let shut: [f32; 2] = [1.0, 1.0]
+    let table: f32 = 0.0
+    let solids: Vec<Solid> = []
+    match n {
+        0 | 1 => {
+            // A pole is taken hold of, the second hand after the first, and let go.
+            for i in 0..2u64 {
+                let w = 0.35 * i.to_f32()
+                on[i] = ease5((t - 0.35 - w) / 0.75) * (1.0 - ease5((t - 3.15) / 0.70))
+                shut[i] = ease5((t - 0.92 - w) / 0.24) * (1.0 - ease5((t - 3.02) / 0.20))
+            }
+        },
+        2 | 3 | 4 | 5 | 6 | 7 => {
+            // From the table up, a while in the hand, and back. A heavy thing takes longer.
+            let slow: f32 = if n == 7 { 1.25 } else { 1.0 }
+            table = eyes * 0.525
+            let half: f32 = [0.0f32, 0.0, 0.0, 0.0, 0.0, 0.051, 0.110, 0.140][n.to_u64()]
+            let m = s.at.w_axis.truncate()
+            let rest = math.Mat4.from_translation(vec(m.x, table + half, if n == 7 { 0.42 } else { 0.35 }))
+            if n == 2 { rest = rest.mul(math.Mat4.from_rotation_y(3.0)) }
+            if n == 7 { s.at.w_axis.y = 1.17 }
+            at = thing_goes(rest, s.at, 1.15, 1.15 + 0.80 * slow, 0.015, t)
+            if t > 2.4 { at = thing_goes(s.at, rest, 2.45, 2.45 + 0.75 * slow, 0.015, t) }
+            for i in 0..2u64 {
+                on[i] = ease5((t - 0.25) / 0.72) * (1.0 - ease5((t - 2.50 - 0.75 * slow) / 0.60))
+                shut[i] = ease5((t - 0.80) / 0.26) * (1.0 - ease5((t - 2.38 - 0.75 * slow) / 0.20))
+            }
+            look = at.w_axis.truncate()
+            solids = [solid(thing_box(vec(0.60, 0.016, 0.30)), sav_at(0.0, table - 0.016, 0.55))]
+        },
+        9 => {
+            // Read, brought to the ear, spoken into.
+            let low = proof_shown(PROP_PHONE, t)
+            // That one is shown by somebody smaller.
+            low.at.w_axis = low.at.w_axis.truncate().scale(1.0 / 0.76).extend(1.0)
+            let u = clamp01((t - 0.70) / 0.95)
+            f.act = proof_face(q, s.who, low.at.w_axis.truncate().lerp(s.look, ease5((t - 0.85) / 0.6)), 0.0)
+            let g = phone_to_ear(q, f, low.at, s.at, 1.0, u, t)
+            return ProofNow { f: g, prop: p, at: phone_way(low.at, s.at, u), solids: [], seat: 9, table: 0.0 }
+        },
+        11 => { at = s.at.mul(math.Mat4.from_rotation_x(0.10 * std.f32.sin(t * 2.4))) },
+        13 => { at = s.at.mul(math.Mat4.from_rotation_z(0.70 * std.f32.sin(t * 1.5708))) },
+        _ => {},
+    }
+    f.act = proof_face(q, s.who, look, 0.0)
+    let g = prop_held(q, f, p, at, 1.0, on, shut, solids, t)
+    if n == PROP_PHONE_TYPE { g = thumbs_type(q, g, at, 1.0, proof_texting(), t) }
+    for x in p.solids { solids.push(solid(x.thing.clone(), at.mul(x.at))) }
+    ProofNow { f: g, prop: p, at, solids, seat: 9, table, shut }
+}
 /// Everything of a moment of the test set but the picture.
 pub fn proof_now(q: Files, shot: u32, t: f32) -> ProofNow {
     let i = t.to_u32()
     let u = std.f32.fract(t)
     let own: math.Mat4 = folk_at(vec(0.0, 0.0, 0.0), 0.0)
-    if shot < 862 || shot >= 870 {
-        let n = if shot >= 870 { (shot - 870) % PROPS } else { i % PROPS }
-        let s = proof_shown(n, if shot >= 870 { t } else { 2.0 + u })
+    if shot >= 870 { return proof_does(q, (shot - 870) % PROPS, t) }
+    if shot < 862 {
+        let n = i % PROPS
+        let s = proof_shown(n, 2.0 + u)
         let p = prop(s.prop)
         let f = Folk { who: s.who, hat: folk_hat_of(s.who), at: own, life: 1.0, seed: 2.0 }
         f.act = proof_face(q, s.who, s.look, 0.0)
         let on: [f32; 2] = [1.0, 1.0]
         let g = prop_held(q, f, p, s.at, 1.0, on, on, [], t)
-        return ProofNow { f: g, solids: p.solids.clone(), prop: p, at: s.at, seat: 9, table: 0.0 }
+        let there: Vec<Solid> = []
+        for x in p.solids { there.push(solid(x.thing.clone(), s.at.mul(x.at))) }
+        return ProofNow { f: g, solids: there, prop: p, at: s.at, seat: 9, table: 0.0 }
     }
     let f = Folk { who: 2, at: own, life: 1.0, seed: 2.0 }
     if shot < 864 {
@@ -160,27 +227,68 @@ pub fn proof_now(q: Files, shot: u32, t: f32) -> ProofNow {
     ProofNow { f, prop: Prop {}, at: own, solids: [], seat: if shot == 866 { 2 } else { 9 }, table: 0.0 }
 }
 
+/// 884 to 886: all twelve, half of them on their way across, near, at the other side of a street, and far off. What is good close by must still be somebody from there.
+fn proof_far(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
+    let i = (x.shot - 884).to_u64() % 3
+    let far: f32 = [6.0f32, 15.0, 34.0][i]
+    let s = EngScene { folk: [], mid: vec(0.0, 0.9, 0.0), wide: 4.5, soft: 0.12 }
+    s.light = proof_light()
+    s.add(PROOF_ROOM, sav_id())
+    for n in 0..12u64 {
+        let who = 2 + n
+        let f = Folk { who, hat: folk_hat_of(who), life: 1.0, seed: n.to_f32() }
+        let place = (n % 6).to_f32() - 2.5
+        if n < 6 {
+            f.at = folk_at(vec(place * 0.95, 0.0, 0.5), 0.5 * std.f32.sin(n.to_f32() * 2.4))
+            if n == 3 || n == 0 { f.arms = CLASP }
+            if n == 4 { f.arms = HIPS }
+        } else {
+            let on: f32 = 1.25 * (x.t - 1.0)
+            let back = n % 2 == 1
+            f.at = folk_at(vec(place * 1.05 + (if back { 0.0 - on } else { on }), 0.0, -0.9 - 0.8 * (n % 3).to_f32()), if back { -1.5708 } else { 1.5708 })
+            f.does = WALK
+            f.phase = (on + 9.0) / folk_cycle(q.folk, body_of(f), 0.0) + 0.37 * n.to_f32()
+        }
+        f.act = proof_face(q, who, vec(0.3, 1.5, 3.0), 0.0)
+        s.folk.push(f)
+    }
+    s.aim = vec(0.0, 0.95, 0.0)
+    s.eye = vec(0.0 - far * 0.17, 1.0 + far * 0.06, far)
+    s.fov = 34.0
+    s.lens = 0.001
+    s.focus = far
+    eng_show(s, x, q, bin, topo, mut mem)
+}
+fn proof_light() -> FolkLight { FolkLight { key: vec(0.55, 0.62, 0.60), key_col: vec(3.9, 3.6, 3.2), rim: vec(-0.60, 0.45, -0.60), rim_col: vec(0.9, 1.0, 1.2), sky: vec(0.50, 0.53, 0.58), haze: vec(0.46, 0.45, 0.43), ground: vec(0.40, 0.37, 0.33) } }
+
 pub fn proof_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin, Words } {
     if own[0] < 0.5 { own[0] = 1.0; eng_ready(); lab_make() }
     if own[2] < 0.5 { own[2] = 1.0; proof_make() }
     let size = (x.w * 10000 + x.h).to_f32()
     if own[1] != size { own[1] = size; eng_sizes(x.w, x.h) }
+    if x.shot >= 884 { proof_far(x, q, bin, topo, mut mem); return }
     let n = proof_now(q, x.shot, x.t)
     let s = EngScene { folk: [n.f.clone()], mid: vec(0.0, 0.9, 0.1), wide: 1.6, soft: 0.12 }
-    s.light = FolkLight { key: vec(0.55, 0.62, 0.60), key_col: vec(3.9, 3.6, 3.2), rim: vec(-0.60, 0.45, -0.60), rim_col: vec(0.9, 1.0, 1.2), sky: vec(0.50, 0.53, 0.58), haze: vec(0.46, 0.45, 0.43), ground: vec(0.40, 0.37, 0.33) }
+    s.light = proof_light()
     s.pane(vec(-2.6, 1.8, 1.2), vec(0.0, 0.0, 0.9), vec(0.0, 0.9, 0.0), vec(1.8, 2.0, 2.3), 0.6)
     s.add(PROOF_ROOM, sav_id())
     if n.prop.mesh > 0 { s.add(n.prop.mesh, n.at) }
+    if n.table > 0.0 { s.add(PROOF_TABLE, sav_at(0.0, n.table, 0.55)) }
+    if n.prop.mesh == 3400 + PROP_PHONE_TYPE || n.prop.mesh == 3400 + PROP_PHONE { phone_words("Coach", ["where are you?", "nearly there"], proof_texting(), if x.shot >= 870 { x.t } else { 9.0 }) }
+    if n.prop.mesh == 3400 + PROP_PHONE_EAR { phone_call_words("Coach", x.t) }
     if n.seat < 5 { let c = PROOF_SEAT[n.seat.to_u64()]; s.add(PROOF_SEATS + n.seat, sav_at(0.0, if x.shot == 866 { 0.45 } else { c[0] }, if x.shot == 866 { 0.24 } else { c[2] })) }
     let high = folk_eyes(q.folk, body_of(n.f))
     if x.shot == 860 || x.shot >= 870 {
         let which = if x.shot >= 870 { (x.shot - 870) % PROPS } else { x.t.to_u32() % PROPS }
         let c = n.at.w_axis.truncate()
+        if x.shot >= 870 && which > 1 { c = c.lerp(proof_shown(which, 0.0).at.w_axis.truncate(), 0.7) }
         let from = match which { 0 => vec(-0.30, 0.10, 1.0), 1 => vec(-0.70, 0.15, 0.9), 2 => vec(-0.75, 0.30, 0.75), 3 => vec(-0.80, 0.20, 0.55), 4 => vec(-0.75, 0.25, 0.75), 5 => vec(-0.50, 0.45, 0.85), 6 => vec(0.45, 0.25, 1.0), 7 => vec(-0.80, 0.25, 0.75), 8 => vec(0.25, 0.25, 1.0), 9 => vec(-0.85, 0.0, 0.70), 10 => vec(-0.60, 0.30, 0.85), 11 => vec(-0.90, 0.20, 0.55), 12 => vec(0.25, 0.45, 1.0), _ => vec(-0.55, 0.45, 0.80) }
         s.eye = c.add(from.normalize_or_zero().scale(1.10))
+        // Over the shoulder, to see the glass.
+        if x.shot == 878 { s.eye = c.add(vec(-0.07, 0.62, -0.20)) }
         s.aim = c
         s.fov = match which { 1 => 30.0, 6 => 26.0, 7 => 38.0, 13 => 30.0, 2 | 3 | 5 | 0 | 11 => 17.0, _ => 20.0 }
-        if x.shot >= 870 { s.fov = s.fov + 8.0 }
+        if x.shot >= 870 { s.fov = s.fov + if which == 8 { 1.0 } else { 14.0 } }
         s.lens = 0.002
     } else {
         let side = if x.shot == 863 { vec(-2.9, 0.15, 0.7) } else if x.shot == 861 { vec(-1.3, 0.12, 2.7) } else { vec(-1.5, 0.25, 2.5) }

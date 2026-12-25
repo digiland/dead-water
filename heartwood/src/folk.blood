@@ -66,6 +66,8 @@ pub struct Folk {
     /// Leans the whole upper body: forward, turned left, over to the right.
     lean: [f32; 3] = [0.0, 0.0, 0.0]
     act: Act = Act {}
+    /// How much somebody who stands has their weight on one leg; 0 is to attention.
+    ease: f32 = 1.0
     /// Wind on loose cloth, in metres it is carried at most, in the world's directions. 0.05 is a breeze.
     wind: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
     /// Any number: people with different ones do not sway together.
@@ -116,6 +118,11 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         stance_squat(mut z, m, 0.58 * f.next_amount, 0.10 + 0.42 * f.next_amount)
         for i in 0..2u64 { let sg: f32 = if i == 0 { 1.0 } else { -1.0 }; z.knee[i] = z.knee[i].lerp(vec(sg * 0.35, 0.0, 1.0), smooth(0.0, 0.3, f.next_amount)); z.elbow[i] = z.elbow[i].lerp(vec(sg * 0.8, -0.3, -0.5), f.next_amount) }
     } else if f.blend > 0.0 { z = stance_mix(z, stance_of(d, q.moves, m, body, f.next, f.next_phase - folk_round(f.next) * ago, f.next_amount, t - ago, seed), f.blend) }
+    if f.does == STAND && f.ease > 0.0 && !f.went.on {
+        // Hands that are held somewhere were put there for somebody who stands straight.
+        let k = f.ease * (1.0 - f.blend) * (1.0 - std.f32.max(f.held[0], f.held[1]))
+        if k > 0.0 { stance_eases(mut z, m, t - ago, seed, k) }
+    }
     if f.life > 0.0 || f.talk > 0.0 {
         let still = if f.went.on { smooth(0.5, 0.1, went_at(q.leaps, f.went).fast) } else { (if f.does == WALK || f.does == RUN { f.blend } else { 1.0 }) * (if f.does == SIT { 0.6 } else { 1.0 }) }
         if still > 0.0 { stance_lives(q.leaps, mut z, m, t - ago, seed, f.life * still, f.talk * still, f.tells) }

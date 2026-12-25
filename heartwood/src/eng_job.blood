@@ -238,7 +238,7 @@ pub fn wrist_within(way: math.Mat3, fore: math.Vec3, most: f32) -> math.Mat3 {
 }
 /// Hands on things. For each side: how far it is there, where the held part is and how it is turned (its bar along y, the fingers coming along x), the hand about it,
 /// and how far, in radians, that hand may go round it and lie askew on it.
-pub struct Grasp { on: [f32; 2], at: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)], frame: [math.Mat3; 2] = [math.Mat3.from_rotation_y(0.0), math.Mat3.from_rotation_y(0.0)], hands: [HandAt; 2], roll: [f32; 2] = [0.0, 0.0], skew: [f32; 2] = [0.0, 0.0], elbow: [math.Vec3; 2] = [math.Vec3.new(0.5, -0.8, -0.2), math.Vec3.new(-0.5, -0.8, -0.2)] }
+pub struct Grasp { on: [f32; 2], at: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)], frame: [math.Mat3; 2] = [math.Mat3.from_rotation_y(0.0), math.Mat3.from_rotation_y(0.0)], hands: [HandAt; 2], roll: [f32; 2] = [0.0, 0.0], skew: [f32; 2] = [0.0, 0.0], elbow: [math.Vec3; 2] = [math.Vec3.new(0.5, -0.8, -0.2), math.Vec3.new(-0.5, -0.8, -0.2)], tilt: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 1.0), math.Vec3.new(0.0, 0.0, 1.0)] }
 /// `f` with its hands there, each turned within what it may to where its wrist is straightest.
 pub fn grasped(q: Files, f: Folk, g: Grasp, t: f32) -> Folk {
     let out = f.clone()
@@ -251,7 +251,7 @@ pub fn grasped(q: Files, f: Folk, g: Grasp, t: f32) -> Folk {
     for round in 0..4u64 {
         for side in 0..2u64 {
             if g.on[side] <= 0.0 { continue }
-            let m = g.frame[side].mul(math.Mat3.from_rotation_y(turn[side])).mul(math.Mat3.from_rotation_z(skew[side]))
+            let m = g.frame[side].mul(math.Mat3.from_rotation_y(turn[side])).mul(math.Mat3.from_axis_angle(g.tilt[side], skew[side]))
             let h = g.hands[side].clone()
             let e = hand_pose(HandAt { wrist: m.mul_vec3(h.wrist), way: m.mul(h.way), ang: h.ang, twist: h.twist }, g.elbow[side])
             e.on = g.on[side]
@@ -275,7 +275,7 @@ pub fn grasped(q: Files, f: Folk, g: Grasp, t: f32) -> Folk {
                 for j in 0..9u32 {
                     let b = (j.to_f32() - 4.0) / 4.0
                     let v = b * g.skew[side]
-                    let m = about.mul(math.Mat3.from_rotation_z(v))
+                    let m = about.mul(math.Mat3.from_axis_angle(g.tilt[side], v))
                     let s = wrist_strain(m.mul(g.hands[side].way), g.at[side].add(m.mul_vec3(g.hands[side].wrist)).sub(elbow))
                     let w = std.f32.exp(0.0 - 12.0 * s - 1.4 * a * a - 0.64 * b * b)
                     sum += u * w

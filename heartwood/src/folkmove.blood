@@ -53,6 +53,8 @@ pub const SPREAD: u32 = 10
 pub const GRAB: u32 = 11
 /// Pushing something heavy on foot: hands round a bar `reach` metres high, forearms in line with them, the whole body sloping into it from the ankles.
 pub const SHOVE: u32 = 12
+/// One hand round the other wrist, before the belly.
+pub const CLASP: u32 = 14
 
 /// One hand as a world wants it: `way` of the fingers and thumb (see `hand_way`) in the person's own space, how it is closed, which part of it goes to
 /// `hold` (0 the grip, 1 the first finger's pad, 2 between the tips of thumb and first finger), and which way the elbow points. `on` is how far.
@@ -152,6 +154,32 @@ fn stance_stand(m: Frame, t: f32, k: f32) -> Stance {
         z.shrug[side] = 0.02 * breath
     }
     z
+}
+
+/// Weight on one leg, as anybody stands who waits: the hip out over it, the other knee loose and its foot a little ahead and turned out, the shoulders leaning
+/// back the other way. Which leg is up to `seed`; the feet stay where they are, and only the weight comes and goes a little. `k` is how much of it.
+fn stance_eases(mut z: Stance, m: Frame, t: f32, seed: f32, k: f32) {
+    let r = std.f32.fract((seed * 0.7391).abs() + 0.21)
+    let far = 0.70 + 0.30 * std.f32.fract(r * 7.13)
+    let on: u64 = if r < 0.5 { 0 } else { 1 }
+    let off = 1 - on
+    let sg: f32 = if on == 0 { 1.0 } else { -1.0 }
+    let w = k * far * (0.86 + 0.14 * idle(t * 0.5, seed + 11.0))
+    let still = k * far
+    let s = m.s
+    z.hip = z.hip.add(vec(sg * 0.044 * s * w, -0.010 * s * w, 0.0))
+    z.pel = run_euler(0.0, sg * 0.07 * w, sg * 0.080 * w).mul(z.pel)
+    z.low = run_euler(0.02 * w, sg * 0.02 * w, 0.0 - sg * 0.010 * w).mul(z.low)
+    z.chest = run_euler(0.03 * w, 0.0 - sg * 0.04 * w, 0.0 - sg * 0.055 * w).mul(z.chest)
+    z.ankle[on].x -= sg * 0.022 * s * still
+    z.ankle[off] = z.ankle[off].add(vec(0.0 - sg * 0.030 * s * still, 0.0, (0.055 + 0.05 * r) * s * still))
+    let out = run_euler(0.0, 0.0 - sg * 0.20 * still, 0.0)
+    z.foot[off] = out.mul(z.foot[off])
+    z.toe[off] = out.mul(z.toe[off])
+    z.knee[off] = z.knee[off].add(vec(0.0 - sg * 0.22 * still, 0.0, 0.0))
+    // The arm on the loose side hangs a little ahead, the other a little behind and closer.
+    z.wrist[off] = z.wrist[off].add(vec(0.0, 0.014, 0.075).scale(w))
+    z.wrist[on] = z.wrist[on].add(vec(0.0 - sg * 0.015, 0.0, -0.045).scale(w))
 }
 
 /// A recorded stride. `k` 0 is walking and 1 running.
@@ -448,6 +476,15 @@ fn stance_arms(mut z: Stance, m: Frame, arms: u32, reach: f32, k: f32, t: f32, s
                 elbow = vec(sg * 0.42, -0.62, -0.60)
                 grip = grip_bar(0.0205)
                 z.line[side] = std.f32.max(z.line[side], 0.9 * on)
+            },
+            CLASP => {
+                held = 1.0
+                // The left hand hangs before the belly, the right one has it by the wrist.
+                let mid = z.hip.add(vec(0.0, -0.015 * s, 0.215 * s))
+                hold = mid.add(if right { vec(0.028, 0.010, 0.040).scale(s) } else { vec(-0.050, -0.055, 0.0).scale(s) })
+                hand = if right { hand_way(side, vec(0.88, -0.36, 0.05), vec(0.36, 0.88, 0.20)) } else { hand_way(side, vec(-0.62, -0.78, 0.05), vec(-0.45, 0.35, 0.80)) }
+                elbow = vec(sg * 0.85, -0.45, -0.35)
+                grip = if right { grip_hold() } else { grip_easy() }
             },
             CARRY => {
                 held = 1.0

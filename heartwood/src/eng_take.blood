@@ -210,13 +210,18 @@ pub fn hand_hold_on(q: [f32], d: [f32], side: u64, s: Thing, by: HoldBy) -> Hand
     let back: f32 = 0.30
     let pts: Vec<math.Vec3> = []
     for x in [0.35f32, 0.55, 0.75, 0.95] { for y in [-0.22f32, -0.05, 0.14] { pts.push(r.mul_vec3(a.x_axis.scale(x * long).add(a.y_axis.scale(y * long)).add(a.z_axis.scale(0.195 * long)).sub(mid))) } }
+    // A palm that slides past a thin thing without meeting it stays where it came nearest.
+    let best: f32 = 9.0
+    let there = back
     for _ in 0..40u64 {
         let near: f32 = 9.0
         for p in pts { near = std.f32.min(near, thing_far(s, by.at.sub(palm.scale(back)).add(p))) }
         near -= by.room
-        if near.abs() < 0.0002 { break }
+        if near.abs() < best { best = near.abs(); there = back }
+        if best < 0.0002 || back < -0.05 { break }
         back -= near * 0.9
     }
+    back = there
     let wrist = by.at.sub(palm.scale(back)).sub(r.mul_vec3(mid))
     let put = math.Mat4.from_mat3_translation(r, wrist.sub(r.mul_vec3(root)))
     let ang = take_at(q, d, by.task, side, by.when)

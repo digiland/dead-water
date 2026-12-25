@@ -1,0 +1,134 @@
+namespace wood
+
+// ENGINE: a person and their telephone. Thumbs that find the letters, a screen that shows what they wrote, and a phone brought up to the ear.
+// The phone is a prop like any other (PROP_PHONE_TYPE, PROP_PHONE_EAR, PROP_PHONE in eng_prop.blood); this is what is done with it.
+
+pub const ENG_T_PHONE: u32 = 3322
+/// Where a letter is on the glass, in metres from the phone's middle: +x to the left of whoever looks at it, y up.
+pub fn phone_key(sign: u32) -> math.Vec3 {
+    let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+    for r in 0..3u64 {
+        let row = std.bytes.of_str(rows[r])
+        for i in 0..row.len() {
+            if row[i].to_u32() == sign { return vec(0.0288 - 0.0064 * i.to_f32() - [0.0f32, 0.0032, 0.0096][r], -0.0220 - 0.0105 * r.to_f32(), 0.0 - PHONE_HALF.z) }
+        }
+    }
+    vec(0.0, -0.0535, 0.0 - PHONE_HALF.z)
+}
+/// `words` written with two thumbs from `from` on: each takes its own half of the letters, the space goes to whichever did not write last. `_` is a moment's thought.
+pub fn texting(words: str, from: f32, speed: f32, seed: u32) -> Vec<Stroke> {
+    let out: Vec<Stroke> = []
+    let text = std.bytes.of_str(words)
+    let t = from
+    let last: u64 = 1
+    for i in 0..text.len() {
+        let c = text[i].to_u32()
+        if c == 95 { t += 0.6 / speed; continue }
+        let spot = phone_key(c)
+        let side: u64 = if spot.x > 0.0008 { 0 } else { 1 }
+        if c == 32 { side = 1 - last; spot.x = if side == 0 { 0.008 } else { -0.008 } }
+        let r = rand(seed * 131 + i.to_u32() * 7)
+        if i > 0 { t += (0.150 + 0.080 * r * r + (if side == last { 0.055 } else { 0.0 })) / speed }
+        spot = spot.add(vec((rand(i.to_u32() * 3 + seed) - 0.5) * 0.0020, (rand(i.to_u32() * 5 + seed) - 0.5) * 0.0020, 0.0))
+        out.push(Stroke { at: t, spot, side, f: 0, stay: 0.045 + 0.030 * rand(i.to_u32() * 11 + seed), deep: 0.0, what: c })
+        last = side
+    }
+    out
+}
+
+/// A thumb with its pad `off` metres above the point `p` of the glass, for a hand that is on the phone: `h` in the phone's own space, `k` as in prop_held.
+fn thumb_at(d: [f32], side: u64, h: HandAt, p: math.Vec3, off: f32) -> [f32; 5] {
+    let r = h.way.mul(hand_axes(d, side).transpose())
+    let q = p.sub(vec(0.0, 0.0, off + 0.0010))
+    let put = math.Mat4.from_mat3_translation(r, h.wrist.sub(r.mul_vec3(run_joint(d, 10 + side * 9))).sub(q))
+    thumb_close(d, side, put, thing_ball(vec(0.0010, 0.0010, 0.0010)), vec(0.0, 0.0, -0.0010), vec(0.0, 0.0, 1.0))
+}
+fn five_mix(a: [f32; 5], b: [f32; 5], u: f32) -> [f32; 5] { let o = a; for i in 0..5u64 { o[i] = mix(a[i], b[i], u) }; o }
+
+/// `f`, already holding the phone that is at `at`, with thumbs that do `list` at `t`.
+pub fn thumbs_type(q: Files, f: Folk, at: math.Mat4, k: f32, list: Vec<Stroke>, t: f32) -> Folk {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let out = f.clone()
+    let back = mat_even(at).try_inverse() ?? at
+    let u = 1.0 / k
+    for side in 0..2u64 {
+        let h = hand_in(back, hand_of(f.pose[side], f.hold[side]))
+        let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let home = vec(g * 0.0150, -0.030, 0.0 - PHONE_HALF.z)
+        // What this thumb did last and does next.
+        let a = Stroke { at: -9.0, spot: home, side, f: 0, stay: 0.05, deep: 0.0, what: 0 }
+        let b = Stroke { at: 99.0, spot: home, side, f: 0, stay: 0.05, deep: 0.0, what: 0 }
+        for s in list { if s.side == side { if s.at - 0.055 <= t { a = s.clone() } else if s.at < b.at { b = s.clone() } } }
+        // It leaves for the next as soon as it is off the last, and waits above it.
+        let from = a.at + a.stay + 0.030
+        let go = std.f32.min(b.at - 0.055, from + 0.26)
+        let way = if b.at > 90.0 { ease5((t - from - 0.25) / 0.40) } else { ease5((t - from) / std.f32.max(go - from, 0.05)) }
+        let air = thumb_at(d, side, h, a.spot.scale(u), 0.0065 * u)
+        if way > 0.0 { air = five_mix(air, thumb_at(d, side, h, b.spot.scale(u), 0.0065 * u), way) }
+        let deep = ease5((t - a.at + 0.055) / 0.050) * (1.0 - ease5((t - a.at - a.stay) / 0.070))
+        if deep > 0.0 { air = five_mix(air, thumb_at(d, side, h, a.spot.scale(u), 0.0), deep) }
+        h = hand_of(f.pose[side], f.hold[side])
+        h.ang[0] = [air[0], air[2], air[3], air[4]]
+        h.twist = air[1]
+        let on = f.pose[side].on
+        out.pose[side] = hand_pose(h, f.pose[side].elbow)
+        out.pose[side].on = on
+    }
+    out
+}
+
+/// What the phone shows while somebody writes: who to, what was said before, and the new words as they come.
+pub fn phone_words(to: str, said: [str; 2], list: Vec<Stroke>, t: f32) needs { Words } {
+    let v: Vec<u8> = []
+    put_words(mut v, "0.50 0.055 0.030 0 c i #e8e8ea $to\n")
+    put_words(mut v, "0.115 0.180 0.027 0 l i #e4e6ea ${said[0]}\n")
+    put_words(mut v, "0.885 0.275 0.027 0 r i #ffffff ${said[1]}\n")
+    let n: u64 = 0
+    for s in list { if s.at <= t { n += 1 } }
+    // Only the end of a long line can be seen.
+    put_words(mut v, "0.090 0.545 0.027 0 l i #ffffff ")
+    for i in (if n > 24 { n - 24 } else { 0 })..n { v.push(list[i].what.to_u8()) }
+    if std.f32.fract(t * 0.9) < 0.6 || n < list.len() { put_words(mut v, "|") }
+    let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+    for r in 0..3u64 {
+        let row = std.bytes.of_str(rows[r])
+        for i in 0..row.len() {
+            let p = phone_key(row[i].to_u32())
+            let x = 0.5 - p.x / 0.066
+            let y = 0.512 - p.y / 0.142
+            put_words(mut v, "\n$x $y 0.026 0 c i #f0f0f0 ")
+            v.push(row[i])
+        }
+    }
+    put_words(mut v, "\n")
+    Words.sheet(ENG_T_PHONE, v, 528, 1136)
+}
+/// What it shows during a call: a name, and how long it has been.
+pub fn phone_call_words(to: str, since: f32) needs { Words } {
+    let v: Vec<u8> = []
+    let s = std.f32.max(since, 0.0).to_u32()
+    let m = s / 60
+    let two = s % 60
+    let nought = if two < 10 { "0" } else { "" }
+    put_words(mut v, "0.50 0.20 0.055 0 c i #f0f0f2 $to\n0.50 0.27 0.030 0 c i #a8b0bc $m:$nought$two\n")
+    Words.sheet(ENG_T_PHONE, v, 528, 1136)
+}
+
+/// A phone held in one hand, brought up to the right ear: 0 before the chest, 1 at the ear. The hand goes on holding it the way it does.
+pub fn phone_to_ear(q: Files, f: Folk, low: math.Mat4, ear: math.Mat4, k: f32, u: f32, t: f32) -> Folk {
+    let p = prop(PROP_PHONE)
+    let e = prop(PROP_PHONE_EAR).hold[1]
+    let v = ease5(u)
+    p.hold[1].along = p.hold[1].along.lerp(e.along, v)
+    p.hold[1].palm = p.hold[1].palm.lerp(e.palm, v)
+    p.hold[1].to = p.hold[1].to.lerp(e.to, v)
+    p.hold[1].elbow = p.hold[1].elbow.lerp(e.elbow, v)
+    prop_held(q, f, p, phone_way(low, ear, u), k, [0.0, 1.0], [0.0, 1.0], [], t)
+}
+/// Where the phone is on that way: out round the shoulder, not through the chin.
+pub fn phone_way(low: math.Mat4, ear: math.Mat4, u: f32) -> math.Mat4 {
+    let v = ease5(u)
+    let turn = turn_mix(turn_of(low), turn_of(ear), v)
+    math.Mat4.from_mat3_translation(turn, low.w_axis.truncate().lerp(ear.w_axis.truncate(), v).add(vec(-0.055, 0.0, 0.050).scale(4.0 * v * (1.0 - v))))
+}

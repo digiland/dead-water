@@ -87,6 +87,7 @@ fn des_folk_alone(q: Files, p: DesPerson, shot: u32, t: f32) -> Folk {
             lean += 0.55 * std.f32.sin(up * 3.14159265) * (1.0 - 0.4 * up)
             f.at = p.at.mul(math.Mat4.from_translation(vec(0.0, -0.45, 0.45 * k * up))).mul(small)
         },
+        1 => { if p.who == DES_VILLAGER && f.held[0] + f.held[1] <= 0.0 { if p.id % 4 == 1 { f.arms = CLASP } else { if p.id % 7 == 3 { f.arms = HIPS } } } },
         2 | 3 => { f.does = if p.does == DES_RUNS { RUN } else { WALK }; f.phase = p.gone / (folk_cycle(q.folk, body, if p.does == DES_RUNS { 1.0 } else { 0.0 }) * k) + p.id.to_f32() * 0.37; if p.rise > 0.0 { f.next = STAND; f.blend = p.rise } },
         4 => { f.does = KNEEL; f.next = STAND; f.blend = p.rise },
         5 => {
