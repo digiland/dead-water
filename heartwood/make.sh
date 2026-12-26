@@ -12,7 +12,7 @@ gate() { [ -z "${SKIP_CHECK:-}" ] || return 0; case "$1" in savannah|city|desert
 case "${1:-}" in
 check) # Looks everything over before a render: movement in the test set and the films, then the test pictures against the approved ones. PICTURES=0 leaves those out.
   bad=0; pids=(); for f in proof savannah city desert; do node check/watch.js "$f" --gate & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || bad=1; done
-  if [ "${PICTURES:-1}" != 0 ]; then node check/bench.js || bad=1; fi
+  if [ "${PICTURES:-1}" != 0 ]; then node check/bench.js || bad=1; node check/order.js || bad=1; fi
   exit "$bad" ;;
 cast) # Two invented people. Needs data/ict-facekit (see the README).
   (cd cast && blood build --release casting.main -o ../out/cast)

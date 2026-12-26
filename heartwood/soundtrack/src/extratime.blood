@@ -126,6 +126,22 @@ fn lampout(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
     let s = spot(v * 0.20, pan, 0.2, 0.25)
     for i in 0..at(0.7) { let u = i.to_f32() / RATE; b.put(at(t) + i, std.f32.sin(TAU * (100.0 - 34.0 * u) * u) * std.f32.exp(-u * 5.0), s) }
 }
+/// A pipe that has been struck, slowed down: the notes of a bar held at both ends, that beat against each other and are gone after `stop` seconds.
+fn barring(mut b: Layer, t: f32, v: f32, pan: f32, hz: f32, long: f32, stop: f32, seed: u32) {
+    let h = Hiss.seed(seed * 43 + 17)
+    let part: [f32; 5] = [1.0, 2.76, 5.40, 8.93, 13.3]
+    let s = spot(v, pan, 0.3, 0.14)
+    for k in 0..5u64 {
+        let f = hz * part[k]
+        let die = long * h.between(0.7, 1.0) / (1.0 + 0.5 * k.to_f32())
+        let g = 0.42 / (1.0 + 0.45 * k.to_f32())
+        for i in 0..at(stop) {
+            let u = i.to_f32() / RATE
+            let e = std.f32.exp(-u / die) * std.f32.min(u * 700.0, 1.0) * (1.0 - ramp(0.45, 1.0, u / stop))
+            b.put(at(t) + i, (std.f32.sin(TAU * f * u) + 0.7 * std.f32.sin(TAU * f * 1.006 * u + 0.8)) * e * g, s)
+        }
+    }
+}
 /// The hum of a lamp or a lit street.
 fn hum(mut b: Layer, from: f32, to: f32, hz: f32, v: [f32], pan: f32) {
     for i in at(from)..at(to) {
@@ -227,6 +243,7 @@ fn event(mut b: Layer, grains: Vec<Vec<f32>>, t: f32, pan: f32, what: str, v: f3
         "slap" => slap(mut b, t, v, pan, a[0]),
         "blow" => blow(mut b, t, v, pan, a[0], seed),
         "clang" => clang(mut b, t, v, pan, a[0], a[1], seed),
+        "ring" => barring(mut b, t, v, pan, a[0], a[1], a[2], seed),
         "coin" => coin(mut b, t, v, pan, seed),
         "creak" => creak(mut b, t, a[0], a[1], v, pan, seed),
         "rustle" => rustle(mut b, t, a[0], v, pan),
@@ -359,7 +376,7 @@ fn film_beds(mut b: Layer, grains: Vec<Vec<f32>>, c: Cuts, act: u64) {
                 let rpm = [820.0f32, 760.0, 890.0, 850.0][q.to_u64()]
                 engine(mut b, from, dawn, [from, rpm * 1.5, from + 1.5, rpm, dawn, rpm], [from, 0.1], c.line([1075.0, 0.0, 0.07, 1075.0, 4.4, 0.055, 1075.0, 6.0, 0.022, 1081.0, 8.9, 0.018, 1082.0, 0.0, 0.0, 1082.0, 5.0, 0.0, 1083.0, 0.1, 0.018, 1084.0, 0.0, 0.018, 1084.0, 1.0, 0.012, 1087.0, 0.0, 0.012]), [from, side], 4.0, 1.2 + 0.2 * q.to_f32(), 0.4, 82 + q)
             }
-            crowd(mut b, 0.0, dawn, c.line([1075.0, 0.0, 0.16, 1075.0, 4.3, 0.14, 1075.0, 5.5, 0.05, 1076.0, 0.0, 0.14, 1076.0, 7.6, 0.36, 1077.0, 1.0, 0.22, 1078.0, 0.0, 0.05, 1079.0, 0.0, 0.04, 1080.0, 0.0, 0.24, 1081.0, 0.0, 0.40, 1081.0, 2.9, 0.46, 1081.0, 3.15, 0.95, 1081.0, 5.9, 0.90, 1081.0, 7.0, 0.50, 1081.0, 8.9, 0.40, 1082.0, 0.05, 0.08, 1083.0, 0.0, 0.10, 1083.0, 0.3, 0.40, 1083.0, 1.6, 0.22, 1083.0, 2.4, 0.03, 1083.0, 3.2, 0.0, 1085.0, 2.4, 0.0, 1085.0, 4.2, 0.50, 1086.0, 0.0, 0.90, 1086.0, 10.9, 0.70]), 22, 0.25, 87)
+            crowd(mut b, 0.0, dawn, c.line([1075.0, 0.0, 0.16, 1075.0, 4.3, 0.14, 1075.0, 5.5, 0.05, 1076.0, 0.0, 0.14, 1076.0, 7.6, 0.36, 1077.0, 1.0, 0.22, 1078.0, 0.0, 0.05, 1079.0, 0.0, 0.04, 1080.0, 0.0, 0.24, 1081.0, 0.0, 0.40, 1081.0, 2.9, 0.46, 1081.0, 3.15, 0.95, 1081.0, 5.9, 0.90, 1081.0, 7.0, 0.50, 1081.0, 8.9, 0.40, 1082.0, 0.05, 0.08, 1083.0, 0.0, 0.10, 1083.0, 1.45, 0.12, 1083.0, 1.75, 0.40, 1083.0, 2.8, 0.24, 1083.0, 3.7, 0.05, 1083.0, 4.2, 0.0, 1085.0, 2.4, 0.0, 1085.0, 4.2, 0.50, 1086.0, 0.0, 0.90, 1086.0, 10.9, 0.70]), 22, 0.25, 87)
             // Dawn: nobody. Birds, one after another, then all of them.
             air(mut b, dawn, end, [dawn, 0.0, dawn + 0.8, 0.035, end - 1.5, 0.035, end, 0.0], 160.0, 600.0, 0.6, 90)
         },

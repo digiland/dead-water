@@ -14,11 +14,12 @@ export async function open(canvas, wasm, people, extra = []) {
   const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const make = (id, kind = gl.TEXTURE_2D) => { if (textures[id]) gl.deleteTexture(textures[id]); const t = gl.createTexture(); textures[id] = t; kinds[id] = kind; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(kind, t); return t; };
   const filter = (k, min, mag, wrap) => { gl.texParameteri(k, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(k, gl.TEXTURE_MAG_FILTER, mag); gl.texParameteri(k, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(k, gl.TEXTURE_WRAP_T, wrap); };
-  let now = 0, lastCard = ''; const words = {}; const skip = new Set();
+  let now = 0, lastCard = ''; const words = {}, tables = {}; const skip = new Set();
   const env = {
     gl_program(id, vp, vn, fp, fn) {
+      const src = str(vp, vn) + str(fp, fn); if (programs[id] && programs[id].src !== src) console.error(`program ${id} is used for two different things`);
       const p = gl.createProgram(), v = compile(gl.VERTEX_SHADER, str(vp, vn)), f = compile(gl.FRAGMENT_SHADER, str(fp, fn));
-      gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); programs[id] = { p, v, f, at: {} };
+      gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); programs[id] = { p, v, f, src, at: {} };
     },
     gl_use(id) { now = id;
       prog = programs[id];
@@ -26,7 +27,7 @@ export async function open(canvas, wasm, people, extra = []) {
       gl.useProgram(prog.p);
     },
     gl_uniform(np, nn, p, n) {
-      const name = str(np, nn), l = prog.at[name] ??= { l: gl.getUniformLocation(prog.p, name) }; if (!l.l) return; const v = f32(p, n);
+      const name = str(np, nn), l = prog.at[name] ??= { l: gl.getUniformLocation(prog.p, name) }; if (!l.l) return; const v = f32(p, n); if (name.endsWith('V')) { if (l.n > n && !l.told) { l.told = true; console.error(`${name} of program ${now} comes shorter than before: the rest stays from two different things`); } l.n = Math.max(l.n ?? 0, n); }
       if (n === 1) gl.uniform1fv(l.l, v); else if (n === 2) gl.uniform2fv(l.l, v); else if (n === 3) gl.uniform3fv(l.l, v); else if (n === 4) gl.uniform4fv(l.l, v); else if ((name === 'uSkyD' || name.endsWith('V'))) gl.uniform4fv(l.l, v); else gl.uniformMatrix4fv(l.l, false, v);
     },
     gl_sampler(np, nn, unit, id) {
@@ -34,7 +35,9 @@ export async function open(canvas, wasm, people, extra = []) {
       gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kinds[id], textures[id]); gl.uniform1i(l.l, unit);
     },
     gl_target(id, w, h, kind) {
-      const fb = targets[id]?.fb ?? gl.createFramebuffer(); targets[id] = { fb, w, h }; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); const T = gl.TEXTURE_2D;
+      if (targets[id] ? targets[id].kind !== kind : textures[id]) console.error(`picture ${id} is used for two different things`);
+      if ((kind === 1 || kind === 3 || kind === 5) && textures[id + 100] && !targets[id]) console.error(`picture ${id + 100} is used for two different things`);
+      const fb = targets[id]?.fb ?? gl.createFramebuffer(); targets[id] = { fb, w, h, kind }; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); const T = gl.TEXTURE_2D;
       if (kind !== 3 && kind !== 5) {
         const mips = kind === 2 || kind === 4; make(id); gl.texStorage2D(T, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl.RGBA16F, w, h);
         filter(T, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.LINEAR, kind === 4 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
@@ -75,11 +78,13 @@ export async function open(canvas, wasm, people, extra = []) {
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(T, textures[id]); gl.texSubImage2D(T, 0, 0, 0, s, s, gl.RGBA, gl.FLOAT, f32(p, n)); gl.generateMipmap(T);
     },
     gl_mesh(id, vp, vn, ip, n) {
+      // Two worlds that keep different things under one number would spoil each other's pictures: say so.
+      const old = meshes[id]; if (old && (old.n !== n || old.vn !== vn)) console.error(`mesh ${id} is used for two different things`);
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(), ib = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, f32(vp, vn), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW);
       [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); });
       gl.bindBuffer(gl.ARRAY_BUFFER, places); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(4 + i); gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(4 + i, 1); }
-      gl.bindVertexArray(null); meshes[id] = { vao, n };
+      gl.bindVertexArray(null); meshes[id] = { vao, n, vn };
     },
     gl_draw(id, p, n) { const m = meshes[id]; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, places); gl.bufferData(gl.ARRAY_BUFFER, f32(p, n), gl.STREAM_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0, n / 16); },
     gl_points(n) { gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, n * 6); },
@@ -91,10 +96,11 @@ export async function open(canvas, wasm, people, extra = []) {
       if (blend) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, blend === 1 ? gl.ONE : gl.SRC_ALPHA, gl.ZERO, gl.ONE); } else gl.disable(gl.BLEND);
     },
     gl_body(id, vp, vn, ip, n) {
+      const old = bodies[id]; if (old && (old.n !== n || old.vn !== vn)) console.error(`body ${id} is used for two different things`);
       const vao = gl.createVertexArray(), flow = gl.createBuffer(), fixed = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, flow); gl.bufferData(gl.ARRAY_BUFFER, vn / 11 * 24, gl.DYNAMIC_DRAW); [0, 1].forEach(l => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, l * 12); });
       gl.bindBuffer(gl.ARRAY_BUFFER, fixed); gl.bufferData(gl.ARRAY_BUFFER, f32(vp, vn), gl.STATIC_DRAW); [[2, 3, 0], [3, 4, 12], [4, 4, 28]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 44, o); });
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); gl.bindVertexArray(null); bodies[id] = { vao, flow, n };
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); gl.bindVertexArray(null); bodies[id] = { vao, flow, n, vn };
     },
     gl_flow(id, p, n) { gl.bindBuffer(gl.ARRAY_BUFFER, bodies[id].flow); gl.bufferSubData(gl.ARRAY_BUFFER, 0, f32(p, n)); },
     gl_show(id) { if (skip.has(now)) return; const m = bodies[id]; gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); },
@@ -102,6 +108,7 @@ export async function open(canvas, wasm, people, extra = []) {
     gl_show_lean(id) { const m = bodies[id]; gl.bindVertexArray(m.vao); const full = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.few, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, full); },
     // A table of numbers for shaders to look up, four to a cell.
     gl_table(id, w, h, p, n) {
+      if (tables[id] && tables[id] !== `${w} ${h}`) console.error(`table ${id} is used for two different things`); tables[id] = `${w} ${h}`;
       const T = gl.TEXTURE_2D; if (!textures[id]) { make(id); gl.texStorage2D(T, 1, gl.RGBA32F, w, h); filter(T, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE); }
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(T, textures[id]); gl.texSubImage2D(T, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, f32(p, n));
     },

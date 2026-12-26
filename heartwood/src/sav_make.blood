@@ -162,7 +162,8 @@ fn sav_sheet(mut k: SavKit, nx: u32, nz: u32, mat: f32, tag: f32) {
 // ---- The meshes ----
 
 const SAV_M: u32 = 2800
-const SAV_BLADES: u32 = 2880
+// Well past the last thing (MG_KINDS): films keep theirs just under it.
+const SAV_BLADES: u32 = 2950
 
 const MG_MANGO: u64 = 0
 const MG_MANGO_LOW: u64 = 1

@@ -1,6 +1,6 @@
 # What went wrong before, and what keeps it from coming back
 
-`./make.sh check` runs everything here in about three minutes. `./make.sh trailers` runs the movement part first and stops before drawing if something new is wrong.
+`./make.sh check` runs everything here in about five minutes. `./make.sh trailers` runs the movement part first and stops before drawing if something new is wrong.
 
 | What went wrong | What looks for it |
 | --- | --- |
@@ -15,6 +15,7 @@
 | Shirts torn at the hem, black seams, cloth through cloth when somebody sits, squats, runs, reaches | `bench.js`: twelve people in every pose, against approved pictures |
 | Good close by, dummies from afar | `bench.js`: pictures 884 to 886, the same people at 6, 15 and 34 metres |
 | Everybody standing to attention | the same; `ease` in `Folk` puts the weight on one leg |
+| A picture spoilt by what was drawn before it: grass on the floor of a room, somebody else's skirt on an old man | `order.js`: a shot of every world, forwards and backwards in one page; and the drawing itself says when two worlds use one number for different things |
 | A live scene that does not look the same when it is drawn again | `cast/live.js` |
 
 `known.json` holds what the movement check found and we live with for now. A new finding, or one that got a quarter worse, stops the gate. After looking at a change and finding it good:

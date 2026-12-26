@@ -127,6 +127,8 @@ fn bell_person(q: Files, who: u64, now: Posed, act: Act) -> FolkPosed {
         for x in [joint.x, joint.y, joint.z, on, n.x, n.y, n.z, 0.0, inn.x, inn.y, inn.z, 0.098 * run_joint(d, 12).y / 0.93, rest.x, rest.y, rest.z, [0.32f32, 0.17, 0.26][part], a0.x, a0.y, a0.z, 0.0] { folds.push(x) }
         if part == 2 { let up = to_a.sub(to_b.scale(to_a.dot(to_b))).normalize_or_zero(); for x in [up.x, up.y, up.z, run_joint(d, 13).y] { seat.push(x) } }
     } }
+    // The rest of the row, as nothing: left out, it would stay as it was for whoever was drawn before.
+    while seat.len() < 20 { seat.push(0.0) }
     let drape = folk_drape(d, bones)
     FolkPosed { folds, seat, drape, bones, act: act.clone(), neck, palm, bend, marks: [run_joint(d, 8).x, run_joint(d, 8).y, d[7], run_joint(d, 13).y], edge: [d[RUN_JOINTS + 79], d[RUN_JOINTS + 80], d[RUN_JOINTS + 81], d[RUN_JOINTS + 82]] }
 }
@@ -144,7 +146,8 @@ fn bell_foe(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> math.Vec3 {
 fn bell_crowd(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], s: Bells, l: FolkLight, c: RunCam) -> Crowd needs { Gl, Skin } {
     if mem[note(2, 6) + 1] == 0.0 { mem[note(2, 6) + 1] = 1.0; folk_begin() }
     let w = Crowd { folk: [], posed: [], near: [], fine: [], cast: FolkCast { on: true, m: c.vp, deep: 1.0 }, t: x.t }
-    let table: Vec<f32> = Vec.filled(192 * 64 * 4, 0.0)
+    // As long as everybody else's: a shorter one would leave the hang of whoever was drawn last in the rows behind.
+    let table: Vec<f32> = Vec.filled(192 * 128 * 4, 0.0)
     for part in [BOUT_RIVAL, BOUT_MASTER] {
         if !bout_has(q.leaps, x.shot, part) { continue }
         let who = if part == BOUT_RIVAL { RIVAL } else { MASTER }
@@ -167,7 +170,7 @@ fn bell_crowd(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], s: B
         w.folk.push(Folk { who, act: p.act.clone(), wind: wind.scale(0.022) })
         w.posed.push(p)
     }
-    Skin.table(FOLK_T_BONES, 192, 64, table)
+    Skin.table(FOLK_T_BONES, 192, 128, table)
     if w.folk.len() > 0 {
         let mid = w.posed[0].bones[0].transform_point3(vec(0.0, 0.95, 0.0))
         let r: f32 = 1.5

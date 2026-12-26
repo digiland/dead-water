@@ -23,7 +23,10 @@ look boy 8.8 dad
 look dad 0 boy
 feel boy 0 smile=.6 brows=.4
 feel dad 0 smile=.4
-crowd -9.3,64 -9.7,80 5 north seed=8.3 rain=1 does=1
+done
+# In the street there are others; they come towards them along the kerb, clear of the lens.
+do others
+crowd -8.75,63 -8.95,78 3 north seed=8.3 rain=1 does=1
 done
 
 # On the bare ground: lamps along their way.
@@ -34,10 +37,11 @@ lamp 0 -8.8,3.2,65 r=$1 g=$2 b=$3 reach=15 size=.4
 done
 
 # "There was no camera on this street."
-cut 1047 3.5 from=1.2
+cut 1041 3.5 from=.4
 # The street, and then the same step without it: "There is no street."
 shot 1100 3.5 street rain exposure=1.4
 use walk
+use others
 shot 1101 3 blank rain rain=0 wet=0 exposure=1.5 from=3.5
 use walk
 use lit 34 31 27
@@ -49,12 +53,13 @@ cam 8.5 -7.2,2.6,75 -8.6,3.8,115 42 lens=.004
 shot 1103 6 blank rain rain=0 wet=0 layer=1 exposure=1.5
 use walk
 use lit 60 53 44
-# "Then muscle and skin. Then cloth, that hangs, folds and gets wet."
+# The shape of the body, without a word; then: "Then cloth, that hangs, folds and gets wet."
 shot 1104 2.6 blank rain rain=0 wet=0 layer=2 exposure=1.5 from=6
 use walk
 use lit 34 31 27
 shot 1105 3.6 street rain exposure=1.5 from=8.6
 use walk
+use others
 lamp 0 1.6,2.4,2.8 r=7 g=6 b=5 reach=8 size=.3 on=dad
 # "Then everything is given its weight. A foot that stands does not slide."
 shot 1106 5.4 street rain exposure=1.6 shake=.1
@@ -68,7 +73,7 @@ cut 1029 2.2 from=.2
 # "Then light, from the sun, the sky, the windows and the lamps."
 cut 391 2.2
 cut 393 2.1
-cut 1047 2.1 from=5
+cut 1044 2.1 from=.6
 # The same street, running live: played, not filmed. Then stepping into the road.
 cut 341 5
 cut 343 4
@@ -82,7 +87,7 @@ cut 306 1.8
 cut 406 1.8
 cut 505 1.8
 cut 31 1.8
-cut 606 1.8
+cut 612 1.8 from=.4
 # "Change the hour, the weather or the coat, and draw it again. Nobody has to go back to the set."
 do corner
 cam 0 -4.6,1.6,64 -10.0,3.9,104 44 lens=.004
@@ -109,9 +114,13 @@ use coat dye=14
 shot 1114 1.1 street evening exposure=1.4 from=2.2
 use coat dye=37
 # "It is not finished. Close faces and busy hands still take the most work, and you will see where."
-cut 1064 7
+cut 1064 4
+cut 0 2.9
 # "But every fault we mend is mended in every film."
-cut 0 4.2
+# Hands at work in three of them.
+cut 501 1.4 from=1.3
+cut 318 1.4 from=1.8
+cut 1059 1.5 from=5.6
 # "This is Extra Time. Ten minutes, on one street."
 cut 1000 5
-cut 1088 5
+cut 1087 5 from=7

@@ -72,13 +72,13 @@ CUES = [
     (468.86, 5, 46.76, 73.4, 1, 0.02, 1.8),       # the balls; nothing under the name on the old one
     (503.55, 5, 75.55, 90.2, 0, 0.35, 0.5),       # "You never knocked."
     (526.50, 6, 0.90, 40.90, -1, 0.02, 0.03),     # the first car lights
-    (566.50, 6, 28.90, 50.22, 0, 0.03, 0.25),     # five bars over again; stops on the bar of the goal
+    (566.50, 6, 28.90, 50.90, 0, 0.03, 0.12),     # five bars over again; its last stroke dies away as the ball comes to the bar of the goal
     (602.90, 6, 53.95, 68.96, 1, 0.02, 0.04),     # the window
     (617.91, 6, 68.96, 69.60, 1, 0.02, 0.55),     # one last stroke on the cut
     (618.25, 6, 82.75, 94.5, 2, 0.05, 3.5),       # dawn
 ]
 # Slowed, the music is heard as through a wall: film from, to, how loud.
-MUFFLED = [(17.0, 24.0, .65), (127.0, 131.9, 1.25), (198.0, 203.0, 1.25), (582.0, 586.9, 1.25)]
+MUFFLED = [(17.0, 24.0, .65), (127.0, 131.9, 1.25), (198.0, 203.0, 1.25), (582.0, 588.5, 1.25)]
 # How much louder or softer than they were made: the effects of each act.
 ACTS, ACT_EFFECTS = (1000, 1016, 1027, 1047, 1063, 1075), (5, 6, 3, 8, 8, 4)
 # Lines through the tin funnel.
@@ -95,7 +95,7 @@ SHOUTS = [
     (1081, .3, '13-dad', -4, -.3, .3), (1081, .75, '14-van', -5, .5, .4), (1081, 1.3, '16-cafe', -6, .2, .4), (1081, 1.6, '15-doc', -6, -.6, .4),
     (1081, 3.0, '05-blue', -7, .4, .4), (1081, 3.05, '04-red', -7, -.4, .4), (1081, 3.15, '07-cafe', -8, .7, .5), (1081, 3.2, '08-doc', -8, -.7, .5), (1081, 3.3, '06-van', -7, .1, .4),
     (1081, 5.95, '07-cafe', -6, -.5, .5), (1081, 6.0, '08-doc', -6, .5, .5), (1081, 6.1, '06-van', -6, 0, .4),
-    (1083, .82, '01-red', -8, -.4, .5), (1083, .84, '03-cafe', -9, .5, .6),
+    (1083, 1.65, '01-red', -8, -.4, .5), (1083, 1.68, '03-cafe', -9, .5, .6),
     (1085, 4.05, '04-red', -6, -.5, .4), (1085, 4.2, '05-blue', -5, .4, .4), (1085, 4.3, '07-cafe', -5, .7, .4), (1085, 4.5, '08-doc', -6, -.2, .4), (1085, 4.35, '06-van', -5, .1, .4),
     (1086, .1, '05-blue', -5, -.5, .4), (1086, .2, '04-red', -5, .3, .3), (1086, .4, '08-doc', -6, .6, .4), (1086, .6, '07-cafe', -6, -.7, .4), (1086, 1.0, '06-van', -5, .1, .4),
     (1086, 9.3, '20-dad', -6, -.1, .1), (1086, 9.6, '23-fan', -8, .5, .4), (1086, 9.75, '21-van', -8, -.6, .4)]
@@ -212,8 +212,10 @@ def film(name):
 
 # ---- The short film that shows the engine ----
 # When each spoken line begins (trailers/library.py, REEL).
-SPOKEN = [1.0, 7.3, 10.6, 19.0, 24.7, 31.0, 41.6, 48.0, 53.0, 57.0, 64.9, 68.9, 77.8, 84.2, 91.3, 95.8]
+SPOKEN = [1.0, 7.3, 10.6, 19.0, 26.9, 31.0, 41.6, 48.0, 53.0, 57.0, 64.9, 68.9, 77.8, 84.2, 91.3, 95.8]
 
+# Where a loud thing would fall on the end of a word: from, to, dB less (the horn on "street", the cupboard on "see").
+HUSH = [(2.35, 3.5, 12), (57.3, 58.3, 12)]
 
 def cuts(name):
     """The shots of a film in their order: which, how long, and from where in it."""
@@ -226,7 +228,8 @@ def reel():
     """Narrator and music, and under them what is heard in the shots it borrows from the films."""
     shots = cuts('presentation'); total = sum(s[1] for s in shots); n = int(total * RATE); voice, music, effects = (np.zeros((n, 2), np.float32) for _ in range(3))
     def lay(to, x, at): i = round(at * RATE); x = x[:n - i]; to[i:i + len(x)] += x
-    for i, t in enumerate(SPOKEN): lay(voice, sound(f'{here}/voice/reel/{i:02d}-guide.wav'), t)
+    # The fifth line loses its first four words (muscle is not what is shown there) and begins with the cloth.
+    for i, t in enumerate(SPOKEN): lay(voice, sound(f'{here}/voice/reel/{i:02d}-guide.wav')[int(1.78 * RATE) if i == 4 else 0:], t)
     x = sound(f'{here}/music/later/reel.mp3')[:n]; x *= 10 ** ((MUSIC - loudness(x)) / 20); t = np.arange(len(x)) / RATE; x *= (np.clip(t / .6, 0, 1) * np.clip((total - t) / 3.5, 0, 1))[:, None].astype(np.float32); lay(music, x, 0)
     where = {}
     for name in ('city', 'desert', 'savannah', 'heartwood', 'ninja', 'extratime'):
@@ -241,6 +244,7 @@ def reel():
             k = max(i for i, b in enumerate(ACTS) if start[b] <= a); f, a, db = f'{here}/../out/fx-{name}-{k}.wav', a - start[ACTS[k]], ACT_EFFECTS[k]
         else: f, db = f'{here}/../out/fx-{name}.wav', 0
         x = sound(f, '-ss', f'{a}', '-t', f'{d}'); t = np.arange(len(x)) / RATE; x *= 10 ** (db / 20) * (np.clip(t / .05, 0, 1) * np.clip((t[-1] - t) / .12, 0, 1))[:, None].astype(np.float32); lay(effects, x, at); at += d
+    for p, q, db in HUSH: t = np.arange(n) / RATE; k = np.clip((t - p) / .12, 0, 1) * np.clip((q - t) / .12, 0, 1); effects *= (10 ** (-db * k / 20))[:, None].astype(np.float32)
     x = voice * 1.7 + music * steps_back(voice, 9, .06, .6)[:, None] + effects * steps_back(voice, 9, .05, .4)[:, None]
     x *= 10 ** ((FILM_LOUD - loudness(x)) / 20); to = f'{here}/mix/presentation.m4a'
     for _ in range(6):

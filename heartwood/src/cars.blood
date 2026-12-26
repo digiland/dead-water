@@ -239,6 +239,9 @@ pub fn city_flash(t: f32, seed: f32) -> [f32; 2] {
     [clamp01(a), clamp01(b)]
 }
 
+/// A number plate: the letters of one and the figures of another of the four that are written down, sixteen in all.
+fn city_plate(who: u32) -> f32 { let k = (who * 7 + 5) % 16; 24.0 + (k % 4).to_f32() + ((k / 4) + 1).to_f32() / 8.0 }
+
 pub fn city_police(shot: u32, who: u32, t: f32) -> CityCar {
     let pose = city_pose(shot, who, t)
     CityCar { kind: CITY_SALOON, who, paint: vec(0.50, 0.53, 0.56), trim: [0.012, 0.030, 0.135, 1.0], plate: 25.0 + (who % 3).to_f32(), blue: city_flash(t, who.to_f32() * 0.37), police: true, pose, tail: if pose.push < -3.6 { 2.0 } else { 1.0 } }
@@ -252,7 +255,7 @@ pub fn city_other(shot: u32, who: u32, t: f32, kind: u64) -> CityCar {
     let inks: [[f32; 3]; 8] = [[0.16, 0.17, 0.18], [0.03, 0.035, 0.04], [0.42, 0.42, 0.40], [0.03, 0.07, 0.13], [0.20, 0.17, 0.12], [0.05, 0.10, 0.07], [0.32, 0.31, 0.28], [0.10, 0.03, 0.03]]
     let c = inks[(who * 5 + 3).to_u64() % 8]
     let pose = city_pose(shot, who, t)
-    CityCar { kind, who, paint: if kind == CITY_BUS { vec(0.10, 0.20, 0.17) } else { vec(c[0], c[1], c[2]) }, trim: if kind == CITY_BUS { [0.45, 0.42, 0.34, 2.0] } else { [0.0, 0.0, 0.0, 0.0] }, pose, plate: if kind == CITY_BUS { 28.0 } else { 25.0 + (who % 3).to_f32() }, tail: if pose.push < -3.6 { 2.0 } else { 1.0 } }
+    CityCar { kind, who, paint: if kind == CITY_BUS { vec(0.10, 0.20, 0.17) } else { vec(c[0], c[1], c[2]) }, trim: if kind == CITY_BUS { [0.45, 0.42, 0.34, 2.0] } else { [0.0, 0.0, 0.0, 0.0] }, pose, plate: if kind == CITY_BUS { 28.0 } else { city_plate(who) }, tail: if pose.push < -3.6 { 2.0 } else { 1.0 } }
 }
 
 // ---- What the wheels throw up ----

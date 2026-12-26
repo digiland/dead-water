@@ -1228,14 +1228,15 @@ fn nine_front(mut s: CityScene, at: f32, z0: f32, z1: f32, h: [f32; 4], high: f3
 fn flat_at(a: f32, b: f32) -> math.Vec3 {
     // Still round; but its air is gone, so one side has been pushed in, deep, and it lies a little broad on what it lies on.
     let p = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b))
-    let from = vec(0.34, 0.86, -0.38).normalize_or_zero()
+    // Its hollow is on top and to the front, so that whoever holds it out shows it.
+    let from = vec(0.10, 0.80, 0.59).normalize_or_zero()
     // The skin beyond this plane has turned over into the ball; three soft corners along the fold.
     let side = p.sub(from.scale(p.dot(from))).normalize_or_zero()
-    let round = std.f32.atan2(side.dot(vec(0.0, 0.40, 0.91)), side.dot(vec(0.93, -0.31, 0.14)))
-    let rim = 0.60 + 0.045 * std.f32.sin(3.0 * round + 0.7) + 0.030 * std.f32.sin(2.0 * round)
+    let round = std.f32.atan2(side.dot(vec(0.0, -0.59, 0.80)), side.dot(vec(0.99, -0.08, -0.06)))
+    let rim = 0.44 + 0.050 * std.f32.sin(3.0 * round + 0.7) + 0.030 * std.f32.sin(2.0 * round)
     let over = p.dot(from) - rim
     let back = 0.5 * (over + (over * over + 0.0022).sqrt())
-    let q = p.sub(from.scale(back * 1.62))
+    let q = p.sub(from.scale(back * 1.74))
     // Creases run from the fold down the side.
     let near = std.f32.exp(0.0 - 9.0 * over * over)
     let out = 1.0 + 0.022 * std.f32.sin(5.0 * round + 1.3) * near
@@ -1253,7 +1254,7 @@ fn flat_ball(mut k: SavKit) {
         let c = std.f32.clamp(a, 0.03, 3.11)
         let n = flat_at(c, b + 0.02).sub(flat_at(c, b - 0.02)).cross(flat_at(c + 0.02, b).sub(flat_at(c - 0.02, b))).normalize_or_zero()
         // The shader finds the panels by the way they looked before: whether a point has turned over goes with it.
-        let turned = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b)).dot(vec(0.34, 0.86, -0.38).normalize_or_zero()) > 0.60
+        let turned = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b)).dot(vec(0.10, 0.80, 0.59).normalize_or_zero()) > 0.44
         let _ = sav_dot(mut k, flat_at(a, b), n, SM_FOOTBALL, if turned { 2.0 } else { 1.0 })
     } }
     let w = cols + 1

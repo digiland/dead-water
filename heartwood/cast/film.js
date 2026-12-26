@@ -92,6 +92,8 @@ films.sort((a, b) => a.n - b.n); const H = 20, head = [films.length], body = [];
 for (const s of films) { s.rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); tooLong(s); head.push(s.n, at + body.length, s.rows.length, s.from + s.long, s.set, s.hour, ...s.opt, 0); for (const r of s.rows) body.push(...r); }
 const out = Float32Array.from([...head, ...body]), all = new Float32Array(out.length + 2); all.set(out); all[out.length] = out.length; all[out.length + 1] = MAGIC;
 fs.writeFileSync(__dirname + '/../web/films.bin', Buffer.from(all.buffer)); console.log(`${films.length} shots, ${films.reduce((a, s) => a + s.long, 0)} s, ${(all.byteLength / 1e3).toFixed(1)} kB`);
+// A cut to a film's shot that no film has would come out black, or end before its time.
+{ const made = new Map(byFile.flatMap(f => f[1]).filter(s => !s.other).map(s => [s.n, s])); for (const [name, list] of byFile) for (const s of list) if (s.other && s.n >= 1000) { const m = made.get(s.n); if (!m) throw Error(`${name}: cut ${s.n}: there is no such shot`); if ((s.from || 0) + s.long > Math.max((m.from || 0) + m.long, ...m.rows.filter(r => r[0] === K.cam).map(r => r[2])) + .001) throw Error(`${name}: cut ${s.n} goes on past the end of that shot (its last camera row)`); } }
 // The cuts, for the drawing: one for every film, by the name of its file, its shots in order.
 const cuts = byFile.map(([name, list]) => `${name}: [${list.map(s => `[${s.n}, ${s.long}${s.from ? ', ' + s.from : ''}]`).join(', ')}],`).join('\n'), ed = __dirname + '/../web/edit.js', now = fs.readFileSync(ed, 'utf8'), then = now.replace(/(\/\/ films begin\n)[\s\S]*?(\/\/ films end)/, (_, a, b) => `${a}${cuts}\n${b}`);
 if (then !== now) fs.writeFileSync(ed, then);
