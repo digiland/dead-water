@@ -272,20 +272,32 @@ fn alive_make(mut own: [f32]) needs { Gl } {
     if own[ALIVE_ON] > 0.5 { return }
     own[ALIVE_ON] = 1.0
     program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
+    cord_make()
     sav_make_fruit()
     sav_make_market()
     bike_make()
 }
 /// The things, into the picture their people are drawn into.
 fn alive_things(m: SavTake, v: CityView, x: Expose) needs { Gl } {
-    let c = SavCam { eye: v.eye, dir: v.dir, right: v.right, up: v.up, vp: v.proj, px: v.px, tall: v.px * v.h * 0.5, aspect: v.w / v.h, jit: v.jit }
     Gl.state(1, OPAQUE)
     Gl.use_program(SAV_P_THING)
+    alive_shine(m, v, x)
+    for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+}
+/// Threads and nets, into the picture that already has everything else in it.
+fn alive_cords(m: SavTake, v: CityView, x: Expose) needs { Gl } {
+    if m.cords.len() == 0 { return }
+    Gl.use_program(SAV_P_CORD)
+    alive_shine(m, v, x)
+    cord_draw(m)
+}
+/// The light of the street, for whichever of the programs is in use.
+fn alive_shine(m: SavTake, v: CityView, x: Expose) needs { Gl } {
+    let c = SavCam { eye: v.eye, dir: v.dir, right: v.right, up: v.up, vp: v.proj, px: v.px, tall: v.px * v.h * 0.5, aspect: v.w / v.h, jit: v.jit }
     sav_shine(m, c, SavSun { near: v.light, wide: v.light, down: math.Mat4.from_translation(vec(9.0, 9.0, 9.0)) }, x)
     tex("uShA", 1, CITY_R_SHADE + DEPTH)
     tex("uShB", 3, CITY_R_SHADE + DEPTH)
     tex("uShC", 4, CITY_R_SHADE + DEPTH)
-    for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
 }
 /// And into whatever the light is kept from.
 fn alive_shade(m: SavTake) needs { Gl } { for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } } }

@@ -10,6 +10,7 @@ const FOLK_P_FUR: u32 = 2003
 const FOLK_P_HAT: u32 = 2004
 const FOLK_P_HATDEPTH: u32 = 2005
 const FOLK_P_SKY: u32 = 2006
+const FOLK_P_FURDEPTH: u32 = 2015
 const FOLK_P_FAR: u32 = 2009
 const FOLK_S_HEAD: u32 = 2000
 const FOLK_M_HAT: u32 = 2100
@@ -63,7 +64,8 @@ fn folk_face_programs() needs { Gl } {
     program(FOLK_P_SKIN, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", "$FOLK_LIGHT$SKIN$FOLK_PAINT$OPENED$FS_SKIN$FS_FOLK_NECK")
     program(FOLK_P_NEAR, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", FS_FOLK_NECKSHADE)
     program(FOLK_P_EYE, VS_EYE, "$FOLK_LIGHT$OPENED_EYE$FS_EYE$CLOSED_EYE")
-    program(FOLK_P_FUR, "$FEWER$VS_FUR", "$FOLK_LIGHT$HAIRLIGHT$OPENED$FS_FUR$CLOSED")
+    program(FOLK_P_FUR, "$FINER$VS_FUR", "#define DEEP_HAIR\n$FOLK_LIGHT$HAIRLIGHT$OPENED$FS_FUR$CLOSED")
+    program(FOLK_P_FURDEPTH, "$FINER$VS_FUR", FS_FURDEPTH)
     program(FOLK_P_HAT, VS_FOLK_HAT, "$FOLK_LIGHT$OPENED$FS_FOLK_HAT$CLOSED")
     program(FOLK_P_HATDEPTH, VS_FOLK_HAT, FS_SHADE)
     program(FOLK_P_SKY, VS_FULL, FS_FOLK_SKY)
@@ -125,7 +127,7 @@ fn folk_person(m: Take, t: f32) needs { Gl } {
 fn folk_fibres(m: Take, mem: [f32], px: f32, sky: Sky, eye: math.Vec3, t: f32, jit: f32, vp: math.Mat4, lit_: bool, l: FolkLight, c: FolkCast, neck: math.Mat4, near: bool, covered: bool) needs { Gl, Skin } {
     let a = m.act
     let k = look_aged(a.who, a.old)
-    Gl.use_program(if lit_ { FOLK_P_FUR } else { P_FURDEPTH })
+    Gl.use_program(if lit_ { FOLK_P_FUR } else { FOLK_P_FURDEPTH })
     shine(m, sky, eye, t, jit)
     if lit_ { folk_shine(l, c, neck, 0.1, 0.30) }
     set_mat("uProj", vp)
@@ -146,7 +148,7 @@ fn folk_fibres(m: Take, mem: [f32], px: f32, sky: Sky, eye: math.Vec3, t: f32, j
         set1("uCurl", if kind == BEARD { 1.0 } else { 0.0 })
         set("uFurB", [grey, 1.0, clamp01(a.wet), 0.0])
         // Coils are dense already; what lies under a hat needs no company.
-        let kids: u32 = if near && (kind == BROW || kind == BEARD || kind == CROP) && !(covered && kind == CROP) { if curl { 2 } else { 3 } } else { 1 }
+        let kids: u32 = if near && (kind == BROW || kind == BEARD || kind == CROP) && !(covered && kind == CROP) { if curl { 5 } else { if kind == BROW { 5 } else { 7 } } } else { 1 }
         set1("uKids", kids.to_f32())
         Skin.strands(count * kids, (steps.to_u32() + 1) * 2)
     }

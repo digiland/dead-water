@@ -1,0 +1,43 @@
+namespace wood
+
+// Cords, wires and the threads of nets: anything long that may be thinner than a dot of the picture. Drawn as a solid thing, such a
+// thread hits one dot and misses the next, and flickers as soon as anything moves. Here it is never drawn narrower than a dot; instead it
+// is let through in proportion, measured exactly, so a net far away is an even veil and one close by has sharp round threads.
+//
+//   cord(mut m, a, b, 0.0036, vec(0.74, 0.71, 0.64))      // from a to b, its radius in metres, its colour
+
+const SAV_P_CORD: u32 = 2312
+const SAV_M_CORD: u32 = 2955
+
+pub fn cord(mut m: SavTake, a: math.Vec3, b: math.Vec3, r: f32, tint: math.Vec3) {
+    if a.distance(b) < 0.0001 { return }
+    for x in [a.x, a.y, a.z, r, b.x, b.y, b.z, 0.0, tint.x, tint.y, tint.z, 0.0, 0.0, 0.0, 0.0, 0.0] { m.cords.push(x) }
+}
+
+fn cord_make() needs { Gl } {
+    program(SAV_P_CORD, SAV_VS_CORD, "$SAV_BASE$SAV_LIGHT$SAV_FS_CORD")
+    let v: Vec<f32> = [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let t: Vec<u32> = [0, 1, 2, 0, 2, 3]
+    Gl.mesh(SAV_M_CORD, v, t)
+}
+
+/// Draws them over what is already there; the program is in use and its light set. Leaves things as solid drawing wants them.
+fn cord_draw(m: SavTake) needs { Gl } {
+    Gl.state(2, OVER)
+    Gl.draw(SAV_M_CORD, m.cords)
+    Gl.state(1, OPAQUE)
+}
+
+const SAV_VS_CORD: str = r#"
+layout(location=0) in vec3 aP; layout(location=4) in vec4 i0; layout(location=5) in vec4 i1; layout(location=6) in vec4 i2;
+uniform mat4 uProj; uniform vec3 uEye; uniform vec4 uPix; out vec3 vW,vX; flat out vec3 vC; out float vAt; out float vHalf;
+void main(){ vec3 d=normalize(i1.xyz-i0.xyz),p=mix(i0.xyz,i1.xyz,aP.y); float t=distance(p,uEye),px=max(t*uPix.x,1e-6); vec3 x=cross(d,(uEye-p)/max(t,1e-4)); x/=max(length(x),1e-4);
+  // Measured in dots of the picture: half the thread's width, and how far this edge of the strip is from its middle.
+  vHalf=i0.w/px; vAt=aP.x*(vHalf+.75); vX=x; vC=i2.xyz; vW=p+x*vAt*px; gl_Position=uProj*vec4(vW,1.); }
+"#
+const SAV_FS_CORD: str = r#"
+in vec3 vW,vX; flat in vec3 vC; in float vAt,vHalf; out vec4 o;
+void main(){ float much=clamp(min(vAt+.5,vHalf)-max(vAt-.5,-vHalf),0.,1.); if(much<=0.) discard;
+  // A round thread, or the whole of its round at once where it is finer than a dot.
+  vec3 V=normalize(uEye-vW),X=normalize(vX); float u=clamp(vAt/max(vHalf,.5),-1.,1.)*smoothstep(.4,1.5,vHalf)*.9; vec3 N=unit(X*u+V*sqrt(1.-u*u)); Mat m=plainMat(vC); m.rough=.85; m.spec=.03; m.wrap=.4; o=vec4(air(lit(m,N,V,vW,N),vW)*much,1.-much); }
+"#

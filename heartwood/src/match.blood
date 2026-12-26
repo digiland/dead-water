@@ -147,6 +147,7 @@ fn goal_net(mut w: Weights) {
     }
 }
 /// The posts, the bar, the stakes behind, and the net as it hangs at a moment: twice as fine as it is reckoned.
+const NET_TINT: math.Vec3 = math.Vec3.new(0.74, 0.71, 0.64)
 fn goal_shown(q: Files, mut m: SavTake, place_: math.Mat4, t: f32) {
     for x in [0.0 - GOAL_HALF, GOAL_HALF] {
         sav_put(mut m, MG_POLE, sav_size(place_.mul(sav_at(x, -0.05, 0.0)).mul(math.Mat4.from_rotation_y(x)), 1.7, GOAL_HIGH + 0.17, 1.7), 0.0, 0.0, x)
@@ -157,7 +158,7 @@ fn goal_shown(q: Files, mut m: SavTake, place_: math.Mat4, t: f32) {
     goal_net(mut w)
     let at: Vec<math.Vec3> = []
     for i in 0..w.nets[0].x.len() { at.push(place_.transform_point3(fall_at(q.falls, FALL_MATCH, MATCH_KNOTS + i, t).w_axis.truncate())) }
-    for c in w.nets[0].cords { cord_shown(mut m, at[c.a], at[c.b], 0.0036) }
+    for c in w.nets[0].cords { cord(mut m, at[c.a], at[c.b], 0.0036, NET_TINT) }
     let row = NET_WIDE + 1
     for j in 0..NET_LONG { for i in 0..NET_WIDE {
         let a = j * row + i
@@ -166,16 +167,8 @@ fn goal_shown(q: Files, mut m: SavTake, place_: math.Mat4, t: f32) {
         let left = at[a].lerp(at[a + row], 0.5)
         let right = at[a + 1].lerp(at[a + row + 1], 0.5)
         let mid = up.lerp(low, 0.5)
-        for p in [up, low, left, right] { cord_shown(mut m, mid, p, 0.0030) }
+        for p in [up, low, left, right] { cord(mut m, mid, p, 0.0030, NET_TINT) }
     } }
-}
-fn cord_shown(mut m: SavTake, a: math.Vec3, b: math.Vec3, r: f32) {
-    let y = b.sub(a)
-    let l = y.length()
-    if l < 0.0001 { return }
-    let u = y.scale(1.0 / l)
-    let x = u.cross(if u.y.abs() < 0.9 { vec(0.0, 1.0, 0.0) } else { vec(1.0, 0.0, 0.0) }).normalize_or_zero()
-    sav_put(mut m, MG_LIMB, math.Mat4.from_mat3_translation(math.Mat3.from_cols(x.scale(r), y, u.cross(x).scale(0.0 - r)), a), SC_CREAM, SC_CREAM, 0.0)
 }
 
 // ---- The keeper, once he is in the air ----

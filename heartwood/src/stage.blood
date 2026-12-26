@@ -767,7 +767,7 @@ pub fn wood_plate(shot: u32, t: f32, frame: u32, w: u32, h: u32, data: [f32], mu
 @export("wood_develop")
 pub fn wood_develop(shot: u32, t: f32, frame: u32, w: u32, h: u32, films: [f32]) {
     provide { Gl, Page } {
-        let m = if shot >= 1000 { reel_take(films, shot, t) } else { play(shot, pace(shot, t)) }
+        let m = if shot >= 1000 && shot < 2000 { reel_take(films, shot, t) } else { play(shot, pace(shot, t)) }
         Gl.state(0, OPAQUE)
         let from = R_SUM
         for i in 0..BLOOMS {

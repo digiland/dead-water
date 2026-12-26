@@ -1762,6 +1762,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     Gl.bind(CITY_R_MAIN)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     city_world(s, v)
+    if alive || film { alive_cords(with, v, x) }
     v.folk = false
     Gl.bind(R_SCENE)
     Gl.clear(0.0, 0.0, 0.0, 1.0)

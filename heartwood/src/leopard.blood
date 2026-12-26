@@ -1,0 +1,295 @@
+namespace wood
+
+// The young leopard: a cub's big head and paws on a round body, golden with dark rosettes, a pale mask, dark tear lines, a dark
+// spot over each eye that serves as a brow, a tuft that will not lie down, and a white tip to the tail.
+
+/// How far open the mouth was when the skin was grown, so that the lips are apart.
+const LEO_AJAR: f32 = 0.38
+
+/// The body is given in the numbers of a longer-legged cat and made smaller under the head, which is not.
+const LEO_SMALL: f32 = 0.83
+fn leo_v(x: f32, y: f32, z: f32) -> math.Vec3 { vec(x * 0.94, y * LEO_SMALL, z * LEO_SMALL) }
+
+fn leo_plan() -> BeastPlan {
+    BeastPlan {
+        poll: vec(0.0, 0.468, 0.262), nose: 0.10,
+        fore: [leo_v(0.052, 0.405, 0.120), leo_v(0.072, 0.285, 0.195), leo_v(0.078, 0.205, 0.115), leo_v(0.072, 0.085, 0.142), leo_v(0.070, 0.026, 0.170)],
+        hind: [leo_v(0.055, 0.340, -0.165), leo_v(0.084, 0.215, -0.085), leo_v(0.074, 0.115, -0.225), leo_v(0.074, 0.026, -0.185)],
+        tail: [leo_v(0.0, 0.365, -0.250), leo_v(0.0, 0.362, -0.315), leo_v(0.0, 0.355, -0.380), leo_v(0.0, 0.348, -0.445), leo_v(0.0, 0.341, -0.510), leo_v(0.0, 0.334, -0.575), leo_v(0.0, 0.327, -0.640)],
+        waist: leo_v(0.0, 0.345, 0.030), rump: leo_v(0.0, 0.350, -0.090), nape: [leo_v(0.0, 0.345, 0.165), leo_v(0.0, 0.420, 0.225)], high: 0.31 * LEO_SMALL,
+        hinge: vec(0.0, -0.040, 0.010), ajar: LEO_AJAR, gape: 0.80, ear: vec(0.080, 0.085, -0.012),
+        eye: vec(0.0500, 0.0180, 0.0860), ball: 0.0345, gaze: vec(0.16, 0.02, 1.0).normalize_or_zero(), corner: vec(0.96, 0.17, -0.155).normalize_or_zero(), lids: [0.80, 0.70],
+        muscles: [
+            BeastMuscle { at: vec(0.030, 0.066, 0.100), r: 0.044, go: vec(-0.003, 0.022, 0.002) },
+            BeastMuscle { at: vec(0.078, 0.056, 0.080), r: 0.046, go: vec(0.003, 0.020, 0.0) },
+            BeastMuscle { at: vec(0.050, -0.072, 0.080), r: 0.044, go: vec(0.012, 0.021, -0.012) },
+            BeastMuscle { at: vec(0.052, -0.078, 0.078), r: 0.046, go: vec(0.020, -0.012, -0.010) },
+            BeastMuscle { at: vec(0.030, -0.058, 0.142), r: 0.036, go: vec(0.005, 0.017, -0.003) },
+            BeastMuscle { at: vec(0.022, -0.110, 0.115), r: 0.034, go: vec(0.004, -0.010, 0.002) },
+            BeastMuscle { at: vec(0.076, -0.030, 0.082), r: 0.046, go: vec(0.004, 0.015, 0.004) },
+            BeastMuscle { at: vec(0.072, -0.048, 0.060), r: 0.060, go: vec(0.016, 0.0, 0.006), grow: 0.10 },
+            BeastMuscle { at: vec(0.022, -0.012, 0.135), r: 0.036, go: vec(0.002, 0.012, -0.004) },
+            BeastMuscle { at: vec(0.050, 0.018, 0.086), r: 0.066, go: vec(0.0, 0.0, 0.006), grow: 0.34 },
+            BeastMuscle { at: vec(0.055, -0.020, 0.100), r: 0.034, go: vec(0.0, 0.013, 0.002) },
+            BeastMuscle { at: vec(0.0, -0.014, 0.176), r: 0.036, go: vec(0.0, 0.007, 0.001) },
+        ],
+        big: 1.0,
+    }
+}
+
+/// Turns a point of the shut jaw to where it was when the skin was grown.
+fn leo_open(x: f32, y: f32, z: f32) -> math.Vec3 { deer_about(vec(0.0, -0.040, 0.010), math.Mat4.from_rotation_x(LEO_AJAR)).transform_point3(vec(x, y, z)) }
+
+fn leo_parts() -> Vec<BeastPart> {
+    let s = leo_plan()
+    let f = s.fore
+    let h = s.hind
+    let out: Vec<BeastPart> = [
+        // A round trunk: ribs, belly, rump.
+        BeastPart { egg: true, bone: BE_CHEST, a: leo_v(0.0, 0.300, 0.105), b: vec(0.0931, 0.0986, 0.1204), soft: 0.060 },
+        BeastPart { egg: true, bone: BE_LOIN, a: leo_v(0.0, 0.302, -0.030), b: vec(0.0892, 0.0845, 0.1290), melt: 0.05, soft: 0.060 },
+        BeastPart { egg: true, bone: BE_HIPS, a: leo_v(0.0, 0.312, -0.165), b: vec(0.0873, 0.0845, 0.0903), melt: 0.05, soft: 0.055 },
+        BeastPart { bone: BE_NECK, a: leo_v(0.0, 0.335, 0.160), b: leo_v(0.0, 0.420, 0.220), r0: 0.0892, r1: 0.0795, melt: 0.05, soft: 0.050 },
+        BeastPart { bone: BE_THROAT, a: leo_v(0.0, 0.420, 0.220), b: leo_v(0.0, 0.490, 0.255), r0: 0.0795, r1: 0.0776, melt: 0.04, soft: 0.045 },
+        // Foreleg, straight and thick, with a big soft paw.
+        BeastPart { egg: true, pair: true, bone: BE_FORE, a: leo_v(0.062, 0.335, 0.140), b: vec(0.0427, 0.0748, 0.0516), turn: [0.45, 0.0, 0.0], melt: 0.035, soft: 0.035 },
+        BeastPart { pair: true, bone: BE_FORE + 1, a: f[1].add(vec(-0.006, 0.004, -0.018)), b: f[2].add(vec(0.0, 0.006, 0.010)), r0: 0.0485, r1: 0.0417, melt: 0.035, soft: 0.026 },
+        BeastPart { pair: true, bone: BE_FORE + 2, a: f[2].add(vec(0.0, 0.0, 0.008)), b: f[3], r0: 0.0410, r1: 0.0345, melt: 0.025, soft: 0.022 },
+        BeastPart { pair: true, bone: BE_FORE + 3, a: f[3], b: f[4].add(vec(0.0, 0.010, -0.006)), r0: 0.0340, r1: 0.0325, melt: 0.020, soft: 0.018 },
+        // Hind leg.
+        BeastPart { egg: true, pair: true, bone: BE_HIND, a: leo_v(0.062, 0.285, -0.135), b: vec(0.0456, 0.0862, 0.0671), turn: [-0.35, 0.0, 0.0], melt: 0.035, soft: 0.035 },
+        BeastPart { pair: true, bone: BE_HIND, a: h[0], b: h[1].add(vec(-0.006, 0.004, -0.014)), r0: 0.0640, r1: 0.0427, melt: 0.035, soft: 0.030 },
+        BeastPart { pair: true, bone: BE_HIND + 1, a: h[1].add(vec(-0.004, -0.006, -0.012)), b: h[2].add(vec(0.0, 0.004, 0.006)), r0: 0.0430, r1: 0.0290, melt: 0.028, soft: 0.022 },
+        BeastPart { egg: true, pair: true, bone: BE_HIND + 2, a: h[2].add(vec(0.0, 0.0, 0.0)), b: vec(0.0223, 0.0229, 0.0224), melt: 0.016, soft: 0.016 },
+        BeastPart { pair: true, bone: BE_HIND + 2, a: h[2], b: h[3].add(vec(0.0, 0.010, -0.010)), r0: 0.0280, r1: 0.0300, melt: 0.018, soft: 0.018 },
+    ]
+    // Paws: a cushion and four round toes.
+    for leg in 0..2u64 {
+        let k = if leg == 0 { f[4] } else { h[3] }
+        let bone = if leg == 0 { BE_FORE + 4 } else { BE_HIND + 3 }
+        let big: f32 = if leg == 0 { 1.0 } else { 0.92 }
+        out.push(BeastPart { egg: true, pair: true, bone, a: vec(k.x, 0.029, k.z + 0.012), b: vec(0.038 * big, 0.028, 0.040 * big), melt: 0.016, soft: 0.014 })
+        for q in 0..4u64 {
+            let u = (q.to_f32() - 1.5) / 1.5
+            out.push(BeastPart { egg: true, pair: true, bone, a: vec(k.x + u * 0.0275 * big, 0.0215, k.z + (0.046 - 0.012 * u * u) * big), b: vec(0.0138 * big, 0.0205, 0.0215 * big), turn: [0.0, u * 0.28, 0.0], melt: 0.0045, soft: 0.014 })
+        }
+    }
+    // The tail, thick as a rope, round at its end.
+    for k in 0..6u64 { out.push(BeastPart { bone: BE_TAIL + k, a: s.tail[k], b: s.tail[k + 1], r0: if k == 0 { 0.030 } else { 0.0235 }, r1: 0.0235, melt: if k == 0 { 0.035 } else { 0.006 }, soft: 0.024 }) }
+    // The head, in its own space, the nose along +z.
+    let jaw = s.ajar
+    let head: Vec<BeastPart> = [
+        BeastPart { egg: true, bone: BE_HEAD, a: vec(0.0, 0.026, -0.006), b: vec(0.108, 0.098, 0.106), soft: 0.050 },
+        BeastPart { egg: true, bone: BE_HEAD, a: vec(0.0, 0.040, 0.045), b: vec(0.090, 0.064, 0.070), melt: 0.03, soft: 0.050 },
+        // Full cheeks, and brows over the eyes.
+        BeastPart { egg: true, pair: true, bone: BE_HEAD, a: vec(0.064, -0.034, 0.046), b: vec(0.052, 0.052, 0.054), melt: 0.030, soft: 0.030 },
+        BeastPart { egg: true, pair: true, bone: BE_HEAD, a: vec(0.050, 0.058, 0.082), b: vec(0.046, 0.020, 0.030), turn: [0.30, 0.25, -0.12], melt: 0.022, soft: 0.050 },
+        // Muzzle: the bridge, two round pads and the nose on top of them.
+        BeastPart { bone: BE_HEAD, a: vec(0.0, 0.012, 0.080), b: vec(0.0, -0.008, 0.152), r0: 0.036, r1: 0.0235, melt: 0.024, soft: 0.040 },
+        BeastPart { egg: true, pair: true, bone: BE_HEAD, a: vec(0.0245, -0.0375, 0.134), b: vec(0.0330, 0.0275, 0.0400), turn: [0.10, 0.30, 0.0], melt: 0.012, soft: 0.022 },
+        BeastPart { egg: true, bone: BE_HEAD, a: vec(0.0, -0.0075, 0.1640), b: vec(0.0205, 0.0130, 0.0130), turn: [0.35, 0.0, 0.0], melt: 0.007, soft: 0.022 },
+        BeastPart { egg: true, carve: true, pair: true, bone: BE_HEAD, a: vec(0.0095, -0.0120, 0.1755), b: vec(0.0045, 0.0032, 0.0060), turn: [0.5, 0.4, 0.5], melt: 0.004 },
+        // The lower jaw and chin, open.
+        BeastPart { pair: true, bone: BE_JAW, a: leo_open(0.042, -0.070, 0.038), b: leo_open(0.014, -0.075, 0.112), r0: 0.0240, r1: 0.0165, melt: 0.020, soft: 0.016 },
+        BeastPart { egg: true, bone: BE_JAW, a: leo_open(0.0, -0.076, 0.113), b: vec(0.0245, 0.0155, 0.0210), turn: [jaw, 0.0, 0.0], melt: 0.014, soft: 0.016 },
+        BeastPart { egg: true, bone: BE_JAW, a: leo_open(0.0, -0.080, 0.064), b: vec(0.0380, 0.0165, 0.0500), turn: [jaw, 0.0, 0.0], melt: 0.020, soft: 0.018 },
+        // The mouth between.
+        BeastPart { egg: true, carve: true, bone: BE_HEAD, a: vec(0.0, -0.0830, 0.1030), b: vec(0.0470, 0.0185, 0.0640), turn: [jaw * 0.52, 0.0, 0.0], melt: 0.007 },
+        // Ears: round shells, hollow in front.
+        BeastPart { egg: true, pair: true, bone: BE_EAR, a: vec(0.0850, 0.1080, -0.0100), b: vec(0.0400, 0.0440, 0.0170), turn: [-0.10, 0.42, -0.42], melt: 0.012, soft: 0.022 },
+        BeastPart { egg: true, carve: true, pair: true, bone: BE_EAR, a: vec(0.0905, 0.1110, 0.0040), b: vec(0.0290, 0.0330, 0.0170), turn: [-0.10, 0.42, -0.42], melt: 0.007 },
+        // Sockets.
+        BeastPart { egg: true, carve: true, pair: true, bone: BE_HEAD, a: s.eye, b: vec(0.0366, 0.0366, 0.0366), melt: 0.005 },
+    ]
+    for q in head { out.push(BeastPart { head: true, ..q }) }
+    out
+}
+
+// ---- What it wears ----
+
+const LEO_GOLD: [f32; 3] = [0.520, 0.300, 0.105]
+const LEO_PALE: [f32; 3] = [0.700, 0.600, 0.450]
+const LEO_DARK: [f32; 3] = [0.021, 0.0135, 0.0095]
+
+fn leo_3(c: [f32; 3]) -> math.Vec3 { vec(c[0], c[1], c[2]) }
+
+/// Spots: how dark, and how much of a rosette's warmer middle. `size` is from one to the next.
+fn leo_spots(p: math.Vec3, size: f32, ring: f32) -> [f32; 2] {
+    let g = p.scale(1.0 / size)
+    let b = vec(std.f32.floor(g.x), std.f32.floor(g.y), std.f32.floor(g.z))
+    let near: f32 = 9.0
+    let id: u32 = 0
+    let to = vec(0.0, 0.0, 0.0)
+    for i in 0..27u64 {
+        let q = b.add(vec((i % 3).to_f32() - 1.0, (i / 3 % 3).to_f32() - 1.0, (i / 9).to_f32() - 1.0))
+        let s = ((q.x + 64.0) * 7919.0 + (q.y + 64.0) * 131.0 + (q.z + 64.0) * 17.0).to_u32()
+        let m = q.add(vec(0.18 + 0.64 * rand(s), 0.18 + 0.64 * rand(s + 1u32), 0.18 + 0.64 * rand(s + 2u32)))
+        let d = m.distance(g)
+        if d < near { near = d; id = s; to = g.sub(m) }
+    }
+    let wob = 0.13 * (deer_noise(g.scale(2.3), 11) - 0.5)
+    let r = near + wob
+    let big = 0.34 + 0.09 * rand(id + 3)
+    let solid = smooth(big * 0.82, big * 0.60, r)
+    // A ring broken in two or three places.
+    let turn = std.f32.atan2(to.y, to.z + to.x) + 6.28 * rand(id + 4)
+    let gap = smooth(-0.86, -0.60, std.f32.sin(turn * (if rand(id + 5) < 0.5 { 2.0 } else { 3.0 })))
+    let round = smooth(big * 1.12, big * 1.02, r) * smooth(big * 0.58, big * 0.68, r) * gap
+    [mix(solid, round, ring), smooth(big * 0.9, big * 0.6, r) * ring]
+}
+
+/// In the head's space: how much a place is wet nose.
+fn leo_nose(h: math.Vec3) -> f32 { smooth(0.1600, 0.1650, h.z + 0.25 * h.y) * smooth(-0.0215, -0.0175, h.y) * smooth(0.0205, 0.0175, h.x.abs() - 0.25 * (h.y + 0.010)) }
+
+/// Inside of the lips: how far a place is within the mouth.
+fn leo_mouth(h: math.Vec3) -> f32 {
+    let c = h.sub(vec(0.0, -0.0830, 0.1030))
+    let a = LEO_AJAR * 0.52
+    let y = c.y * std.f32.cos(a) + c.z * std.f32.sin(a)
+    let z = c.z * std.f32.cos(a) - c.y * std.f32.sin(a)
+    let k = std.f32.sqrt((c.x / 0.0470) * (c.x / 0.0470) + (y / 0.0185) * (y / 0.0185) + (z / 0.0640) * (z / 0.0640))
+    smooth(1.13, 1.05, k)
+}
+
+/// The hollow of an ear.
+fn leo_ear(h: math.Vec3) -> f32 {
+    let q = vec(h.x.abs(), h.y, h.z).sub(vec(0.0905, 0.1110, 0.0040))
+    let m = math.Mat4.from_rotation_z(-0.42).mul(math.Mat4.from_rotation_y(0.42)).mul(math.Mat4.from_rotation_x(-0.10))
+    let x = q.dot(m.transform_vector3(vec(1.0, 0.0, 0.0))) / 0.0290
+    let y = q.dot(m.transform_vector3(vec(0.0, 1.0, 0.0))) / 0.0330
+    let z = q.dot(m.transform_vector3(vec(0.0, 0.0, 1.0))) / 0.0170
+    smooth(1.12, 1.02, std.f32.sqrt(x * x + y * y + z * z))
+}
+
+fn leo_bare(s: BeastPlan, p: math.Vec3, n: math.Vec3) -> math.Vec3 {
+    let h = beast_skull(s, p)
+    if beast_heady(s, p, 0.01) { return vec(leo_nose(h), leo_mouth(h), leo_ear(h)) }
+    // The pads under the paws.
+    vec(0.0, 0.0, 0.6 * smooth(-0.55, -0.80, n.y) * smooth(0.014, 0.008, p.y))
+}
+
+fn leo_coat(s: BeastPlan, p: math.Vec3, n: math.Vec3) -> DeerCoat {
+    let sg: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+    let gold = leo_3(LEO_GOLD)
+    let pale = leo_3(LEO_PALE)
+    let dark = leo_3(LEO_DARK)
+    let fine = deer_noise(p.scale(60.0), 2)
+    if beast_heady(s, p, 0.0) {
+        let h = beast_skull(s, p)
+        let ax = h.x.abs()
+        let e = vec(sg * s.eye.x, s.eye.y, s.eye.z)
+        let off = h.sub(e)
+        let near = off.length() / s.ball
+        let muzzle = smooth(0.095, 0.130, h.z) * smooth(0.020, -0.012, h.y)
+        // It lies away from the nose, over the brow and down the cheeks, and turns out round the eye.
+        let lie = vec(h.x * 7.0, 0.50 * smooth(-0.01, 0.05, h.y) - 0.50 * smooth(-0.01, -0.06, h.y), -0.85)
+        lie = lie.lerp(off.scale(1.0 / std.f32.max(off.length(), 0.001)).add(vec(sg * 0.2, 0.0, -0.35)), smooth(1.7, 1.15, near))
+        lie = lie.lerp(vec(sg * 0.75, -0.55, -0.35), muzzle * smooth(0.004, 0.016, ax))
+        let long = mix(0.0125, 0.0050, smooth(0.075, 0.130, h.z))
+        // Whiskered cheeks and the ruff under the chin are longest.
+        let ruff = smooth(0.070, 0.098, ax) * smooth(0.02, -0.04, h.y) * smooth(0.085, 0.045, h.z)
+        long += 0.014 * ruff
+        lie = lie.lerp(vec(sg * 0.60, -0.70, -0.55), ruff)
+        let lift = 0.42 + 0.20 * ruff
+        // The tuft on its crown.
+        let tuft = smooth(0.030, 0.008, vec(h.x - 0.006, 0.0, h.z - 0.030).length()) * smooth(0.06, 0.09, h.y)
+        long += 0.016 * tuft
+        lift += 0.9 * tuft
+        lie = lie.lerp(vec(0.55, 0.2, 0.30), tuft)
+        let wide: f32 = 0.00021
+        let rate: f32 = 1.0
+        if near < 1.075 { rate = 0.0 }
+        rate *= 1.0 - smooth(0.2, 0.5, leo_nose(h))
+        rate *= 1.0 - smooth(0.25, 0.6, leo_mouth(h))
+        let ear = smooth(0.088, 0.100, h.y) * smooth(0.040, 0.052, ax)
+        let in_ear = leo_ear(h) * ear
+        let c = gold
+        // The pale mask: muzzle, chin, cheeks, round the eyes.
+        let mask = std.f32.max(smooth(0.0, -0.016, h.y + 0.25 * std.f32.max(ax - 0.045, 0.0)) * smooth(0.030, 0.075, h.z + 0.2 * ax), smooth(-0.045, -0.075, h.y))
+        c = c.lerp(pale, clamp01(mask))
+        c = c.lerp(pale.scale(0.95), 0.80 * smooth(1.62, 1.30, near) * smooth(0.35, -0.10, off.y / s.ball - 0.35))
+        c = c.lerp(pale.scale(0.95), 0.70 * smooth(0.018, 0.010, vec(ax - 0.044, h.y - 0.064, 0.0).length()) * smooth(0.05, 0.08, h.z))
+        c = c.lerp(gold.scale(0.72), 0.50 * smooth(0.020, 0.006, ax) * smooth(-0.01, 0.01, h.y) * smooth(0.10, 0.13, h.z))
+        // Small spots on the brow and crown, in rows; rows of dots on the pads where whiskers grow.
+        let dots = leo_spots(h, 0.0215, 0.0)
+        let crown = smooth(0.052, 0.070, h.y + 0.10 * smooth(0.05, 0.0, h.z)) * (1.0 - ear)
+        let cheek = smooth(0.062, 0.080, ax) * smooth(0.055, 0.02, h.z)
+        c = c.lerp(dark, 0.94 * dots[0] * clamp01(crown + cheek))
+        // The dark spot over each eye, thicker toward the nose, and the line that runs from the eye beside the nose.
+        let bu = (ax - 0.050) / 0.030
+        let brow = smooth(0.0100, 0.0065, (h.y - (0.0790 - 0.0075 * bu * bu)).abs() + 0.0022 * bu) * smooth(1.0, 0.72, bu.abs()) * smooth(0.045, 0.060, h.z)
+        c = c.lerp(dark, 0.97 * brow)
+        let tx = 0.0205 + 0.012 * smooth(0.0, -0.05, h.y)
+        let tear = smooth(0.0058, 0.0030, (ax - tx).abs()) * smooth(0.012, 0.004, h.y) * smooth(-0.052, -0.036, h.y) * smooth(0.075, 0.090, h.z)
+        c = c.lerp(dark, 0.90 * tear)
+        c = c.lerp(dark, 0.97 * smooth(1.185, 1.115, near))
+        if muzzle > 0.5 { let row = smooth(0.0022, 0.0012, (std.f32.fract((h.y + 0.052) / 0.0085) - 0.5).abs() * 0.0085) * smooth(0.0026, 0.0014, (std.f32.fract((h.z + 0.4 * h.y) / 0.0105) - 0.5).abs() * 0.0105); c = c.lerp(dark, 0.75 * row * smooth(0.014, 0.022, ax) * smooth(-0.056, -0.050, h.y) * smooth(-0.022, -0.028, h.y)) }
+        // Lips are dark at their edge.
+        c = c.lerp(dark, 0.85 * smooth(0.02, 0.25, leo_mouth(h)))
+        if ear > 0.0 {
+            // Behind: black with one pale spot. Before: long pale hair from the inner edge.
+            let behind = smooth(0.02, -0.22, n.z) * ear
+            c = c.lerp(dark, behind * 0.96)
+            c = c.lerp(pale, 0.92 * behind * smooth(0.017, 0.012, vec(ax - 0.094, h.y - 0.112, 0.0).length()))
+            c = c.lerp(pale.scale(0.88), in_ear)
+            long = mix(mix(long, 0.0080, ear), 0.0180, in_ear)
+            rate *= mix(1.0, 0.55, in_ear)
+            lie = lie.lerp(vec(sg * 0.35, 1.0, if in_ear > 0.5 { 0.25 } else { -0.2 }), ear)
+            lift = mix(lift, 0.5, ear)
+        }
+        return DeerCoat { rate: rate * mix(1.0, 1.35, muzzle), long: long * mix(0.85, 1.15, fine), wide, lie: beast_unskull(s, lie), lift, tint: c, lock: 0.0075 }
+    }
+    // The body, in its own numbers.
+    let p = vec(p.x / 0.94, p.y / LEO_SMALL, p.z / LEO_SMALL)
+    let leg = smooth(0.225, 0.150, p.y) * smooth(0.030, 0.045, p.x.abs())
+    let tail = smooth(-0.262, -0.290, p.z) * smooth(0.27, 0.29, p.y)
+    let under = smooth(-0.10, -0.62, n.y) * smooth(0.36, 0.28, p.y) * (1.0 - 0.6 * leg)
+    let inner = leg * smooth(0.1, -0.5, n.x * sg)
+    let c = gold.scale(mix(1.0, 0.80, smooth(0.36, 0.41, p.y)))
+    c = c.lerp(pale, clamp01(under + 0.75 * inner))
+    c = c.lerp(pale, 0.85 * smooth(0.20, 0.24, p.z) * smooth(0.42, 0.34, p.y) * smooth(0.055, 0.030, p.x.abs()))
+    let ring = leo_spots(p.add(vec(0.0, 0.0, 0.013)), 0.068, 1.0)
+    let solid = leo_spots(p.add(vec(0.02, 0.011, 0.0)), 0.040, 0.0)
+    let small = clamp01(leg + tail + under + smooth(0.19, 0.24, p.z))
+    c = c.lerp(vec(0.300, 0.130, 0.034), 0.60 * ring[1] * (1.0 - small))
+    c = c.lerp(dark, 0.95 * mix(ring[0], solid[0] * (1.0 - 0.45 * under), small))
+    // A row of long spots down the spine; rings toward the end of the tail, and its white tip.
+    let along = smooth(0.0070, 0.0040, p.x.abs()) * smooth(0.36, 0.39, p.y) * smooth(0.28, 0.40, std.f32.fract(p.z / 0.040)) * (1.0 - tail)
+    c = c.lerp(dark, 0.9 * along)
+    let end = smooth(-0.46, -0.50, p.z)
+    let band = smooth(0.30, 0.42, (std.f32.fract(p.z / 0.050) - 0.5).abs() * 2.0 * 0.62)
+    c = c.lerp(c.lerp(dark, 0.95), end * (1.0 - band) * 0.0 + end * smooth(0.52, 0.62, std.f32.fract(p.z / 0.048)) * smooth(1.0, 0.92, std.f32.fract(p.z / 0.048)))
+    c = c.lerp(pale, smooth(-0.615, -0.635, p.z))
+    let lie = vec(0.0, -0.35 - 0.4 * leg, -1.0)
+    lie = lie.lerp(vec(0.0, -1.0, -0.20), leg)
+    lie = lie.lerp(vec(0.0, 0.0, -1.0), tail)
+    let paw = smooth(0.060, 0.045, p.y)
+    lie = lie.lerp(vec(0.0, -0.25, 1.0), paw)
+    let long = mix(0.0185, 0.0110, leg)
+    long = mix(long, 0.0150, tail)
+    long = mix(long, 0.0062, paw)
+    long += 0.008 * under * (1.0 - leg)
+    // Chest and the back of the neck are deep.
+    long += 0.010 * smooth(0.13, 0.20, p.z) * (1.0 - leg)
+    long += 0.012 * smooth(-0.60, -0.64, p.z)
+    let rate = mix(1.0, 1.25, leg)
+    rate *= 1.0 - smooth(0.3, 0.6, 0.6 * smooth(-0.55, -0.80, n.y) * smooth(0.014, 0.008, p.y)) * 0.8
+    DeerCoat { rate, long: long * mix(0.85, 1.15, fine), wide: mix(0.00026, 0.00023, leg), lie, lift: mix(0.34, 0.26, leg), tint: c, lock: mix(0.0115, 0.0080, leg) }
+}
+
+/// Long white whiskers from the pads, and a few over the eyes.
+fn leo_whiskers(s: BeastPlan, mut out: Vec<f32>) {
+    let head0 = beast_head0(s)
+    for k in 0..2u64 { for i in 0..11u32 {
+        let sg: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let r = 91000 + i * 17 + k.to_u32() * 5003
+        let brow = i >= 9
+        let row = (i % 3).to_f32()
+        let along = (i / 3).to_f32()
+        let p = if brow { vec(sg * (0.045 + 0.005 * (i - 9).to_f32()), 0.083, 0.088) } else { vec(sg * (0.036 + 0.005 * along), -0.029 - 0.0085 * row + 0.003 * rand(r + 5), 0.156 - 0.0125 * along) }
+        let way = if brow { vec(sg * (0.35 + 0.15 * (i - 9).to_f32()), 1.0, 0.25) } else { vec(sg * 1.0, 0.42 - 0.34 * row + 0.16 * (rand(r) - 0.5), 0.30 - 0.20 * along) }
+        let long = (if brow { 0.050 } else { 0.105 }) * mix(0.75, 1.15, rand(r + 1))
+        let one = DeerHold { bone: [BE_HEAD, 0, 0], share: [1.0, 0.0, 0.0] }
+        deer_hair(mut out, head0.transform_point3(p), beast_unskull(s, way.normalize_or_zero().scale(long)), 0.00055, beast_unskull(s, way.normalize_or_zero()), rand(r + 2), one, vec(0.80, 0.78, 0.72), 6.0)
+    } }
+}

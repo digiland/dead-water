@@ -64,6 +64,8 @@ struct SavTake {
     rain: f32 = 0.0
     puff_col: math.Vec3 = math.Vec3.new(0.52, 0.27, 0.15)
     puffs: Vec<SavPuff> = []
+    /// Thin threads (eng_cord.blood), sixteen numbers each.
+    cords: Vec<f32> = []
     things: Vec<Vec<f32>> = []
 }
 
@@ -317,6 +319,7 @@ fn sav_ready() needs { Gl } {
     program(SAV_P_SKY, VS_FULL, "$SAV_BASE$SAV_LIGHT$SAV_RAY$SAV_FS_SKY")
     program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
     program(SAV_P_DEPTH, SAV_VS_THING, SAV_FS_DEPTH)
+    cord_make()
     program(SAV_P_LEAF, SAV_VS_LEAF, "$SAV_BASE$SAV_LIGHT$SAV_LEAFCUT$SAV_FS_LEAF")
     program(SAV_P_LEAFCAST, SAV_VS_LEAF, "$SAV_LEAFCUT$SAV_FS_LEAFCAST")
     program(SAV_P_GRASS, "$SAV_BASE$SAV_VS_GRASS", "$SAV_BASE$SAV_LIGHT$SAV_FS_GRASS")
@@ -591,6 +594,7 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     set("uHill", m.hill)
     set("uSkyO", m.off)
     Gl.fill()
+    if m.cords.len() > 0 { Gl.use_program(SAV_P_CORD); sav_shine(m, c, s, x); cord_draw(m) }
     // Air, dust, lens.
     Gl.state(0, OPAQUE)
     Gl.bind(SAV_R_AIR)

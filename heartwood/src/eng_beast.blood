@@ -1,0 +1,611 @@
+namespace wood
+
+// Animals. One is described by pieces (limbs and eggs that melt together), joints, muscles of the face and a coat; the
+// rest is the same for all of them: the skin is grown round the pieces, bones carry it, hairs are planted on it, muscles
+// pull it. A kind of animal is a number; what is particular to it is in a file of its own (`leopard.blood`).
+
+// ---- Bones ----
+
+const BEAST_BONES: u64 = 40
+const BE_HIPS: u64 = 0
+const BE_LOIN: u64 = 1
+const BE_CHEST: u64 = 2
+const BE_NECK: u64 = 3
+const BE_THROAT: u64 = 4
+const BE_HEAD: u64 = 5
+/// Left ear; the right one is next.
+const BE_EAR: u64 = 6
+const BE_JAW: u64 = 8
+/// Six from the root to the tip.
+const BE_TAIL: u64 = 9
+/// Shoulder blade, upper arm, forearm, hand and toes of the left foreleg; the right one is five on.
+const BE_FORE: u64 = 15
+/// Thigh, shank, foot and toes of the left hind leg; the right one is four on.
+const BE_HIND: u64 = 25
+/// Upper lids, then lower.
+const BE_LID: u64 = 33
+
+fn beast_right(b: u64) -> u64 {
+    if b == BE_EAR || b == BE_LID || b == BE_LID + 2 { return b + 1 }
+    if b >= BE_FORE && b < BE_FORE + 5 { return b + 5 }
+    if b >= BE_HIND && b < BE_HIND + 4 { return b + 4 }
+    b
+}
+
+// ---- What an animal is ----
+
+/// A piece of the body: a limb from `a` to `b`, thinning from `r0` to `r1`, or an egg about `a` with half-widths `b`,
+/// turned by `turn` (about x, then y, then z). `thin` flattens a limb sideways. `melt` is how far it runs into what came
+/// before it, `soft` how far its bone's pull reaches. Pieces of the head are given in the head's own space. Paired ones are
+/// given for the left and mirrored. A carved one takes away.
+struct BeastPart {
+    egg: bool = false
+    carve: bool = false
+    head: bool = false
+    pair: bool = false
+    bone: u64
+    a: math.Vec3
+    b: math.Vec3
+    r0: f32 = 0.0
+    r1: f32 = 0.0
+    turn: [f32; 3] = [0.0, 0.0, 0.0]
+    thin: f32 = 1.0
+    melt: f32 = 0.03
+    soft: f32 = 0.03
+}
+
+/// A muscle of the face: skin within `r` of `at` is drawn along `go`, and swells about `at` by `grow`, as hard as it is
+/// pulled. Given for the left side, each side is pulled by itself.
+struct BeastMuscle { at: math.Vec3, r: f32, go: math.Vec3, grow: f32 = 0.0 }
+
+const BEAST_MUSCLES: u64 = 16
+const BM_BROW_IN: u64 = 0
+const BM_BROW_OUT: u64 = 1
+const BM_SMILE: u64 = 2
+const BM_GRIM: u64 = 3
+const BM_LIP_UP: u64 = 4
+const BM_LIP_LOW: u64 = 5
+const BM_CHEEK: u64 = 6
+const BM_PUFF: u64 = 7
+const BM_SNEER: u64 = 8
+const BM_POP: u64 = 9
+const BM_SQUINT: u64 = 10
+const BM_NOSE: u64 = 11
+
+/// Where everything is on a resting body, in its own size, the ground at nought, facing +z.
+struct BeastPlan {
+    /// The middle of the skull, and how far the resting nose points down.
+    poll: math.Vec3
+    nose: f32
+    /// Top of the blade, point of the shoulder, elbow, wrist, ball of the paw; hip, knee, heel, ball.
+    fore: [math.Vec3; 5]
+    hind: [math.Vec3; 4]
+    /// The root of the tail and every joint after it, then the tip.
+    tail: [math.Vec3; 7]
+    /// Where the back bends: behind the ribs, before the hips; the root of the neck, its middle.
+    waist: math.Vec3
+    rump: math.Vec3
+    nape: [math.Vec3; 2]
+    /// Middle of the trunk's height.
+    high: f32
+    /// In the head's space: the hinge of the jaw, how far open it was grown, how far it can open; root and axis of an ear.
+    hinge: math.Vec3
+    ajar: f32
+    gape: f32
+    ear: math.Vec3
+    /// Eye: middle, size, the way it faces, the line through its corners pointing outward.
+    eye: math.Vec3
+    ball: f32
+    gaze: math.Vec3
+    corner: math.Vec3
+    /// How far the lids stand open, up and down.
+    lids: [f32; 2]
+    muscles: Vec<BeastMuscle>
+    /// How much bigger than its own numbers it is in the world.
+    big: f32 = 1.0
+}
+
+/// Everything needed to measure how far a point is from the resting body.
+struct BeastShape { kind: u32, parts: Vec<BeastPart>, mid: Vec<math.Vec3>, reach: Vec<f32>, axes: Vec<[math.Vec3; 3]>, plan: BeastPlan }
+
+fn beast_plan(kind: u32) -> BeastPlan { match kind { _ => leo_plan() } }
+fn beast_parts(kind: u32) -> Vec<BeastPart> { match kind { _ => leo_parts() } }
+fn beast_coat(s: BeastShape, p: math.Vec3, n: math.Vec3) -> DeerCoat { match s.kind { _ => leo_coat(s.plan, p, n) } }
+/// Bare places: wet nose, inside of the mouth, thin skin or pads.
+fn beast_bare(s: BeastShape, p: math.Vec3, n: math.Vec3) -> math.Vec3 { match s.kind { _ => leo_bare(s.plan, p, n) } }
+
+fn beast_shape(kind: u32) -> BeastShape {
+    let parts = beast_parts(kind)
+    let mid: Vec<math.Vec3> = []
+    let reach: Vec<f32> = []
+    let axes: Vec<[math.Vec3; 3]> = []
+    for q in parts {
+        if q.egg { mid.push(q.a); reach.push(std.f32.max(q.b.x, std.f32.max(q.b.y, q.b.z))) }
+        else { mid.push(q.a.add(q.b).scale(0.5)); reach.push(q.a.distance(q.b) * 0.5 + std.f32.max(q.r0, q.r1)) }
+        let m = math.Mat4.from_rotation_z(q.turn[2]).mul(math.Mat4.from_rotation_y(q.turn[1])).mul(math.Mat4.from_rotation_x(q.turn[0]))
+        axes.push([m.transform_vector3(vec(1.0, 0.0, 0.0)), m.transform_vector3(vec(0.0, 1.0, 0.0)), m.transform_vector3(vec(0.0, 0.0, 1.0))])
+    }
+    BeastShape { kind, parts, mid, reach, axes, plan: beast_plan(kind) }
+}
+
+/// From the head's own space to the resting body, and back.
+fn beast_head0(s: BeastPlan) -> math.Mat4 { math.Mat4.from_translation(s.poll).mul(math.Mat4.from_rotation_x(s.nose)) }
+fn beast_skull(s: BeastPlan, p: math.Vec3) -> math.Vec3 {
+    let y = p.y - s.poll.y
+    let z = p.z - s.poll.z
+    let c = std.f32.cos(s.nose)
+    let i = std.f32.sin(s.nose)
+    vec(p.x, y * c + z * i, z * c - y * i)
+}
+fn beast_unskull(s: BeastPlan, d: math.Vec3) -> math.Vec3 {
+    let c = std.f32.cos(s.nose)
+    let i = std.f32.sin(s.nose)
+    vec(d.x, d.y * c - d.z * i, d.z * c + d.y * i)
+}
+
+fn beast_part(q: BeastPart, ax: [math.Vec3; 3], p: math.Vec3) -> f32 {
+    if q.egg {
+        let c = p.sub(q.a)
+        let mx = c.dot(ax[0]) / q.b.x
+        let my = c.dot(ax[1]) / q.b.y
+        let mz = c.dot(ax[2]) / q.b.z
+        let k = std.f32.sqrt(mx * mx + my * my + mz * mz)
+        let nx = mx / q.b.x
+        let ny = my / q.b.y
+        let nz = mz / q.b.z
+        return k * (k - 1.0) / std.f32.max(std.f32.sqrt(nx * nx + ny * ny + nz * nz), 0.001)
+    }
+    let ab = q.b.sub(q.a)
+    let s = clamp01(p.sub(q.a).dot(ab) / std.f32.max(ab.length_sq(), 0.0000001))
+    let d = p.sub(q.a.add(ab.scale(s)))
+    if q.thin == 1.0 { return d.length() - mix(q.r0, q.r1, s) }
+    let t2 = q.thin * q.thin
+    let k = std.f32.sqrt(d.x * d.x / t2 + d.y * d.y + d.z * d.z)
+    (k - mix(q.r0, q.r1, s)) * k / std.f32.max(std.f32.sqrt(d.x * d.x / (t2 * t2) + d.y * d.y + d.z * d.z), 0.0001)
+}
+
+/// How far a point is from the resting body: below zero inside.
+fn beast_far(s: BeastShape, p0: math.Vec3) -> f32 {
+    let body = vec(p0.x.abs(), p0.y, p0.z)
+    let h = beast_skull(s.plan, p0)
+    let head = vec(h.x.abs(), h.y, h.z)
+    let d: f32 = 9.0
+    for i in 0..s.parts.len() {
+        let melt = s.parts[i].melt
+        let p = if s.parts[i].head { head } else { body }
+        let l = p.distance(s.mid[i]) - s.reach[i]
+        if s.parts[i].carve {
+            if l > melt + 0.01 { continue }
+            let one = 0.0 - beast_part(s.parts[i], s.axes[i], p)
+            let k = clamp01(0.5 - 0.5 * (d - one) / melt)
+            d = mix(d, one, k) + melt * k * (1.0 - k)
+            continue
+        }
+        // An egg's distance is only a guess, and can be short of the truth.
+        if l > (if s.parts[i].egg { 3.0 * std.f32.max(d, 0.0) + 3.0 * melt } else { d + melt }) { continue }
+        let one = beast_part(s.parts[i], s.axes[i], p)
+        let k = clamp01(0.5 + 0.5 * (one - d) / melt)
+        d = mix(one, d, k) - melt * k * (1.0 - k)
+    }
+    d
+}
+
+fn beast_out(s: BeastShape, p: math.Vec3, e: f32) -> math.Vec3 {
+    vec(beast_far(s, vec(p.x + e, p.y, p.z)) - beast_far(s, vec(p.x - e, p.y, p.z)), beast_far(s, vec(p.x, p.y + e, p.z)) - beast_far(s, vec(p.x, p.y - e, p.z)), beast_far(s, vec(p.x, p.y, p.z + e)) - beast_far(s, vec(p.x, p.y, p.z - e))).normalize_or_zero()
+}
+
+/// The three bones that carry a point of the resting body, and their shares.
+fn beast_hold(s: BeastShape, p0: math.Vec3) -> DeerHold {
+    let w: [f32; 40] = [0.0; 40]
+    let h = beast_skull(s.plan, p0)
+    for i in 0..s.parts.len() {
+        if s.parts[i].carve { continue }
+        let q = if s.parts[i].head { h } else { p0 }
+        let p = vec(q.x.abs(), q.y, q.z)
+        let soft = s.parts[i].soft
+        if p.distance(s.mid[i]) - s.reach[i] > soft * 5.0 { continue }
+        let d = std.f32.max(beast_part(s.parts[i], s.axes[i], p), 0.0) / soft
+        let b = if s.parts[i].pair && q.x < 0.0 { beast_right(s.parts[i].bone) } else { s.parts[i].bone }
+        w[b] = std.f32.max(w[b], std.f32.exp(0.0 - d * d * 1.5))
+    }
+    let out = DeerHold { bone: [0, 0, 0], share: [0.0, 0.0, 0.0] }
+    for b in 0..BEAST_BONES {
+        if w[b] <= out.share[2] { continue }
+        let k: u64 = 2
+        while k > 0 && w[b] > out.share[k - 1] { out.share[k] = out.share[k - 1]; out.bone[k] = out.bone[k - 1]; k -= 1 }
+        out.share[k] = w[b]
+        out.bone[k] = b
+    }
+    let sum = std.f32.max(out.share[0] + out.share[1] + out.share[2], 0.000001)
+    for k in 0..3u64 { out.share[k] = out.share[k] / sum }
+    out
+}
+
+/// Whether a place belongs to the head, which is grown on a finer grid; `slack` widens it, so that the two overlap.
+fn beast_heady(s: BeastPlan, p: math.Vec3, slack: f32) -> bool {
+    let h = beast_skull(s, p)
+    h.y * 0.66 + h.z * 0.75 > -0.62 * s.ball * 3.6 - slack && h.length() < s.ball * 8.5
+}
+
+/// Grows the skin inside a box, `h` between grid lines. One half is measured and used for both.
+fn beast_grow(s: BeastShape, lo: math.Vec3, hi: math.Vec3, h: f32, fine: bool, mut m: DeerMesh) {
+    let nx = (hi.x / h).to_u64() + 2
+    let ny = ((hi.y - lo.y) / h).to_u64() + 2
+    let nz = ((hi.z - lo.z) / h).to_u64() + 2
+    let f: Vec<f32> = Vec.filled(nx * ny * nz, 1.0)
+    // Blocks that hold no surface are passed over.
+    let block: u64 = 6
+    let k: u64 = 0
+    while k < nz {
+        let j: u64 = 0
+        while j < ny {
+            let i: u64 = 0
+            while i < nx {
+                let far = beast_far(s, vec((i.to_f32() + 2.5) * h, lo.y + (j.to_f32() + 2.5) * h, lo.z + (k.to_f32() + 2.5) * h))
+                let skip = far.abs() > h * 9.0
+                for z in k..(if k + block < nz { k + block } else { nz }) { for y in j..(if j + block < ny { j + block } else { ny }) { for x in i..(if i + block < nx { i + block } else { nx }) {
+                    f[(z * ny + y) * nx + x] = if skip { far } else { beast_far(s, vec(x.to_f32() * h, lo.y + y.to_f32() * h, lo.z + z.to_f32() * h)) }
+                } } }
+                i += block
+            }
+            j += block
+        }
+        k += block
+    }
+    // A point in every cell the surface crosses, for the left half; the right half mirrors it.
+    let id: Vec<u32> = Vec.filled(nx * ny * nz, 0)
+    let first = m.p.len()
+    for z in 0..nz - 1 { for y in 0..ny - 1 { for x in 0..nx - 1 {
+        let sum = vec(0.0, 0.0, 0.0)
+        let count: f32 = 0.0
+        let v: [f32; 8] = [0.0; 8]
+        let under: u32 = 0
+        for c in 0..8u64 { v[c] = f[((z + (c >> 2)) * ny + y + ((c >> 1) & 1)) * nx + x + (c & 1)]; if v[c] < 0.0 { under += 1 } }
+        if under == 0 || under == 8 { continue }
+        for c in 0..8u64 { for axis in 0..3u64 {
+            let bit: u64 = if axis == 0 { 1 } else if axis == 1 { 2 } else { 4 }
+            if c & bit != 0 { continue }
+            let a = v[c]
+            let b = v[c + bit]
+            if (a < 0.0) == (b < 0.0) { continue }
+            let g = a / (a - b)
+            sum = sum.add(vec((c & 1).to_f32() + (if axis == 0 { g } else { 0.0 }), ((c >> 1) & 1).to_f32() + (if axis == 1 { g } else { 0.0 }), (c >> 2).to_f32() + (if axis == 2 { g } else { 0.0 })))
+            count += 1.0
+        } }
+        let q = sum.scale(1.0 / count)
+        let p = vec((x.to_f32() + q.x) * h, lo.y + (y.to_f32() + q.y) * h, lo.z + (z.to_f32() + q.z) * h)
+        let n = beast_out(s, p, h * 0.25)
+        for _ in 0..2u64 { p = p.sub(n.scale(std.f32.clamp(beast_far(s, p) * 0.8, 0.0 - h * 0.5, h * 0.5))) }
+        if x == 0 && p.x < h * 0.02 { p = vec(h * 0.02, p.y, p.z) }
+        m.p.push(p)
+        m.n.push(beast_out(s, p, h * 0.4))
+        id[(z * ny + y) * nx + x] = m.p.len().to_u32()
+    } } }
+    let half = m.p.len()
+    for i in first..half { m.p.push(vec(0.0 - m.p[i].x, m.p[i].y, m.p[i].z)); m.n.push(vec(0.0 - m.n[i].x, m.n[i].y, m.n[i].z)) }
+    let over = (half - first).to_u32()
+    for z in 1..nz - 1 { for y in 1..ny - 1 { for x in 0..nx - 1 {
+        let at = (z * ny + y) * nx + x
+        let a = f[at]
+        for axis in 0..3u64 {
+            let b = f[at + (if axis == 0 { 1 } else if axis == 1 { nx } else { ny * nx })]
+            if (a < 0.0) == (b < 0.0) { continue }
+            if axis != 0 && x == 0 {
+                // Across the middle: the two halves meet here.
+                let c = [at, at - (if axis == 1 { ny * nx } else { nx })]
+                if id[c[0]] == 0 || id[c[1]] == 0 { continue }
+                beast_quad(s.plan, mut m, [id[c[0]], id[c[1]], id[c[1]] + over, id[c[0]] + over], fine)
+                continue
+            }
+            let u = if axis == 0 { nx } else if axis == 1 { ny * nx } else { 1 }
+            let v = if axis == 0 { ny * nx } else if axis == 1 { 1 } else { nx }
+            let q: [u32; 4] = [id[at], id[at - u], id[at - u - v], id[at - v]]
+            if q[0] == 0 || q[1] == 0 || q[2] == 0 || q[3] == 0 { continue }
+            beast_quad(s.plan, mut m, q, fine)
+            beast_quad(s.plan, mut m, [q[0] + over, q[1] + over, q[2] + over, q[3] + over], fine)
+        }
+    } } }
+}
+
+/// Adds a face, turned to look outward, if it belongs to this half of the job: the head, or everything else.
+fn beast_quad(s: BeastPlan, mut m: DeerMesh, q: [u32; 4], fine: bool) {
+    let a = m.p[(q[0] - 1).to_u64()]
+    let c = m.p[(q[2] - 1).to_u64()]
+    let mid = a.add(c).scale(0.5)
+    if (if fine { !beast_heady(s, mid, 0.006) } else { beast_heady(s, mid, -0.006) }) { return }
+    let out = c.sub(a).cross(m.p[(q[3] - 1).to_u64()].sub(m.p[(q[1] - 1).to_u64()])).dot(m.n[(q[0] - 1).to_u64()].add(m.n[(q[2] - 1).to_u64()]))
+    for k in (if out > 0.0 { [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] } else { [0u64, 2u64, 1u64, 0u64, 3u64, 2u64] }) { m.tri.push(q[k] - 1) }
+}
+
+// ---- How it stands ----
+
+/// One foot: how far its ball is from its resting place, sideways (outward), up from the ground and ahead; how far the heel
+/// is lifted over it, and how far the toes droop.
+struct BeastFoot { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, tip: f32 = 0.0, toes: f32 = 0.0 }
+
+/// What an animal is doing at one instant.
+struct BeastMood {
+    at: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    yaw: f32 = 0.0
+    /// The trunk: raised over its resting height, moved ahead, nose up, leaning to its left; arched like a frightened cat's
+    /// back or hollowed; bent toward its left.
+    lift: f32 = 0.0
+    ahead: f32 = 0.0
+    pitch: f32 = 0.0
+    roll: f32 = 0.0
+    arch: f32 = 0.0
+    bend: f32 = 0.0
+    /// Left fore, right fore, left hind, right hind.
+    feet: [BeastFoot; 4] = [BeastFoot {}, BeastFoot {}, BeastFoot {}, BeastFoot {}]
+    /// Turn to its left and lift; the head's own turn, lift and tilt.
+    neck: [f32; 2] = [0.0, 0.0]
+    head: [f32; 3] = [0.0, 0.0, 0.0]
+    /// Each ear: 1 laid flat back, below nought pricked forward.
+    ear: [f32; 2] = [0.0, 0.0]
+    /// 0 shut, 1 as far as it goes.
+    jaw: f32 = 0.0
+    tongue: f32 = 0.0
+    /// At the root: up, and to its left; then how it curls along its length, up and sideways; and a wave running down it.
+    tail: [f32; 2] = [0.0, 0.0]
+    curl: [f32; 2] = [0.0, 0.0]
+    wave: [f32; 2] = [0.0, 0.0]
+    /// Each eye: 1 shut, below nought opened wide. Where they look: to its left, and up. The black of the eye.
+    lid: [f32; 2] = [0.0, 0.0]
+    look: [f32; 2] = [0.0, 0.0]
+    pupil: f32 = 0.62
+    /// How hard each muscle of the face is pulled, left and right.
+    face: [[f32; 2]; 16] = [[0.0, 0.0]; 16]
+    /// Hair standing on end.
+    puff: f32 = 0.0
+    breath: f32 = 0.0
+    time: f32 = 0.0
+    /// Stands on the forest's own ground, or on a flat floor.
+    land: bool = true
+}
+
+/// Pulls a muscle on both sides alike.
+fn beast_pull(mut m: BeastMood, which: u64, k: f32) { m.face[which] = [m.face[which][0] + k, m.face[which][1] + k] }
+
+fn beast_lay(m: BeastMood, x: f32, z: f32, big: f32) -> f32 {
+    if !m.land { return 0.0 }
+    let q = math.Mat4.from_rotation_y(m.yaw).transform_vector3(vec(x, 0.0, z).scale(big))
+    (run_ground(m.at.x + q.x, m.at.z + q.z) - run_ground(m.at.x, m.at.z)) / big
+}
+
+/// The middle joint of two bones in their own plane (y up, z ahead): with `fore` at 1 it points back, as an elbow does, at -1 ahead, as a knee does.
+fn beast_knee(a: math.Vec3, c: math.Vec3, l1: f32, l2: f32, fore: f32) -> math.Vec3 {
+    let dy = c.y - a.y
+    let dz = c.z - a.z
+    let l = std.f32.clamp(std.f32.sqrt(dy * dy + dz * dz), (l1 - l2).abs() * 1.02 + 0.0001, (l1 + l2) * 0.9995)
+    let k = std.f32.clamp((l1 * l1 + l * l - l2 * l2) / (2.0 * l1 * l), -1.0, 1.0)
+    let in_ = 1.5707963 - std.f32.asin(k)
+    let go = std.f32.atan2(dz, dy) + fore * in_
+    vec(0.0, a.y + l1 * std.f32.cos(go), a.z + l1 * std.f32.sin(go))
+}
+
+/// A resting point of a leg in the plane the leg lies in, from its upper joint.
+fn beast_flat(o: math.Vec3, p: math.Vec3) -> math.Vec3 { vec(0.0, 0.0 - std.f32.sqrt((p.x - o.x) * (p.x - o.x) + (p.y - o.y) * (p.y - o.y)), p.z - o.z) }
+/// A bone turned by `r` about the side-to-side axis and by `lean` about the way ahead, whose joint has moved to `to`.
+fn beast_bone(lean: f32, r: f32, joint: math.Vec3, to: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(to).mul(math.Mat4.from_rotation_z(lean)).mul(math.Mat4.from_rotation_x(r)).mul(math.Mat4.from_translation(joint.neg())) }
+
+/// One leg from its upper joint (already moved) to the ball of the foot: angles of the three bones and the lean of the plane
+/// they lie in.
+fn beast_leg(mut b: Vec<math.Mat4>, first: u64, j: [math.Vec3; 4], sg: f32, from: math.Vec3, ball: math.Vec3, f: BeastFoot, fore: f32, held: f32) {
+    let d = ball.sub(from)
+    let r0 = deer_side(j[3], sg).sub(deer_side(j[0], sg))
+    let lean = std.f32.atan2(d.x, 0.0 - d.y) - std.f32.atan2(r0.x, 0.0 - r0.y)
+    if lean > 3.1415927 { lean -= TAU }
+    if lean < -3.1415927 { lean += TAU }
+    // In the plane.
+    let end = vec(0.0, 0.0 - std.f32.sqrt(d.x * d.x + d.y * d.y), d.z)
+    let q = [vec(0.0, 0.0, 0.0), beast_flat(j[0], j[1]), beast_flat(j[0], j[2]), beast_flat(j[0], j[3])]
+    let l1 = q[1].length()
+    let l2 = q[2].distance(q[1])
+    let up = q[2].sub(q[3])
+    let tip = f.tip + held
+    let heel = end
+    // A leg that cannot reach lifts its heel until it can.
+    for _ in 0..26u64 {
+        let c = std.f32.cos(tip)
+        let s = std.f32.sin(tip)
+        heel = end.add(vec(0.0, up.y * c - up.z * s, up.y * s + up.z * c))
+        if heel.length() < (l1 + l2) * 0.992 { break }
+        tip += 0.05
+    }
+    let knee = beast_knee(q[0], heel, l1, l2, fore)
+    b[first] = beast_bone(lean, deer_ang(q[0], knee) - deer_ang(q[0], q[1]), deer_side(j[0], sg), from)
+    b[first + 1] = beast_bone(lean, deer_ang(knee, heel) - deer_ang(q[1], q[2]), deer_side(j[1], sg), b[first].transform_point3(deer_side(j[1], sg)))
+    b[first + 2] = beast_bone(lean, tip, deer_side(j[2], sg), b[first + 1].transform_point3(deer_side(j[2], sg)))
+    let at = b[first + 2].transform_point3(deer_side(j[3], sg))
+    // Toes lie flat while the heel lifts; off the ground they droop with the foot.
+    let air = smooth(0.004, 0.05, f.y)
+    b[first + 3] = math.Mat4.from_translation(at).mul(math.Mat4.from_rotation_z(lean * air)).mul(math.Mat4.from_rotation_x(tip * mix(0.0, 0.85, air) + f.toes)).mul(math.Mat4.from_translation(deer_side(j[3], sg).neg()))
+}
+
+/// Every bone at one instant, from the resting body to the world.
+fn beast_pose(s: BeastPlan, m: BeastMood) -> Vec<math.Mat4> {
+    let one = math.Mat4.from_scale(math.Vec3.splat(1.0))
+    let b: Vec<math.Mat4> = Vec.filled(BEAST_BONES, one)
+    let rest = [s.fore[4], s.fore[4], s.hind[3], s.hind[3]]
+    let ball: Vec<math.Vec3> = []
+    let up: f32 = 0.0
+    let slope: f32 = 0.0
+    for k in 0..4u64 {
+        let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let x = sg * (rest[k].x + m.feet[k].x)
+        let z = rest[k].z + m.feet[k].z
+        let g = beast_lay(m, x, z, s.big)
+        ball.push(vec(x, rest[k].y + m.feet[k].y + g, z))
+        up += g * 0.25
+        slope += g * (if k < 2 { 0.5 } else { -0.5 })
+    }
+    let long = s.fore[4].z - s.hind[3].z
+    let trunk = math.Mat4.from_translation(vec(0.0, s.high + m.lift + up, m.ahead)).mul(math.Mat4.from_rotation_x(0.0 - m.pitch - std.f32.atan2(slope, long) * 0.8)).mul(math.Mat4.from_rotation_z(0.0 - m.roll)).mul(math.Mat4.from_translation(vec(0.0, 0.0 - s.high, 0.0)))
+    b[BE_LOIN] = trunk
+    b[BE_HIPS] = trunk.mul(deer_about(s.rump, math.Mat4.from_rotation_y(0.0 - m.bend * 0.5).mul(math.Mat4.from_rotation_x(0.0 - m.arch))))
+    b[BE_CHEST] = trunk.mul(deer_about(s.waist, math.Mat4.from_rotation_y(m.bend * 0.5).mul(math.Mat4.from_rotation_x(m.arch))))
+    b[BE_NECK] = b[BE_CHEST].mul(deer_about(s.nape[0], math.Mat4.from_rotation_y(m.neck[0] * 0.5).mul(math.Mat4.from_rotation_x(0.0 - m.neck[1] * 0.6 - m.arch * 0.6))))
+    b[BE_THROAT] = b[BE_NECK].mul(deer_about(s.nape[1], math.Mat4.from_rotation_y(m.neck[0] * 0.5).mul(math.Mat4.from_rotation_x(0.0 - m.neck[1] * 0.4 - m.arch * 0.4))))
+    let head0 = beast_head0(s)
+    let back = head0.try_inverse() ?? one
+    let hang = head0.transform_point3(vec(0.0, s.hinge.y * 0.8, s.hinge.z - s.ball * 0.9))
+    b[BE_HEAD] = b[BE_THROAT].mul(deer_about(hang, math.Mat4.from_rotation_y(m.head[0]).mul(math.Mat4.from_rotation_x(0.0 - m.head[1])).mul(math.Mat4.from_rotation_z(0.0 - m.head[2]))))
+    let skull = b[BE_HEAD].mul(head0)
+    b[BE_JAW] = skull.mul(deer_about(s.hinge, math.Mat4.from_rotation_x(m.jaw * s.gape - s.ajar))).mul(back)
+    for k in 0..2u64 {
+        let sg: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let root = vec(sg * s.ear.x, s.ear.y, s.ear.z)
+        let e = m.ear[k]
+        b[BE_EAR + k] = skull.mul(deer_about(root, math.Mat4.from_rotation_y(sg * 0.75 * e).mul(math.Mat4.from_rotation_x(-0.95 * std.f32.max(e, 0.0) - 0.20 * std.f32.min(e, 0.0))).mul(math.Mat4.from_rotation_z(0.0 - sg * 0.55 * std.f32.max(e, 0.0))))).mul(back)
+        let eye = vec(sg * s.eye.x, s.eye.y, s.eye.z)
+        let line = vec(sg * s.corner.x, s.corner.y, s.corner.z)
+        let shut = std.f32.max(m.lid[k], 0.0)
+        let wide = std.f32.max(0.0 - m.lid[k], 0.0)
+        let grow = 1.0 + 0.16 * m.face[BM_POP][k]
+        let pop = math.Mat4.from_translation(eye).mul(math.Mat4.from_scale(math.Vec3.splat(grow))).mul(math.Mat4.from_translation(eye.neg()))
+        b[BE_LID + k] = skull.mul(pop).mul(deer_about(eye, math.Mat4.from_axis_angle(line, sg * ((s.lids[0] + 0.30) * shut - 0.42 * wide - 0.18 * m.look[1])))).mul(back)
+        b[BE_LID + 2 + k] = skull.mul(pop).mul(deer_about(eye, math.Mat4.from_axis_angle(line, sg * (0.0 - (s.lids[1] - 0.30) * shut + 0.30 * wide - 0.10 * m.look[1])))).mul(back)
+    }
+    // The tail: each joint bends a little more, and a wave runs from root to tip.
+    for k in 0..6u64 {
+        let u = k.to_f32() / 5.0
+        let before = if k == 0 { b[BE_HIPS] } else { b[BE_TAIL + k - 1] }
+        let w = m.wave[0] * (0.25 + u) * std.f32.sin(m.wave[1] - u * 2.6)
+        let r = if k == 0 { [m.tail[0] + m.arch * 0.8, m.tail[1]] } else { [m.curl[0] / 5.0, m.curl[1] / 5.0] }
+        b[BE_TAIL + k] = before.mul(deer_about(s.tail[k], math.Mat4.from_rotation_y(0.0 - r[1] - w).mul(math.Mat4.from_rotation_x(r[0]))))
+    }
+    for k in 0..4u64 {
+        let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let f = m.feet[k]
+        if k < 2 {
+            // The blade slides on the ribs: with the foot, and up as it bears weight.
+            let q = BE_FORE + k * 5
+            b[q] = b[BE_CHEST].mul(deer_about(deer_side(s.fore[0], sg), math.Mat4.from_rotation_x(std.f32.clamp(0.0 - 1.5 * (f.z - m.ahead), -0.45, 0.45))))
+            beast_leg(mut b, q + 1, [s.fore[1], s.fore[2], s.fore[3], s.fore[4]], sg, b[q].transform_point3(deer_side(s.fore[1], sg)), ball[k], f, 1.0, 0.0)
+        } else {
+            let q = BE_HIND + (k - 2) * 4
+            // The further behind the foot is, the higher the heel.
+            beast_leg(mut b, q, s.hind, sg, b[BE_HIPS].transform_point3(deer_side(s.hind[0], sg)), ball[k], f, -1.0, std.f32.clamp(0.0 - 1.1 * (f.z - m.ahead), -0.35, 0.6))
+        }
+    }
+    let y = m.at.y + (if m.land { run_ground(m.at.x, m.at.z) } else { 0.0 })
+    let to = math.Mat4.from_translation(vec(m.at.x, y, m.at.z)).mul(math.Mat4.from_rotation_y(m.yaw)).mul(math.Mat4.from_scale(math.Vec3.splat(s.big)))
+    for i in 0..BEAST_BONES { b[i] = to.mul(b[i]) }
+    b
+}
+
+// ---- Its coat ----
+
+/// Plants the coat over the grown skin, about `many` hairs, in random order, so that a share of them is still a whole coat.
+/// Six in ten are the undercoat: short, fine, soft and a little paler. The rest are guard hairs, which stand over it and carry
+/// the markings. `holds` are the bones of every point of the skin.
+fn beast_plant(s: BeastShape, m: DeerMesh, holds: Vec<DeerHold>, from: u64, to: u64, many: f32, mut out: Vec<f32>) {
+    let want: Vec<f32> = []
+    let sum: f32 = 0.0
+    let t = from
+    while t < to {
+        let a = m.p[m.tri[t].to_u64()]
+        let b = m.p[m.tri[t + 1].to_u64()]
+        let c = m.p[m.tri[t + 2].to_u64()]
+        sum += b.sub(a).cross(c.sub(a)).length() * 0.5 * beast_coat(s, a.add(b).add(c).scale(1.0 / 3.0), m.n[m.tri[t].to_u64()]).rate
+        want.push(sum)
+        t += 3
+    }
+    let step = sum / many
+    let tris = want.len()
+    let count = many.to_u32()
+    let seed = (from * 7 + 13).to_u32()
+    // Steps through the surface in an order that jumps about, so that any run of hairs covers all of it.
+    let stride: u64 = 7919
+    for i in 0..count {
+        let x = (((i.to_u64() * stride) % count.to_u64()).to_f32() + rand(seed + i * 5)) * step
+        let lo: u64 = 0
+        let hi = tris - 1
+        while lo < hi { let mid = (lo + hi) / 2; if want[mid] < x { lo = mid + 1 } else { hi = mid } }
+        let r = seed + i * 11
+        let u = rand(r)
+        let v = rand(r + 1)
+        if u + v > 1.0 { u = 1.0 - u; v = 1.0 - v }
+        let ia = m.tri[from + lo * 3].to_u64()
+        let ib = m.tri[from + lo * 3 + 1].to_u64()
+        let ic = m.tri[from + lo * 3 + 2].to_u64()
+        let p = m.p[ia].scale(1.0 - u - v).add(m.p[ib].scale(u)).add(m.p[ic].scale(v))
+        let n = m.n[ia].scale(1.0 - u - v).add(m.n[ib].scale(u)).add(m.n[ic].scale(v)).normalize_or_zero()
+        let c = beast_coat(s, p, n)
+        if c.rate <= 0.0 { continue }
+        let soft = rand(r + 10) < 0.60
+        let d = c.lie.add(vec(rand(r + 2) - 0.5, rand(r + 3) - 0.5, rand(r + 4) - 0.5).scale(if soft { 0.75 } else { 0.26 }))
+        d = d.sub(n.scale(d.dot(n))).normalize_or_zero()
+        // Hairs draw together in small locks.
+        let cell = c.lock
+        let q = vec(std.f32.floor(p.x / cell + 0.35 * rand(7)), std.f32.floor(p.y / cell), std.f32.floor(p.z / cell))
+        let id = ((q.x + 300.0) * 7919.0 + (q.y + 300.0) * 104.0 + (q.z + 300.0) * 1301.0).to_u32()
+        let heart = vec(q.x + 0.2 + 0.6 * rand(id), q.y + 0.2 + 0.6 * rand(id + 1), q.z + 0.2 + 0.6 * rand(id + 2)).scale(cell)
+        let pull = heart.sub(p)
+        pull = pull.sub(n.scale(pull.dot(n)))
+        let long = c.long * (if soft { mix(0.42, 0.72, rand(r + 5)) } else { mix(0.72, 1.16, rand(r + 5)) }) * mix(0.88, 1.12, rand(id + 3))
+        let go = d.scale(long).add(n.scale(long * c.lift * mix(0.75, 1.25, rand(r + 8)) * (if soft { 1.25 } else { 1.0 }))).add(pull.scale((if soft { 0.20 } else { 0.50 }) * smooth(0.0, cell * 2.4, long)))
+        deer_hair(mut out, p.sub(n.scale(0.0002)), go, c.wide * mix(0.8, 1.2, rand(r + 6)) * (if soft { 0.80 } else { 1.0 }), n, rand(r + 7), holds[if u + v < 0.5 { ia } else if u > v { ib } else { ic }], c.tint.scale(mix(0.88, 1.12, rand(r + 9))), smooth(0.5, 2.0, long / s.plan.ball) * 0.6)
+    }
+}
+
+/// A point on the shell the lids are cut from: `a` is how far it is turned up from the line of sight, `u` runs from the
+/// outer corner to the inner one.
+fn beast_lid_at(s: BeastPlan, sg: f32, u: f32, a: f32, r: f32) -> math.Vec3 {
+    let c = vec(sg * s.corner.x, s.corner.y, s.corner.z)
+    let g = vec(sg * s.gaze.x, s.gaze.y, s.gaze.z)
+    let w = vec(0.0, 1.0, 0.0)
+    w = w.sub(c.scale(w.dot(c)))
+    w = w.sub(g.scale(w.dot(g))).normalize_or_zero()
+    let th = u * 3.14159265
+    vec(sg * s.eye.x, s.eye.y, s.eye.z).add(c.scale(std.f32.cos(th)).add(g.scale(std.f32.cos(a)).add(w.scale(std.f32.sin(a))).scale(std.f32.sin(th))).scale(s.ball * r))
+}
+
+/// Short hair on the lids, lying away from the edge, and lashes along it.
+fn beast_lidhair(s: BeastPlan, tint: math.Vec3, rim: math.Vec3, mut out: Vec<f32>) {
+    let head0 = beast_head0(s)
+    for k in 0..2u64 { for low in 0..2u64 {
+        let sg: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let under = low == 1
+        let one = DeerHold { bone: [BE_LID + k + low * 2, 0, 0], share: [1.0, 0.0, 0.0] }
+        let e = vec(sg * s.eye.x, s.eye.y, s.eye.z)
+        let edge: f32 = if under { 0.0 - s.lids[1] } else { s.lids[0] }
+        let way: f32 = if under { -1.0 } else { 1.0 }
+        for i in 0..5200u32 {
+            let r = 52000 + i * 9 + k.to_u32() * 60013 + low.to_u32() * 120011
+            let u = 0.5 - 0.5 * std.f32.cos(mix(0.03, 0.97, rand(r)) * 3.14159265)
+            let v = rand(r + 1)
+            let a = edge + way * (0.13 + 1.35 * v)
+            let p = beast_lid_at(s, sg, u, a, 1.065)
+            let n = p.sub(e).normalize_or_zero()
+            let on = beast_lid_at(s, sg, u, a + way * 0.05, 1.065).sub(p).normalize_or_zero()
+            let go = on.add(n.scale(0.40)).scale(s.ball * mix(0.10, 0.20, rand(r + 2)))
+            deer_hair(mut out, head0.transform_point3(p), beast_unskull(s, go), s.ball * 0.010, beast_unskull(s, n), rand(r + 3), one, rim.lerp(tint, smooth(0.05, 0.15, v)).scale(mix(0.8, 1.2, rand(r + 4))), 4.5)
+        }
+        for i in 0..(if under { 26u32 } else { 60u32 }) {
+            let r = 40000 + i * 7 + k.to_u32() * 3001 + low.to_u32() * 991
+            let u = mix(0.06, 0.80, (i.to_f32() + rand(r)) / (if under { 26.0 } else { 60.0 }))
+            let p = beast_lid_at(s, sg, u, edge, 1.06)
+            let n = p.sub(e).normalize_or_zero()
+            let c = vec(sg * s.corner.x, s.corner.y, s.corner.z)
+            let go = n.add(vec(0.0, way * 0.45, 0.0)).add(c.scale(0.9 * (0.62 - u))).normalize_or_zero().scale(s.ball * (if under { 0.18 } else { 0.42 }) * mix(0.7, 1.15, rand(r + 1)) * mix(0.5, 1.0, std.f32.sin(u * 3.14159)))
+            deer_hair(mut out, head0.transform_point3(p), beast_unskull(s, go), s.ball * 0.016, beast_unskull(s, n), rand(r + 3), one, vec(0.012, 0.009, 0.007), 5.0)
+        }
+    } }
+}
+
+test "an animal that stands as it was grown leaves every bone of its legs where it was" {
+    let s = leo_plan()
+    let b = beast_pose(s, BeastMood { land: false })
+    for k in 0..2u64 {
+        let sg: f32 = if k == 0 { 1.0 } else { -1.0 }
+        for i in 0..5u64 {
+            let p = deer_side(s.fore[i], sg)
+            assert(b[BE_FORE + k * 5 + i].transform_point3(p).distance(p) < 0.002)
+        }
+        for i in 0..4u64 {
+            let p = deer_side(s.hind[i], sg)
+            assert(b[BE_HIND + k * 4 + i].transform_point3(p).distance(p) < 0.002)
+        }
+    }
+}
