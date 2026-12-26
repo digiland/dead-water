@@ -1,0 +1,136 @@
+namespace wood
+
+// THE SEA ROUND THE COAST: how far each point of the water is from land is worked out once, for shallows, surf and foam. And waterfalls down
+// the far cliffs.
+
+const COAST_T_SHORE: u32 = 3086
+const COAST_SHORE: u64 = 768
+/// Metres to a cell of the shore's map, and where the map begins.
+const COAST_SHORE_CELL: f32 = 2.7
+const COAST_SHORE_X: f32 = -940.0
+const COAST_SHORE_Z: f32 = -240.0
+const COAST_M_SEA: u32 = 6130
+const COAST_M_FALL: u32 = 6131
+
+/// The sea reaches to the horizon, past the end of what the lens can measure.
+const COAST_VS_SEA: str = r#"
+layout(location=0) in vec3 aP; uniform mat4 uProj; out vec3 vW; void main(){ vW=vec3(aP.x+uEye.x,0.,aP.z+uEye.z); gl_Position=uProj*vec4(vW,1.); gl_Position.z=min(gl_Position.z,gl_Position.w*.9999998); }
+"#
+/// Metres from the nearest land; negative on it. Off the map it is far.
+const COAST_SHORES: str = r#"
+uniform sampler2D uShore; uniform vec4 uShoreP;
+float shore(vec2 p,float l){ vec2 q=(p-uShoreP.xy)/uShoreP.z; vec2 e=min(q,1.-q); return mix(120.,textureLod(uShore,q,l).r,smoothstep(0.,.03,min(e.x,e.y))); }
+"#
+const COAST_FS_SEA: str = r#"
+in vec3 vW; out vec4 o;
+float swell(vec2 g){ float T=uTime; return on_(g+vec2(T*3.1,T*1.4),.0052).r*3.4+on_(g*mat2(.8,.6,-.6,.8)+vec2(T*2.2,-T*.8),.017).r*1.7+on_(g*mat2(.6,-.8,.8,.6)-vec2(T*1.1,T*1.6),.056).r*.72; }
+float ripple(vec2 g){ float T=uTime; return on_(g+vec2(T*.9,T*.5),.19).r*.30+on_(g*mat2(.7,.714,-.714,.7)-vec2(T*.4,-T*.8),.47).r*.13; }
+void main(){
+  float t=distance(vW,uEye); vec3 V=(uEye-vW)/max(t,1e-4); foot=t*uPix.x*1.1/max(sqrt(V.y),.10); vec2 g=vW.xz; float far=smoothstep(300.,2500.,t),s=shore(g,max(log2(foot/uShoreP.w),0.));
+  float e=max(foot,.5),h=swell(g),e2=max(foot,.12),r=ripple(g); vec2 G=vec2(swell(g+vec2(e,0.))-h,swell(g+vec2(0.,e))-h)/e*.75+vec2(ripple(g+vec2(e2,0.))-r,ripple(g+vec2(0.,e2))-r)/e2*.55; vec3 N=unit(vec3(-G.x,1.,-G.y));
+  // Slopes too fine to be seen one by one roughen the water instead.
+  float rough=mix(.10,.34,smoothstep(.1,12.,foot)),nv=clamp(dot(N,V),.02,1.),F=.02+.98*pow(1.-nv,5.)*mix(.95,.55,smoothstep(.10,.34,rough)); float sh=landSun(vec3(g.x,1.,g.y),vec3(0.,1.,0.)),cl=cloudAt(g);
+  float big=on_(g,.0011).r,deep=exp(-max(s,0.)/13.),pale=exp(-max(s-2.,0.)/34.)*(.55+.9*on_(g,.006).r); vec3 body=mix(vec3(.0030,.036,.045),vec3(.006,.070,.072),big); body=mix(body,vec3(.014,.150,.128),pale*.8); body=mix(body,vec3(.10,.19,.13),deep*.65); body*=(.42+.58*mix(sh,1.,.35))*(1.+.5*(h-2.9)*.22);
+  vec3 R=reflect(-V,N); R.y=abs(R.y); vec3 sky=skyB(R); float cn=nz(vec3(R.xz/(R.y+.25)*.22,.4),2.).r; sky*=mix(1.12,.52,smoothstep(.40,.62,cn)); // The clouds, dimly.
+  sky=mix(sky,vec3(.030,.052,.026),smoothstep(46.,4.,s)*.72*smoothstep(.75,.15,R.y));
+  vec3 c=mix(body*uSkyP.w*1.25,sky,F); vec3 H=unit(uSun+V); float a=rough*rough; c+=uSunC*sh*D_(a+.004,max(dot(N,H),0.))*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*.25/max(nv*.7+.2,.2)*max(uSun.y,0.);
+  // White water: broken at the foot of the rock, lines of surf coming in, and a net of foam left behind.
+  float lf=lv(.05),fade=smoothstep(4.5,1.,lf),n1=on_(g+vec2(uTime*.5,uTime*.3),.034).r,n2=on_(g-vec2(uTime*.35,0.),.12).g,n3=on_(g+vec2(uTime*.2),.42).g; float w=.05+.10*smoothstep(0.,3.,lf);
+  float wild=smoothstep(.32,.66,on_(g,.0073).r); float churn=smoothstep(.30,.62,exp(-max(s+1.,0.)/mix(2.2,8.5,wild))*mix(.85,1.3,wild)+(n1-.5)*1.3+(n2-.42)*.9), ph=s*.21+uTime*.55+n1*7.5+big*9.,line=wild*pow(.5+.5*sin(ph),7.)*smoothstep(46.,8.,s)*smoothstep(.34,.60,n1*.6+n2*.4); 
+  float net=smoothstep(w,0.,abs(on_(g+n2*5.+vec2(uTime*.3,0.),.022).r-.5))*mix(.3,1.,fade)*smoothstep(90.,8.,s)*smoothstep(.38,.6,on_(g,.0085).r); float cap=smoothstep(.56,.80,on_(vec2(g.x*.45+uTime*1.1,g.y+uTime*.8),.021).r*.62+n2*.38)*.62*smoothstep(.45,.62,big)*(1.-far);
+  float foam=sat(churn*1.1+line*.85+net*.60+cap); { float lace=mix(n2*.45+n3*.75+.02,.52,smoothstep(1.,4.,lv(.42))); foam=smoothstep(.98-foam,1.62-foam,lace)*smoothstep(0.,.3,foam); } vec3 fc=vec3(.80,.86,.86)*(uSunC*sh*max(uSun.y+.12,0.)/3.14159+(uMid*.5+uZen*.5)*uSkyP.w); c=mix(c,fc,foam*.92);
+  o=vec4(air(c,vW),1.);
+}
+"#
+
+const COAST_VS_FALL: str = r#"
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aT; uniform mat4 uProj; out vec3 vW,vN; out vec2 vQ; void main(){ vW=aP; vN=aN; vQ=aT; gl_Position=uProj*vec4(aP,1.); }
+"#
+/// Falling water: threads that part and join, faster further down.
+const COAST_FS_FALL: str = r#"
+in vec3 vW,vN; in vec2 vQ; out vec4 o;
+void main(){
+  float t=distance(vW,uEye); foot=t*uPix.x*1.5; float y=vQ.y,x=vQ.x,fall=sqrt(max(y,0.)+3.)*9.; float a=nz(vec3(x*.55+vN.x,fall*.012-uTime*.21,.3),lv(.05)).r,b=nz(vec3(x*1.7,fall*.030-uTime*.52,.7),lv(.14)).r; float k=smoothstep(1.,.35,abs(x)+(a-.5)*1.1)*smoothstep(.22,.58,a*.55+b*.45+.10); k*=smoothstep(0.,4.,y); if(k<.30+.4*ign()) discard;
+  vec3 c=vec3(.84,.90,.92)*(uSunC*landSun(vW,vec3(0.,1.,0.))*.20+(uMid*.5+uHor*.5)*uSkyP.w*.9)*(.6+.6*b); o=vec4(air(c,vW),1.);
+}
+"#
+
+/// Rings of water round whoever is looking, out to where sea and sky meet.
+fn coast_make_sea() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let r: f32 = 0.0
+    for i in 0..40u32 { for j in 0..97u32 { let a = j.to_f32() / 96.0 * TAU; for f in [std.f32.cos(a) * r, 0.0, std.f32.sin(a) * r, 0.0, 1.0, 0.0, 0.0, 0.0] { v.push(f) } }; r = if i == 0 { 20.0 } else { r * 1.25 } }
+    for i in 0..39u32 { for j in 0..96u32 { let o = i * 97 + j; for q in [o, o + 97, o + 98, o, o + 98, o + 1] { t.push(q) } } }
+    Gl.mesh(COAST_M_SEA, v, t)
+}
+/// The shore's map: metres to the nearest land, found by passing distances on from cell to cell, there and back.
+fn coast_make_shore(l: CoastLot, all: Vec<CoastMass>) needs { Gl } {
+    let n = COAST_SHORE
+    let col = CoastCol { q: [], top: 0.0, tilt: 0.0, flute: 0.0, ridge: -99.0, band: 0.0, step: 0.0, back: 0.0 }
+    let d: Vec<f32> = []
+    for k in 0..n { for i in 0..n {
+        let x = COAST_SHORE_X + (i.to_f32() + 0.5) * COAST_SHORE_CELL
+        let z = COAST_SHORE_Z + (k.to_f32() + 0.5) * COAST_SHORE_CELL
+        coast_column(l, all, x, z, 3.0, mut col)
+        let s = if col.q.len() == 0 { -30.0 } else { coast_solid(l, col, x, 0.4, z, 3.0) }
+        d.push(if s > 0.0 { std.f32.max(0.0 - s, -30.0) } else if s > -4.0 { 0.0 - s } else { 200.0 })
+    } }
+    let a = COAST_SHORE_CELL
+    let b = a * 1.4142
+    for k in 1..n { for i in 1..n - 1 {
+        let o = k * n + i
+        if d[o] > 0.0 { d[o] = std.f32.min(std.f32.min(d[o], std.f32.max(d[o - 1], 0.0) + a), std.f32.min(std.f32.max(d[o - n], 0.0) + a, std.f32.min(std.f32.max(d[o - n - 1], 0.0), std.f32.max(d[o - n + 1], 0.0)) + b)) }
+    } }
+    for k_ in 1..n { for i_ in 1..n - 1 {
+        let k = n - 1 - k_
+        let o = k * n + n - 1 - i_
+        if d[o] > 0.0 { d[o] = std.f32.min(std.f32.min(d[o], std.f32.max(d[o + 1], 0.0) + a), std.f32.min(std.f32.max(d[o + n], 0.0) + a, std.f32.min(std.f32.max(d[o + n + 1], 0.0), std.f32.max(d[o + n - 1], 0.0)) + b)) }
+    } }
+    let out: Vec<f32> = []
+    for x in d { for f in [x, 0.0, 0.0, 1.0] { out.push(f) } }
+    Gl.image(COAST_T_SHORE, COAST_SHORE.to_u32(), out)
+}
+
+/// Waterfalls: a point in the water before the cliff, the way to the cliff, how wide.
+const COAST_FALLS: [[f32; 4]; 5] = [[520.0f32, 860.0, 1.35, 5.0], [560.0, 640.0, 1.60, 7.0], [700.0, 330.0, 1.10, 6.0], [330.0, 1330.0, 1.15, 4.0], [-420.0, 1330.0, 1.57, 5.0]]
+fn coast_make_falls(l: CoastLot, all: Vec<CoastMass>) -> Vec<f32> needs { Gl } {
+    let col = CoastCol { q: [], top: 0.0, tilt: 0.0, flute: 0.0, ridge: -99.0, band: 0.0, step: 0.0, back: 0.0 }
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let feet: Vec<f32> = []
+    for f in COAST_FALLS {
+        let dx = std.f32.sin(f[2])
+        let dz = std.f32.cos(f[2])
+        // Where the wall stands at each height, from the water up.
+        let face: Vec<f32> = []
+        for i in 0..64u32 { face.push(-1.0) }
+        let r: f32 = 0.0
+        while r < 420.0 {
+            let x = f[0] + dx * r
+            let z = f[1] + dz * r
+            coast_column(l, all, x, z, 4.0, mut col)
+            if col.q.len() > 0 { for i in 0..64u64 { if face[i] < 0.0 && coast_solid(l, col, x, i.to_f32() * 3.0, z, 4.0) > 0.0 { face[i] = r } } }
+            r += 2.0
+        }
+        // The brink: the highest place before the wall turns to level ground.
+        let top: u64 = 0
+        for i in 1..64u64 { if face[i] < 0.0 { break }; if i > 12 && face[i] - face[i - 1] > 9.0 { break }; top = i }
+        if top < 12 { continue }
+        let at = face[top]
+        let first = (v.len() / 8).to_u32()
+        for k in 0..top + 1 {
+            let i = top - k
+            if face[i] < at { at = face[i] }
+            let down = k.to_f32() * 3.0
+            let out = at - 1.2 - 0.10 * std.f32.sqrt(down)
+            let w = f[3] * (0.55 + 0.45 * smooth(0.0, 90.0, down))
+            for s in [-1.0f32, 1.0] { for q in [f[0] + dx * out + dz * w * s, i.to_f32() * 3.0 - 0.5, f[1] + dz * out - dx * w * s, f[0] * 0.013, 0.0, 0.0, s, down] { v.push(q) } }
+            if k > 0 { let o = first + (k.to_u32() - 1) * 2; for q in [o, o + 1, o + 3, o, o + 3, o + 2] { t.push(q) } }
+        }
+        for q in [f[0] + dx * (at - 4.0), 4.0, f[1] + dz * (at - 4.0), 26.0] { feet.push(q) }
+    }
+    if t.len() == 0 { for _ in 0..3u32 { t.push(0) }; for _ in 0..8u32 { v.push(0.0) } }
+    Gl.mesh(COAST_M_FALL, v, t)
+    feet
+}

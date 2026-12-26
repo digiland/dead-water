@@ -84,6 +84,8 @@ struct SavPerson {
     tells: f32 = -1.0
     /// Weight has them; see eng_body.blood.
     fall: Fallen = Fallen {}
+    ride: Pedals = Pedals {}
+    ours: bool = false
     /// Plays a recorded part.
     part: Acted = Acted {}
     /// Goes as somebody in a played scene; see eng_way.blood.
@@ -173,6 +175,8 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     let home = at.try_inverse() ?? at
     let f = Folk { who: p.face, body, dye: p.dye, build: p.build, steps: p.steps.clone(), hat: p.hat, at, seed: p.who.to_f32() * 2.3, detail: p.detail, worked: true, swings: p.swing, life: p.life, talk: p.talk, tells: p.tells, fall: p.fall.clone(), part: p.part.clone(), went: p.went.clone() }
     f.does = p.does
+    if p.ride.on { f.ride = p.ride; f.ride.hip = p.ride.hip.scale(1.0 / k); for s in 0..2u64 { f.ride.ball[s] = p.ride.ball[s].scale(1.0 / k) } }
+    f.eyes = p.ours
     f.arms = p.arms
     f.arms_in = p.arms_in
     f.reach = p.reach / k
@@ -265,10 +269,13 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
             f.lean = body_reaches(q, f, [on[0] > 0.0, on[1] > 0.0], 0.97, t)
             f = bars_held(q, f, k, t)
             f.lean = body_reaches(q, f, [on[0] > 0.0, on[1] > 0.0], 0.97, t)
+            // On a bicycle the palms lie on the bar with weight on them, and the elbows are where the rider puts them.
+            if !p.ride.on {
             let easy = arms_ease(q, f, on, t)
             for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip < 0.0 { f.pose[s].elbow = easy[s] } else if on[s] > 0.0 { f.pose[s].elbow = f.pose[s].elbow.normalize_or_zero().lerp(easy[s], 0.85 * smooth(0.0, 0.90, on[s])) } }
             let eased = wrists_ease(q, f, on, t)
             for s in 0..2u64 { if on[s] > 0.0 && f.pose[s].tip >= 0.0 { f.pose[s].way = eased[s] } }
+            }
         }
     }
     f.wind = vec(m.wind[0], 0.0, m.wind[1]).scale(0.09 * m.wind[2])

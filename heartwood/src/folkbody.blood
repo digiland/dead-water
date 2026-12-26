@@ -35,6 +35,8 @@ fn dye(mut d: Dyes, m: u64, a: [f32; 4], b: [f32; 4]) { for i in 0..4u64 { d.a[m
 /// The clothes of body `who`. `change` other than nothing gives the same cut in other colours, for a crowd.
 /// `dye` from here on is a side's shirts: a hundred numbers each for red, blue and the yellow of a keeper.
 pub const SIDES: u32 = 1000000
+/// Clothes to ride in: the shirt's colour is the last figure.
+pub const RIDERS: u32 = 1900000
 /// From here on: the costumes of the written films.
 pub const STAGE: u32 = 2000000
 /// Everything one plain colour, as clay is.
@@ -180,6 +182,18 @@ fn dyes_of(who: u64, change: u32) -> Dyes {
         return d
     }
     // A side's colours: shirts alike, trousers nearly so.
+    if who >= PLAYER && change >= RIDERS {
+        // A light shirt with a darker shoulder, dark shorts, short socks, flat shoes, bare hands.
+        let c: [[f32; 3]; 4] = [[0.430, 0.030, 0.020], [0.030, 0.130, 0.150], [0.480, 0.300, 0.030], [0.130, 0.140, 0.150]]
+        let k = c[(change % 4).to_u64()]
+        dye(mut d, 1, [k[0], k[1], k[2], KNIT], [k[0] * 0.4, k[1] * 0.4, k[2] * 0.4, 0.82])
+        dye(mut d, 2, [0.030, 0.032, 0.036, TWILL], [0.05, 0.05, 0.055, 0.86])
+        dye(mut d, 3, [0.034, 0.034, 0.036, HIDE], [0.10, 0.10, 0.10, 0.62])
+        dye(mut d, 4, [0.080, 0.070, 0.055, PLAIN], [0.0, 0.0, 0.0, 0.80])
+        dye(mut d, 11, [0.045, 0.045, 0.048, KNIT], [0.05, 0.05, 0.05, 0.94])
+        d.cut = [0.0, 0.0, 0.0, 0.0]
+        return d
+    }
     if who >= PLAYER && change < STAGE {
         // Football kit: the shirt and its second colour, shorts, socks, boots. The number is the last two figures of `change`.
         let side = if change >= SIDES { ((change - SIDES) / 100).to_u64() % 3 } else { 0 }
@@ -515,7 +529,7 @@ void main(){
     float knee=wt((q.y-uMarks.w)*10.,.7)*step(u,-5.)*smoothstep(.0,.6,rn.z); c*=1.-.18*knee; ro=mix(.68,.62,deep)+(n2.r-.5)*.14+(n3.g-.5)*.10; f0=.027; h=(n3.r-.5)*.0007*near+(n2.r-.5)*.0012-near*((wt(a-1.,.17)+wt(a-2.,.13))*(.00030-.00020*palm)*(.5+.5*sin(a*61.+(n2.r-.5)*5.))+palm*.00045*(wt(a-.96,.030)+.7*wt(a-1.06,.022)+wt(a-2.,.028))*step(1.6,u)); thin=.6; if(u>1.6&&a>3.2){ float nw=max(px*260.,.10),nl=smoothstep(5.-nw,5.+nw,a); float rim=wt(a-5.,.34); c=mix(c,mix(c*1.16+vec3(.055,.030,.026),vec3(.78,.60,.52),.22*(1.-deep)+.10),nl); c*=1.-.30*rim*(1.-.5*nl); ro=mix(ro,.30,nl); f0=mix(f0,.040,nl); h=mix(h,.0002*smoothstep(5.,6.2,a)+n2.r*.00005,nl)-.00030*rim*near; } fuzz=0.;
     if(uCutF.w>101.5&&u>0.){ // A keeper's gloves: pale foam with a dark back and a broad strap.
       float g=smoothstep(2.02,2.02+max(px*10.,.01),u),st=smoothstep(2.10,2.12,u)*(1.-smoothstep(2.42,2.44,u)),pm=smoothstep(-.1,.2,-rn.y); vec3 gc=mix(vec3(.05,.30,.22),vec3(.60,.60,.56),pm); gc=mix(gc,vec3(.03,.032,.036),st); gc*=.86+.28*n3.r; c=mix(c,gc,g); ro=mix(ro,.85,g); h+=g*((n3.b-.5)*.0009*near+.0022+.0010*st); thin*=1.-g; c*=1.-.4*(1.-g)*wt(u-1.99,.05); }
-    if(uCutF.y>1.5&&u>0.){ float e0=uEdgeV[0].x-.42,g=smoothstep(e0,e0+max(px*10.,.01),u)*(1.-smoothstep(1.02,1.02+max(px*20.,.02),a)); float edge=max(wt(u-e0-.02,.035),wt(a-1.0,.05)); /* A glove is a made thing: bound at its edges, a strap at the wrist, seams between the fingers, hide that has been worn. */ float hem=max(1.-smoothstep(.05,.075,u-e0),smoothstep(.86,.90,a)),strap=smoothstep(.16,.18,u-e0)*(1.-smoothstep(.34,.36,u-e0)),sw=wt(u-e0-.10,.012)+wt(u-e0-.41,.012)+wt(a-.80,.018); vec3 lc=uDyeAV[3].rgb*(.55+.9*n2.r); lc=mix(lc,uDyeAV[3].rgb*1.9+.02,smoothstep(.50,.78,n2.g*.6+n3.g*.4)*.45); lc*=mix(1.,.62,hem); lc=mix(lc,vec3(.035,.030,.026),strap*.8); c=mix(c,lc*(1.-.45*edge),g); c*=1.-.45*g*sw*near; ro=mix(ro,mix(.62,.78,n3.r),g); f0=mix(f0,.040,g); h+=g*((n3.b-.5)*.0013*near+.0016+.0007*hem+.0009*strap-.0008*sw*near); c*=1.-.40*(1.-g)*max(wt(u-e0+.05,.05),wt(a-1.09,.06)*step(1.02,a)); } }
+    if(uCutF.y>1.5&&u>0.){ float e0=uEdgeV[0].x-.42,g=smoothstep(e0,e0+max(px*10.,.01),u)*(1.-smoothstep(1.02,1.02+max(px*20.,.02),a)); float edge=max(wt(u-e0-.02,.035),wt(a-1.0,.05)); /* A glove is a made thing: bound at its edges, a strap at the wrist, seams between the fingers, hide that has been worn. */ float hem=max(1.-smoothstep(.05,.075,u-e0),smoothstep(.86,.90,a)),strap=smoothstep(.16,.18,u-e0)*(1.-smoothstep(.34,.36,u-e0)),sw=wt(u-e0-.10,.012)+wt(u-e0-.41,.012)+wt(a-.80,.018); /* Grey canvas, worn pale: no skin has its colour, so a gloved hand is not taken for somebody else's. */ vec3 gc=vec3(.205,.205,.178); vec3 lc=gc*(.72+.56*n2.r); lc=mix(lc,gc*1.45,smoothstep(.50,.78,n2.g*.6+n3.g*.4)*.40); lc*=1.+.22*canvas(q,rn,d_); lc=mix(lc,vec3(.060,.046,.034),hem*.85); lc=mix(lc,vec3(.035,.030,.026),strap*.8); c=mix(c,lc*(1.-.45*edge),g); c*=1.-.45*g*sw*near; ro=mix(ro,mix(.62,.78,n3.r),g); f0=mix(f0,.040,g); h+=g*((n3.b-.5)*.0013*near+.0016+.0007*hem+.0009*strap-.0008*sw*near); c*=1.-.40*(1.-g)*max(wt(u-e0+.05,.05),wt(a-1.09,.06)*step(1.02,a)); } }
   else if(k==4.){ // Hide: grain, rubbed edges.
     c*=.65+.6*n1.r; h=(n3.b-.5)*.0010*near+(n2.b-.5)*.0010; float rub=smoothstep(.55,.75,n2.g*.6+n3.g*.4); c=mix(c,B.rgb,rub*.45); ro+=.10*(n2.r-.5); f0=.042; fuzz=0.;
     if(m==3&&uCutF.w>1.5){ // A football boot: smooth, two slanted strokes on its outer side, laces over a tongue.

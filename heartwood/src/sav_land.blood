@@ -58,6 +58,8 @@ struct SavTake {
     wide_r: f32 = 60.0
     /// Roughness of the edge of a shadow in the near map.
     soft: f32 = 0.0012
+    /// For something small: how soft its shadow is, in metres. Nought: as for people.
+    fine: f32 = 0.0
     ao: f32 = 0.9
     time: f32 = 0.0
     bite: [f32; 4] = [0.0; 4]
@@ -70,6 +72,8 @@ struct SavTake {
     /// Fires, and lava instead of earth (eng_fire.blood).
     fires: Vec<Fire> = []
     lava: Lava = Lava {}
+    /// A ridge over the sea instead of the plain (eng_coast.blood).
+    coast: Coast = Coast {}
     /// Many-legged creatures (eng_swarm.blood).
     swarms: Vec<Swarm> = []
     /// Animals (eng_beast.blood).
@@ -79,6 +83,7 @@ struct SavTake {
 /// The height of the ground, exactly as the shaders have it.
 fn sav_roadx(m: SavTake, z: f32) -> f32 { m.road[0] * std.f32.sin(z * m.road[1] + m.road[2]) }
 fn sav_land(m: SavTake, x: f32, z: f32) -> f32 {
+    if m.coast.on { return coast_high(x, z) }
     let rd = (x - sav_roadx(m, z)).abs()
     let w = m.road[3]
     let away = vec(x - m.flat[0], 0.0, z - m.flat[1]).length()
@@ -401,6 +406,7 @@ fn sav_shine(m: SavTake, c: SavCam, s: SavSun, x: Expose) needs { Gl } {
     set("uSkyP", m.sky)
     set("uLamp", m.lamp)
     set("uLampC", m.lamp_col)
+    set1("uFine", m.fine)
     set("uPix", [c.px, c.jit, m.soft, 0.55 / (std.f32.max(m.near_r * 1.5, 4.0) * 2.0)])
     set("uLand", m.land)
     set("uRoad", m.road)
@@ -600,10 +606,13 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     Gl.use_program(SAV_P_GRASS)
     sav_shine(m, c, s, x)
     sav_mow(m, c)
+    if m.coast.on { coast_draw(m, c, s, x) } else {
     Gl.use_program(if m.lava.on { LAVA_P } else { SAV_P_GROUND })
     sav_shine(m, c, s, x)
     if m.lava.on { let q = m.lava; set("uLavaA", [q.x, q.wide, q.fast, 0.0]); set("uLavaB", [q.bank, q.swing, q.shelf, q.open]) }
     Gl.draw(SAV_BLADES + 4, floats(sav_id()))
+    }
+    beast_treads(m.beasts, c.vp, c.eye, [0.0, 0.0, 0.0, 1.0], if m.lamp_col[3] > 0.5 { vec(0.0, 1.0, 0.0) } else { m.sun }, 0.004)
     // The sky last, where nothing else stands.
     Gl.state(2, OPAQUE)
     Gl.use_program(SAV_P_SKY)
@@ -624,6 +633,7 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     set_mat("uInv", c.vp.try_inverse() ?? c.vp)
     set("uBeam", m.beam)
     Gl.fill()
+    if m.coast.on { coast_veil(m, c, s, x) }
     if m.puffs.len() > 0 {
         // Farthest first.
         let puffs = m.puffs.clone()

@@ -1,0 +1,244 @@
+namespace wood
+
+// THE COAST'S LARGE SHAPE. Everything that rises out of the sea is a sum of masses: each has an outline on the map (a line with a width at
+// either end), a height, and walls with ledges, flutes and a foot of fallen rock. The ridge with the trail is one of them; its top is
+// `coast_high`. Holes make the arches. `coast_mesh.blood` turns the sum into meshes, once.
+
+/// Random numbers in a fixed row, and a shuffling of 0..255, for noise that is quick to work out.
+struct CoastLot { v: Vec<f32>, p: Vec<u64> }
+fn coast_lot() -> CoastLot {
+    let l = CoastLot { v: [], p: [] }
+    let one: Vec<u64> = []
+    for i in 0..256u32 { l.v.push(rand(i * 7 + 90001) * 2.0 - 1.0); one.push(i.to_u64()) }
+    for i in 0..256u32 { let a = (255 - i).to_u64(); let b = (rand(i * 3 + 777) * (a + 1).to_f32()).to_u64(); let j = if b > a { a } else { b }; let k = one[a]; one[a] = one[j]; one[j] = k }
+    for _ in 0..3u32 { for i in 0..256u64 { l.p.push(one[i]) } }
+    l
+}
+fn coast_cell(x: f32) -> u64 { (x.to_i64() & 255).to_u64() }
+/// Smooth random hills between -1 and 1, one to a unit.
+fn coast_n2(l: CoastLot, x: f32, z: f32) -> f32 {
+    let fx = std.f32.floor(x)
+    let fz = std.f32.floor(z)
+    let u = x - fx
+    let w = z - fz
+    let u2 = u * u * (3.0 - 2.0 * u)
+    let w2 = w * w * (3.0 - 2.0 * w)
+    let i = coast_cell(fx)
+    let k = coast_cell(fz)
+    let a = l.p[i]
+    let b = l.p[i + 1]
+    mix(mix(l.v[l.p[a + k]], l.v[l.p[b + k]], u2), mix(l.v[l.p[a + k + 1]], l.v[l.p[b + k + 1]], u2), w2)
+}
+fn coast_n3(l: CoastLot, x: f32, y: f32, z: f32) -> f32 {
+    let fy = std.f32.floor(y)
+    let v = y - fy
+    let j = coast_cell(fy).to_f32()
+    mix(coast_n2(l, x + j * 17.0, z + j * 5.0), coast_n2(l, x + (j + 1.0) * 17.0, z + (j + 1.0) * 5.0), v * v * (3.0 - 2.0 * v))
+}
+
+/// One mass: from a to b, half as wide as `ra` and `rb`, as high as `ha` and `hb`. `bluff` 1 stands up as a wall, 0 slopes to the water.
+/// `rough` is how far its outline wanders, `dome` how much its middle rises above the rim.
+struct CoastMass { ax: f32, az: f32, bx: f32, bz: f32, ra: f32, rb: f32, ha: f32, hb: f32, bluff: f32, rough: f32, dome: f32 }
+fn coast_mass(a: [f32; 4], b: [f32; 4], how: [f32; 3]) -> CoastMass { CoastMass { ax: a[0], az: a[1], ra: a[2], ha: a[3], bx: b[0], bz: b[1], rb: b[2], hb: b[3], bluff: how[0], rough: how[1], dome: how[2] } }
+/// A way through a mass, for an arch: where, how high its middle lies, half its width and height, along which way one passes.
+struct CoastHole { x: f32, y: f32, z: f32, wide: f32, tall: f32, yaw: f32 }
+
+/// Rock towers in the water: where, how thick, how high.
+const COAST_TOWERS: [[f32; 4]; 20] = [
+    [172.0f32, 322.0, 21.0, 101.0], [292.0, 268.0, 17.0, 58.0], [232.0, 452.0, 15.0, 118.0], [398.0, 432.0, 24.0, 82.0], [322.0, 655.0, 25.0, 152.0],
+    [468.0, 610.0, 15.0, 88.0], [205.0, 560.0, 10.0, 60.0], [520.0, 840.0, 20.0, 126.0], [300.0, 905.0, 19.0, 138.0], [372.0, 1010.0, 12.0, 92.0],
+    [-176.0, 208.0, 15.0, 64.0], [-262.0, 316.0, 22.0, 106.0], [-352.0, 470.0, 17.0, 78.0], [-298.0, 548.0, 10.0, 52.0], [-452.0, 742.0, 28.0, 142.0],
+    [-590.0, 610.0, 16.0, 60.0], [-690.0, 1080.0, 33.0, 156.0], [-815.0, 1120.0, 18.0, 84.0], [-1020.0, 1560.0, 34.0, 138.0], [150.0, 1640.0, 24.0, 150.0],
+]
+fn coast_masses() -> Vec<CoastMass> {
+    let q: Vec<CoastMass> = [
+        // Spurs of the ridge: a wooded bluff on the right, a grassy knoll on the left.
+        coast_mass([-78.0, 322.0, 40.0, 84.0], [-196.0, 372.0, 34.0, 72.0], [1.0, 9.0, 5.0]),
+        coast_mass([52.0, 392.0, 36.0, 74.0], [128.0, 412.0, 30.0, 84.0], [0.72, 7.0, 9.0]),
+        coast_mass([-90.0, 610.0, 60.0, 108.0], [-262.0, 668.0, 42.0, 126.0], [1.0, 14.0, 4.0]),
+        coast_mass([60.0, 700.0, 64.0, 112.0], [150.0, 800.0, 48.0, 134.0], [1.0, 14.0, 8.0]),
+        // The upland the ridge runs up to.
+        coast_mass([-20.0, 800.0, 120.0, 124.0], [-95.0, 1190.0, 215.0, 160.0], [1.0, 26.0, 16.0]),
+        coast_mass([-95.0, 1190.0, 200.0, 160.0], [-420.0, 1510.0, 120.0, 176.0], [1.0, 26.0, 20.0]),
+        // The long wall across the bay on the left, ending in a fin with an arch.
+        coast_mass([1500.0, 120.0, 190.0, 128.0], [880.0, 520.0, 150.0, 148.0], [1.0, 26.0, 18.0]),
+        coast_mass([880.0, 520.0, 150.0, 148.0], [690.0, 1010.0, 118.0, 166.0], [1.0, 26.0, 14.0]),
+        coast_mass([690.0, 1010.0, 118.0, 166.0], [470.0, 1400.0, 52.0, 190.0], [1.0, 20.0, 8.0]),
+        coast_mass([470.0, 1400.0, 40.0, 190.0], [322.0, 1535.0, 25.0, 196.0], [1.0, 5.0, 2.0]),
+        // A fin with an arch in the water on the right.
+        coast_mass([-372.0, 948.0, 25.0, 84.0], [-508.0, 1002.0, 21.0, 112.0], [1.0, 5.0, 2.0]),
+        // Far headlands, one behind the other.
+        coast_mass([1250.0, 1980.0, 190.0, 170.0], [420.0, 2330.0, 100.0, 205.0], [1.0, 34.0, 26.0]),
+        coast_mass([420.0, 2330.0, 62.0, 205.0], [120.0, 2380.0, 34.0, 176.0], [1.0, 9.0, 3.0]),
+        coast_mass([-250.0, 2560.0, 120.0, 150.0], [-700.0, 2680.0, 150.0, 235.0], [1.0, 34.0, 40.0]),
+        coast_mass([-700.0, 2680.0, 150.0, 235.0], [-1120.0, 2600.0, 60.0, 92.0], [1.0, 34.0, 20.0]),
+        coast_mass([-250.0, 2560.0, 46.0, 150.0], [-20.0, 2500.0, 30.0, 168.0], [1.0, 7.0, 3.0]),
+        coast_mass([-1420.0, 2060.0, 90.0, 74.0], [-1800.0, 2350.0, 160.0, 176.0], [1.0, 34.0, 26.0]),
+        coast_mass([-1800.0, 2350.0, 160.0, 176.0], [-2300.0, 2500.0, 230.0, 235.0], [1.0, 34.0, 46.0]),
+        coast_mass([1700.0, 2720.0, 260.0, 250.0], [560.0, 3130.0, 200.0, 215.0], [1.0, 44.0, 60.0]),
+        coast_mass([1700.0, 2720.0, 230.0, 250.0], [2080.0, 2480.0, 70.0, 70.0], [1.0, 34.0, 20.0]),
+        coast_mass([560.0, 3130.0, 200.0, 215.0], [150.0, 3200.0, 90.0, 80.0], [1.0, 44.0, 20.0]),
+        coast_mass([-420.0, 3220.0, 70.0, 60.0], [-1000.0, 3200.0, 170.0, 250.0], [1.0, 44.0, 70.0]),
+        coast_mass([-1000.0, 3200.0, 170.0, 250.0], [-1700.0, 3150.0, 100.0, 90.0], [1.0, 44.0, 40.0]),
+        // Low wooded shores.
+        coast_mass([250.0, 372.0, 46.0, 15.0], [352.0, 520.0, 60.0, 22.0], [0.0, 14.0, 0.0]),
+        coast_mass([760.0, 420.0, 130.0, 46.0], [560.0, 900.0, 110.0, 40.0], [0.0, 30.0, 0.0]),
+        coast_mass([150.0, 470.0, 50.0, 26.0], [120.0, 660.0, 80.0, 40.0], [0.0, 18.0, 0.0]),
+        coast_mass([-110.0, 420.0, 52.0, 30.0], [-170.0, 560.0, 60.0, 34.0], [0.0, 16.0, 0.0]),
+        coast_mass([-260.0, 760.0, 70.0, 26.0], [-300.0, 980.0, 80.0, 30.0], [0.0, 20.0, 0.0]),
+    ]
+    for t in COAST_TOWERS {
+        let yaw = t[0] * 0.37 + t[1] * 0.11
+        let k = t[2] * 0.8
+        let dx = std.f32.cos(yaw) * k
+        let dz = std.f32.sin(yaw) * k
+        q.push(coast_mass([t[0] - dx, t[1] - dz, t[2], t[3]], [t[0] + dx, t[1] + dz, t[2] * 0.72, t[3] * 0.86], [1.0, std.f32.min(t[2] * 0.26, 6.0), 4.0]))
+        // The shoal of fallen rock it stands on.
+        q.push(coast_mass([t[0] - dx, t[1] - dz, t[2] * 1.75, 7.0], [t[0] + dx * 2.2, t[1] + dz * 2.2, t[2] * 1.3, 4.0], [0.0, t[2] * 0.4, 0.0]))
+    }
+    q
+}
+fn coast_holes() -> Vec<CoastHole> {
+    [
+        CoastHole { x: 398.0, y: 62.0, z: 1467.0, wide: 40.0, tall: 88.0, yaw: 0.83 },
+        CoastHole { x: -432.0, y: 22.0, z: 972.0, wide: 30.0, tall: 50.0, yaw: -0.38 },
+        CoastHole { x: 250.0, y: 50.0, z: 2360.0, wide: 62.0, tall: 82.0, yaw: 0.16 },
+        CoastHole { x: -110.0, y: 40.0, z: 2524.0, wide: 40.0, tall: 66.0, yaw: -0.25 },
+    ]
+}
+
+/// How wide the ridge is before its flank breaks off, on the side `s` of the trail.
+fn coast_wide(l: CoastLot, z: f32, s: f32) -> f32 {
+    let w = 104.0 + 34.0 * std.f32.sin(z * 0.017 + s * 1.9) + 16.0 * coast_n2(l, z * 0.031 + s * 40.0, 7.0) + 7.0 * coast_n2(l, z * 0.09 + s * 60.0, 17.0)
+    std.f32.max(w, 52.0)
+}
+/// What there is over one point of the map: for each mass near enough, eight numbers.
+struct CoastCol { q: Vec<f32>, top: f32, tilt: f32, flute: f32, ridge: f32, band: f32, step: f32, back: f32 }
+fn coast_column(l: CoastLot, all: Vec<CoastMass>, x: f32, z: f32, cell: f32, mut c: CoastCol) {
+    c.q.clear()
+    c.top = -20.0
+    c.ridge = -99.0
+    let reach = 26.0 + cell * 2.0
+    let big = 0.0f32
+    let ready = false
+    let small: f32 = 0.0
+    for i in 0..all.len() + 1 {
+        let e: f32 = 0.0
+        let h: f32 = 0.0
+        let bluff: f32 = 1.0
+        let foot: f32 = 1.0
+        if i == all.len() {
+            if z < -500.0 || z > 1240.0 { continue }
+            let d = x - coast_trail(z)
+            let a = d.abs()
+            if a > 210.0 { continue }
+            e = std.f32.min(std.f32.min(coast_wide(l, z, if d < 0.0 { -1.0 } else { 1.0 }) - a, z + 480.0), 1230.0 - z)
+            h = coast_high(x, z)
+            c.ridge = h
+        } else {
+            let m = all[i]
+            let vx = m.bx - m.ax
+            let vz = m.bz - m.az
+            let px = x - m.ax
+            let pz = z - m.az
+            let t = clamp01((px * vx + pz * vz) / std.f32.max(vx * vx + vz * vz, 0.01))
+            let r = mix(m.ra, m.rb, t)
+            let dx = px - vx * t
+            let dz = pz - vz * t
+            let far = r + m.rough * 1.6 + reach
+            let d2 = dx * dx + dz * dz
+            if d2 > far * far { continue }
+            e = r - std.f32.sqrt(d2)
+            if m.rough > 0.0 {
+                let k = 1.0 / std.f32.max(m.rough * 4.2, 9.0)
+                let s = i.to_f32() * 3.7
+                e += m.rough * (coast_n2(l, x * k + s, z * k - s) + 0.45 * coast_n2(l, x * k * 2.3 - s, z * k * 2.3 + s))
+            }
+            bluff = m.bluff
+            let in_ = smooth(0.0, r * 0.85, e)
+            h = mix(m.ha, m.hb, t) * mix(in_, 1.0, bluff) + m.dome * in_
+            if h > 30.0 {
+                if r > 60.0 { h += std.f32.min(r * 0.2, 26.0) * coast_n2(l, x * 0.0083 + 60.0, z * 0.0083) }
+                h += std.f32.min(r * 0.12, 12.0) * coast_n2(l, x * 0.021 + 3.0, z * 0.021) + std.f32.min(r * 0.07, 3.6) * coast_n2(l, x * 0.067, z * 0.067 + 9.0)
+                // Crags on the far skylines.
+                if z > 1300.0 { let k = 1.0 - 2.0 * coast_n2(l, x * 0.0052 + 8.0, z * 0.0052).abs(); h += smooth(1300.0, 2100.0, z) * m.dome * (1.5 * k * k - 0.5) }
+            }
+            foot = clamp01(r / 60.0)
+        }
+        if !ready {
+            // Buttresses and gullies thirty metres apart, flutes of ten: the same for whatever stands here.
+            ready = true
+            big = 24.0 * std.f32.min(coast_n2(l, x * 0.026, z * 0.026).abs(), 0.55) - 5.0 + 3.0 * coast_n2(l, x * 0.055, z * 0.055 + 70.0)
+            small = if cell < 8.0 { 9.0 * std.f32.min(coast_n2(l, x * 0.088 + 5.0, z * 0.088).abs(), 0.5) - 2.2 } else { 0.0 }
+            // Where ledges show and where the wall falls sheer; how high a terrace lies in it and how deep.
+            c.band = smooth(-0.35, 0.55, coast_n2(l, x * 0.0072 + 20.0, z * 0.0072 + 20.0))
+            c.step = 58.0 + 40.0 * coast_n2(l, x * 0.0043 + 90.0, z * 0.0043)
+            c.back = 24.0 * smooth(0.0, 0.6, coast_n2(l, x * 0.0125, z * 0.0125 + 44.0))
+            c.tilt = 9.0 * coast_n2(l, x * 0.009 + 50.0, z * 0.009) + 3.0 * coast_n2(l, x * 0.045, z * 0.045 + 50.0)
+            c.flute = coast_n2(l, x * 0.052 + 80.0, z * 0.052)
+        }
+        e += (big * mix(0.30, 1.0, foot) + small * mix(0.55, 1.0, foot)) * (0.25 + 0.75 * bluff)
+        if e < 0.0 - reach { continue }
+        if h > c.top { c.top = h }
+        for v in [e, h, bluff, foot, i.to_f32() * 13.7] { c.q.push(v) }
+    }
+}
+/// How deep inside the land a point is, in metres; below nought it is in the air.
+fn coast_solid(l: CoastLot, c: CoastCol, x: f32, y: f32, z: f32, cell: f32) -> f32 {
+    let best: f32 = -30.0
+    let n = c.q.len() / 5
+    if n == 0 { return best }
+    // Layers of rock, some standing out over those below.
+    let s = (y + c.tilt) / 12.5
+    let k = std.f32.floor(s)
+    let u = smooth(0.72, 1.0, s - k)
+    let i = coast_cell(k)
+    let i2 = coast_cell(k + 1.0)
+    let layer = mix(l.v[i], l.v[i2], u)
+    let lump = if cell < 9.0 { 1.7 * coast_n3(l, x * 0.105, y * 0.062, z * 0.105) } else { 0.0 }
+    for m in 0..n {
+        let o = m * 5
+        let e = c.q[o]
+        let h = c.q[o + 1]
+        let bluff = c.q[o + 2]
+        let foot = c.q[o + 3]
+        let low = smooth(34.0, 0.0, y)
+        // Narrower towards the top, standing on fallen rock where there is any.
+        let wall = e - c.back * foot * foot * smooth(c.step - 2.0, c.step + 5.0, y) + bluff * (layer * mix(1.1, 4.2, foot) * mix(0.22, 1.0, c.band) + lump - mix(0.10, 0.05, foot) * y + low * low * (4.0 + 12.0 * std.f32.max(c.flute, 0.0) * foot))
+        let over = h - y
+        let r = if m + 1 == n && c.ridge > -90.0 { 3.0 } else { 5.0 }
+        // The rounded lesser of the two.
+        let g = clamp01(0.5 + 0.5 * (over - wall) / r)
+        let d = mix(over, wall, g) - r * g * (1.0 - g)
+        if d > best { let b = clamp01(0.5 + 0.5 * (d - best) / 5.0); best = mix(best, d, b) + 5.0 * b * (1.0 - b) * smooth(-6.0, 0.0, best) } else { let b = clamp01(0.5 + 0.5 * (best - d) / 5.0); best = mix(d, best, b) + 5.0 * b * (1.0 - b) * smooth(-6.0, 0.0, d) }
+    }
+    best
+}
+fn coast_cut(holes: Vec<CoastHole>, x: f32, y: f32, z: f32, d: f32) -> f32 {
+    let out = d
+    for h in holes {
+        let dx = x - h.x
+        let dz = z - h.z
+        if dx * dx + dz * dz > 14400.0 { continue }
+        // Across the way through.
+        let s = (dx * std.f32.cos(h.yaw) - dz * std.f32.sin(h.yaw)) / h.wide
+        let v = (y - h.y) / h.tall
+        let r = std.f32.sqrt(s * s + v * v) + 0.05 * std.f32.sin(y * 0.11 + x * 0.05)
+        out = std.f32.min(out, (r - 1.0) * h.wide)
+    }
+    out
+}
+/// How much a place is wooded: 0 grass or rock, 1 closed crowns. `h` how high it lies, `up` how level it is.
+fn coast_wood(l: CoastLot, x: f32, z: f32, h: f32, up: f32) -> f32 {
+    if h < 2.5 { return 0.0 }
+    let patch = coast_n2(l, x * 0.016 + 11.0, z * 0.016) + 0.55 * coast_n2(l, x * 0.047, z * 0.047 + 31.0)
+    let d = (x - coast_trail(z)).abs()
+    let open = 0.0f32
+    if z > -500.0 && z < 1500.0 {
+        // The meadow keeps to the crest; further on, over the upland, it is wider in some places than in others.
+        let w = mix(56.0, 34.0, smooth(380.0, 560.0, z)) + 13.0 * patch
+        open = smooth(w + 9.0, w, d) 
+    }
+    let k = smooth(0.50, 0.66, up) * smooth(-0.75, -0.35, patch + (if h < 60.0 { 0.5 } else { 0.0 }))
+    k * (1.0 - open)
+}

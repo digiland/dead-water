@@ -1,0 +1,95 @@
+namespace wood
+
+// HOW THE COAST IS LIT AND WHAT ITS LAND IS MADE OF: one light for rock, wood, meadow and sea, with the land's own shadows over kilometres
+// and the shadows of clouds drifting over it.
+
+/// Noise as coarse as `foot`, the width of a dot of the picture where it falls.
+const COAST_NOISE: str = r#"
+float foot; float lv(float f){ return max(log2(64.*f*foot),0.); }
+vec4 at_(vec3 p,float f){ return nz(p*f,lv(f)); }
+// Over the map, cut slantwise through the noise so that it never comes round again.
+vec4 on_(vec2 g,float f){ return nz(vec3(g.x*.94+g.y*.34,g.y*.94-g.x*.34,g.x*.377+g.y*.213)*f,lv(f)); }
+"#
+const COAST_LIGHT: str = r#"
+uniform sampler2DShadow uLandA,uLandB; uniform mat4 uLMA,uLMB;
+// The shade of clouds. Over the trail there is a gap between them.
+float cloudAt(vec2 p){ vec2 q=p-uSun.xz*900.-vec2(uTime*7.,uTime*2.5); float n=nz(vec3(q*.00042,.37),0.).r*.72+nz(vec3(q*.0013,.71),0.).r*.28; float s=smoothstep(.56,.44,n); return mix(s,1.,smoothstep(150.,60.,abs(p.x-trailX(p.y)))*smoothstep(520.,380.,p.y)*.9); }
+float landSun(vec3 p,vec3 n){
+  float d=distance(p,uEye),j=ign()*6.; vec3 q=p+n*(.35+.0012*d); float s=tap(uLandA,uLMA,q,.0011,.0009,4,j); if(s<0.) s=tap(uLandB,uLMB,p+n*3.,.0011,.0012,4,j); if(s<0.) s=1.; return s*mix(.10,1.,cloudAt(p.xz));
+}
+// Shadows of whatever rides or stands near by.
+float nearSun(vec3 p,vec3 n){ float d=distance(p,uEye); if(d>150.) return 1.; float s=tap(uShA,uSMA,p+n*.015,uPix.z,.0004,5,ign()*6.); if(s<0.) s=tap(uShB,uSMB,p+n*(.10+.002*d),.0011,.0006,4,ign()*6.); return s<0.?1.:s; }
+// A number for each dot that spreads evenly over the exposures of a frame.
+float even(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uPix.y); }
+struct Stuff { vec3 c; float rough,spec,thin,ao; vec3 N; };
+vec3 coastLit(Stuff m,vec3 V,vec3 p,float sh){
+  vec3 L=uSun,N=m.N; float nl=dot(N,L),nv=clamp(dot(N,V),.03,1.),a=max(m.rough*m.rough,.01); vec3 H=unit(L+V); float w=clamp((nl+m.thin*.5)/(1.+m.thin*.5),0.,1.);
+  vec3 c=m.c*w*uSunC*sh/3.14159; float F=m.spec+(1.-m.spec)*pow(1.-max(dot(V,H),0.),5.); c+=F*D_(a,max(dot(N,H),0.))*.25/mix(max(nl,0.)*nv+.05,1.,a)*max(nl,0.)*uSunC*sh;
+  // Light that comes through leaves and blades from behind.
+  float through=max(-nl,0.)*.35+pow(max(dot(-V,L),0.),3.)*.75; c+=m.c*vec3(1.25,1.15,.45)*m.thin*through*uSunC*sh/3.14159;
+  float ss=.5+.5*dot(unit2(N.xz+1e-4),unit2(L.xz)),up=N.y*.5+.5; vec3 side=mix(uHor,uGlow,ss*ss*.8),sky=mix(uGnd*(.35+.65*sh),mix(side*.8,uMid*.45+uZen*.75,smoothstep(.45,1.,up)),smoothstep(.05,.62,up)); c+=m.c*sky*m.ao*uSkyP.w;
+  c+=(m.spec+(max(1.-m.rough,m.spec)-m.spec)*pow(1.-nv,5.))*skyB(unit(vec3(reflect(-V,N).x,abs(reflect(-V,N).y)+.03,reflect(-V,N).z)))*m.ao*uSkyP.w*(1.-m.rough*.8);
+  return c;
+}
+"#
+
+const COAST_VS_LAND: str = r#"
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aT; uniform mat4 uProj; out vec3 vW,vN; out vec2 vT;
+void main(){ vW=aP; vN=aN; vT=aT; gl_Position=uProj*vec4(aP,1.); }
+"#
+/// Rock in layers with cracks, stains and hanging green; woods as crowns; meadow with its paths. Every pattern is laid in the round, so that
+/// nothing is drawn out on walls, and each is taken as coarse as the distance asks.
+const COAST_GROUND: str = r#"
+// The rock's own relief in metres: beds, blocks and upright cracks.
+float rockH(vec3 q,float warp){
+  float s=q.y+9.*warp; float h=nz(vec3(.13,s*.030,.4),lv(.030)).r*2.6+at_(q,.043).g*2.6+at_(q*vec3(1.,.6,1.)+7.,.17).g*.95+at_(q+3.,.62).g*.20;
+  float f=.036,a=nz(vec3(q.x*f+warp*.25,q.y*.0045,q.z*f),lv(f)).r,b=nz(vec3(q.x*.11,q.y*.016+.3,q.z*.11+warp*.3),lv(.11)).r;
+  return h-smoothstep(.095,0.,abs(a-.5))*1.15*(1.-smoothstep(1.4,3.,lv(f)))-smoothstep(.09,0.,abs(b-.47))*.34*(1.-smoothstep(1.2,2.6,lv(.11)));
+}
+void rock(inout Stuff m,vec3 p,vec3 N0,float ao){
+  float warp=nz(p*.0061,lv(.0061)).r,e=max(foot*1.2,.07); float h=rockH(p,warp); vec3 g=vec3(rockH(p+vec3(e,0.,0.),warp),rockH(p+vec3(0.,e,0.),warp),rockH(p+vec3(0.,0.,e),warp))-h; g/=e; g-=N0*dot(g,N0); m.N=unit(N0-g*.85);
+  float s=p.y+9.*warp; vec4 big=at_(p,.013),mid=at_(p,.071),fine=at_(p,.9); float bed=nz(vec3(.13,s*.030,.4),lv(.030)).r,thin=nz(vec3(.71,s*.135,.2),lv(.135)).r;
+  vec3 c=mix(vec3(.19,.105,.058),vec3(.46,.29,.155),smoothstep(.30,.70,bed*.55+thin*.25+mid.r*.25)); c=mix(c,vec3(.60,.235,.085),smoothstep(.44,.68,big.g*.6+mid.r*.4)*.8); c=mix(c,vec3(.23,.215,.19),smoothstep(.50,.70,big.r)*.65);
+  // Dark streaks where water runs down.
+  float st=nz(vec3(p.x*.085,p.y*.006,p.z*.085),lv(.085)).r; c*=mix(1.,.34,smoothstep(.54,.68,st)); c*=.72+.56*fine.g; c*=mix(.42,1.18,smoothstep(2.,5.6,h));
+  // Moss and creepers: thick on ledges, in curtains under them, thin on sheer dry faces.
+  float cur=nz(vec3(p.x*.043+warp*.4,p.y*.0085+.5,p.z*.043),lv(.043)).r,leaf=at_(p,.33).g; float gr=smoothstep(.40,.62,cur*.95+.62*m.N.y+(leaf-.5)*.55+(big.a-.35)*.25-.02);
+  vec3 lg=mix(vec3(.018,.042,.010),vec3(.085,.150,.026),smoothstep(.25,.75,leaf*.7+mid.r*.3)); m.N=unit(mix(m.N,unit(mix(m.N,N0,.65)+(vec3(leaf,at_(p.yzx,.33).g,at_(p.zxy,.33).g)-.5)*1.2),gr)); c=mix(c,lg,gr*.93); m.thin=gr*.45; m.rough=mix(.86,.8,gr); m.spec=.03;
+  c=mix(c,c*vec3(.42,.40,.38),smoothstep(3.4,1.2,p.y+(mid.r-.5)*3.)); m.c=c; m.ao=ao*mix(.55,1.1,smoothstep(1.6,5.,h));
+}
+void woods(inout Stuff m,vec3 p,vec3 N0,float ao){
+  // Crowns nine metres across, and bunches of leaves on them.
+  float f=.030,e=max(foot*1.2,.5); vec3 q=p; float h=at_(q,f).g,k=at_(p,.21).g; vec3 g=vec3(at_(q+vec3(e,0.,0.),f).g,at_(q+vec3(0.,e,0.),f).g,at_(q+vec3(0.,0.,e),f).g)-h; g*=7.5/e; vec3 g2=vec3(at_(p+vec3(.4,0.,0.),.21).g,at_(p+vec3(0.,.4,0.),.21).g,at_(p+vec3(0.,0.,.4),.21).g)-k; g+=g2*2.6; g-=N0*dot(g,N0); m.N=unit(N0-g*1.1);
+  vec4 big=at_(p,.011),mid=at_(p+9.,.028); vec3 c=mix(vec3(.040,.086,.016),vec3(.082,.128,.022),smoothstep(.35,.65,mid.r)); c=mix(c,vec3(.030,.072,.026),smoothstep(.45,.65,big.r)*.7); c*=mix(.16,1.25,smoothstep(.22,.62,h))*(.62+.75*k); m.c=c; m.thin=.40; m.rough=.78; m.spec=.03; m.ao=ao*mix(.35,1.,smoothstep(.2,.55,h));
+}
+void meadow(inout Stuff m,vec3 p,vec3 N0,float t,float ao){
+  vec2 g=p.xz; vec4 a=on_(g,.0083),b=on_(g+40.,.036),c1=(on_(g+9.,.17)+on_(vec2(g.y*.8+g.x*.6,g.x*.8-g.y*.6),.23))*.5,d1=(on_(g,.83)+on_(vec2(g.y*.8-g.x*.6,g.x*.8+g.y*.6),1.17))*.5; c1=(c1-.5)*1.35+.5; d1=(d1-.5)*1.35+.5; 
+  vec3 c=mix(vec3(.050,.118,.014),vec3(.125,.205,.026),smoothstep(.30,.72,b.r*.6+c1.r*.4)); c=mix(c,vec3(.190,.205,.040),smoothstep(.50,.72,a.r*.6+b.g*.4)*.55); c=mix(c,vec3(.034,.086,.016),smoothstep(.52,.70,a.g*.5+b.g*.5)*.6); c*=.70+.6*mix(d1.g,.5,smoothstep(20.,90.,t))*.6+.35*c1.g;
+  // Tussocks: what is left of the grass where blades are too fine to be seen.
+  vec2 gt=g*mat2(.83,.56,-.56,.83)+17.; float te=max(foot,.35),tu=on_(gt,.105).g; vec2 tg=vec2(on_(gt+vec2(te,0.),.105).g,on_(gt+vec2(0.,te),.105).g)-tu; tg=(tg*mat2(.83,-.56,.56,.83))/te*smoothstep(12.,60.,t); c*=mix(1.,.50+1.25*tu,smoothstep(25.,90.,t));
+  // Steps trodden along the slope by whatever grazes here.
+  float sl=1.-N0.y,ter=nz(vec3(g*.05,p.y*.62),lv(.62)).r; c*=1.-.35*smoothstep(.16,.32,sl)*smoothstep(.50,.62,ter); 
+  float d=abs(p.x-trailX(p.z)); float px=t*uPix.x; float verge=smoothstep(2.6+px,.3,d+1.6*(b.r-.5)); c=mix(c,vec3(.170,.215,.050),verge*.45);
+  float wide=max(.17,px*.42),on=smoothstep(wide*1.35,wide*.75,d+((c1.r-.5)*.20+(d1.g-.45)*.16)*smoothstep(.3,.05,px))*mix(1.,.62,smoothstep(.21,.9,wide)); float lip=smoothstep(.05,.3,lipY(p.z))*smoothstep(2.0,1.3,d+.7*(c1.r-.5)); on=max(on,lip);
+  // The trail: dust in its groove, trodden earth beside it, pebbles in both.
+  float fine=smoothstep(.030,.006,foot),mids=smoothstep(.12,.03,foot); vec4 f1=on_(g+3.,3.1),f2=on_(g+7.,9.3); vec3 dirt=mix(vec3(.26,.175,.100),vec3(.46,.335,.205),.20+d1.r*.22+c1.r*.24+(f1.r-.5)*.5*mids); dirt=mix(dirt,vec3(.56,.44,.30),smoothstep(.17,.04,d+(d1.r-.5)*.12)*.6*(1.-lip)); dirt*=1.+(f2.g-.45)*.9*fine; c=mix(c,dirt,on);
+  vec3 bump=vec3(0.); for(int k=0;k<2;k++){ float dens=k==0?9.:27.,show=k==0?smoothstep(.07,.02,foot):smoothstep(.022,.007,foot); if(show<=0.) continue; vec2 cq=g*dens,id=floor(cq),r=vec2(h21(id+float(k)*37.),h21(id+17.)),q=fract(cq)-.3-.4*r; float R=.07+.20*r.x*r.x*r.x,an=atan(q.y,q.x),sd=length(q*vec2(1.,1.+.6*r.y))/R*(1.+.16*sin(an*3.+r.x*40.)+.10*sin(an*5.+r.y*50.)); float is=step(k==0?.78:.66,r.y)*smoothstep(1.,.85,sd)*show*on; bump=mix(bump,vec3(q.x,0.,q.y)/R,is); c=mix(c,mix(vec3(.19,.155,.12),vec3(.45,.37,.28),fract(r.x*7.7)),is); c*=1.-.45*on*show*step(k==0?.78:.66,r.y)*smoothstep(1.7,1.,sd)*(1.-smoothstep(1.,.85,sd)); }
+  // Under the blades it is dark, with moss, old stems and gaps; further off, blades and ground are one.
+  { float w1=on_(g*vec2(1.,1.)+c1.xy*.4,2.3).g,w2=on_(g+c1.yx*.5,7.1).g; c*=mix(1.,.45+1.25*smoothstep(.22,.62,w1*.55+w2*.45),smoothstep(26.,8.,t)*(1.-on)); }
+  c*=mix(mix(.42,1.,smoothstep(10.,60.,t)),1.,on);
+  m.c=c; m.N=unit(N0-vec3(tg.x,0.,tg.y)*1.5+bump*.6-vec3(f1.r-.5,0.,f1.g-.45)*1.1*on*mids-vec3(d1.r-.5,0.,d1.g-.5)*.55*(1.-on*.5)-vec3(c1.r-.5,0.,c1.g-.5)*.35); m.thin=.55*(1.-on); m.rough=.85; m.spec=.025; m.ao=ao;
+}
+"#
+const COAST_FS_LAND: str = r#"
+in vec3 vW,vN; in vec2 vT; out vec4 o;
+void main(){
+  float t=distance(vW,uEye); vec3 V=(uEye-vW)/max(t,1e-4),N0=unit(vN),p=vW; foot=t*uPix.x*1.5; Stuff a,b,m; a.N=N0;b.N=N0;m.N=N0; float n=at_(p,.055).r-.5,n2=at_(p+5.,.19).r-.5;
+  float green=smoothstep(.47,.60,N0.y+n*.30+n2*.16)*smoothstep(1.6,3.2,p.y+n*5.),wood=smoothstep(.36,.62,vT.y+n*.9+n2*.4)*green,ao=vT.x;
+  m.c=vec3(0.); m.rough=0.; m.spec=0.; m.thin=0.; m.ao=0.; m.N=vec3(0.); float w=1.-green;
+  if(w>.004){ rock(a,p,N0,ao); float sand=smoothstep(3.0,1.6,p.y+n*3.)*smoothstep(.55,.85,N0.y); a.c=mix(a.c,mix(vec3(.38,.25,.14),vec3(.24,.16,.10),smoothstep(1.2,.3,p.y)),sand); a.N=unit(mix(a.N,N0,sand)); m.c+=a.c*w; m.rough+=a.rough*w; m.spec+=a.spec*w; m.thin+=a.thin*w; m.ao+=a.ao*w; m.N+=a.N*w; }
+  w=wood; if(w>.004){ woods(a,p,N0,ao); m.c+=a.c*w; m.rough+=a.rough*w; m.spec+=a.spec*w; m.thin+=a.thin*w; m.ao+=a.ao*w; m.N+=a.N*w; }
+  w=green-wood; if(w>.004){ meadow(a,p,N0,t,ao); m.c+=a.c*w; m.rough+=a.rough*w; m.spec+=a.spec*w; m.thin+=a.thin*w; m.ao+=a.ao*w; m.N+=a.N*w; }
+  m.N=unit(m.N); o=vec4(air(coastLit(m,V,p,landSun(p,N0)*nearSun(p,N0)),p),1.);
+}
+"#
+

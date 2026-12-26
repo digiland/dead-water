@@ -1,0 +1,109 @@
+namespace wood
+
+// THE RIDGE (shots 2060 to 2079): two riders on a trail high over the sea. 2060 is what the one behind sees. 2061 to 2064 look at the
+// land alone, 2065 to 2069 at the bicycles.
+
+fn coast_ride(t: f32, z: f32, v: f32) -> CycleNow { cycle_ride(t, z, v, { z => coast_trail(z) }, { x, z => coast_high(x, z) }) }
+/// Whoever is ahead (0), and whoever we look with (1).
+fn coast_rider(i: u32, r: CycleNow) -> SavPerson {
+    let p = sav_person(WHO_CROWD + 60 + i, vec(0.0, 0.0, 0.0), 0.0)
+    p.face = if i == 0 { DRIVER } else { FATHER }
+    p.body = PLAYER
+    p.dye = RIDERS + (if i == 0 { 0 } else { 3 })
+    p.tall = if i == 0 { 1.77 } else { 1.80 }
+    p.hat = BARE
+    p.brows = -0.10
+    cycle_rider(mut p, r, if i == 0 { 0.05 } else { 0.0 }, if i == 0 { 0.74 } else { 0.42 })
+    p.look = p.spot(0.0, 0.30, 14.0)
+    p
+}
+
+fn coast_scene(q: Files, shot: u32, t: f32, mut m: SavTake) -> Vec<SavPerson> {
+    m.time = 300.0 + t
+    m.coast = Coast { on: true }
+    coast_hour(mut m)
+    m.puff_col = vec(0.42, 0.33, 0.22)
+    m.lens = 0.0
+    m.wide_r = 70.0
+    m.near_r = 5.0
+    let z = 20.0 + 11.0 * t
+    let x = coast_trail(z)
+    let y = coast_high(x, z)
+    m.eye = vec(x, y + 1.55, z)
+    m.aim = vec(coast_trail(z + 16.0), y + 1.55 - 5.2, z + 16.0)
+    m.fov = 80.0
+    match shot {
+        // Down the ridge from above; the cliffs from the side; the coast from the air; the ground close by.
+        2061 => { m.eye = vec(x - 6.0, y + 14.0, z - 22.0); m.aim = vec(x, y - 8.0, z + 40.0); m.fov = 60.0 },
+        2062 => { m.eye = vec(330.0, 34.0, z + 90.0); m.aim = vec(120.0, 62.0, z + 330.0); m.fov = 55.0 },
+        2063 => { m.eye = vec(x - 260.0, 300.0, z - 260.0); m.aim = vec(x + 60.0, 40.0, z + 320.0); m.fov = 60.0 },
+        2064 => {
+            // Another place for every second, looked at while the camera creeps.
+            let n = std.f32.floor(t)
+            let z = 24.0 + 8.7 * n + 0.10 * (t - n)
+            let x = coast_trail(z)
+            let y = coast_high(x, z)
+            m.eye = vec(x + 1.3, y + 0.60, z)
+            m.aim = vec(x - 0.1, y - 0.25, z + 3.5)
+            m.fov = 50.0
+        },
+        _ => {},
+    }
+    m.near = vec(m.eye.x, coast_high(m.eye.x, m.eye.z + 3.0) + 0.5, m.eye.z + 3.0)
+    let cast: Vec<SavPerson> = []
+    if shot == 2060 || shot >= 2065 {
+        let a = coast_ride(t, 27.6, 11.12)
+        let b = coast_ride(t, 20.0, 11.0)
+        cycle_put(mut m, Cycle { ride: a, paint: 1.0, crank: 0.05, seed: 0.2 })
+        let first = coast_rider(0, a)
+        cycle_wear(mut m, q, first, t, 16.0, 2.0)
+        cycle_dust(mut m, a, t, 1.0, { z => coast_trail(z) }, { x, z => coast_high(x, z) })
+        cast.push(first)
+        if shot == 2060 || shot >= 2068 {
+            cycle_put(mut m, Cycle { ride: b, paint: 10.0, seed: 0.6 })
+            let us = coast_rider(1, b)
+            if shot == 2060 {
+                us.ours = true
+                // A head does not do all that the bicycle does: it stays more upright and more level.
+                let f = b.at.z_axis
+                let see = math.Mat4.from_translation(b.at.w_axis.truncate()).mul(math.Mat4.from_rotation_y(std.f32.atan2(f.x, f.z))).mul(math.Mat4.from_rotation_z(-0.55 * b.lean)).mul(math.Mat4.from_rotation_x(0.0 - 0.60 * b.nod + 0.03))
+                m.eye = see.transform_point3(vec(0.0, 1.72 + b.eye, 0.06))
+                m.aim = see.transform_point3(vec(0.0, 0.72 + 0.8 * b.eye, 2.1))
+                m.tilt = 0.55 * b.lean
+                m.near = b.at.transform_point3(vec(0.0, 0.6, 1.6))
+                m.near_r = 3.2
+            } else { cycle_wear(mut m, q, us, t, 9.0, -1.0) }
+            cast.push(us)
+        }
+        let on = if shot >= 2068 { b } else { a }
+        // Bicycles by themselves: from the side, from behind, from before and close to the bars.
+        if shot == 2065 { m.eye = on.at.transform_point3(vec(3.2, 1.0, 0.3)); m.aim = on.at.transform_point3(vec(0.0, 0.85, 0.1)); m.fov = 38.0 }
+        if shot == 2066 { m.eye = on.at.transform_point3(vec(1.1, 1.7, -3.0)); m.aim = on.at.transform_point3(vec(0.0, 0.95, 0.0)); m.fov = 38.0 }
+        if shot == 2067 { m.eye = on.at.transform_point3(vec(-1.5, 1.3, 2.9)); m.aim = on.at.transform_point3(vec(0.0, 0.95, 0.1)); m.fov = 38.0 }
+        if shot == 2068 {
+            // Round the left hand: from the front, from the rider's eyes, from outside, from below, both from ahead.
+            let k = (std.f32.floor(t)).to_u64() % 5
+            let e: [math.Vec3; 5] = [vec(0.45, 1.25, 1.00), vec(0.12, 1.50, 0.02), vec(1.00, 1.15, 0.35), vec(0.40, 0.75, 0.10), vec(0.0, 1.35, 1.40)]
+            m.eye = on.at.transform_point3(e[k])
+            m.aim = on.at.transform_point3(if k == 4 { vec(0.0, 1.10, 0.35) } else { vec(0.30, 1.07, 0.39) })
+            m.fov = if k == 4 { 46.0 } else { 26.0 }
+        }
+        // The jump, from beside the trail where they land.
+        if shot == 2069 { let zz: f32 = 101.0; let xx = coast_trail(zz); m.eye = vec(xx + 6.5, coast_high(xx + 6.5, zz) + 0.9, zz + 4.0); let k = a.at.transform_point3(vec(0.0, 0.9, 0.0)); m.aim = vec(mix(xx, k.x, 0.8), k.y, std.f32.clamp(k.z, 88.0, 110.0)); m.fov = 40.0 }
+        if shot >= 2065 { m.near = m.aim; m.near_r = 2.2; m.tilt = 0.0 }
+    }
+    m.focus = m.eye.distance(m.aim)
+    cast
+}
+
+pub fn coast_film(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    // A camera on a helmet has a quick shutter: at 40 km/h flowers near the wheel are short streaks and not rows of copies.
+    let x = Expose { t: x.t - x.sub.to_f32() * gap(x) * (if x.shot == 2060 { 0.55 } else { 0.35 }), ..x }
+    sav_prepare(x, mut own)
+    let coast = coast_ready(mut own)
+    cycle_ready(bin, topo, DRIVER, mut own)
+    let m = sav_blank()
+    let cast = coast_scene(q, x.shot, x.t, mut m)
+    m.coast = coast
+    sav_show(m, cast, x, q, bin, topo, mut mem)
+}

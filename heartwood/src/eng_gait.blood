@@ -305,6 +305,19 @@ fn beast_kick(s: BeastPlan, r: BeastRoad, steps: [BeastStep], t: f32, dt: f32, m
     }
 }
 
+/// Where it has stood: the spot of every paw that has been lifted by now, for the prints. How high the ground lies there is for others to say.
+fn beast_stood(s: BeastPlan, r: BeastRoad, steps: [BeastStep], t: f32) -> Vec<BeastPrint> {
+    let out: Vec<BeastPrint> = []
+    let ahead = vec(std.f32.sin(r.yaw), 0.0, std.f32.cos(r.yaw))
+    let left = vec(ahead.z, 0.0, 0.0 - ahead.x)
+    for q in steps {
+        if q.slide || q.off > t || q.off < t - 6.0 { continue }
+        let sg: f32 = if q.foot % 2 == 0 { 1.0 } else { -1.0 }
+        out.push(BeastPrint { at: vec(r.x, 0.0, r.z).add(ahead.scale(q.z * s.big)).add(left.scale(sg * ((if q.foot < 2 { s.fore[4].x } else { s.hind[3].x }) + q.x) * s.big)), side: sg })
+    }
+    out
+}
+
 fn beast_litter(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, leaves: Vec<f32>, drops: Vec<f32>) needs { Gl } {
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     if leaves.len() > 0 {

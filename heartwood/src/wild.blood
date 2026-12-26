@@ -74,7 +74,7 @@ fn wild_coat(mut m: BeastMood, shot: u32, t: f32) {
 // ---- A run ----
 
 /// Which animal a shot is about.
-fn wild_kind(shot: u32) -> u32 { if (shot >= 2030 && shot < 2040) || (shot >= 2085 && shot < 2090) { 1 } else { 0 } }
+fn wild_kind(shot: u32) -> u32 { if (shot >= 2030 && shot < 2040) || (shot >= 2085 && shot < 2090) || shot == 2091 { 1 } else { 0 } }
 
 /// How fast it goes in each shot of the run.
 fn wild_road(shot: u32) -> BeastRoad {
@@ -251,6 +251,7 @@ fn wild_set(shot: u32, t: f32) -> RunTake {
         key: vec(0.55, 0.66, 0.50).normalize_or_zero(), key_col: vec(5.6, 5.1, 4.1), rim: vec(-0.70, 0.50, -0.60).normalize_or_zero(), rim_col: vec(3.0, 3.3, 3.2), fill: 0.42, wet: 0.6,
         air: [0.030, 0.06, 5.0, 1.0], air_col: [0.23, 0.27, 0.24, 0.35], wood: [0.75, 2.6, 0.7, 0.0], beam: [0.0, 24.0], split: 9.0, soft: 0.030, lit_at: vec(0.0, 0.3, 22.6), lit_wide: 1.2, clear: 1.0,
     }
+    base.edge = 0.010
     if shot == 2081 { return RunTake { eye: vec(0.12, 0.54, 24.30), aim: vec(0.0, 0.470, 22.95), fov: 17.5, focus: 1.35, ..base } }
     if wild_kind(shot) == 1 { return crag_set(shot, t, base) }
     if shot == 2010 {
@@ -276,13 +277,15 @@ fn wild_set(shot: u32, t: f32) -> RunTake {
     if shot == 2022 { let k = smooth(-0.2, 2.2, t); return RunTake { eye: vec(mix(1.02, 0.96, k), 0.17, mix(23.62, 23.56, k)), aim: vec(0.0, mix(0.21, 0.255, smooth(1.35, 1.9, t)), 22.86), fov: 25.0, focus: 1.15, lit_wide: 1.0, ..base } }
     if shot == 2023 { let k = smooth(-0.3, 2.3, t); return RunTake { eye: vec(-0.34, 0.44, mix(24.20, 24.08, k)), aim: vec(0.0, 0.462, 22.92), fov: 21.0, focus: 1.22, ..base } }
     if shot == 2083 { return RunTake { eye: vec(2.6, 0.50, 22.75), aim: vec(0.0, 0.32, 22.62), fov: 23.0, focus: 2.6, ..base } }
+    // Close to its paws: standing, and those of the strider.
+    if shot == 2090 { return RunTake { eye: vec(0.52, 0.20, 23.20), aim: vec(0.03, 0.055, 22.70), fov: 24.0, focus: 0.68, lit_wide: 0.7, ..base } }
     if shot == 2084 { return RunTake { eye: vec(-0.95, 0.56, 23.75), aim: vec(0.0, 0.465, 22.90), fov: 20.0, focus: 1.25, ..base } }
     base
 }
 
 /// Where the camera stands for the crag strider: always low, so that it is as big as it is.
 fn crag_set(shot: u32, t: f32, base: RunTake) -> RunTake {
-    let big = RunTake { lit_at: vec(0.0, 2.2, 22.6), lit_wide: 7.5, focus: 14.0, split: 26.0, soft: 0.05, ..base.clone() }
+    let big = RunTake { lit_at: vec(0.0, 2.2, 22.6), lit_wide: 7.5, focus: 14.0, split: 26.0, soft: 0.05, edge: 0.0, ..base.clone() }
     if shot == 2030 {
         let z = wild_mood(shot, t).at.z
         let j = beast_thud(wild_steps(shot), t)
@@ -295,6 +298,7 @@ fn crag_set(shot: u32, t: f32, base: RunTake) -> RunTake {
         return RunTake { eye: vec(2.4, 1.3, z + 11.5), aim: vec(0.0, 2.62, z), fov: 38.0, focus: 10.0, lit_at: vec(0.0, 2.2, z), pan: 3.0 / 48.0, ..big }
     }
     if shot == 2087 { return RunTake { eye: vec(2.7, 4.2, 28.1), aim: vec(0.0, 4.15, 25.9), fov: 34.0, focus: 3.3, lit_at: vec(0.0, 3.4, 25.0), lit_wide: 4.0, ..big } }
+    if shot == 2091 { return RunTake { eye: vec(2.2, 0.75, 25.4), aim: vec(0.62, 0.30, 22.9), fov: 34.0, focus: 3.0, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 4.0, ..big } }
     if shot == 2088 { return RunTake { eye: vec(2.3, 0.8, 25.6), aim: vec(0.4, 0.75, 22.8), fov: 38.0, focus: 3.2, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 4.0, ..big } }
     // On a turntable, the whole of it.
     RunTake { eye: vec(1.6, 1.9, 34.0), aim: vec(0.0, 2.30, 22.6), fov: 42.0, focus: 11.0, ..big }
@@ -320,12 +324,20 @@ pub fn wild_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     let s = beast_plan(kind)
     let d = wild_mood(x.shot, x.t)
     let here = beast_here(kind, s, d, own)
-    let b = here.b.clone()
-    beast_soles(s, b, mut own)
+    // The ground gets its shade and its prints from `beast_treads`, not from what shades it under people's boots.
+    for i in 0..32u64 { own[RUN_SOLES + i] = 0.0 }
     stag_shadows(m, light, own)
     beast_shade(here, light)
     if x.sub == 0 { stag_far(m, x, light, jit, own) }
+    if x.shot >= 2020 && x.shot < 2040 {
+        let e = s.pad[1] * s.big * 0.7
+        for q in beast_stood(s, wild_road(x.shot), wild_steps(x.shot), x.t) {
+            let p = q.at
+            here.prints.push(BeastPrint { at: vec(p.x, run_ground(p.x, p.z), p.z), rise: vec(0.0, (run_ground(p.x + e, p.z) - run_ground(p.x - e, p.z)) / (2.0 * e), (run_ground(p.x, p.z + e) - run_ground(p.x, p.z - e)) / (2.0 * e)), ..q.clone() })
+        }
+    }
     stag_near(m, c, light, jit, own)
+    beast_treads([here.clone()], c.vp, m.eye, [0.0, 0.0, 0.0, 1.0], m.key, 0.014)
     if x.shot >= 2020 && x.shot < 2030 {
         let leaves: Vec<f32> = []
         let drops: Vec<f32> = []

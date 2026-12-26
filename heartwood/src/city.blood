@@ -1365,7 +1365,7 @@ pub fn city_shine(s: CityScene, v: CityView, mine: f32, indoors: bool, wet: f32)
     set("uKey", [s.key.x, s.key.y, s.key.z, 0.022 / s.key_wide])
     set("uKeyCol", [s.key_col.x, s.key_col.y, s.key_col.z, 0.0])
     if s.lamp_on {
-        set("uKeyCol", [s.lamp.col.x, s.lamp.col.y, s.lamp.col.z, 0.0])
+        set("uKeyCol", [s.lamp.col.x, s.lamp.col.y, s.lamp.col.z, s.small])
         set("uKeyP", [s.lamp.at.x, s.lamp.at.y, s.lamp.at.z, s.lamp.reach])
         set("uKeyD", [s.lamp.dir.x, s.lamp.dir.y, s.lamp.dir.z, s.lamp.cone])
     } else { set("uKeyP", [0.0, 0.0, 0.0, 0.0]); set("uKeyD", [0.0, 0.0, 0.0, -2.0]) }
@@ -1764,6 +1764,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     Gl.bind(CITY_R_MAIN)
     Gl.clear(0.0, 0.0, 0.0, 1.0)
     city_world(s, v)
+    if film { beast_treads(with.beasts, v.proj, v.eye, v.clip, vec(0.0, 1.0, 0.0), 0.002) }
     if alive || film { alive_cords(with, v, x) }
     v.folk = false
     Gl.bind(R_SCENE)

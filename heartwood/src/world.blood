@@ -23,7 +23,7 @@ pub fn wood_world(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h:
             9 => folk_show(x, q, bin, topo, mut mem, mut own),
             6 => bells_draw(x, q, bin, topo, mut mem, mut own),
             7 => stag_draw(x, q, bin, topo, mut mem, mut own),
-            20 => if x.shot >= 2040 && x.shot < 2060 { mount_draw(x, q, bin, topo, mut mem, mut own) } else { wild_draw(x, q, bin, topo, mut mem, mut own) },
+            20 => if x.shot >= 2040 && x.shot < 2060 { mount_draw(x, q, bin, topo, mut mem, mut own) } else if x.shot >= 2060 && x.shot < 2080 { coast_film(x, q, bin, topo, mut mem, mut own) } else { wild_draw(x, q, bin, topo, mut mem, mut own) },
             _ => if shot >= 1000 { city_draw(x, q, bin, topo, mut mem, mut own) },
         }
         expose_as(sub, subs, if shot / 100 == 8 { 2.0 + subs.to_f32() } else { 0.0 })
@@ -40,7 +40,7 @@ pub fn world_take(shot: u32, t: f32) -> Take {
         9 => folk_show_take(shot, t),
         6 => bells_take(shot, t),
         7 => stag_take(shot, t),
-        20 => if shot >= 2040 && shot < 2060 { savannah_take(shot, t) } else { wild_take(shot, t) },
+        20 => if shot >= 2040 && shot < 2080 { savannah_take(shot, t) } else { wild_take(shot, t) },
         _ => Take {},
     }
 }

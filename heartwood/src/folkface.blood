@@ -278,14 +278,16 @@ float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retu
 vec4 noise(vec3 p){ vec3 x=p*64.-.5,i=floor(x),f=x-i; f=f*f*(3.-2.*f); return texture(uNoise,(i+f+.5)/64.); }
 // How much of the strong light other things let through. `uCastA`: is there a map of the people, and of the world, and how far behind counts.
 float cast_(sampler2D m,mat4 M,vec3 p,float gap,float r){ vec4 s4=M*vec4(p,1.); if(s4.w<=0.) return 1.; vec3 s=s4.xyz/s4.w*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.; vec2 px=1./vec2(textureSize(m,0)); float v=0.; for(int k=0;k<5;k++){ float a=r*6.2832+float(k)*2.4; v+=step(s.z-gap,textureLod(m,s.xy+vec2(cos(a),sin(a))*px*(.6+float(k)*.45),0.).r); } return v*.2; }
-float dapple(vec3 p){ float r=fract(hash(gl_FragCoord.yx+3.)+uJit),v=1.; if(uCastA.x>.5) v*=cast_(uCast,uCastM,p,uCastA.z,r); if(uCastA.y>.5) v*=cast_(uWorld,uWorldM,p,uCastA.w,r); return v; }
+// Where a dot of the picture begins its round of looks into a map of shadows: next-door dots and one exposure after another as far apart as can be.
+float round_(float k){ return fract(52.9829189*fract(dot(gl_FragCoord.xy+k*vec2(47.,17.),vec2(.06711056,.00583715)))+uJit*5.); }
+float dapple(vec3 p){ float r=round_(3.),v=1.; if(uCastA.x>.5) v*=cast_(uCast,uCastM,p,uCastA.z,r); if(uCastA.y>.5) v*=cast_(uWorld,uWorldM,p,uCastA.w,r); return v; }
 float behind(int i,vec3 p,vec2 off){
   vec3 s=(uSM[i]*vec4(p,1.)).xyz*.5+.5; vec2 t=s.xy+off; if(t.x<.003||t.y<.003||t.x>.997||t.y>.997) return -1.;
   vec2 a=i<2?vec2(float(i)*.5,0.)+t*.5:vec2(float((i-2)%4)*.25,.5+float((i-2)/4)*.25)+t*.25; return (s.z-textureLod(uShade,a,0.).r)*10.;
 }
-float lit(int i,vec3 p,float soft,float bias){ float r=fract(hash(gl_FragCoord.xy+float(i)*7.)+uJit),v=0.; int n=i<2?6:2; for(int k=0;k<n;k++){ float a=r*6.2832+float(k)*2.4; v+=smoothstep(bias*1.6,bias*.7,behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(k)+fract(r*7.3))/float(n)))); } return v/float(n)*(i==0?dapple(p):1.); }
-float calm(int i,vec3 p,float soft,float bias,int n){ float r=fract(hash(gl_FragCoord.xy+float(i)*7.)+uJit),v=0.; for(int k=0;k<n;k++){ float a=r*6.2832+float(k)*2.39996; v+=smoothstep(bias*2.2,bias*.4,behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(k)+.5)/float(n)))); } return v/float(n)*(i==0?dapple(p):1.); }
-float sheer(int i,vec3 p,float soft,float k){ float r=fract(hash(gl_FragCoord.xy+float(i)*7.)+uJit),v=0.; int n=i<2?5:2; for(int j=0;j<n;j++){ float a=r*6.2832+float(j)*2.4; v+=exp(-k*max(behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(j)+fract(r*7.3))/float(n)))-.02,0.)); } return v/float(n)*(i==0?dapple(p):1.); }
+float lit(int i,vec3 p,float soft,float bias){ float r=round_(float(i)),v=0.; int n=i<2?6:2; for(int k=0;k<n;k++){ float a=r*6.2832+float(k)*2.4; v+=smoothstep(bias*1.6,bias*.7,behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(k)+fract(r*3.+.2))/float(n)))); } return v/float(n)*(i==0?dapple(p):1.); }
+float calm(int i,vec3 p,float soft,float bias,int n){ float r=round_(float(i)),v=0.; for(int k=0;k<n;k++){ float a=r*6.2832+float(k)*2.39996; v+=smoothstep(bias*2.2,bias*.4,behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(k)+.5)/float(n)))); } return v/float(n)*(i==0?dapple(p):1.); }
+float sheer(int i,vec3 p,float soft,float k){ float r=round_(float(i)),v=0.; int n=i<2?5:2; for(int j=0;j<n;j++){ float a=r*6.2832+float(j)*2.4; v+=exp(-k*max(behind(i,p,vec2(cos(a),sin(a))*soft*sqrt((float(j)+fract(r*3.+.2))/float(n)))-.02,0.)); } return v/float(n)*(i==0?dapple(p):1.); }
 float ggx(float nh,float a){ float q=nh*nh*(a*a-1.)+1.; return a*a/(PI*q*q); }
 float smithv(float nl,float nv,float a){ float k=a*.5; return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
 float fres(float f0,float x){ return f0+(1.-f0)*pow(clamp(1.-x,0.,1.),5.); }

@@ -90,6 +90,9 @@ pub struct Folk {
     bare: [f32; 3] = [1.0, 1.0, 1.0]
     /// Weight has them; see eng_body.blood.
     fall: Fallen = Fallen {}
+    /// Stands on pedals; see eng_cycle.blood. And somebody through whose eyes we look, whose head is not drawn.
+    ride: Pedals = Pedals {}
+    eyes: bool = false
     /// Plays a recorded part; see `Acted` in bout.blood.
     part: Acted = Acted {}
     /// Goes as in a played scene, `at` being where that has them (`went_at`); arms, face and hands are free for other things.
@@ -145,6 +148,7 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     }
     if f.does == GUARD { stance_arms(mut z, m, FISTS, 0.0, 1.0 - f.blend, t - ago, seed) }
     stance_arms(mut z, m, f.arms, f.reach, f.arms_in, t - ago, seed)
+    if f.ride.on { stance_ride(mut z, m, f.ride) }
     if f.does == SIT && f.sits > 0 { sit_as(mut z, m, f.sits, f.amount, f.edge[1], seed) }
     if f.does == SIT && f.edge[0] > 0.0 {
         let need = sit_forward(d, z, f.amount, f.edge[1], f.edge[0])
@@ -526,13 +530,13 @@ pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l
         set("uEdgeV", w.posed[i].edge)
         set1("uRow4", body_of(f).to_f32() * 1.37)
         Skin.show((if w.fine[i] { FOLK_S_BODY } else { FOLK_S_FAR }) + body_of(f).to_u32())
-        if !w.near[i] {
+        if !w.near[i] && !f.eyes {
             Gl.use_program(FOLK_P_FARHEAD)
             folk_plain(l, cast_, id, c, x, jit)
             Gl.draw(FOLK_M_FAR + f.who.to_u32() * 8 + f.hat, floats(w.posed[i].neck.mul(folk_tilt(w.posed[i].act))))
         }
     }
-    for i in 0..w.folk.len() { if w.near[i] { let (l, cast_) = folk_own_light(w, i, l0); folk_head(bin, topo, mut mem, w.posed[i].act, w.folk[i].hat, w.posed[i].neck, l, cast_, c, x, jit, [-99.0, 1.1, -2.0, 0.0]) } }
+    for i in 0..w.folk.len() { if w.near[i] && !w.folk[i].eyes { let (l, cast_) = folk_own_light(w, i, l0); folk_head(bin, topo, mut mem, w.posed[i].act, w.folk[i].hat, w.posed[i].neck, l, cast_, c, x, jit, [-99.0, 1.1, -2.0, 0.0]) } }
 }
 
 fn folk_plain(l: FolkLight, k: FolkCast, id: math.Mat4, c: RunCam, x: Expose, jit: f32) needs { Gl } {

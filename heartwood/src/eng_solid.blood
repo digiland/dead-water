@@ -34,9 +34,9 @@ float boxed(vec2 p,vec2 c,vec2 h,float r){ vec2 q=abs(p-c)-h+r; return length(ma
 float fbm(vec3 p){ return noise(p).r*.55+noise(p*2.7+.3).r*.30+noise(p*7.1+.6).r*.15; }
 // Softer the further away what shades it is.
 float sunOn(vec3 p,vec3 n){
-  if(uCastA.y<.5) return 1.; float r=fract(hash(gl_FragCoord.xy+17.)+uJit)*6.2832; vec3 s=(uWorldM*vec4(p+n*uSoft.z,1.)).xyz*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.;
+  if(uCastA.y<.5) return 1.; float r0=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*5.),r=r0*6.2832; vec3 s=(uWorldM*vec4(p+n*uSoft.z,1.)).xyz*.5+.5; if(s.x<.002||s.y<.002||s.x>.998||s.y>.998||s.z>.999) return 1.;
   float deep=uSoft.y,wide=uSoft.w,near=0.,cnt=0.; for(int i=0;i<10;i++){ float a=r+float(i)*2.39996,g=sqrt((float(i)+.5)/10.)*uSoft.x*.9/wide; float z=textureLod(uWorld,s.xy+vec2(cos(a),sin(a))*g,0.).r; if(z<s.z-.0008/deep){ near+=z; cnt+=1.; } }
-  if(cnt<.5) return 1.; float gap=(s.z-near/cnt)*deep,k=clamp(gap*uSoft.x,.0010,uSoft.x*1.2)/wide,v=0.; for(int i=0;i<16;i++){ float a=r*1.7+float(i)*2.39996,g=sqrt((float(i)+.5)/16.)*k; v+=step(s.z-(.0010+g*wide*.5)/deep,textureLod(uWorld,s.xy+vec2(cos(a),sin(a))*g,0.).r); } return v/16.;
+  if(cnt<.5) return 1.; float gap=(s.z-near/cnt)*deep,k=clamp(gap*uSoft.x,.0010,uSoft.x*1.2)/wide,v=0.; for(int i=0;i<16;i++){ float a=r+float(i)*2.39996,g=sqrt((float(i)+fract(r0*3.+.2))/16.)*k; v+=step(s.z-(.0010+g*wide*.5)/deep,textureLod(uWorld,s.xy+vec2(cos(a),sin(a))*g,0.).r); } return v/16.;
 }
 // Glowing panes: windows, screens, shop fronts. Four numbers each: middle and strength of its shine, half its width, half its height, colour.
 vec3 panes(vec3 p,vec3 n,vec3 V,S m){
@@ -89,12 +89,12 @@ const ENG_FS_AIR: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex,uDepth; uniform mat4 uInv; uniform vec4 uZed; uniform vec3 uEye; uniform float uJit;
 float zed(float d){ return 2.*uZed.x*uZed.y/(uZed.y+uZed.x-(d*2.-1.)*(uZed.y-uZed.x)); }
 vec3 at(vec2 q){ float d=textureLod(uDepth,q,0.).r; vec4 p=uInv*vec4(q*2.-1.,d*2.-1.,1.); return p.xyz/p.w; }
-float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*7.618); }
+float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*5.); }
 void main(){
   ivec2 ip=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(uTex,ip,0).rgb; float d=texelFetch(uDepth,ip,0).r,z=zed(d); vec2 px=1./vec2(textureSize(uTex,0)); if(!(c.r>=0.&&c.g>=0.&&c.b>=0.)) c=vec3(0.);
   if(d<1.){ // The tilt is taken over several distances: from next-door dots alone every small face of a round thing would count as a dent of its own.
     vec3 p=at(uv),n=vec3(0.); for(int k=0;k<4;k++){ vec2 e=px*float(1+k*k); vec3 r=at(uv+vec2(e.x,0.))-p,l=p-at(uv-vec2(e.x,0.)),u=at(uv+vec2(0.,e.y))-p,b=p-at(uv-vec2(0.,e.y)); float far=.25*uZed.z; vec3 h=dot(r-l,r-l)<dot(r,r)?r+l:dot(r,r)<dot(l,l)?r:l,v=dot(u-b,u-b)<dot(u,u)?u+b:dot(u,u)<dot(b,b)?u:b; vec3 m=cross(h,v); m/=max(length(m),1e-14); if(dot(m,p-uEye)>0.) m=-m; if(k==0) n=m; else n+=m*(length(h)<far&&length(v)<far?1.6:0.); } n=normalize(n);
-    float ao=0.,j=ign()*6.2832; for(int w=0;w<2;w++){ float R=uZed.z*(w==0?1.:.22),g0=min(R/(z*uZed.w),.18),s=0.; for(int i=0;i<9;i++){ float g=sqrt((float(i)+.5)/9.)*g0,a=float(i)*2.399963+j+float(w); vec3 v=at(uv+vec2(cos(a)*px.x/px.y,sin(a))*g)-p; float vv=dot(v,v); s+=max(dot(v,n)-.0015*z-.16*sqrt(vv),0.)*1.25/(vv+.004*R*R)*(1.-smoothstep(0.,R*R*2.,vv))*R; } ao+=s/9.*(w==0?.9:.75); }
+    float ao=0.,j0=ign(),j=j0*6.2832; /* How far out each one looks changes with the way it looks, so that a few exposures cover the round evenly. */ for(int w=0;w<2;w++){ float R=uZed.z*(w==0?1.:.22),g0=min(R/(z*uZed.w),.18),s=0.; for(int i=0;i<12;i++){ float g=sqrt((float(i)+fract(j0*3.+.2))/12.)*g0,a=float(i)*2.399963+j+float(w); vec3 v=at(uv+vec2(cos(a)*px.x/px.y,sin(a))*g)-p; float vv=dot(v,v); s+=max(dot(v,n)-.0015*z-.16*sqrt(vv),0.)*1.25/(vv+.004*R*R)*(1.-smoothstep(0.,R*R*2.,vv))*R; } ao+=s/12.*(w==0?.9:.75); }
     ao=clamp(1.-ao,.10,1.); vec3 al=clamp(c,0.,.8); vec3 col=mix(vec3(ao),max(vec3(ao),((al*2.0404-.3324)*ao+(-4.7951*al+.6417))*ao*ao+(2.7552*al+.6903)*ao),.6); c*=mix(vec3(1.),col,1.-smoothstep(1.5,6.,dot(c,vec3(.33)))); }
   o=vec4(c,z);
 }
@@ -102,7 +102,7 @@ void main(){
 
 const ENG_FS_LENS: str = r#"
 in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec4 uLens; uniform float uJit;
-float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*7.618); }
+float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit*5.); }
 float coc(float z){ return min(uLens.x*abs(1./uLens.y-1./max(z,.05)),uLens.z); }
 void main(){
   vec2 px=1./vec2(textureSize(uTex,0)); vec4 c0=texelFetch(uTex,ivec2(gl_FragCoord.xy),0); if(uLens.x<=0.){ o=vec4(c0.rgb,1.); return; } float r0=coc(c0.a),most=r0,j=ign()*6.2832; for(int i=0;i<8;i++){ float a=float(i)*.7854+j; float z=textureLod(uTex,uv+vec2(cos(a),sin(a))*px*uLens.z*(.35+.6*float(i&1)),0.).a; if(z<c0.a) most=max(most,coc(z)); }

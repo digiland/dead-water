@@ -28,18 +28,26 @@ vec3 carry(int b,vec4 p){ return vec3(dot(uBoneV[b*3],p),dot(uBoneV[b*3+1],p),do
 vec3 carried(vec4 p,vec4 b,vec4 w){ return carry(int(b.x),p)*w.x+carry(int(b.y),p)*w.y+carry(int(b.z),p)*w.z; }
 void pulled(inout vec3 p,inout vec3 n,inout vec3 d){ vec3 q=p,m=vec3(0.),e=vec3(0.),v=vec3(0.); int c=int(uPulls); for(int i=0;i<c;i++){ vec4 a=uPullV[i*2],g=uPullV[i*2+1]; vec3 o=q-a.xyz; float k=1.-dot(o,o)/(a.w*a.w); if(k<=0.) continue; vec3 s=g.xyz+o*g.w,t=-4.*k*o/(a.w*a.w); k*=k; m+=s*k; e+=s*dot(t,d)+d*g.w*k; v+=t*dot(s,n)+n*g.w*k; } p+=m; d+=e; n=normalize(n-v+1e-6); }
 // Ribs and belly fill with each breath.
+// How much light from all round gets to a place: what the body itself shuts out, and near the ground what that does.
+uniform vec2 uFloor_; float opened(float o,float y){ return o*(1.-.42*exp(-max(y-uFloor_.x,0.)/(.026*uFloor_.y))); }
+uniform vec4 uPawV[4],uPadV; 
+// What a paw does under weight: its sole goes flat, its sides swell, its toes part. `a` is where its ball rests, how much weight it bears and which bone is its toes.
+void pressed(inout vec3 p,inout vec3 n,inout vec3 d){ for(int i=0;i<4;i++){ vec4 a=uPawV[i]; if(a.z<=.001) continue; vec2 o=p.xz-a.xy; float r=length(o); if(p.y>uPadV.x||r>uPadV.y) continue; float y=p.y/uPadV.x,k=a.z*(1.-smoothstep(uPadV.y*.75,uPadV.y,r)),up=1.-smoothstep(.15,1.,y);
+  float t=uPadV.w*k*up*smoothstep(-.1,.45,o.y/uPadV.y)*clamp(o.x/(uPadV.y*.40),-1.3,1.3),c=cos(t),s=sin(t); mat2 m=mat2(c,-s,s,c); o=m*o; n.xz=m*n.xz; d.xz=m*d.xz; float w=1.+uPadV.z*k*up; o*=w; p.xz=a.xy+o; n.xz/=w; d.xz*=w;
+  // Whatever lay lower than a tenth of the way up lies on the ground now, and the rest comes down with it.
+  float e=.13*k*uPadV.x,l=sqrt((p.y-e)*(p.y-e)+.10*e*e),q=.5*(p.y-e+l),g=.5+.5*(p.y-e)/max(l,1e-6),b=1.-.10*k*up; float z=1.-smoothstep(.55,1.,y); p.y=mix(p.y,q*b,z); g=mix(1.,g*b,z); n.y/=max(g,.12); n=normalize(n+1e-6); d.y*=g; } }
 uniform vec4 uLungV[3]; vec3 lungs(vec3 p){ vec4 a=uLungV[0],b=uLungV[1],c=uLungV[2]; float k=smoothstep(a.x,a.y,p.z)*(1.-smoothstep(a.z,a.w,p.z))*smoothstep(b.x,b.y,p.y); p.x*=1.+b.z*uBeast.x*k; p.y-=b.w*uBeast.x*k*(1.-smoothstep(c.x,c.y,p.y)); return p; }
 "#
 
 const BEAST_VS_SKIN: str = r#"
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aRest; layout(location=3) in vec4 aTag; layout(location=4) in vec4 aTag2; invariant gl_Position;
-uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn,rp,kd,tc; out float cut;
-void main(){ vec3 p=lungs(aPos),n=aN,d=vec3(0.); pulled(p,n,d); wp=carried(vec4(p,1.),aTag,aTag2); wn=carried(vec4(n,0.),aTag,aTag2); rp=aPos; kd=aRest; vec3 c=vec3(mod(aTag.w,256.),mod(floor(aTag.w/256.),256.),floor(aTag.w/65536.))/255.; tc=c*c; cut=dot(vec4(wp,1.),uClip); gl_Position=uProj*vec4(wp,1.); }
+uniform mat4 uProj; uniform vec4 uClip; out vec3 wp,wn,rp,kd,tc; out float cut,open_;
+void main(){ vec3 p=lungs(aPos),n=aN,d=vec3(0.); pulled(p,n,d); pressed(p,n,d); wp=carried(vec4(p,1.),aTag,aTag2); wn=carried(vec4(n,0.),aTag,aTag2); rp=aPos; kd=aRest; vec3 c=vec3(mod(aTag.w,256.),mod(floor(aTag.w/256.),256.),floor(aTag.w/65536.))/255.; tc=c*c; open_=opened(aTag2.w,wp.y); cut=dot(vec4(wp,1.),uClip); gl_Position=uProj*vec4(wp,1.); }
 "#
 
 /// What lies under the coat, and the bare places: a wet nose, the inside of the mouth, ears and pads.
 const BEAST_FS_SKIN: str = r#"
-in vec3 wp,wn,rp,kd,tc; in float cut; out vec4 o; uniform vec4 uMouth,uScaly,uDamp; uniform float uLump;
+in vec3 wp,wn,rp,kd,tc; in float cut,open_; out vec4 o; uniform vec4 uMouth,uScaly,uDamp; uniform float uLump;
 // Cells round scattered points: how far to the nearest, how much further to the next, and a number of its own.
 vec3 cells(vec3 p){ vec3 i=floor(p),f=p-i; float a=9.,b=9.,id=0.; for(int k=0;k<27;k++){ vec3 g=vec3(k%3-1,(k/3)%3-1,k/9-1),q=fract((i+g)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yxz+33.33); q=fract((q.xxy+q.yxx)*q.zyx); vec3 e=g+.04+.92*q-f; float d=dot(e,e); if(d<a){ b=a; a=d; id=q.x+q.y; } else if(d<b) b=d; } a=sqrt(a); return vec3(a,sqrt(b)-a,fract(id*7.31)); }
 void main(){
@@ -55,11 +63,12 @@ void main(){
     h*=1.-mouth; float line=mix(mix(.72,mix(.52,1.,gs),fu),mix(.75,mix(.46,1.,gt)*mix(1.,mix(.75,1.,gs),fu),fv),k),own=mix(mix(.5,s.z,fu),mix(.5,t.z,fv),k);
     c=tc*(.80+.42*own)*line*(1.+.5*grain); c=mix(c,c*1.5+.012,k*fv*smoothstep(.35,.0,t.x)*.6); ro=mix(.58,.44,k)+.25*grain; ao=.80*mix(1.,line,.6*(1.-mouth)); f0=.034; thru=vec3(0.);
   }
+  float rim=smoothstep(.15,.75,-kd.y); c=mix(c,vec3(.017,.0115,.0100),rim); ro=mix(ro,.19+.10*b.g,rim); f0=mix(f0,.045,rim); ao=mix(ao,.85,rim);
   float ce=nz(rp*vec3(95.,95.,80.),l+2.).g; vec3 nc=mix(vec3(.20,.070,.060),vec3(.36,.150,.130),ce); c=mix(c,nc,nose); ro=mix(ro,.38+.12*(1.-ce),nose); h+=nose*(ce-.5)*.0009; ao=mix(ao,1.,nose); f0=mix(f0,.040,nose); thru=mix(thru,vec3(.08,.018,.015),nose);
   // Deeper in it is darker.
   vec3 mc=mix(vec3(.30,.070,.065),vec3(.42,.135,.120),b.g); c=mix(c,mc,mouth); ro=mix(ro,.30,mouth); f0=mix(f0,.035,mouth); ao=mix(ao,.22+.55*smoothstep(uMouth.x,uMouth.x+.055,rp.z),mouth);
   c=mix(c,vec3(.42,.20,.155),thin*.75*(1.-mouth)); thru+=thin*vec3(.30,.10,.06)*.8*(1.-mouth); ao=mix(ao,.80,min(thin*1.2,1.)*(1.-mouth));
-  N=bump(N,wp,h*1.6); float sh=shade(wp,N)*holes(wp)*mix(1.,.35,mouth); ao*=mix(.55,1.,clamp(.5+.5*N.y,0.,1.));
+  N=bump(N,wp,h*1.6); float sh=shade(wp,N)*holes(wp)*mix(1.,.35,mouth); /* How open a place is was measured with the mouth shut; inside it the depth alone counts. */ float op=mix(open_,1.,mouth); ao*=mix(.55,1.,clamp(.5+.5*N.y,0.,1.))*op; sh*=mix(.6,1.,op);
   o=vec4(air(surface(wp,N,V,c,ro,f0,thru,ao,sh)+rimmed(N,V,c,ro)*(.25+.6*nose),wp),1.); if(cut<0.) discard;
 }
 "#
@@ -67,32 +76,43 @@ void main(){
 /// One hair: a strip along a curve that leaves the skin at a slant and lies down again toward its tip. When it stands on
 /// end it does neither.
 const BEAST_VS_FUR: str = r#"
-invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA,uCoat; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; uniform vec3 uBlow; out vec3 wp,tn,nn; out vec4 col; out vec2 deepness; out vec2 q; out float cut; out float fine;
+invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA,uCoat; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; uniform vec3 uBlow; out vec3 wp,tn,nn,laid; out vec4 col; out vec4 deepness; out vec2 q; out float cut; out float fine;
+vec3 way(float f){ vec2 e=vec2(mod(f,4096.),floor(f/4096.))/2047.5-1.; vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.); return normalize(v); }
 float h1(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)+.17); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
 // The middle of the lock a hair belongs to once its coat is wet: from its root, in the animal's own space.
 vec3 lock(vec3 p,float size){ vec3 g=p/size,b=floor(g),best=vec3(0.); float far=9.; for(int i=0;i<8;i++){ vec3 c=b+floor(g-b+.5)-1.+vec3(i&1,(i>>1)&1,i>>2),m=c+.2+.6*vec3(h1(c),h1(c+7.),h1(c+19.)); float d=distance(m,g); if(d<far){ far=d; best=m; } } return best*size-p; }
 void main(){
   int id=(gl_InstanceID+int(uFurA.x))%int(uBeast.y)+int(uFurA.w); ivec2 at=ivec2((id%512)*4,id/512); vec4 a=texelFetch(uFur,at,0),b=texelFetch(uFur,at+ivec2(1,0),0),c=texelFetch(uFur,at+ivec2(2,0),0),d=texelFetch(uFur,at+ivec2(3,0),0);
-  vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.); float under=step(1.5,c.w); c.w-=2.*under;
+  vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),mod(floor(d.y/256.),256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.); float under=step(1.5,c.w); c.w-=2.*under;
   float s=float(gl_VertexID/2)/uFurA.y,side=float(gl_VertexID&1)*2.-1.,own=step(3.9,d.w),free=d.w<1.?d.w:d.w>5.5?.22:0.;
-  vec3 rest=lungs(a.xyz),n0=c.xyz,d0=b.xyz; pulled(rest,n0,d0); vec3 root=carried(vec4(rest,1.),bo,we),N=carried(vec4(n0,0.),bo,we),D=carried(vec4(d0,0.),bo,we); float big=length(N); N/=max(big,1e-6);
+  vec3 rest=lungs(a.xyz),n0=way(c.x),l0=way(c.y),d0=b.xyz; float part=floor(c.z)/15.,tilt=fract(c.z)-.5; pulled(rest,n0,d0); pressed(rest,n0,d0); vec3 root=carried(vec4(rest,1.),bo,we),N=carried(vec4(n0,0.),bo,we),D=carried(vec4(d0,0.),bo,we); float big=length(N); N/=max(big,1e-6);
   float L=a.w,rise=max(dot(D,N),0.),puff=uBeast.z*(1.-own)*mix(.15,1.,smoothstep(.0055,.0120,a.w)*(1.-.92*smoothstep(.016,.030,a.w))); vec3 up=N*mix(rise,big*(.80+.25*c.w),puff),flat_=(D-N*rise)*(1.-.72*puff); L*=1.+.55*puff;
   // Wet, it lies closer and draws together into points; mud does the same to the legs and the belly.
   float mud=uCoat.w>0.?uCoat.w*smoothstep(.62,.25,a.y/.20+.45*(h1(floor(a.xyz/.013))-.5)+.25*sin(a.z*61.+a.x*47.)):0.,wet=(1.-own)*max(uCoat.z,mud*.7); vec3 to=vec3(0.); if(wet>.01){ to=carried(vec4(lock(a.xyz,.011+.35*min(a.w,.02)),0.),bo,we); to-=N*dot(to,N); up*=1.-.62*wet; }
   // Hairs on the far side, and those this exposure leaves out, go no further.
-  float thick=b.w*big*uFurA.z,least=distance(uEye,root)*uPx*.45; if((dot(N,normalize(uEye-root))<-.40-.45*puff&&d.w<4.9)||(own<.5&&fract(c.w*37.7+uJitter)*uBeast.w>thick/least+.04)){ gl_Position=vec4(2.,2.,2.,1.); wp=root; tn=D; nn=N; q=vec2(0.); col=vec4(0.); deepness=vec2(0.); fine=0.; cut=1.; return; }
+  float thick=b.w*big*uFurA.z,least=distance(uEye,root)*uPx*.45; if((dot(N,normalize(uEye-root))<-.40-.45*puff&&d.w<4.9)||(own<.5&&fract(c.w*37.7+uJitter)*uBeast.w>thick/least+.04)){ gl_Position=vec4(2.,2.,2.,1.); wp=root; tn=D; nn=N; q=vec2(0.); col=vec4(0.); deepness=vec4(0.); laid=N; fine=0.; cut=1.; return; }
   vec3 pull=vec3(0.,-1.,0.)*big*.35*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*2.3+a.z*40.+a.y*21.),.0,cos(uTime*1.9+a.x*43.))*big*.06*(.2+free)*(1.-own)*(.3+c.w); float gust=max(sin(uTime*2.2+a.z*8.-a.y*4.)+.35*sin(uTime*3.7+a.x*11.+a.z*5.),0.); stir+=vec3(.35,0.,-1.)*big*.16*gust*gust*(1.-own)*(1.-.6*puff); stir*=1.-.75*wet; stir+=(uBlow-N*dot(uBlow,N))*big*(1.-own)*(.75+.5*c.w)*(1.+.25*sin(uTime*31.+a.z*60.+a.y*35.));
   float k=d.w>5.5?.38:.70*(1.-puff)*(1.-step(4.9,d.w)); vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s)+to*wet*.92*s*(2.-s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir)+to*wet*1.84*(1.-s)/max(L,1e-4);
+  // Hair that would go into the ground lies along it instead, and is folded up and out at the edge of the paw.
+  if(uPadV.x>0.&&own<.5&&a.y<uPadV.x*1.3) for(int i=0;i<4;i++){ vec4 w4=uPawV[i]; if(w4.z<=.001||abs(w4.w-bo.x)>.5) continue; int j=int(w4.w); vec3 G=carry(j,vec4(w4.x,0.,w4.y,1.)),U=normalize(carry(j,vec4(0.,1.,0.,0.))),O=N-U*dot(N,U); float h=.0008*big-dot(p-G,U); if(h>0.){ O/=max(length(O),.15); p+=U*h+O*h*.8*s; t-=U*min(dot(t,U),0.)*1.35; t+=O*.4; } }
   float dist=distance(uEye,p),px=dist*uPx; vec3 V=(uEye-p)/max(dist,1e-4); t=normalize(t+1e-6); vec3 x=cross(t,V); float xl=length(x); x/=max(xl,1e-4);
   // Lashes and whiskers are laid over everything as threads are: a little wider than they are, and let through in proportion.
-  float w=max(thick*(1.-.85*s*s),least*(1.-.55*s*s)); fine=0.; if(own>.5){ fine=max(thick*(1.-.8*s*s)*.5/px,.08); w=(2.*fine+1.5)*px; } wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; cc*=cc;
+  float w=max(thick*(1.-.85*s*s),least*(1.-.74*s*s)); fine=0.; if(own>.5){ fine=max(thick*(1.-.8*s*s)*.5/px,.08); w=(2.*fine+1.5)*px; } wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; cc*=cc;
   // No two hairs quite alike; where each stands for many, less so.
-  cc*=1.+(1.-own)*.26*(fract(c.w*91.7)-.5)*sqrt(min(thick/least,1.)); if(wet>0.) cc=mix(cc,cc*sqrt(cc+.02)*.95,uCoat.z*.85); cc=mix(cc,vec3(.130,.082,.046)*(.8+.4*c.w),mud*.86); col=vec4(cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec2(tall*s*(1.-k*s),own>.5?0.:tall*(k>.5?.25/k:1.-k)*1.05*mix(1.,1.7,under)); cut=dot(vec4(p,1.),uClip);
+  cc*=1.+(1.-own)*.26*(fract(c.w*91.7)-.5)*sqrt(min(thick/least,1.)); if(wet>0.) cc=mix(cc,cc*sqrt(cc+.02)*.95,uCoat.z*.85); cc=mix(cc,vec3(.130,.082,.046)*(.8+.4*c.w),mud*.86); col=vec4(cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec4(tall*s*(1.-k*s),own>.5?0.:tall*(k>.5?.25/k:1.-k)*1.05*mix(1.,1.7,under),(1.-.75*part*part)*(1.-.45*under)*(1.-puff),opened(floor(d.y/65536.)/255.,p.y));
+  // How the coat as a whole lies here: each lock a little more or less upright than the next, and the single hair hardly counts, so that a shine on it is one clean streak.
+  { vec3 La=carried(vec4(l0,0.),bo,we); La-=N*dot(La,N); laid=normalize(La/max(length(La),1e-5)+N*(.16+.20*tilt)*(1.-1.4*k*s)+normalize(t)*.30); }
+  cut=dot(vec4(p,1.),uClip);
   gl_Position=uProj*vec4(p+x*side*w*.5,1.);
 }
 "#
 const BEAST_FS_FUR: str = r#"
-in vec3 wp,tn,nn; in vec4 col; in vec2 q,deepness; in float cut,fine; out vec4 o; uniform vec4 uCoat;
+// What a coat that lies along S gives back of light from K: along the hairs both streaks are narrow, across them they are as wide as the back is round.
+in vec3 wp,tn,nn,laid; in vec4 col; in vec2 q; in vec4 deepness; in float cut,fine; out vec4 o; uniform vec4 uCoat;
+vec3 sheen(vec3 S,vec3 N,vec3 V,vec3 K,vec3 c){
+  float a=dot(S,K),b=dot(S,V),m1=(a+b)*.5+.050,m2=(a+b)*.5-.085; vec3 H=normalize(K+V+1e-5); float nh=max(dot(N,H),0.),vh=max(dot(V,H),0.),nk=dot(N,K); float f=.055+.945*pow(1.-vh,5.);
+  float lit=smoothstep(-.12,.35,nk),across=pow(nh,7.); return (.80+.20*c/max(max(c.r,c.g),.02))*(f*2.5*exp(-m1*m1/(2.*.0150))*across*lit)+c*(.46*exp(-m2*m2/(2.*.036))*mix(across,1.,.25)*lit);
+}
 void main(){
   float much=1.; if(col.a>.5){ float at=q.x*(fine+.75); much=clamp(min(at+.5,fine)-max(at-.5,-fine),0.,1.); if(much<=0.) discard; }
   vec3 T=normalize(tn),N=normalize(nn),V=normalize(uEye-wp); float s=q.y,own=col.a; vec3 c=col.rgb*mix(.80,1.06,s);
@@ -100,17 +120,20 @@ void main(){
   // its own colour on, so deep places are warmer, not grey (after Zinke and others' dual scattering: a share of .7, then the
   // average hair's own transmittance once for every hair passed).
   float below=max(deepness.y-deepness.x,0.)/max(deepness.y,1e-5),nk=dot(N,uKey); vec3 pass_=pow(c,vec3(.20))*.975; float many=uCoat.y*below/clamp(nk*.8+.35,.22,1.); vec3 Tk=mix(vec3(1.),pow(pass_,vec3(many)),1.-.6*own),Ta=mix(vec3(1.),pow(pass_,vec3(uCoat.y*.60*below)),1.-.6*own);
-  float sh=shade(wp,N)*holes(wp); vec3 L=uKeyCol*sh;
+  vec3 oc=pow(vec3(max(deepness.w,.02)),1.02-.40*c); float sh=shade(wp,N)*holes(wp)*mix(.55,1.,deepness.w); vec3 L=uKeyCol*sh;
   // The soft core of an animal's hair scatters light every way, so most of it is even; a coat wraps light round the body.
-  float tl=dot(T,uKey),along=sqrt(max(1.-tl*tl,0.)),wrap=clamp((nk+.42)/1.42,0.,1.); wrap*=wrap*.35+.65; vec3 r=L*c*Tk*(.085*along*wrap+.300*wrap);
+  float tl=dot(T,uKey),along=sqrt(max(1.-tl*tl,0.)),wrap=clamp((nk+.42)/1.42,0.,1.); wrap*=wrap*.35+.65; vec3 r=L*c*Tk*(.080*along*wrap+.255*wrap);
   // Two streaks of shine: a white one from the outer scales, tipped toward the root, and a wider one in the hair's own colour, tipped the other way.
-  float tv=dot(T,V),m1=(tl+tv)*.5+.064,m2=(tl+tv)*.5-.095; float g1=exp(-m1*m1/(2.*.0125)),g2=exp(-m2*m2/(2.*.045)); float az=sqrt(max(.5+.5*dot(normalize(uKey-T*tl+1e-5),normalize(V-T*tv+1e-5)),0.));
-  r+=L*wrap*Tk*(.030*uCoat.x*g1*az+c*.120*g2*az);
+  // They are the coat's, not the hair's: laid hairs shine together, and the light that only grazes them comes back strongest.
+  float tv=dot(T,V),m1=(tl+tv)*.5+.064; float az=sqrt(max(.5+.5*dot(normalize(uKey-T*tl+1e-5),normalize(V-T*tv+1e-5)),0.)); vec3 S=normalize(laid); float top=(.50+.36*smoothstep(.15,.75,s))*(1.-own*.6)*(1.-.9*uCoat.z)*deepness.z*uCoat.x;
+  r+=(sheen(S,N,V,uKey,c)*L*Tk+sheen(S,N,V,uRim,c)*uRimCol*vec3(.52,.46,.38))*top*oc;
+  // And the sky over the far side of it, which runs along the back.
+  vec3 K2=normalize(vec3(0.,1.05,0.)-vec3(V.x,0.,V.z)*.62); r+=sheen(S,N,V,K2,c)*around(K2,1.)*1.5*top*oc;
   // Light from behind comes through the tips: a bright edge all round.
   if(uCoat.z>0.) r+=L*wrap*Tk*.055*uCoat.z*exp(-m1*m1/(2.*.0035))*az*smoothstep(.15,.6,s);
   float back=max(dot(-V,uKey),0.),edge=1.-abs(dot(N,V)); r+=L*(c*.90+.012)*Tk*pow(back,2.5)*smoothstep(.10,.9,s)*(.25+.90*edge*edge);
-  vec3 up=normalize(N+cross(T,cross(vec3(0.,1.,0.),T))*.25+vec3(0.,1e-4,0.)); vec3 ao=Ta*mix(.50,1.,clamp(.5+.55*N.y,0.,1.)); r+=c*(around(up,1.)*1.30+uNear.y*vec3(1.,1.,.96)*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.))*ao; r+=lampOn(wp,N)*c*Tk*.34;
-  float tr=dot(T,uRim),rl=max(dot(N,uRim)+.30,0.); r+=uRimCol*rl*smoothstep(.10,1.,edge)*mix(vec3(.4),vec3(1.),Tk)*(c*.85*sqrt(max(1.-tr*tr,0.))+.010);
+  vec3 up=normalize(N+cross(T,cross(vec3(0.,1.,0.),T))*.25+vec3(0.,1e-4,0.)); vec3 ao=Ta*oc*mix(.50,1.,clamp(.5+.55*N.y,0.,1.)); r+=c*(around(up,1.)*1.30+uNear.y*vec3(1.,1.,.96)*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.))*ao; r+=lampOn(wp,N)*c*Tk*.34;
+  float tr=dot(T,uRim),rl=max(dot(N,uRim)+.30,0.); r+=uRimCol*rl*smoothstep(.1,.8,deepness.w)*smoothstep(.10,1.,edge)*mix(vec3(.4),vec3(1.),Tk)*(c*.85*sqrt(max(1.-tr*tr,0.))+.010);
   o=col.a>.5?vec4(air(r,wp)*much,1.-much):vec4(air(r,wp),1.); if(cut<0.) discard;
 }
 "#
@@ -127,7 +150,8 @@ void main(){
   vec3 N=normalize(wn+vec3(0.,1e-6,0.)),V=normalize(uEye-wp),c,thru=vec3(0.); float ro=.22,ao=.75,f0=.045,h=0.,l=lodof(lp),near=length(fwidth(mt)),fine_=length(fwidth(lp));
   if(uKind.x<.5){ c=mix(vec3(.62,.50,.36),vec3(.86,.82,.74),smoothstep(.0,.45,mt.y)); thru=vec3(.10,.08,.06); ao=.45+.45*mt.y; }
   else if(uKind.x<1.5){ float n=nz(lp*3.,l).g; c=mix(vec3(.46,.105,.105),vec3(.60,.190,.180),n)*(1.-.35*exp(-pow(lp.x/.10,2.))); ro=.36; h=(n-.5)*.0010; thru=vec3(.12,.02,.02); ao=.35+.45*smoothstep(-.6,.6,lp.z); }
-  else if(uKind.x<2.5){ c=mix(uTint,vec3(.014,.010,.009),smoothstep(uKind.y,uKind.y+.25*(1.45-uKind.y)/.9,mt.y)); ro=mix(.7,.25,smoothstep(.80,.92,mt.y)); f0=.03; ao=.8; }
+  else if(uKind.x<2.5){ // Dark and wet along the edge, and in the corners where both edges meet.
+    float e=max(smoothstep(uKind.y,uKind.y+.25*(1.45-uKind.y)/.9,mt.y),smoothstep(.62,.40,(1.-mt.y*.55)*mt.x)); c=mix(uTint,vec3(.014,.010,.009),e); ro=mix(.7,.17,max(smoothstep(.80,.92,mt.y),.8*smoothstep(.45,.25,mt.x))); f0=mix(.03,.045,e); ao=.8; }
   else if(uKind.x<3.5){ float ring=nz(vec3(.3,mt.y*2.4+pick,.7),0.).g,st=nz(lp*vec3(2.6,.35,2.6),l+1.).r; c=mix(vec3(.17,.130,.090),vec3(.035,.028,.024),smoothstep(.25,.9,mt.y+.25*(ring-.5)))*(.7+.6*st); h=(st-.5)*.004*uKind.y+(ring-.5)*.004*uKind.y; ro=.42; ao=.45+.5*mt.y; }
   else if(uKind.x>4.5){
     // Woven cloth in bands with a row of diamonds, and a border; or leather, worn pale where it is rubbed.
@@ -216,7 +240,7 @@ vec3 around(vec3 N,float ao){ float up=N.y*.5+.5,ss=.5+.5*dot(unit2(N.xz+1e-4),u
 vec3 surface(vec3 p,vec3 N,vec3 V,vec3 c,float ro,float f0,vec3 thru,float ao,float sh){ Mat m=plainMat(c); m.rough=ro; m.spec=f0; m.thin=1.; m.thinC=thru; m.ao=ao; return lit(m,N,V,p,N); }
 vec3 rimmed(vec3 N,vec3 V,vec3 c,float ro){ return vec3(0.); }
 // What a lamp or a fire gives something soft that light wraps round.
-vec3 lampOn(vec3 p,vec3 N){ if(uLampC.x<=0.) return vec3(0.); vec3 l=uLamp.xyz-p; float d2=dot(l,l),k=sat(dot(N,l)/(sqrt(d2)+1e-4)*.7+.3); return uLampC.rgb/(d2+uLamp.w)*k*k; }
+vec3 lampOn(vec3 p,vec3 N){ if(uLampC.x<=0.) return vec3(0.); vec3 l=uLamp.xyz-p; float d2=dot(l,l),k=sat(dot(N,l)/(sqrt(d2)+1e-4)*.7+.3),s=1.; if(uLampC.w>.5){ s=tap(uShA,uSMA,p+N*.008,uPix.z*1.6,.0006,5,ign()*2.617994); if(s<0.) s=1.; } return uLampC.rgb/(d2+uLamp.w)*k*k*s; }
 vec3 envM(vec3 d,float m){ d=unit(d); return mix(uGnd,skyB(unit(vec3(d.x,abs(d.y)*.9+.03,d.z))),smoothstep(-.25,.25,d.y))*uSkyP.w; }
 "#
 
@@ -229,6 +253,8 @@ fn beast_tools(mut own: [f32]) needs { Gl, Skin } {
     frog_ball_mesh(BEAST_M_BALL, 48, 72)
     beast_tooth_mesh()
     beast_feather_mesh()
+    program(BEAST_P_TREAD, BEAST_VS_TREAD, BEAST_FS_TREAD)
+    Gl.mesh(BEAST_M_TREAD, [-1.0f32, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0], [0u32, 1, 2, 0, 2, 3])
 }
 
 /// Grows an animal, the first time a shot has it. Each kind keeps its own skin, coat and lids, so several can be about at once.
@@ -256,14 +282,16 @@ fn beast_ready(kind: u32, world: u32, mut own: [f32]) needs { Gl, Skin } {
     let fine = m.tri.len()
     let holds: Vec<DeerHold> = []
     for p in m.p { holds.push(beast_hold(s, p)) }
+    let open: Vec<f32> = []
+    for i in 0..m.p.len() { open.push(beast_open(s, m.p[i], m.n[i])) }
     if p.seat.y > 0.0 {
         beast_wrap(BEAST_M_SADDLE + kind * 2, s, p.seat.z - 0.062, p.seat.z + 0.052, 1.15, 0.0034)
         beast_wrap(BEAST_M_SADDLE + kind * 2 + 1, s, p.seat.z - 0.012, p.seat.z + 0.004, 3.14159, 0.0052)
     }
     let hair: Vec<f32> = []
-    if p.hairs[0] > 0.0 { beast_plant(s, m, holds, 0, coarse, p.hairs[0], mut hair) }
+    if p.hairs[0] > 0.0 { beast_plant(s, m, holds, open, 0, coarse, p.hairs[0], mut hair) }
     own[keep] = (hair.len() / 16).to_f32()
-    if p.hairs[1] > 0.0 { beast_plant(s, m, holds, coarse, fine, p.hairs[1], mut hair) }
+    if p.hairs[1] > 0.0 { beast_plant(s, m, holds, open, coarse, fine, p.hairs[1], mut hair) }
     own[keep + 1] = (hair.len() / 16).to_f32()
     if p.hairs[1] > 0.0 { beast_lidhair(p, p.lid_hair, p.lid_rim, mut hair) }
     beast_extra(kind, p, mut hair)
@@ -276,7 +304,7 @@ fn beast_ready(kind: u32, world: u32, mut own: [f32]) needs { Gl, Skin } {
     for i in 0..m.p.len() {
         let k = beast_bare(s, m.p[i], m.n[i])
         let h = holds[i]
-        for x in [k.x, k.y, k.z, h.bone[0].to_f32(), h.bone[1].to_f32(), h.bone[2].to_f32(), deer_pack(beast_coat(s, m.p[i], m.n[i]).tint), h.share[0], h.share[1], h.share[2], 0.0] { fixed.push(x) }
+        for x in [k.x, k.y, k.z, h.bone[0].to_f32(), h.bone[1].to_f32(), h.bone[2].to_f32(), deer_pack(beast_coat(s, m.p[i], m.n[i]).tint), h.share[0], h.share[1], h.share[2], open[i]] { fixed.push(x) }
         for x in [m.p[i].x, m.p[i].y, m.p[i].z, m.n[i].x, m.n[i].y, m.n[i].z] { flow.push(x) }
     }
     Skin.body(BEAST_S_BODY + kind, fixed, m.tri)
@@ -297,7 +325,7 @@ fn beast_ready(kind: u32, world: u32, mut own: [f32]) needs { Gl, Skin } {
             let r = mix(1.060, 1.008, smooth(0.80, 1.0, k)) + 0.022 * std.f32.sin(clamp01((k - 0.55) / 0.35) * 3.14159)
             let o = beast_lid_at(p, sg, u, a, r)
             let n = o.sub(e).normalize_or_zero()
-            for x in [o.x, o.y, o.z, n.x, n.y, n.z, 0.0, k] { v.push(x) }
+            for x in [o.x, o.y, o.z, n.x, n.y, n.z, std.f32.sin(u * 3.14159265), k] { v.push(x) }
         } }
         for i in 0..14u32 { for j in 0..32u32 { let k = i * 33 + j; run_quad(mut t, k, k + 1, k + 34, k + 33) } }
         Gl.mesh(BEAST_M_LID + kind * 4 + q.to_u32(), v, t)
@@ -323,6 +351,15 @@ fn beast_pulls(s: BeastPlan, m: BeastMood) -> Vec<f32> {
 }
 
 fn beast_stand(s: BeastPlan, b: Vec<math.Mat4>, pulls: Vec<f32>, m: BeastMood) needs { Gl } {
+    let on = beast_press(s, m)
+    let paws: Vec<f32> = []
+    for k in 0..4u64 {
+        let p = if k < 2 { s.fore[4] } else { s.hind[3] }
+        for x in [if k % 2 == 0 { p.x } else { 0.0 - p.x }, p.z, on[k], beast_toes(k).to_f32()] { paws.push(x) }
+    }
+    set("uPawV", paws)
+    set("uFloor_", [m.at.y + (if m.land { run_ground(m.at.x, m.at.z) } else { 0.0 }), s.big])
+    set("uPadV", [s.pad[0], s.pad[1], s.pad[2], s.pad[3]])
     let l = s.lungs
     set("uLungV", [l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[9], 0.0, 0.0])
     set("uBoneV", deer_rows(b))
@@ -445,24 +482,83 @@ fn beast_feather_mesh() needs { Gl } {
     Gl.mesh(BEAST_M_FEATHER, v, t)
 }
 
-/// Tells the ground where its paws are, for the shade under them.
-fn beast_soles(s: BeastPlan, b: Vec<math.Mat4>, mut own: [f32]) {
-    for k in 0..4u64 {
-        let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
-        let toe = if k < 2 { BE_FORE + 4 + k * 5 } else { BE_HIND + 3 + (k - 2) * 4 }
-        let p = if k < 2 { s.fore[4] } else { s.hind[3] }
-        let heel = b[toe].transform_point3(vec(sg * p.x, 0.003, p.z - s.sole[0]))
-        let tip = b[toe].transform_point3(vec(sg * p.x, 0.003, p.z + s.sole[1]))
-        set3at(mut own, RUN_SOLES + k * 8, heel)
-        own[RUN_SOLES + k * 8 + 3] = if k < 2 && s.two { 0.0 } else { s.sole[2] * std.f32.max(s.big * 0.8, 1.0) }
-        set3at(mut own, RUN_SOLES + k * 8 + 4, tip)
-        own[RUN_SOLES + k * 8 + 7] = 1.0
+// ---- Where it stands ----
+
+/// The bone of a foot's toes.
+fn beast_toes(k: u64) -> u64 { if k < 2 { BE_FORE + 4 + k * 5 } else { BE_HIND + 3 + (k - 2) * 4 } }
+
+const BEAST_P_TREAD: u32 = 2350
+const BEAST_M_TREAD: u32 = 4470
+/// A patch of ground under a foot. It is laid over the ground when that is drawn: `q` is a place on it round the ball of the foot, in the
+/// animal's own size.
+const BEAST_VS_TREAD: str = r#"
+layout(location=0) in vec3 aPos; layout(location=4) in mat4 aAt; invariant gl_Position; uniform mat4 uProj; uniform vec3 uEye; uniform vec4 uTread; uniform vec4 uClip; out vec2 q; out float cut; flat out vec4 how;
+void main(){ mat4 m=aAt; how=vec4(m[0].w,m[1].w,m[2].w,sign(m[0].w)); m[0].w=m[1].w=m[2].w=0.; q=aPos.xz*uTread.x; vec4 w=m*vec4(aPos.x,0.,aPos.z,1.); cut=dot(w,uClip); w.xyz+=normalize(uEye-w.xyz)*uTread.y; gl_Position=uProj*w; }
+"#
+/// What is left of the light on it. Under the foot next to none, close round it little, and further out the soft shade of the leg over it.
+/// In earth it leaves a print: its near side turned from the light, its far one toward it, a low rim pushed up all round.
+const BEAST_FS_TREAD: str = r#"
+in vec2 q; in float cut; flat in vec4 how; out vec4 o; uniform vec4 uTread,uPartV[5]; uniform vec3 uFrom;
+float far(vec2 p){ float d=1.; for(int i=0;i<5;i++){ vec4 a=uPartV[i]; if(a.z<=0.) continue; vec2 e=(p-a.xy)/a.zw; float k=length(e); d=min(d,k*(k-1.)/max(length(e/a.zw),1e-3)); } return d; }
+float low(vec2 p){ float d=(far(p)-uTread.w*.7)/uTread.x; return -(1.-smoothstep(-.09,.03,d))+.38*exp(-pow((d-.075)/.045,2.)); }
+void main(){ if(cut<0.) discard;
+  // `how`: the weight on it, its height in its own size, how much of a print there is (below nought: a foot's own shade is not wanted, only its print).
+  vec2 p=vec2(q.x*how.w,q.y); float R=uTread.x,on=abs(how.x),up=max(how.y,0.),print=abs(how.z),d=max(far(p)-uTread.w,0.),left=1.,edge=1.-smoothstep(.72,1.,length(q)/R);
+  if(how.z>=0.){ float tight=d/(.075*R+.8*up),wide=d/(.42*R+1.2*up),fade=1./(1.+up*up*420./(R*R*70.)); left*=1.-(.55+.40*on)*exp(-tight*tight)*exp(-up/(.10*R)); left*=1.-.62*exp(-wide*wide*1.2)*fade; }
+  if(print>0.){ float e=.015*R; float h=low(p); vec2 g=vec2(low(p+vec2(e,0.))-h,low(p+vec2(0.,e))-h)/e*uTread.z; g.x*=how.w; vec3 n=normalize(vec3(-g.x,1.,-g.y)); float l=(max(dot(n,uFrom),0.)*.75+.25*n.y)/(max(uFrom.y,.12)*.75+.25); left*=mix(1.,clamp(l,.35,1.5)*(1.+.30*min(h,0.)),print); }
+  o=vec4(0.,0.,0.,mix(1.,left,edge));
+}
+"#
+
+/// Lays the shade and the prints of animals on the ground, which has been drawn already. `sun` is where most of the light comes from, `up` how far the
+/// real ground may stand over the flat patch under a foot.
+fn beast_treads(list: Vec<BeastHere>, vp: math.Mat4, eye: math.Vec3, clip: [f32; 4], sun: math.Vec3, up: f32) needs { Gl } {
+    if list.len() == 0 { return }
+    Gl.state(2, OVER)
+    Gl.use_program(BEAST_P_TREAD)
+    set_mat("uProj", vp)
+    set3("uEye", eye)
+    set("uClip", clip)
+    for b in list {
+        let s = b.s.clone()
+        let m = b.d.clone()
+        let r = s.pad[1] * 1.75
+        let on = beast_press(s, m)
+        let earth = if m.land { 1.0 } else { m.earth }
+        set("uTread", [r, up * std.f32.max(0.8 * s.big, 1.0), 0.16 * r * earth, if s.hairs[0] > 0.0 { 0.007 } else { 0.001 }])
+        let parts: Vec<f32> = []
+        for q in s.print { for x in q { parts.push(x) } }
+        set("uPartV", parts)
+        set3("uFrom", math.Mat4.from_rotation_y(0.0 - m.yaw).transform_vector3(sun))
+        let all: Vec<f32> = []
+        for k in 0..4u64 {
+            if s.two && k < 2 { continue }
+            let (x, z) = beast_ball(s, m, k)
+            let u = beast_under(s, m, k, x, z)
+            let y = m.feet[k].y
+            let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+            let at = math.Mat4.from_rotation_y(m.yaw).transform_vector3(vec(x, u.x, z).scale(s.big)).add(vec(m.at.x, m.at.y + (if m.land { run_ground(m.at.x, m.at.z) } else { 0.0 }), m.at.z))
+            beast_patch(mut all, b, at, u, r, [sg * std.f32.max(on[k], 0.001), y, earth * smooth(0.012, 0.0, y)])
+        }
+        for q in b.prints { beast_patch(mut all, b, q.at, q.rise, r, [q.side * 0.001, 0.0, 0.0 - earth * q.much]) }
+        Gl.draw(BEAST_M_TREAD, all)
     }
+    Gl.state(1, OPAQUE)
+}
+/// One patch: its middle in the world, how the ground rises there to the animal's left and ahead, and three numbers for its shader.
+fn beast_patch(mut to: Vec<f32>, b: BeastHere, at: math.Vec3, u: math.Vec3, r: f32, how: [f32; 3]) {
+    let m = b.d.clone()
+    let turn = math.Mat4.from_rotation_y(m.yaw)
+    let k = b.s.big
+    let l = floats(math.Mat4.from_cols(turn.transform_vector3(vec(1.0, u.y, 0.0)).scale(r * k).extend(0.0), vec(0.0, 1.0, 0.0).extend(0.0), turn.transform_vector3(vec(0.0, u.z, 1.0)).scale(r * k).extend(0.0), at.extend(1.0)))
+    for i in 0..16u64 { to.push(if i == 3 { how[0] } else if i == 7 { how[1] } else if i == 11 { how[2] } else { l[i] }) }
 }
 
 /// How it is drawn: what share of its coat, how wide each hair, and the colours of its eyes.
 /// An animal in a scene: which kind, its plan (the size may be changed), what it does, and what follows from that.
-struct BeastHere { kind: u32, s: BeastPlan, d: BeastMood, look: BeastLook = BeastLook {}, b: Vec<math.Mat4>, ends: [f32; 4], saddle: bool = false }
+/// A print it left behind: where, how the ground rises there to its left and ahead, which side the foot is of, and how fresh.
+struct BeastPrint { at: math.Vec3, rise: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), side: f32, much: f32 = 1.0 }
+struct BeastHere { kind: u32, s: BeastPlan, d: BeastMood, look: BeastLook = BeastLook {}, b: Vec<math.Mat4>, ends: [f32; 4], saddle: bool = false, prints: Vec<BeastPrint> = [] }
 fn beast_here(kind: u32, plan: BeastPlan, mood: BeastMood, own: [f32]) -> BeastHere {
     let has = BEAST_KEEP + kind.to_u64() * 4
     BeastHere { kind, s: plan.clone(), d: mood.clone(), b: beast_pose(plan, mood), ends: [0.0, own[has], own[has + 1], own[has + 2]] }

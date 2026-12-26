@@ -25,6 +25,20 @@ fn mount_mood(shot: u32, t: f32, road: BeastRoad, steps: [BeastStep]) -> BeastMo
     m
 }
 
+/// Tells an animal how the land lies under each of its feet, and that it is earth.
+fn mount_lay(m: SavTake, s: BeastPlan, mut d: BeastMood) {
+    let turn = math.Mat4.from_rotation_y(d.yaw)
+    let e = s.pad[1] * s.big * 0.7
+    for k in 0..4u64 {
+        let (x, z) = beast_ball(s, d, k)
+        let p = d.at.add(turn.transform_vector3(vec(x, 0.0, z).scale(s.big)))
+        let a = turn.transform_vector3(vec(e, 0.0, 0.0))
+        let b = turn.transform_vector3(vec(0.0, 0.0, e))
+        d.lay[k] = vec(sav_land(m, p.x, p.z) - d.at.y, (sav_land(m, p.x + a.x, p.z + a.z) - sav_land(m, p.x - a.x, p.z - a.z)) / (2.0 * e), (sav_land(m, p.x + b.x, p.z + b.z) - sav_land(m, p.x - b.x, p.z - b.z)) / (2.0 * e))
+    }
+    d.earth = 1.0
+}
+
 /// Where somebody sits on it: upright over the saddle, whatever size it is.
 fn mount_seat(b: BeastHere) -> math.Mat4 {
     let on = b.b[BE_CHEST]
@@ -111,6 +125,7 @@ fn mount_cub(t: f32, own: [f32], mut m: SavTake) {
     let s = beast_plan(0)
     let d = BeastMood { time: t, at: vec(x, sav_land(m, x, 0.0), 0.0), yaw: 0.5, breath: 0.8 * std.f32.sin(t * 2.6), tail: [0.05, 0.0], curl: [0.10, 0.0], wave: [0.05, t * 1.6], pupil: 0.6, land: false }
     wild_blink(mut d, t, 1.1)
+    mount_lay(m, s, mut d)
     m.beasts.push(beast_here(0, s, d, own))
     m.fires.push(Fire { at: vec(x + 1.0, sav_land(m, x + 1.0, 0.75), 0.75), wide: 0.17, high: 0.60, smoke: 3.0, seed: 0.3, dark: 0.5 })
     fire_light(mut m)
@@ -119,8 +134,22 @@ fn mount_cub(t: f32, own: [f32], mut m: SavTake) {
     m.fov = 30.0
     m.near = vec(x, 0.3, 0.2)
     m.near_r = 1.0
+    m.fine = 0.007
     m.lens = 0.006
     m.focus = m.eye.distance(vec(x + 0.1, 0.4, 0.3))
+}
+
+/// The same on the road by day, the light behind it and to one side: a place to look at its coat and its paws.
+fn mount_noon(t: f32, own: [f32], mut m: SavTake) {
+    mount_cub(t, own, mut m)
+    m.fires = []
+    m.lamp_col = [0.0, 0.0, 0.0, 0.0]
+    sav_gold(mut m, 245.0, 34.0)
+    let x = sav_roadx(m, 0.0)
+    m.eye = vec(x + 1.15, 0.42, 1.25)
+    m.aim = vec(x - 0.02, 0.27, 0.02)
+    m.fov = 28.0
+    m.focus = 1.65
 }
 
 /// A swarm by itself: 2050 on the road among stones, 2051 close by.
@@ -130,12 +159,17 @@ fn mount_swarm(shot: u32, t: f32, mut m: SavTake) {
     let x = sav_roadx(m, 0.0)
     let s = Swarm { at: vec(x, 0.0, 0.2), wide: 0.75, deep: 4.5, many: 260, long: 0.30, fast: 0.5 }
     let stones: Vec<[f32; 3]> = [[0.35, 0.9, 0.10], [-0.32, 1.35, 0.14], [0.08, 1.9, 0.08]]
+    // By the ground, just before the first of them, giving way more slowly than they come; and stones that leave room for that.
+    let low = shot == 2051
+    let back = 0.74 + 0.42 * t
+    if low { stones = [[0.27, 0.66, 0.07], [-0.30, 1.02, 0.09], [0.31, 1.72, 0.09]] }
     for q in stones { let y = sav_land(m, x + q[0], q[1]) - q[2] * 0.35; s.over.push([x + q[0], y - 0.15 * q[2], q[1], q[2] * 0.92]); sav_put(mut m, MG_ROCK, sav_at(x + q[0], y, q[1]).mul(math.Mat4.from_scale(vec(q[2], q[2], q[2]))), 0.0, 0.0, 0.4) }
     m.swarms.push(s)
-    if shot == 2050 { m.eye = vec(x + 1.0, 0.85, 3.5); m.aim = vec(x, 0.02, 1.25); m.fov = 38.0 } else { m.eye = vec(x + 0.40, 0.22, 2.35); m.aim = vec(x - 0.05, 0.03, 1.45); m.fov = 34.0 }
-    m.near = vec(x, 0.1, 1.2)
-    m.near_r = 1.6
-    m.lens = 0.004
+    if shot == 2050 { m.eye = vec(x + 1.0, 0.85, 3.5); m.aim = vec(x, 0.02, 1.25); m.fov = 38.0 } else { m.eye = vec(x + 0.05, sav_land(m, x + 0.05, back) + 0.115, back); m.aim = vec(x - 0.03, sav_land(m, x, back - 0.50) + 0.030, back - 0.50); m.fov = 36.0 }
+    m.near = vec(x, 0.1, if low { back - 0.7 } else { 1.2 })
+    m.near_r = if low { 1.0 } else { 1.6 }
+    m.fine = 0.005
+    m.lens = if low { 0.0016 } else { 0.004 }
     m.focus = m.eye.distance(m.aim)
 }
 
@@ -168,6 +202,7 @@ fn mount_swing(t: f32, mut m: SavTake) -> Vec<SavPerson> {
 
 fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> {
     if shot == 2052 { mount_cub(t, own, mut m); return [] }
+    if shot == 2053 { mount_noon(t, own, mut m); return [] }
     if shot >= 2050 { mount_swarm(shot, t, mut m); return [] }
     if shot == 2048 { return mount_swing(t, mut m) }
     if shot == 2045 || shot == 2046 { mount_fire(shot, t, mut m); return [] }
@@ -191,8 +226,15 @@ fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> 
         lava_light(mut m, mood.at.add(vec(0.0, 1.3, 1.0)))
     }
     mood.yaw = std.f32.atan2(sav_roadx(m, mood.at.z + 0.5) - sav_roadx(m, mood.at.z - 0.5), 1.0)
+    if !m.lava.on { mount_lay(m, mount_plan(), mut mood) }
     let here = beast_here(1, mount_plan(), mood, own)
     here.saddle = true
+    if steps.len() > 0 { for q in beast_stood(mount_plan(), road, steps, t) {
+        // The road winds, and it goes with it.
+        let p = vec(q.at.x + sav_roadx(m, q.at.z), 0.0, q.at.z)
+        let e: f32 = 0.3
+        here.prints.push(BeastPrint { at: vec(p.x, sav_land(m, p.x, p.z), p.z), rise: vec(0.0, (sav_land(m, p.x + e, p.z) - sav_land(m, p.x - e, p.z)) / (2.0 * e), (sav_land(m, p.x, p.z + e) - sav_land(m, p.x, p.z - e)) / (2.0 * e)), ..q.clone() })
+    } }
     let p = sav_person(WHO_CROWD + 7, vec(0.0, 0.0, 0.0), 0.0)
     p.face = EXPLORER
     p.body = EXPLORER
@@ -226,7 +268,7 @@ fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> 
 
 pub fn mount_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
     sav_prepare(x, mut own)
-    beast_ready(if x.shot == 2052 { 0 } else { 1 }, 1, mut own)
+    beast_ready(if x.shot == 2052 || x.shot == 2053 { 0 } else { 1 }, 1, mut own)
     let m = sav_blank()
     let cast = mount_scene(x.shot, x.t, own, mut m)
     sav_show(m, cast, x, q, bin, topo, mut mem)

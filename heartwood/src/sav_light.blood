@@ -41,17 +41,20 @@ vec3 skyB(vec3 d){
 vec3 hazeC(vec3 d){ return skyB(unit(vec3(d.x,.035*length(d.xz)+.001,d.z)))*uFog.w; }
 float airT(vec3 v,float t){ float b=uFog.y*v.y; float f=abs(b)<.01?1.-b*.5:(1.-exp(-b))/b; return exp(-uFog.x*t*f*exp(-max(uEye.y-uFog.z,0.)*uFog.y)); }
 vec3 air(vec3 c,vec3 p){ vec3 v=p-uEye; float t=length(v); return mix(hazeC(v),c,airT(v,t)); }
-float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uPix.y*7.618); }
+float ign(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uPix.y); }
 float tap(sampler2DShadow s,mat4 m,vec3 p,float r,float bias,int n,float turn){
   vec4 q=m*vec4(p,1.); q.xyz=q.xyz/max(q.w,1e-4)*.5+.5; if(q.w<=0.||q.x<.004||q.y<.004||q.x>.996||q.y>.996||q.z>1.) return -1.;
   float k=0.; for(int i=0;i<n;i++){ float a=(float(i)+turn)*2.399963,g=sqrt((float(i)+.5)/float(n))*r; k+=textureLod(s,vec3(q.xy+vec2(cos(a),sin(a))*g,q.z-bias),0.); } return k/float(n);
 }
 // How much of the sun reaches p: the fine map near what we look at, the wide one beyond it.
+// Beside something small it is measured finely: over a disc of `uFine` metres that lies in the surface itself, which needs hardly any lift off it.
+uniform float uFine;
+float sunFine(vec3 p,vec3 n,float j){ vec3 x=unit(cross(n,abs(n.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.))),y=cross(n,x); float k=0.; for(int i=0;i<7;i++){ float a=(float(i)+j)*2.399963,g=sqrt((float(i)+.5)/7.)*uFine; vec4 q=uSMA*vec4(p+n*uFine*.25+(x*cos(a)+y*sin(a))*g,1.); q.xyz=q.xyz/max(q.w,1e-4)*.5+.5; if(q.x<.004||q.y<.004||q.x>.996||q.y>.996||q.z>1.) return -1.; k+=textureLod(uShA,vec3(q.xy,q.z-.00005),0.); } return k/7.; }
 float sunAt(vec3 p,vec3 n){
-  float d=distance(p,uEye),j=ign()*6.; vec3 q=p+n*(.012+.0008*d); float s=-1.; if(uLampC.w<.5) s=tap(uShA,uSMA,q,uPix.z,.0004,7,j); if(s<0.) s=tap(uShB,uSMB,p+n*(.10+.002*d),.0011,.0006,5,j); return s<0.?1.:s;
+  float d=distance(p,uEye),j=ign()*2.617994; vec3 q=p+n*(.012+.0008*d); float s=-1.; if(uLampC.w<.5) s=uFine>0.?sunFine(p,n,j):tap(uShA,uSMA,q,uPix.z,.0004,7,j); if(s<0.) s=tap(uShB,uSMB,p+n*(.10+.002*d),.0011,.0006,5,j); return s<0.?1.:s;
 }
 // How much open sky stands over p, from a map looking straight down.
-float skyAt(vec3 p,vec3 n){ float s=tap(uShC,uSMC,p+n*.10+vec3(0.,.05,0.),uPix.w,.0008,9,ign()*6.); return s<0.?1.:mix(.16,1.,s); }
+float skyAt(vec3 p,vec3 n){ float s=tap(uShC,uSMC,p+n*.10+vec3(0.,.05,0.),uPix.w,.0008,9,ign()*2.617994); return s<0.?1.:mix(.16,1.,s); }
 float roomAt(vec3 p){ vec3 q=abs(p-uRoomA.xyz)-uRoomB.xyz; return smoothstep(.05,-.25,max(q.x,max(q.y,q.z)))*uRoomA.w; }
 float D_(float a,float h){ float a2=a*a,k=h*h*(a2-1.)+1.; return a2/(3.14159*k*k+1e-6); }
 struct Mat { vec3 alb; float rough; float spec; float metal; float thin; vec3 thinC; float wrap; vec3 em; float ao; float coat; };
@@ -68,7 +71,7 @@ vec3 lit(Mat m,vec3 N,vec3 V,vec3 P,vec3 G){
   float room=mix(1.,uRoomB.w,in_); vec3 amb=sky*uSkyP.w*op*room; c+=dif*amb; c+=m.thinC*m.thin*(uMid+uZen)*.22*uSkyP.w*op*room;
   vec3 R=reflect(-V,N),Fr=f0+(max(vec3(1.-m.rough),f0)-f0)*pow(1.-nv,5.); vec3 rs=skyB(unit(vec3(R.x,abs(R.y)*.9+.03,R.z)));  rs=mix(uGnd,rs,smoothstep(-.25,.25,R.y)); float open_=sat(op*1.15-.1)*room; c+=Fr*mix(rs,amb,m.rough)*open_*uSkyP.w; if(m.coat>0.) c+=m.coat*(.03+.75*pow(1.-nv,5.))*rs*open_*uSkyP.w;
   if(uLampC.x>0.){
-    vec3 l=uLamp.xyz-P; float d2=dot(l,l); l/=sqrt(d2)+1e-4; float s=1.; if(uLampC.w>.5){ s=tap(uShA,uSMA,P+G*.012,uPix.z*1.6,.0006,8,ign()*6.); if(s<0.) s=.25; }
+    vec3 l=uLamp.xyz-P; float d2=dot(l,l); l/=sqrt(d2)+1e-4; float s=1.; if(uLampC.w>.5){ s=tap(uShA,uSMA,P+G*.012,uPix.z*1.6,.0006,8,ign()*2.617994); if(s<0.) s=.25; }
     float n2=dot(N,l),k=clamp((n2+m.wrap)/(1.+m.wrap),0.,1.); vec3 h=unit(l+V); float at=1./(d2+uLamp.w); vec3 fl=uLampC.rgb*at; vec3 F2=f0+(1.-f0)*pow(1.-clamp(dot(V,h),0.,1.),5.);
     c+=(dif*mix(vec3(1.),vec3(1.,.62,.36),m.wrap*(1.-k))*k/3.14159+F2*D_(max(a,.02),max(dot(N,h),0.))*.25/mix(max(n2,0.)*nv+.05,1.,a)*max(n2,0.)*mix(.10,1.,uLampC.w))*fl*s;
     c+=dif*fl*.022*(.6+.4*N.y)*in_*m.ao+m.thinC*m.thin*max(-n2,0.)*.3*fl*s;
@@ -148,7 +151,7 @@ void main(){
   if(d<1.){
     vec3 p=at(uv,d); vec3 r=at(uv+vec2(px.x,0.),textureLod(uDepth,uv+vec2(px.x,0.),0.).r)-p,l=p-at(uv-vec2(px.x,0.),textureLod(uDepth,uv-vec2(px.x,0.),0.).r),u=at(uv+vec2(0.,px.y),textureLod(uDepth,uv+vec2(0.,px.y),0.).r)-p,b=p-at(uv-vec2(0.,px.y),textureLod(uDepth,uv-vec2(0.,px.y),0.).r);
     vec3 n=unit(cross(dot(r,r)<dot(l,l)?r:l,dot(u,u)<dot(b,b)?u:b)); if(dot(n,dir)>0.) n=-n;
-    float R=uZed.z*clamp(z*.12,.25,1.6),rp=R/(z*uPix.x)*px.y; float s=0.; for(int i=0;i<10;i++){ float g=sqrt((float(i)+.5)/10.),a=(float(i)+j*10.)*2.399963; vec2 q=uv+vec2(cos(a)*px.x/px.y,sin(a))*g*min(rp,.16); vec3 v=at(q,textureLod(uDepth,q,0.).r)-p; float vv=dot(v,v); s+=max(dot(v,n)-.02*R-.002*z,0.)/(vv+.02*R*R)*smoothstep(R*R*2.2,0.,vv)*R; }
+    float R=uZed.z*clamp(z*.12,.25,1.6),rp=R/(z*uPix.x)*px.y; float s=0.; for(int i=0;i<10;i++){ float g=sqrt((float(i)+fract(j*3.+.2))/10.),a=(float(i)+j*2.617994)*2.399963; vec2 q=uv+vec2(cos(a)*px.x/px.y,sin(a))*g*min(rp,.16); vec3 v=at(q,textureLod(uDepth,q,0.).r)-p; float vv=dot(v,v); s+=max(dot(v,n)-.02*R-.002*z,0.)/(vv+.02*R*R)*smoothstep(R*R*2.2,0.,vv)*R; }
     float ao=clamp(1.-uZed.w*s/10.*1.35,.12,1.); float T=airT(p-uEye,length(p-uEye)); c*=mix(1.,ao,T*(1.-smoothstep(1.5,5.,dot(c,vec3(.33)))));
   }
   // Dust lit by the sun, dark where something stands in its way.

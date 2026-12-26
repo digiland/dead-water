@@ -50,6 +50,10 @@ const SM_SATIN: f32 = 43.0
 const SM_FLOWER: f32 = 44.0
 const SM_DROP: f32 = 45.0
 const SM_LACQUER: f32 = 46.0
+/// Metal with a coloured skin, soft rubber, and the stout cloth of packs.
+const SM_ALLOY: f32 = 47.0
+const SM_GRIP: f32 = 48.0
+const SM_CORDURA: f32 = 49.0
 /// Clear glass in pieces: tag nought its faces, one its broken edges.
 const SM_SHARD: f32 = 60.0
 
@@ -188,6 +192,9 @@ Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
   // Black umbrella cloth: rain beads on it above, a little sky comes through it below.
   else if(k==41){ float a=atan(p.z,p.x)*8./6.2832; float sm=smoothstep(.030+foot*4.,.008,abs(fract(a+.5)-.5)*max(vV,.08)); vec3 c=vec3(.0125,.0130,.0155); float wv=nr(p,2.6); c*=.8+.5*wv; c*=1.-.5*sm; m.alb=c; m.rough=.40; m.spec=.055; m.thin=1.; m.thinC=vec3(.034,.036,.044); g=grd(p,vec3(3.,1.,3.),0)*.012+grd(p,vec3(9.),1)*.0022; if(dot(N,uEye-vW)>0.&&N.y>0.){ m.coat=.55; vec4 d=beads(p,85.,vX.y*.55)*smoothstep(.0042,.0014,foot); vec4 e=beads(p+.3,190.,vX.y*.6)*smoothstep(.0019,.0007,foot); if(e.w>d.w) d=e; if(d.w>0.){ g+=d.xyz*.45; m.rough=.05; m.coat=1.; } } }
   else if(k==42){ float a=nr(p+vX.z*5.,2.2),b=nr(p+vX.z*9.,9.),c2=nr(p+vX.z,28.); vec3 c=mix(vec3(.17,.17,.165),vec3(.36,.355,.335),a*.5+b*.35+c2*.15); float mo=smoothstep(.50,.68,nr(p+vX.z*3.,3.4)*.6+b*.4-.10*vNo.z+.18*smoothstep(.35,.0,p.y)); c=mix(c,vec3(.055,.085,.030),mo*.7); float run=smoothstep(.52,.75,nz(vec3(p.x*16.,p.y*.9,p.z*16.),lodOf(16.)).r); c*=1.-.35*run; m.alb=c; m.rough=.62; g=grd(p,vec3(9.),0)*.008+grd(p,vec3(38.),1)*.0022; }
+  else if(k==47){ int hue=int(vV+.5); vec3 c=hue==32?vec3(.58,.58,.59):hue==16?vec3(.030,.031,.034):pal(vV); float w=nr(p+vX.z,31.); m.alb=c*(.86+.28*w); m.metal=hue==16?.25:.9; m.rough=(hue==16?.42:.34)+.12*(w-.5); m.spec=.05; }
+  else if(k==48){ float w=nr(p+vX.z,9.),d=smoothstep(.50,.78,w*.6+nr(p,41.)*.4); m.alb=mix(vec3(.017,.017,.018),vec3(.105,.088,.066),d*.34); m.rough=.74; m.spec=.036; }
+  else if(k==49){ vec3 c=pal(vV)*.80; float f=smoothstep(.0012,.0003,foot),wv=sin(p.x*3400.)*sin(p.y*3400.); m.alb=c*(.80+.34*nr(p+vX.z,6.))*(1.+.22*wv*f); m.rough=.78; m.spec=.035; m.wrap=.12; g=grd(p,vec3(13.),0)*.0012+grd(p,vec3(4.),1)*.0060; }
   else if(k==43){ vec3 c=vec3(.66,.62,.56); m.alb=c*(.75+.35*nr(p,5.)); m.rough=.42; m.spec=.05; m.wrap=.35; vec2 q=vec2(p.z,p.y)*9.; float t1=abs(fract(q.x+q.y)-.5),t2=abs(fract(q.x-q.y)-.5); m.ao=.55+.45*smoothstep(.0,.18,min(t1,t2)); g=grd(p,vec3(9.),0)*.012; }
   else if(k==44){ vec3 c=vV<.5?vec3(.80,.78,.72):vV<1.5?vec3(.58,.03,.04):vV<2.5?vec3(.05,.13,.035):vec3(.78,.60,.16); float a=atan(p.z,p.x); m.alb=c*(.70+.45*nr(p,30.)); m.rough=.6; m.wrap=.5; m.thin=.6; m.thinC=c; g=grd(p,vec3(48.),0)*.006; }
   else if(k==60){ if(vV>.5){ m.alb=vec3(.44,.56,.52); m.rough=.12; m.spec=.08; m.coat=1.; m.thin=.8; m.thinC=vec3(.62,.80,.74); } else { m.alb=vec3(.035,.045,.042); m.rough=.03; m.spec=.08; m.coat=1.; } m.em=vec3(1.,.78,.50)*glint(); }

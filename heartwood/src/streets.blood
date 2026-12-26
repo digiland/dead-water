@@ -110,6 +110,8 @@ pub struct CityScene {
     /// Lamps that throw shadows. Each exposure sees by one of them, that much brighter; `lamp` is the one whose turn it is.
     keys: Vec<CityLamp> = []
     lamp_on: bool = false
+    /// How much closer to their things a lamp's shadows begin (0 to 1), for creatures that a coin would hide.
+    small: f32 = 0.0
     /// How many times stronger than it is that lamp shines in this exposure, and how the frame will be developed (nought: nobody has said).
     lamp_share: f32 = 1.0, film: f32 = 0.0
     lamp: CityLamp = CityLamp { at: math.Vec3.new(0.0, 0.0, 0.0), reach: 1.0, col: math.Vec3.new(0.0, 0.0, 0.0), size: 0.1, dir: math.Vec3.new(0.0, -1.0, 0.0), cone: -2.0 }

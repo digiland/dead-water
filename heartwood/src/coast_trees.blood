@@ -1,0 +1,112 @@
+namespace wood
+
+// THE COAST'S WOODS NEAR THE RIDGE: a crown for every tree, thick and lumpy, standing where the land is wooded. Where each stands is worked
+// out once and kept in a table, a fixed row of places to every square of the map. Further off the land's own surface shows crowns.
+
+const COAST_T_TREES: u32 = 3085
+const COAST_TREES_X: u32 = 7
+const COAST_TREES_Z: u32 = 13
+const COAST_SQUARE: f32 = 100.0
+const COAST_TREES_X0: f32 = -340.0
+const COAST_TREES_Z0: f32 = -260.0
+
+const COAST_VS_TREE: str = r#"
+uniform sampler2D uTrees; uniform vec4 uGrove; uniform mat4 uProj; out vec3 vW,vN; out vec4 vT;
+void main(){
+  int id=gl_InstanceID+int(uGrove.x+.5),S=int(uGrove.z+.5); vec4 a=texelFetch(uTrees,ivec2(id&255,id>>8),0); if(a.w<=0.||distance(a.xyz,uEye)<9.){ gl_Position=vec4(2.,2.,2.,1.); vW=vN=vec3(0.,1.,0.); vT=vec4(0.); return; }
+  int row=2*(S+1),i=gl_VertexID/row,j=gl_VertexID-i*row; float seed=fract(a.x*7.31+a.z*3.17),la=float(i+(j&1))/uGrove.y*2.85,lo=(float(j>>1)/float(S)+seed)*6.2831853; if(la<=0.) lo=0.;
+  vec3 d=vec3(sin(la)*cos(lo),cos(la),sin(la)*sin(lo)),q=d*.27+a.xyz*.013; float lump=nz(q,1.).g,b=nz(q*2.1+.4,1.).g; vec3 slope=vec3(nz(q+vec3(.02,0.,0.),1.).g,nz(q+vec3(0.,.02,0.),1.).g,nz(q+vec3(0.,0.,.02),1.).g)-lump;
+  float R=a.w*(.56+.90*lump+.42*b); vW=a.xyz+vec3(d.x,d.y*(.72+.28*seed),d.z)*R; vN=unit(d*vec3(.9,1.1,.9)-slope*15.); vT=vec4(lump*.7+b*.3,d.y,seed,a.w); gl_Position=uProj*vec4(vW,1.);
+}
+"#
+const COAST_FS_TREE: str = r#"
+in vec3 vW,vN; in vec4 vT; out vec4 o;
+void main(){
+  float t=distance(vW,uEye); vec3 V=(uEye-vW)/max(t,1e-4),N0=unit(vN),p=vW; foot=t*uPix.x*1.5; float l=at_(p,.27).g,k=at_(p.yzx+3.,.86).g; vec3 nn=vec3(l,at_(p.yzx,.27).g,at_(p.zxy,.27).g)-.45,n2=vec3(k,at_(p.zxy,.86).g,at_(p,.86).g)-.45;
+  // Leaves stand apart at the edge of a crown.
+  float close=smoothstep(.22,.06,foot),z=at_(p.zxy+7.,2.4).g; float rim=(gl_FrontFacing?-1.:1.)*dot(N0,V)+(l-.45)*1.2+(k-.45)*1.5+(z-.45)*close; if(rim<.10&&foot<.5) discard;
+  Stuff m; m.N=unit(N0+nn*1.6+n2*1.5+vec3(z-.45,at_(p,2.4).g-.45,0.)*1.3*close); vec3 c=mix(vec3(.036,.082,.014),vec3(.095,.140,.022),vT.z); c=mix(c,vec3(.030,.074,.028),smoothstep(.45,.65,at_(p,.011).r)*.7); c*=mix(.16,1.35,smoothstep(.27,.60,l*.5+k*.5))*mix(1.,.35+1.4*z,close)*mix(.35,1.1,smoothstep(.25,.62,vT.x));
+  // Through gaps in the leaves the far side shows, dark.
+  if(gl_FrontFacing) c*=.30;
+  m.c=c; m.thin=.45; m.rough=.72; m.spec=.035; m.ao=mix(.22,1.,smoothstep(-.45,.55,vT.y))*mix(.5,1.,smoothstep(.3,.6,vT.x)); o=vec4(air(coastLit(m,V,p,landSun(p,N0)),p),1.);
+}
+"#
+
+/// The height of the uppermost ground over a point of the map, and how level it is there; far below the sea if there is none.
+fn coast_top(l: CoastLot, all: Vec<CoastMass>, x: f32, z: f32, mut col: CoastCol) -> (f32, f32) {
+    coast_column(l, all, x, z, 3.0, mut col)
+    if col.q.len() == 0 { return (-99.0, 0.0) }
+    let y = col.top + 4.0
+    let last = -9.0f32
+    while y > 1.0 {
+        let s = coast_solid(l, col, x, y, z, 3.0)
+        if s > 0.0 {
+            let a = y
+            let b = y + 2.5
+            for _ in 0..5u32 { let c = (a + b) * 0.5; if coast_solid(l, col, x, c, z, 3.0) > 0.0 { a = c } else { b = c } }
+            let up = coast_solid(l, col, x, a - 1.0, z, 3.0) - coast_solid(l, col, x, a + 1.0, z, 3.0)
+            let here = coast_solid(l, col, x, a, z, 3.0)
+            coast_column(l, all, x + 2.0, z, 3.0, mut col)
+            let gx = here - coast_solid(l, col, x + 2.0, a, z, 3.0)
+            coast_column(l, all, x, z + 2.0, 3.0, mut col)
+            let gz = here - coast_solid(l, col, x, a, z + 2.0, 3.0)
+            return (a, vec(gx, up, gz).normalize_or_zero().y)
+        }
+        last = s
+        y -= if last < -8.0 { 4.0 } else { 2.0 }
+    }
+    (-99.0, 0.0)
+}
+/// Gives back how full each square is, in quarters, two bits to a square, twelve squares to a number.
+fn coast_make_trees(l: CoastLot, all: Vec<CoastMass>) -> [f32; 8] needs { Skin } {
+    let full = [0.0f32; 8]
+    let list: Vec<f32> = []
+    let col = CoastCol { q: [], top: 0.0, tilt: 0.0, flute: 0.0, ridge: -99.0, band: 0.0, step: 0.0, back: 0.0 }
+    for i in 0..COAST_TREES_X { for k in 0..COAST_TREES_Z {
+        let n: u32 = 0
+        // Sixteen by sixteen places to a square, six metres apart, each moved a little.
+        for q in 0..256u32 {
+            let s = (i * 31 + k) * 1031 + q * 4 + 70001
+            let x = COAST_TREES_X0 + (i.to_f32() + ((q % 16).to_f32() + 0.15 + 0.7 * rand(s)) / 16.0) * COAST_SQUARE
+            let z = COAST_TREES_Z0 + (k.to_f32() + ((q / 16).to_f32() + 0.15 + 0.7 * rand(s + 1)) / 16.0) * COAST_SQUARE
+            let (y, up) = coast_top(l, all, x, z, mut col)
+            let w = if y > 3.0 { coast_wood(l, x, z, y, up) } else { 0.0 }
+            if w > 0.34 + 0.3 * rand(s + 2) && up > 0.60 {
+                let big = rand(s + 3)
+                let r = 2.5 + 2.3 * big * big + 1.0 * w
+                for f in [x, y + r * 0.34, z, r] { list.push(f) }
+                n += 1
+            } else if y > 20.0 && up > 0.60 && rand(s + 2) < 0.075 && (x - coast_trail(z)).abs() > 17.0 {
+                // A bush by itself on the slope.
+                let r = 0.6 + 0.9 * rand(s + 3)
+                for f in [x, y + r * 0.35, z, r] { list.push(f) }
+                n += 1
+            }
+        }
+        let at = i * COAST_TREES_Z + k
+        full[(at / 12).to_u64()] += (if n == 0 { 0.0 } else if n <= 64 { 1.0 } else if n <= 128 { 2.0 } else { 3.0 }) * coast_quad(at % 12)
+        for _ in n..256 { for _ in 0..4u32 { list.push(0.0) } }
+    } }
+    Skin.table(COAST_T_TREES, 256, COAST_TREES_X * COAST_TREES_Z, list)
+    full
+}
+fn coast_quad(n: u32) -> f32 { (1u32 << (2 * n)).to_f32() }
+/// Draws the crowns of every square that can be seen, with fewer corners the further off it is. `all` draws them for their shadows.
+fn coast_trees(c: SavCam, full: [f32; 8], every: bool) needs { Gl, Skin } {
+    tex("uTrees", 9, COAST_T_TREES)
+    for i in 0..COAST_TREES_X { for k in 0..COAST_TREES_Z {
+        let at = i * COAST_TREES_Z + k
+        let n: u32 = match (full[(at / 12).to_u64()].to_u32() >> (2 * (at % 12))) & 3 { 0 => 0, 1 => 64, 2 => 128, _ => 256 }
+        if n == 0 { continue }
+        let x = COAST_TREES_X0 + i.to_f32() * COAST_SQUARE
+        let z = COAST_TREES_Z0 + k.to_f32() * COAST_SQUARE
+        if !every && !coast_seen(c, x, z, x + COAST_SQUARE, z + COAST_SQUARE) { continue }
+        let dx = std.f32.max((c.eye.x - x - COAST_SQUARE * 0.5).abs() - COAST_SQUARE * 0.5, 0.0)
+        let dz = std.f32.max((c.eye.z - z - COAST_SQUARE * 0.5).abs() - COAST_SQUARE * 0.5, 0.0)
+        let far = std.f32.sqrt(dx * dx + dz * dz)
+        let rings: u32 = if every { 7 } else if far < 90.0 { 14 } else if far < 260.0 { 9 } else { 6 }
+        let turn: u32 = if every { 10 } else if far < 90.0 { 20 } else if far < 260.0 { 13 } else { 8 }
+        set("uGrove", [(at * 256).to_f32(), rings.to_f32(), turn.to_f32(), 0.0])
+        Skin.strands(n, rings * 2 * (turn + 1))
+    } }
+}

@@ -37,16 +37,18 @@ fn leo_plan() -> BeastPlan {
         lungs: [-0.17, -0.04, 0.11, 0.17, 0.15, 0.21, 0.045, 0.006, 0.19, 0.29], hairs: [620000.0, 560000.0],
         lid_skin: leo_3(LEO_GOLD).scale(0.7), lid_hair: leo_3(LEO_GOLD).lerp(leo_3(LEO_PALE), 0.55), lid_rim: leo_3(LEO_DARK),
         big: 1.0,
+        // A cushion, and four toes in a bow before it.
+        print: [[0.0, 0.010, 0.0330, 0.0290], [-0.0290, 0.034, 0.0125, 0.0190], [-0.0100, 0.047, 0.0125, 0.0190], [0.0100, 0.047, 0.0125, 0.0190], [0.0290, 0.034, 0.0125, 0.0190]],
     }
 }
 
 fn leo_teeth() -> Vec<BeastTooth> {
-    let out: Vec<BeastTooth> = [BeastTooth { at: vec(0.0205, -0.0545, 0.1490), long: 0.0205, wide: 0.0046, down: true }, BeastTooth { at: vec(0.0165, -0.0735, 0.1345), long: 0.0100, wide: 0.0034, down: false }]
+    let out: Vec<BeastTooth> = [BeastTooth { at: vec(0.0205, -0.0545, 0.1490), long: 0.0205, wide: 0.0046, down: true }, BeastTooth { at: vec(0.0160, -0.0690, 0.1225), long: 0.0100, wide: 0.0034, down: false }]
     for j in 0..3u64 {
         let k = j.to_f32()
         let x = 0.0028 + 0.0050 * k
         out.push(BeastTooth { at: vec(x, -0.0570, 0.1580 - 0.0012 * k * k), long: 0.0075, wide: 0.0026, down: true })
-        out.push(BeastTooth { at: vec(x * 0.85, -0.0755, 0.1385 - 0.0010 * k * k), long: 0.0045, wide: 0.0022, down: false })
+        out.push(BeastTooth { at: vec(x * 0.80, -0.0700, 0.1262 - 0.0010 * k * k), long: 0.0045, wide: 0.0022, down: false })
         out.push(BeastTooth { at: vec(0.0285 + 0.0028 * k, -0.0560, 0.1300 - 0.0130 * k), long: 0.0095, wide: 0.0042, down: true })
         out.push(BeastTooth { at: vec(0.0235 + 0.0030 * k, -0.0730, 0.1210 - 0.0130 * k), long: 0.0090, wide: 0.0040, down: false })
     }
@@ -179,7 +181,11 @@ fn leo_ear(h: math.Vec3) -> f32 {
 
 fn leo_bare(s: BeastPlan, p: math.Vec3, n: math.Vec3) -> math.Vec3 {
     let h = beast_skull(s, p)
-    if beast_heady(s, p, 0.01) { return vec(leo_nose(h), leo_mouth(h), leo_ear(h)) }
+    if beast_heady(s, p, 0.01) { // Round the eye runs a rim of bare wet skin.
+        let near = vec(h.x.abs(), h.y, h.z).distance(s.eye) / s.ball
+        let rim = smooth(1.20, 1.12, near)
+        return vec(leo_nose(h), if rim > 0.0 { 0.0 - rim } else { leo_mouth(h) }, leo_ear(h))
+    }
     // The pads under the paws.
     vec(0.0, 0.0, 0.6 * smooth(-0.55, -0.80, n.y) * smooth(0.014, 0.008, p.y))
 }
@@ -214,7 +220,7 @@ fn leo_coat(s: BeastPlan, p: math.Vec3, n: math.Vec3) -> DeerCoat {
         lie = lie.lerp(vec(0.55, 0.2, 0.30), tuft)
         let wide: f32 = 0.00021
         let rate: f32 = 1.0
-        if near < 1.075 { rate = 0.0 }
+        if near < 1.115 { rate = 0.0 }
         rate *= 1.0 - smooth(0.2, 0.5, leo_nose(h))
         rate *= 1.0 - smooth(0.25, 0.6, leo_mouth(h))
         let ear = smooth(0.088, 0.100, h.y) * smooth(0.040, 0.052, ax)
@@ -307,5 +313,6 @@ fn leo_whiskers(s: BeastPlan, mut out: Vec<f32>) {
         let long = (if brow { 0.050 } else { 0.105 }) * mix(0.75, 1.15, rand(r + 1))
         let one = DeerHold { bone: [BE_HEAD, 0, 0], share: [1.0, 0.0, 0.0] }
         deer_hair(mut out, head0.transform_point3(p), beast_unskull(s, way.normalize_or_zero().scale(long)), 0.00055, beast_unskull(s, way.normalize_or_zero()), rand(r + 2), one, vec(0.80, 0.78, 0.72), 6.0)
+        beast_comb(mut out, beast_unskull(s, way.normalize_or_zero()), vec(0.0, 0.0, -1.0), 0.5, 0.0, 1.0)
     } }
 }

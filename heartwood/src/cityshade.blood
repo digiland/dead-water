@@ -85,7 +85,8 @@ vec3 street(vec3 p,vec3 d,float ro){ if(uDay.x>.5) return streetDay(p,d,ro);
   if(d.y<0.){ float g=smoothstep(0.,.10,-d.y); c=mix(c,uGlow.rgb*.10+uDusk.rgb*.06,g); }
   return c;
 }
-float shadeNear(vec3 p,vec3 N){ vec4 s4=uSM*vec4(p+N*.02,1.); if(s4.w<=0.) return 1.; vec3 s=s4.xyz/s4.w*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.||s.z<0.) return 1.; float r=dither()*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=textureLod(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uKey.w*sqrt((float(k)+.5)/4.),s.z-.0012),0.); } return v*.25; }
+// uKeyCol.w: how much closer to its thing a shadow may begin, where small creatures are about.
+float shadeNear(vec3 p,vec3 N){ float gap=1.-uKeyCol.w; vec4 s4=uSM*vec4(p+N*.02*gap,1.); if(s4.w<=0.) return 1.; vec3 s=s4.xyz/s4.w*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.||s.z<0.) return 1.; float r=dither()*6.2832,v=0.; for(int k=0;k<4;k++){ float a=r+float(k)*2.4; v+=textureLod(uShade,vec3(s.xy+vec2(cos(a),sin(a))*uKey.w*max(gap,.25)*sqrt((float(k)+.5)/4.),s.z-.0012*gap),0.); } return v*.25; }
 float shade(vec3 p,vec3 N){ float v=shadeNear(p,N); if(uDay.x<.5||v<=0.) return v; vec3 s=(uFarM*vec4(p+N*.14,1.)).xyz*.5+.5; if(s.x<.004||s.y<.004||s.x>.996||s.y>.996||s.z>1.||s.z<0.) return v*over(p+N*.1); vec2 sz=vec2(textureSize(uFarT,0)); vec2 g=s.xy*sz-.5,f=fract(g); ivec2 b=ivec2(floor(g)); vec4 z=vec4(texelFetch(uFarT,b,0).r,texelFetch(uFarT,b+ivec2(1,0),0).r,texelFetch(uFarT,b+ivec2(0,1),0).r,texelFetch(uFarT,b+ivec2(1,1),0).r); vec4 k=step(vec4(s.z-uDay.w),z); return v*mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y); }
 // Cars stand in the way of lamps: 1 where the lamp reaches p.
 float clear_(vec3 p,vec3 l){ int n=int(uMany.y+.5); vec3 d=l-p; for(int i=0;i<n;i++){ if(float(i)==uSelf.x) continue; vec4 A=uBoxV[i*2],B=uBoxV[i*2+1]; vec2 o=p.xz-A.xy; if(dot(o,o)>220.) continue;
@@ -94,7 +95,7 @@ float clear_(vec3 p,vec3 l){ int n=int(uMany.y+.5); vec3 d=l-p; for(int i=0;i<n;
 float under(vec3 p){ int n=int(uMany.y+.5); float k=1.; for(int i=0;i<n;i++){ if(float(i)==uSelf.x) continue; vec4 A=uBoxV[i*2],B=uBoxV[i*2+1]; vec2 o=p.xz-A.xy; if(dot(o,o)>60.) continue; vec2 q=vec2(o.x*A.z-o.y*A.w,o.x*A.w+o.y*A.z); vec2 e=abs(q)-B.xy; float d=length(max(e,0.))+min(max(e.x,e.y),0.); float h=max(B.z-.18,0.); k*=1.-(.93/(1.+h*h*3.))*down(-.32-h*.3,.42+h,d); } return k; }
 // All the lamps on one surface. `sp` scales the shine.
 vec3 lamps(vec3 p,vec3 N,vec3 V,vec3 c,float ro,vec3 f0,float sp,float soft){
-  float a0=max(ro*ro,.0012),nv=clamp(abs(dot(N,V)),.05,1.); vec3 r=vec3(0.); int n=int(uMany.x+.5); vec3 j=vec3(dither(),fract(dither()*7.31+.3),fract(dither()*3.77+.6))-.5;
+  float a0=max(ro*ro,.0012),nv=clamp(abs(dot(N,V)),.05,1.); vec3 r=vec3(0.); int n=int(uMany.x+.5); vec3 j=vec3(dither(),fract(dither()*3.+.3),fract(dither()*5.+.6))-.5;
   for(int i=0;i<n;i++){ vec4 A=uLampV[i*3],B=uLampV[i*3+1],C=uLampV[i*3+2]; vec3 L=A.xyz-p; float d2=dot(L,L); if(d2>A.w*A.w) continue; float w=1.-d2/(A.w*A.w); float I=w*w/(d2+.06),d=sqrt(d2); L/=max(d,1e-3);
     if(C.w>-1.5) I*=smoothstep(C.w,mix(C.w,1.,.55),dot(-L,C.xyz)); float g=max(B.r,max(B.g,B.b))*I; if(g<.0012) continue; float nl_=(dot(N,L)+soft)/(1.+soft); if(nl_<=0.) continue;
     float s=uSelf.y>.5||g<.006?1.:clear_(p,A.xyz+j*(B.w+.12)*1.6); if(s<=0.) continue; float a=clamp(a0+B.w/(2.*d+B.w),0.,1.); vec3 H=normalize(L+V); r+=B.rgb*I*s*nl_*(c/PI+(f0+(1.-f0)*pow(1.-max(dot(V,H),0.),5.))*min(ggx(max(dot(N,H),0.),a)*smithv(nl_,nv,a),90.)*sp); }
@@ -232,7 +233,7 @@ void main(){
   slope+=(nl(vec3(g*.9+uWhen.x*.05,uWhen.x*.11),wl).rg-.5)*.010*full; slope*=clamp(1.3-foot*4.,.0,1.); 
   vec3 N=normalize(vec3(-slope.x,1.,-slope.y)); ao=under(wp);
   // The street upside down in it.
-  vec3 s=vec3(0.); float al=r1*r1; const int K=6; float r0=dither(); for(int i=0;i<K;i++){ float u=(float(i)+fract(r0+.37))/float(K),ph=6.2832*fract(r0*5.7+float(i)*.618); float tt=min(al*sqrt(u/(1.02-u)),.9); vec3 H=normalize(N+vec3(cos(ph)*tt,0.,sin(ph)*tt)); vec3 R=reflect(-V,H); R.y=abs(R.y); vec3 q=wp+R*13.; vec4 pj=uFlat*vec4(q.x,2.*uWet.z-q.y,q.z,1.); vec2 uv=pj.xy/max(pj.w,.05)*.5+.5; vec2 ed=abs(uv-.5); float off=max(smoothstep(.485,.53,max(ed.x,ed.y)),smoothstep(.4,.9,abs(wp.y-uWet.z))); vec3 k=textureLod(uMirror,uv,1.+al*14.).rgb; if(off>0.) k=mix(k,street(wp,R,r1+.12),off); s+=min(k,vec3(7.)); } s/=float(K);
+  vec3 s=vec3(0.); float al=r1*r1; const int K=6; float r0=dither(); for(int i=0;i<K;i++){ float u=(float(i)+fract(r0+.37))/float(K),ph=6.2832*fract(r0*3.+float(i)*.618); float tt=min(al*sqrt(u/(1.02-u)),.9); vec3 H=normalize(N+vec3(cos(ph)*tt,0.,sin(ph)*tt)); vec3 R=reflect(-V,H); R.y=abs(R.y); vec3 q=wp+R*13.; vec4 pj=uFlat*vec4(q.x,2.*uWet.z-q.y,q.z,1.); vec2 uv=pj.xy/max(pj.w,.05)*.5+.5; vec2 ed=abs(uv-.5); float off=max(smoothstep(.485,.53,max(ed.x,ed.y)),smoothstep(.4,.9,abs(wp.y-uWet.z))); vec3 k=textureLod(uMirror,uv,1.+al*14.).rgb; if(off>0.) k=mix(k,street(wp,R,r1+.12),off); s+=min(k,vec3(7.)); } s/=float(K);
   float nv=clamp(V.y,.0,1.); float F=mix(.03,.022,full)+(1.-.03)*pow(1.-nv,5.)*mix(1.-r1*.8,1.,full); F=min(F*1.25,1.); float wetk=kind>5.5?1.:mix(uDay.x>.5?0.:.35,1.,wet); if(uDay.x>.5){ if(kind<3.5) c+=(c-vec3(.42)*paint*.5)*.7*(1.-wet)*(1.-paint); } if(kind>5.5) F=.02+.98*pow(1.-nv,5.);
   vec3 r=c*around(wp,N,ao)+keyed(wp,N,V,c,r1,vec3(.03),1.)*mix(.3,1.,ao)+lamps(wp,N,V,c,r1,vec3(mix(.03,.022,full)*1.3),wetk*1.15,0.)*mix(.55,1.,ao)+s*F*wetk*mix(.45,1.,ao);
   o=vec4(clean(r),1.); if(cut<0.) discard;

@@ -13,6 +13,7 @@ add(592, 2.5); add(1120, 0.5, 1.7, 3.6); add(1121, 1.2, 1.8);
 add(878, 0.6, 1.7); add(879, 0.3, 1.2, 2.5); add(884, 1); add(885, 1); add(886, 1);
 // Animals and their coats, close and from afar; a rider, a rope, fire, lava and a swarm; and the same out of a film's own lines.
 add(2010, 0.6); add(2011, 1.9); add(2012, 1.0); add(2021, 0.8); add(2031, 0.6, 1.9); add(2042, 0.5); add(2045, 0.5); add(2046, 0.5); add(2048, 0.9); add(2051, 0.5); add(2052, 0.5);
+add(2060, 1.0, 6.6); add(2061, 3.0); add(2063, 3.0); add(2067, 3.0); add(2068, 1.5); add(2069, 6.6);
 add(1130, 0.8, 3.4); add(1131, 0.8, 2.2); add(1132, 1.5); add(1133, 1.1); add(1134, 0.5, 2.6);
 // Faces with their hair, close by: a hairline, a beard and brows are easily spoilt.
 for (const w of [2, 3, 4, 5, 6, 9, 11, 13]) add(910 + w, 0.4);
