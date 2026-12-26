@@ -27,13 +27,15 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | --- | --- |
 | `go NAME x z fast= wait= face=` | they walk or run there by themselves, round each other and round what stands about; `wait` is how long they stay once they are there (all of it starts two seconds before the shot; to set off later, first `go` to where you stand and `wait`) |
 | `does NAME t sit/kneel/crouch amount= lean= arms=` | a way of being; `amount` of sit is the height of the seat, `sits=slack/back/on` how one sits on it: let go, leaning back, elbows towards the knees; `front` how far its edge is before the hips and `deep` how thick it is, so that legs stay out of it |
+| `does NAME t leap amount=` | jumps up, `amount` metres high; `t` is when the feet leave the ground, the gathering before it and the landing after it come by themselves |
+| `sits=astride`, `sit` with `amount` under .14 | on somebody's shoulders; on the ground, one leg out and the other knee drawn up |
 | `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
 | `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
 | `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |
-| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball crate typing ear phone note wheel); 1 left, 2 right, 3 both |
+| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel; `dish` lies on both open hands); 1 left, 2 right, 3 both |
 | `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left |
 | `part NAME SHOT who x= z= yaw= late=` | they do what a recorded person did |
-| `crowd x0,z0 x1,z1 n yaw seed= does=1 rain=1 cheer= look=` | people in a row: standing, walking with `does=1`, under umbrellas with `rain=1` |
+| `crowd x0,z0 x1,z1 n yaw seed= does=1 rain=1 cheer= look=` | people in a row: standing, walking with `does=1`, under umbrellas with `rain=1`. Those who stand do so in twos and threes, each in their own way |
 
 ## What weight does
 
@@ -52,6 +54,7 @@ Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a 
 | line | what it does |
 | --- | --- |
 | `cam t ex,ey,ez ax,ay,az fov focus= lens= on=` | where from, where to; `on=` rides with a person, a car, or 99 for the ball |
+| | Everybody has the light of the place where they stand; a lamp close by brightens them softly, so none burns out beside a dark road |
 | `lamp until x y z r= g= b= reach= from= on=` | a lamp, `on=` a person or a car carries it |
 | `key x y z tox toy toz r= g= b= much= reach= cone= from= until=` | a strong lamp that throws shadows |
 | `air t dark= haze= flash=` | `dark` metres of street without current |

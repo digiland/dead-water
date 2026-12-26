@@ -21,6 +21,8 @@ pub const PROP_PHONE: u32 = 10
 pub const PROP_BAG: u32 = 11
 pub const PROP_NOTE: u32 = 12
 pub const PROP_WHEEL: u32 = 13
+/// Something soft and flat on both hands, as a ball without its air.
+pub const PROP_DISH: u32 = 14
 pub const PROPS: u32 = 14
 
 pub const HOLD_NONE: u32 = 0
@@ -119,6 +121,12 @@ pub fn prop(which: u32) -> Prop {
         11 => {
             // A strap in the hanging hand.
             p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0125, 0.06), at: bar_at(vec(0.0, 0.0, 0.0), vec(0.0, -1.0, 0.0), vec(0.10, 0.0, 1.0)), room: 0.004, roll: 0.5, skew: 0.2, elbow: vec(-0.60, -0.20, -0.80) }
+        },
+        14 => {
+            let s = thing_ball(vec(0.120, 0.062, 0.120))
+            p.hold[0] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(-0.42, -0.06, 0.90), palm: vec(-0.60, 0.80, 0.0), to: vec(0.040, 0.0, -0.010), skew: 0.6, elbow: vec(0.55, -0.80, -0.25) }
+            p.hold[1] = hold_other(p.hold[0])
+            p.solids = [solid(s, sav_id())]
         },
         12 => {
             let s = thing_box(vec(0.070, 0.0325, 0.0006))

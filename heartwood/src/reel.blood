@@ -43,7 +43,7 @@ const RK_POUR: u32 = 29
 const RM_FIRST: u64 = 71
 
 /// One shot: where its rows are, how long it lasts, the place, the hour, and `opt`: wet, rain, lamps lit up to here, width of the shadows, seed, exposure, slowness, -, shake, lens, fade, title.
-pub struct Reel { on: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 12] = [0.0; 12] }
+pub struct Reel { on: bool = false, leans: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 12] = [0.0; 12] }
 
 fn reel_base(lp: [f32]) -> u64 {
     let n = lp.len()
@@ -61,7 +61,11 @@ fn reel_nth(lp: [f32], i: u64) -> Reel {
 pub fn reel_of(lp: [f32], shot: u32) -> Reel {
     let b = reel_base(lp)
     if b == 0 { return Reel {} }
-    for i in 0..lp[b].to_u64() { if lp[b + 1 + i * REEL_HEAD].to_u32() == shot { return reel_nth(lp, i) } }
+    for i in 0..lp[b].to_u64() { if lp[b + 1 + i * REEL_HEAD].to_u32() == shot {
+        let r = reel_nth(lp, i)
+        for w in reel_rows(lp, r, RK_WHO, -1) { if w[11] > 3.5 && w[4] > 32.0 && w[4] < 33.0 { r.leans = true } }
+        return r
+    } }
     Reel {}
 }
 /// Every row of a kind; `who` below nought takes everybody's.
@@ -289,6 +293,14 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
         if d[3] >= 3.0 { p.went = Acted {} }
         if d[3] == 3.0 { sav_sit(mut p, d[4]); p.sits = d[12].to_u32(); if d[9] < 1.0 { p.edge = [d[9], if d[13] > 0.0 { d[13] } else { 0.05 }] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
         else if d[3] > 3.5 { p.does = d[3].to_u32(); p.seat = d[4]; if d[3] == 8.0 { p.does = STAND; p.hip = 0.53 - 0.22 * d[4] } }
+        if d[3] == 15.0 {
+            // A jump; of several, the one that is nearest.
+            let v = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+            let from = t - v[0][2]
+            let high = v[0][4]
+            for i in 0..v.len() { if v[i][3] == 15.0 && t > v[i][2] - 0.65 { from = t - v[i][2]; high = v[i][4] } }
+            p.does = LEAP; p.gone = from; p.seat = high
+        }
         if d[3] != 3.0 && d[8] < 0.529 { p.hip = d[8] }
         p.arms = d[5].to_u32()
         p.arms_in = d[6]
@@ -374,6 +386,7 @@ fn reel_thing(q: Files, r: Reel, th: [f32; 16], t: f32) -> math.Mat4 {
 fn reel_home(r: Reel, k: [f32; 16], up: f32) -> math.Mat4 { sav_turn(vec(k[3], reel_floor(r, k[3], k[4]) + up, k[4]), k[5]) }
 fn reel_put(q: Files, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
     let k = (th[3] + 0.5).to_u64()
+    if k == 124 { sav_put(mut m, RM_FIRST + 20, at, 0.0, 0.0, 0.4); return }
     if k == 120 { reel_stall(mut m, at, th[5].to_u32(), th[6]); return }
     if k == 121 { goal_shown(q, mut m, at, std.f32.max(t - th[5], 0.0)); return }
     if k == 123 { sav_mango(mut m, at, 0.052 * th[4], th[5], 0.0, 0.3 + th[1] * 0.37); return }
@@ -419,6 +432,8 @@ fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
         if n.flat { sav_put(mut m, RM_FIRST + 6, n.at.mul(math.Mat4.from_scale(math.Vec3.splat(BALL_R))), 0.0, 0.0, b[1]) } else { sav_put(mut m, if b[1] > 0.5 { RM_FIRST + 5 } else { MG_FOOTBALL }, n.at.mul(math.Mat4.from_scale(math.Vec3.splat(BALL_R))), 0.0, 0.0, 0.3 + b[1]) }
     }
 }
+/// There, but turned as `body` is.
+fn p_at(body: math.Mat4, p: math.Vec3) -> math.Mat4 { math.Mat4.from_mat3_translation(turn_of(mat_even(body)), p) }
 /// Puts what somebody holds into their hands, as `eng_prop.blood` knows how.
 fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
     let out = f.clone()
@@ -428,6 +443,8 @@ fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
         let at = if list.len() > 0 { reel_thing(q, r, list[0], t) } else { reel_ball(q, r, 0, t).at }
         let home = f.at.try_inverse() ?? f.at
         let k = f.at.x_axis.truncate().length()
+        // A ball turns under the fingers; it does not carry the hands round with it.
+        if h[4] == 6.0 { at = p_at(f.at, at.w_axis.truncate()) }
         let u = ease5((t - h[2]) / h[8]) * (1.0 - ease5((t - h[5]) / h[8]))
         let c = ease5((t - h[2] - h[8] * 0.70) / 0.24) * (1.0 - ease5((t - h[5]) / 0.20))
         let two = (h[6] + 0.5).to_u32()
@@ -573,9 +590,9 @@ fn reel_hour(mut s: CityScene, r: Reel) {
         _ => {
             s.day = true
             s.key = vec(0.80, 0.26, -0.34).normalize_or_zero()
-            s.key_col = vec(4.6, 2.9, 1.75)
-            s.dusk = vec(0.24, 0.32, 0.48)
-            s.glow = [0.95, 0.68, 0.52, 0.4]
+            s.key_col = vec(6.4, 3.7, 2.0)
+            s.dusk = vec(0.44, 0.52, 0.70)
+            s.glow = [1.30, 0.80, 0.56, 0.9]
             s.cloud = [0.9, -0.9, 0.0, 0.5]
             s.walls = [13.0, 21.0, 0.06, 0.2]
             s.wet = 0.45
@@ -692,7 +709,7 @@ fn reel_sparks(mut s: CityScene, hit: math.Vec3, go: math.Vec3, many: u32, u: f3
         let v = go.add(vec(rand(n + 402) - 0.5, rand(n + 403) - 0.35, rand(n + 404) - 0.5).scale(5.0 + go.length()))
         let at = hit.add(v.scale((1.0 - std.f32.exp(0.0 - e * 2.0)) / 2.0)).add(vec(0.0, 0.0 - 4.9 * e * e, 0.0))
         if at.y < 0.01 { continue }
-        city_bead(mut s, at, v.scale(std.f32.exp(0.0 - e * 2.0)).add(vec(0.0, 0.0 - 9.8 * e, 0.0)).scale(s.open), 0.0035, vec(9.0, 5.0, 1.8), 1.0 - e / life, 2.0)
+        city_bead(mut s, at, v.scale(std.f32.exp(0.0 - e * 2.0)).add(vec(0.0, 0.0 - 9.8 * e, 0.0)).scale(s.open), 0.0055, vec(14.0, 7.5, 2.6), 1.0 - e / life, 2.0)
     }
 }
 /// Steam that rises from a point, `much` of it, since `u` seconds ago.
@@ -766,23 +783,49 @@ fn reel_crowd(q: Files, r: Reel, mut m: SavTake, t: f32) -> Vec<Folk> {
     for c in reel_rows(q.leaps, r, RK_CROWD, -1) {
         if (c[9] - 1.0).abs() < 0.5 { continue }
         let n = c[7].to_u32()
+        // They stand as people do: in twos and threes, some a step behind, a gap, then the next ones.
+        let bunch: u32 = 0
+        let inside: u32 = 0
+        let size: u32 = 0
+        let seed = (c[1] * 100.0).to_u32()
+        let side = vec(c[6] - c[4], 0.0, c[3] - c[5]).normalize_or_zero()
         for i in 0..n {
-            let e = (c[1] * 100.0).to_u32() + i * 17 + 5
-            let u = (i.to_f32() + 0.5 + 0.7 * (rand(e) - 0.5)) / n.to_f32()
-            let x = mix(c[3], c[5], u) + 0.35 * (rand(e + 1) - 0.5)
-            let z = mix(c[4], c[6], u) + 0.35 * (rand(e + 2) - 0.5)
+            let e = seed + i * 17 + 5
+            if i > 0 { inside += 1 }
+            if i == 0 || inside >= size { if i > 0 { bunch += 1 }; inside = 0; let sizes: [u32; 8] = [2, 3, 1, 2, 3, 2, 1, 3]; size = sizes[((rand(seed + bunch * 31 + 3) * 7.99).to_u32()).to_u64()] }
+            let rest_ = n - (i - inside)
+            let left = if size < rest_ { size } else { rest_ }
+            let u = (i.to_f32() - inside.to_f32() + 0.5 * left.to_f32()) / n.to_f32()
+            let g = seed + bunch * 31
+            let turn = rand(g + 4) * TAU
+            let away: f32 = if left == 1 { 0.0 } else { if left == 2 { 0.29 } else { 0.38 } }
+            let a = turn + inside.to_f32() * TAU / left.to_f32()
+            let back = 0.9 * (rand(g + 5) - 0.5)
+            let x = mix(c[3], c[5], u) + side.x * back + away * std.f32.cos(a) + 0.12 * (rand(e + 1) - 0.5)
+            let z = mix(c[4], c[6], u) + side.z * back + away * std.f32.sin(a) + 0.12 * (rand(e + 2) - 0.5)
             let see = if c[12] > 0.5 { reel_place(q, r, c[12].to_u32(), t).transform_point3(vec(0.0, 1.0, 0.0)) } else if c[12] < -1.5 { vec(-32.0, 1.0, 52.0) } else { reel_ball(q, r, 0, std.f32.max(t - 0.12 - 0.2 * rand(e + 9), 0.0)).at.w_axis.truncate() }
-            let p = sav_person(WHO_CROWD + 300 + e % 997, vec(x, reel_floor(r, x, z), z), if c[8] != 0.0 { c[8] + 0.7 * (rand(e + 3) - 0.5) } else { std.f32.atan2(mix(see.x, -32.0, 0.35) - x, mix(see.z, 52.0, 0.35) - z) })
-            if c[13] < 0.5 && p.face == SON { p.face = FATHER; p.tall = 1.7 }
+            let p = sav_person(WHO_CROWD + 300 + e % 997, vec(x, reel_floor(r, x, z), z), if c[8] != 0.0 { c[8] + 0.7 * (rand(e + 3) - 0.5) } else { std.f32.atan2(mix(see.x, -32.0, 0.35) - x, mix(see.z, 52.0, 0.35) - z) + 0.5 * (rand(e + 3) - 0.5) })
+            reel_faces(mut p, e, c[13] > 0.5)
+            // Now and then one of them turns to the other for a moment.
+            if left > 1 && rand(e + 14) > 0.45 {
+                let w = std.f32.fract(t / 7.0 + rand(g + 6) + 0.37 * inside.to_f32())
+                let k = smooth(0.60, 0.68, w) * (1.0 - smooth(0.90, 0.98, w))
+                let other = vec(mix(c[3], c[5], u) + side.x * back, p.at.w_axis.y + p.tall * 0.90, mix(c[4], c[6], u) + side.z * back)
+                see = see.lerp(other.add(other.sub(vec(x, other.y, z)).scale(0.8)), k)
+            }
             p.look = vec(see.x, std.f32.clamp(see.y, 0.6, 9.0), see.z)
             let up = t - c[11] - 0.45 * rand(e + 4)
             if up > 0.0 && rand(e + 5) > 0.12 {
-                p.talk = smooth(0.0, 0.30, up)
-                p.tells = 6.35 + 0.36 * std.f32.sin(up * (4.6 + 1.8 * rand(e + 8)) + rand(e + 4) * 6.0) - t
+                let how = rand(e + 15)
+                if how < 0.24 { p.arms = WAVE; p.arms_in = smooth(0.0, 0.35, up) }
+                else if how < 0.40 { p.arms = CLASP; p.arms_in = smooth(0.0, 0.35, up) }
+                else { p.talk = smooth(0.0, 0.30, up) }
+                if how >= 0.40 { p.tells = 6.35 + 0.36 * std.f32.sin(up * (4.6 + 1.8 * rand(e + 8)) + rand(e + 4) * 6.0) - t }
                 p.laugh = 0.9 * smooth(0.0, 0.3, up)
                 if rand(e + 6) > 0.35 { let k = std.f32.fract(up / (0.62 + 0.12 * rand(e + 7))); p.at = p.at.mul(sav_at(0.0, 0.62 * std.f32.max(k * (1.0 - k) * 1.28 - 0.02, 0.0), 0.0)) }
-            } else { p.arms = [HIPS, FREE, CLASP, FREE][(rand(e + 7) * 3.99).to_u64()] }
-            if c[10] > 0.5 {
+            } else { p.arms = [HIPS, FREE, CLASP, FREE, FREE, CLASP][(rand(e + 7) * 5.99).to_u64()] }
+            // Of two that belong together one may have come without an umbrella, and stands under the other's.
+            if c[10] > 0.5 && !(inside == 1 && left > 1 && rand(g + 7) > 0.35) {
                 // Under an umbrella: one hand round its stem.
                 p.arms = FREE
                 let k = p.tall / 1.7
@@ -799,8 +842,19 @@ fn reel_crowd(q: Files, r: Reel, mut m: SavTake, t: f32) -> Vec<Folk> {
     }
     all
 }
+/// More faces for a crowd than the four of the savannah: grown people of the city, each with clothes that go with them.
+fn reel_faces(mut p: SavPerson, e: u32, kids: bool) {
+    let u = (rand(e + 16) * 15.99).to_u64()
+    if u < 10 {
+        let one: [u64; 2] = [[CAPTAIN, FATHER], [ROOKIE, FATHER], [OFFICER, FATHER], [DRIVER, DRIVER], [RIVAL, CUSTOMER], [EXPLORER, CUSTOMER], [DOCTOR, CUSTOMER], [DRIVER, FATHER], [DOCTOR, DOCTOR], [OFFICER, DOCTOR]][u]
+        p.face = one[0]
+        p.body = one[1]
+        p.hat = if one[1] == FATHER && rand(e + 17) > 0.6 { CAP } else { BARE }
+        p.tall = if one[1] == CUSTOMER || (one[0] == DOCTOR) { 1.60 + 0.12 * rand(e + 18) } else { 1.70 + 0.14 * rand(e + 18) }
+    } else if p.face == SON && !kids { p.face = FATHER; p.tall = 1.7 }
+}
 /// The passers-by of a street, who walk by themselves: number `i` of a crowd row.
-fn reel_passer(q: Files, c: [f32; 16], i: u32) -> SavPerson { let _ = q; let p = sav_person(WHO_CROWD + 300 + ((c[1] * 100.0).to_u32() + i * 17 + 5) % 997, vec(0.0, 0.0, 0.0), 0.0); if c[13] < 0.5 && p.face == SON { p.face = FATHER; p.tall = 1.7 }; p }
+fn reel_passer(q: Files, c: [f32; 16], i: u32) -> SavPerson { let _ = q; let e = (c[1] * 100.0).to_u32() + i * 17 + 5; let p = sav_person(WHO_CROWD + 300 + e % 997, vec(0.0, 0.0, 0.0), 0.0); reel_faces(mut p, e, c[13] > 0.5); p }
 pub fn reel_play(q: Files, k: u64) -> Play {
     let r = reel_nth(q.leaps, k)
     let w = play_empty(q, PLAY_REEL + r.shot, -1.5, r.long * r.opt[6] + 2.0)
@@ -965,7 +1019,8 @@ fn nine_set(mut s: CityScene, r: Reel) {
     city_box(mut s, vec(x0 + 0.14, 0.14 + high * 0.5, mz), vec(0.28, high, z1 - z0), 8.0, wall, 0.0)
     city_box(mut s, vec(mx, 0.14 + high * 0.5, z0 + 0.14), vec(x1 - x0, high, 0.28), 8.0, wall, 0.0)
     // The side towards the pitch: a window upstairs, x from -17.6 to -16.2.
-    nine_holed(mut s, true, z1 - 0.14, x0, x1, [-18.6, -17.2, 4.9, 6.5], high, wall)
+    // It is open while somebody leans out of it.
+    nine_holed(mut s, true, z1 - 0.14, x0, x1, [-18.6, -17.2, 4.9, 6.5], high, wall, r.leans)
     // The front: the door, and the window beside it.
     nine_front(mut s, x1 - 0.14, z0, z1, win, high, wall)
     city_box(mut s, vec(mx, 0.14 + high + 0.10, mz), vec(x1 - x0 + 0.5, 0.20, z1 - z0 + 0.4), 7.0, trim, 0.4)
@@ -994,7 +1049,7 @@ fn nine_bit(mut s: CityScene, along: bool, at: f32, u0: f32, u1: f32, y0: f32, y
     if along { city_box(mut s, vec(u, y, at + off), vec(u1 - u0, y1 - y0, thick), made, ink, 0.0) } else { city_box(mut s, vec(at + off, y, u), vec(thick, y1 - y0, u1 - u0), made, ink, 0.0) }
 }
 /// A wall along x with a hole in it (from, to, bottom, top), with sill, frame and cross bars.
-fn nine_holed(mut s: CityScene, along: bool, at: f32, a: f32, b: f32, h: [f32; 4], high: f32, wall: f32) {
+fn nine_holed(mut s: CityScene, along: bool, at: f32, a: f32, b: f32, h: [f32; 4], high: f32, wall: f32, ajar: bool) {
     let trim = city_ink(0.30, 0.28, 0.24)
     nine_bit(mut s, along, at, a, h[0], 0.0, high, 0.28, 0.0, 8.0, wall)
     nine_bit(mut s, along, at, h[1], b, 0.0, high, 0.28, 0.0, 8.0, wall)
@@ -1003,8 +1058,11 @@ fn nine_holed(mut s: CityScene, along: bool, at: f32, a: f32, b: f32, h: [f32; 4
     nine_bit(mut s, along, at, h[0] - 0.08, h[1] + 0.08, h[2] - 0.08, h[2], 0.44, 0.0, 7.0, trim)
     nine_bit(mut s, along, at, h[0] - 0.06, h[1] + 0.06, h[3], h[3] + 0.16, 0.34, 0.0, 7.0, trim)
     let mid = (h[0] + h[1]) * 0.5
-    nine_bit(mut s, along, at, mid - 0.022, mid + 0.022, h[2], h[3], 0.05, 0.0, 0.0, trim)
-    nine_bit(mut s, along, at, h[0], h[1], mix(h[2], h[3], 0.66) - 0.018, mix(h[2], h[3], 0.66) + 0.018, 0.05, 0.0, 0.0, trim)
+    // Pushed up, the lower half stands behind the upper one.
+    let low = if ajar { h[3] - 0.36 } else { h[2] }
+    nine_bit(mut s, along, at, mid - 0.022, mid + 0.022, low, h[3], 0.05, 0.0, 0.0, trim)
+    let rail = if ajar { h[3] - 0.38 } else { mix(h[2], h[3], 0.66) }
+    nine_bit(mut s, along, at, h[0], h[1], rail - 0.018, rail + 0.018, 0.05, 0.0, 0.0, trim)
     for u in [h[0] + 0.03, h[1] - 0.03] { nine_bit(mut s, along, at, u - 0.03, u + 0.03, h[2], h[3], 0.07, 0.0, 0.0, trim) }
 }
 fn nine_front(mut s: CityScene, at: f32, z0: f32, z1: f32, h: [f32; 4], high: f32, wall: f32) {
@@ -1044,6 +1102,59 @@ fn nine_front(mut s: CityScene, at: f32, z0: f32, z1: f32, h: [f32; 4], high: f3
 }
 
 /// What only films need, in the savannah's way of making things.
+/// How a ball looks once the air is out: `a` from its top, `b` round it.
+fn flat_at(a: f32, b: f32) -> math.Vec3 {
+    let in_ = 1.0 - smooth(0.95, 1.55, a)
+    let up = std.f32.cos(a)
+    let round = std.f32.sin(a) * (1.10 + 0.05 * std.f32.sin(2.0 * b + 0.6)) * (1.0 - 0.10 * in_)
+    let crease = std.f32.sin(5.0 * b + 1.3 + 2.2 * std.f32.sin(b)) * 0.055 * std.f32.sin(a) * std.f32.sin(a) + 0.045 * std.f32.sin(3.0 * b - 1.0) * smooth(0.5, 1.4, a) * std.f32.sin(a)
+    let bowl = 0.46 * up
+    let dent = 0.13 - 0.52 * (up - 0.20)
+    let tip = 0.17 * std.f32.cos(b - 0.8) * std.f32.sin(a)
+    vec(round * std.f32.cos(b), mix(bowl, dent, in_) + crease + tip + 0.06 * std.f32.sin(a), round * std.f32.sin(b))
+}
+fn flat_ball(mut k: SavKit) {
+    let first = (k.v.len() / 8).to_u32()
+    let rows: u32 = 56
+    let cols: u32 = 96
+    for i in 0..rows + 1 { for j in 0..cols + 1 {
+        let a = i.to_f32() / rows.to_f32() * 3.14159265
+        let b = j.to_f32() / cols.to_f32() * TAU
+        let c = std.f32.clamp(a, 0.03, 3.11)
+        let n = flat_at(c, b + 0.02).sub(flat_at(c, b - 0.02)).cross(flat_at(c + 0.02, b).sub(flat_at(c - 0.02, b))).normalize_or_zero()
+        // The shader finds the panels by the way it looked before: the angle from the top goes with the point.
+        let _ = sav_dot(mut k, flat_at(a, b), n.neg(), SM_FOOTBALL, 1.0 + a)
+    } }
+    let w = cols + 1
+    for i in 0..rows { for j in 0..cols { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
+}
+/// A coat on a hook: `u` round it, `v` from the collar to the hem. Nought is the hook, 1.1 m down the hem.
+fn coat_at(u: f32, v: f32) -> math.Vec3 {
+    let a = u * TAU
+    let x = std.f32.cos(a)
+    let z = std.f32.sin(a)
+    let wide = mix(0.045, 0.200, smooth(0.0, 0.15, v)) + 0.055 * smooth(0.35, 1.0, v)
+    let deep = mix(0.040, 0.075, smooth(0.0, 0.15, v)) + 0.050 * smooth(0.3, 1.0, v)
+    let fold = 0.030 * smooth(0.12, 0.70, v) * (std.f32.sin(7.0 * a + 0.8 + 0.7 * v) + 0.6 * std.f32.sin(11.0 * a - 1.0 + 1.6 * v))
+    let drop = -1.08 * v - 0.065 * smooth(0.0, 0.16, v) * x * x - 0.030 * x * smooth(0.0, 0.2, v) + 0.03 * smooth(0.8, 1.0, v) * std.f32.sin(3.0 * a)
+    vec(x * (wide + fold * 0.7), drop, z * (deep + fold))
+}
+fn hung_coat(mut k: SavKit) {
+    let first = (k.v.len() / 8).to_u32()
+    let rows: u32 = 44
+    let cols: u32 = 120
+    for i in 0..rows + 1 { for j in 0..cols + 1 {
+        let v = i.to_f32() / rows.to_f32()
+        let u = j.to_f32() / cols.to_f32()
+        let n = coat_at(u, v + 0.004).sub(coat_at(u, v - 0.004)).cross(coat_at(u + 0.004, v).sub(coat_at(u - 0.004, v))).normalize_or_zero()
+        let _ = sav_dot(mut k, coat_at(u, v), n, SM_WEAR, 16.0)
+    } }
+    let w = cols + 1
+    for i in 0..rows { for j in 0..cols { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
+    // The collar, and two sleeves that hang empty, bent a little where the elbows were.
+    sav_tube(mut k, [vec(-0.075, 0.000, 0.052), vec(-0.060, 0.022, -0.020), vec(0.0, 0.032, -0.052), vec(0.060, 0.022, -0.020), vec(0.075, 0.000, 0.052), vec(0.055, -0.120, 0.085)], [0.018, 0.022, 0.022, 0.022, 0.018, 0.010], 12, SM_WEAR, 16.0, 16.0)
+    for g in [-1.0f32, 1.0] { sav_tube(mut k, [vec(g * 0.165, -0.135, 0.0), vec(g * 0.215, -0.200, 0.005), vec(g * 0.238, -0.40, 0.012), vec(g * 0.236, -0.52, 0.030), vec(g * 0.225, -0.74, 0.060)], [0.050, 0.060, 0.054, 0.050, 0.056], 18, SM_WEAR, 16.0, 16.0) }
+}
 fn reel_make() needs { Gl } {
     sav_make_cart()
     sav_make_life()
@@ -1066,7 +1177,10 @@ fn reel_make() needs { Gl } {
     sav_keep(RM_FIRST + 2, k)
     // 3 a telephone.
     k = sav_kit()
-    sav_box(mut k, sav_id(), PHONE_HALF, 0.0035, SM_GLOSS, SC_NAVY)
+    // Dark glass in a light case, so that it can be told from a dark coat and from hair.
+    sav_box(mut k, sav_at(0.0, 0.0, 0.0010), vec(PHONE_HALF.x, PHONE_HALF.y, PHONE_HALF.z - 0.0010), 0.0028, SM_GLOSS, SC_CREAM)
+    sav_box(mut k, sav_at(0.0, 0.0, 0.0014 - PHONE_HALF.z), vec(PHONE_HALF.x - 0.0012, PHONE_HALF.y - 0.0012, 0.0014), 0.0014, SM_GLOSS, SC_NAVY)
+    sav_box(mut k, sav_at(-0.018, 0.052, PHONE_HALF.z), vec(0.011, 0.013, 0.0012), 0.001, SM_GLOSS, SC_NAVY)
     sav_box(mut k, sav_at(0.0, 0.0, 0.0 - PHONE_HALF.z), vec(PHONE_HALF.x - 0.0025, PHONE_HALF.y - 0.0025, 0.0004), 0.0, SM_LAMP, 0.35)
     sav_keep(RM_FIRST + 3, k)
     // 4 a torch.
@@ -1080,14 +1194,13 @@ fn reel_make() needs { Gl } {
     for i in 0..3u32 { let ring: Vec<math.Vec3> = []; let thin: Vec<f32> = []; for n in 0..41u32 { let a = n.to_f32() * TAU / 40.0; let p = vec(std.f32.cos(a), std.f32.sin(a), 0.0).scale(1.002); ring.push(math.Mat3.from_rotation_y(i.to_f32() * 1.0472).mul_vec3(p)); thin.push(0.016) }; sav_tube(mut k, ring, thin, 6, SM_LEATHER, 1.0, 1.0) }
     for i in 0..5u32 { sav_bar(mut k, vec(-0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), vec(0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), 0.018, 6, SM_WEAR, SC_CREAM) }
     sav_keep(RM_FIRST + 5, k)
-    // 6 a ball without its air: a dish that has fallen in on itself.
+    // 6 a ball without its air: the lower half has kept some of its shape, the top has fallen into it, the rim stands higher on one side.
     k = sav_kit()
-    sav_lathe(mut k, sav_id(), [(0.0, -0.02), (0.75, 0.0), (1.10, 0.10), (1.22, 0.24), (1.16, 0.38), (0.92, 0.44), (0.62, 0.34), (0.34, 0.20), (0.0, 0.16)], 40, SM_FOOTBALL, 0.0)
+    flat_ball(mut k)
     sav_keep(RM_FIRST + 6, k)
-    // 7 the city coat, on its hook: shoulders, a body that falls in folds, two sleeves.
+    // 7 the city coat, hung over something by its collar: it falls in folds from there, one shoulder lower, the front open.
     k = sav_kit()
-    kit_rings(mut k, sav_at(0.0, 0.0, 0.0), [[0.03, 0.03, 0.02, 0.0], [0.13, 0.05, 0.04, -0.05], [0.20, 0.07, 0.05, -0.11], [0.21, 0.085, 0.05, -0.30], [0.195, 0.08, 0.05, -0.55], [0.225, 0.10, 0.06, -0.85], [0.245, 0.12, 0.06, -1.10]], 8, SM_WEAR, SC_NAVY)
-    for g in [-1.0f32, 1.0] { sav_tube(mut k, [vec(g * 0.19, -0.10, 0.0), vec(g * 0.25, -0.20, 0.0), vec(g * 0.27, -0.42, 0.02), vec(g * 0.265, -0.68, 0.05)], [0.055, 0.062, 0.058, 0.054], 14, SM_WEAR, SC_NAVY, SC_NAVY) }
+    hung_coat(mut k)
     sav_keep(RM_FIRST + 7, k)
     // 8 a wooden box to stand on.
     k = sav_kit()
@@ -1146,6 +1259,21 @@ fn reel_make() needs { Gl } {
     k = sav_kit()
     sav_ball(mut k, sav_id(), 0, 20, SM_GLOSS, SC_YELLOW)
     sav_keep(RM_FIRST + 19, k)
+    // 20 the staircase of number nine: it climbs towards -x along a wall at its back; boards under it, with room for the cupboard's door.
+    k = sav_kit()
+    for i in 0..16u32 {
+        let x = -0.115 - 0.23 * i.to_f32()
+        let h = 0.185 * (i.to_f32() + 1.0)
+        let low: f32 = if x < -1.80 && x > -2.80 { 1.52 } else { 0.0 }
+        if h - 0.05 > low + 0.02 { sav_box(mut k, sav_at(x, (low + h - 0.04) * 0.5, 0.055), vec(0.1145, (h - 0.04 - low) * 0.5, 0.018), 0.002, SM_PAINT, SC_CREAM) }
+        sav_box(mut k, sav_at(x - 0.010, h - 0.018, 0.10), vec(0.138, 0.018, 0.14), 0.005, SM_WOOD, 0.75)
+        for j in 0..2u32 { let u = x + 0.058 - 0.115 * j.to_f32(); sav_bar(mut k, vec(u, h, 0.18), vec(u, 0.185 * (0.0 - u / 0.23) + 1.00, 0.18), 0.011, 8, SM_PAINT, SC_CREAM) }
+    }
+    sav_bar(mut k, vec(0.03, 1.00, 0.18), vec(-3.75, 1.00 + 0.185 * 3.78 / 0.23, 0.18), 0.028, 12, SM_WOOD, 0.9)
+    sav_bar(mut k, vec(0.03, 0.0, 0.18), vec(0.03, 1.12, 0.18), 0.045, 14, SM_WOOD, 0.9)
+    sav_ball(mut k, sav_at(0.03, 1.17, 0.18).mul(math.Mat4.from_scale(vec(0.06, 0.06, 0.06))), 0, 16, SM_WOOD, 0.9)
+    sav_box(mut k, sav_at(-1.9, 0.07, 0.080), vec(1.86, 0.07, 0.010), 0.002, SM_WOOD, 0.8)
+    sav_keep(RM_FIRST + 20, k)
 }
 
 // ---- Lamps that throw shadows ----

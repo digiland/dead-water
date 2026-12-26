@@ -185,6 +185,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         else if p.hip < 0.49 { f.next = CROUCH; f.next_amount = clamp01((0.53 - p.hip) * p.tall / (0.55 * k)); lean -= 0.42 * f.next_amount }
     } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone; f.sits = p.sits; f.edge = [p.edge[0] / k, p.edge[1] / k] }
     else if p.does == BOW { f.amount = p.seat }
+    else if p.does == LEAP { f.amount = p.seat / k; f.phase = p.gone }
     else if p.does == STAND && p.hip < 0.515 {
         // Hips lower than standing: down on bent legs, which leans by itself.
         f.does = CROUCH

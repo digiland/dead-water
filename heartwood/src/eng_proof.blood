@@ -240,7 +240,7 @@ fn proof_far(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs
     s.add(PROOF_ROOM, sav_id())
     for n in 0..12u64 {
         let who = 2 + n
-        let f = Folk { who, hat: folk_hat_of(who), life: 1.0, seed: n.to_f32() }
+        let f = Folk { who, hat: folk_hat_of(who), life: 1.0, seed: 1.7 + 3.1 * n.to_f32() }
         let place = (n % 6).to_f32() - 2.5
         if n < 6 {
             f.at = folk_at(vec(place * 0.95, 0.0, 0.5), 0.5 * std.f32.sin(n.to_f32() * 2.4))

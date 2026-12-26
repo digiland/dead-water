@@ -94,7 +94,7 @@ vec4 n4(vec3 p,float s){ return nz(p*s,lodOf(s)); }
 vec3 grd(vec3 p,vec3 s,int ch){ vec3 q=p*s; float l=lodOf(max(s.x,max(s.y,s.z))),e=.010*(1.+l); float a=nz(q,l)[ch]; return vec3(nz(q+vec3(e,0.,0.),l)[ch]-a,nz(q+vec3(0.,e,0.),l)[ch]-a,nz(q+vec3(0.,0.,e),l)[ch]-a)/e*s; }
 vec3 pal(float k){ int i=int(k+.5); if(i==100) i=int(vX.x+.02)%32; else if(i==101) i=int(vX.y+.02)%32;
   if(i==0) return vec3(.020,.40,.42); if(i==1) return vec3(.86,.50,.035); if(i==2) return vec3(.62,.045,.030); if(i==3) return vec3(.045,.27,.075); if(i==4) return vec3(.72,.58,.38); if(i==5) return vec3(.030,.12,.48); if(i==6) return vec3(.84,.24,.030); if(i==7) return vec3(.76,.16,.27);
-  if(i==8) return vec3(.12,.060,.030); if(i==9) return vec3(.74,.71,.64); if(i==10) return vec3(.012,.13,.15); if(i==11) return vec3(.48,.17,.075); if(i==12) return vec3(.020,.035,.12); if(i==13) return vec3(.36,.27,.15); if(i==14) return vec3(.24,.06,.33); return vec3(.16,.17,.055); }
+  if(i==8) return vec3(.12,.060,.030); if(i==9) return vec3(.74,.71,.64); if(i==10) return vec3(.012,.13,.15); if(i==11) return vec3(.48,.17,.075); if(i==12) return vec3(.020,.035,.12); if(i==13) return vec3(.36,.27,.15); if(i==14) return vec3(.24,.06,.33); if(i==16) return vec3(.017,.018,.022); return vec3(.16,.17,.055); }
 // Water standing on a skin in beads: their slope, and where they are.
 vec4 beads(vec3 p,float s,float much){ vec3 q=p*s,id=floor(q); vec4 r=vec4(0.); for(int i=0;i<27;i++){ vec3 c=id+vec3(i%3-1,(i/3)%3-1,i/9-1); vec3 h=h33(c+7.3); vec3 e=q-(c+.2+.6*h); float R=.18+.36*h.x*h.x,d=length(e)/R; if(h.y<much&&d<1.){ float k=1.-d*d; if(k>r.w) r=vec4(e/R*2.2,k); } } return r; }
 float seg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a,q=p-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.)); }
@@ -163,7 +163,7 @@ Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
   else if(k==31){ vec3 q=p*vec3(95.),id=floor(q); vec3 h=h33(id); float d=length(fract(q)-.5); vec3 c=mix(pal(vV),pal(vV)*.45,h.x); m.alb=mix(c*.35,c,smoothstep(.6,.2,d)); m.alb=mix(m.alb,pal(vV)*.6,smoothstep(.002,.008,foot)); m.rough=.7; g=(fract(q)-.5)*.9*smoothstep(.006,.002,foot); }
   else if(k==33){
     // Twelve dark panels and twenty light ones, sewn; each point belongs to the middle it is nearest to, the light ones being larger.
-    vec3 q=normalize(p); float a5=-9.,a6=-9.,b6=-9.; const float f=1.618034; 
+    vec3 q=normalize(p); if(vV>.5){ vec2 h=normalize(p.xz); q=vec3(h.x*sin(vV-1.),cos(vV-1.),h.y*sin(vV-1.)); } float a5=-9.,a6=-9.,b6=-9.; const float f=1.618034; 
     for(int i=0;i<12;i++){ float s=(i&1)==0?1.:-1.,t=(i&2)==0?1.:-1.; vec3 c=i<4?vec3(0.,s,t*f):i<8?vec3(s,t*f,0.):vec3(t*f,0.,s); a5=max(a5,dot(q,c)/1.902113); }
     for(int i=0;i<20;i++){ float s=(i&1)==0?1.:-1.,t=(i&2)==0?1.:-1.; vec3 c=i<8?vec3(s,t,(i&4)==0?1.:-1.):i<12?vec3(0.,s/f,t*f):i<16?vec3(s/f,t*f,0.):vec3(t*f,0.,s/f); float d=dot(q,c)/1.7320508; if(d>a6){ b6=a6; a6=d; } else b6=max(b6,d); }
     float five=acos(clamp(a5,-1.,1.))/.3498,edge=five-1.,seam=min(abs(edge)*.35,(acos(clamp(b6,-1.,1.))-acos(clamp(a6,-1.,1.)))*.5); if(five<1.) seam=abs(edge)*.35; float w=.012+foot*9.; float line=smoothstep(w,w*.35,seam);

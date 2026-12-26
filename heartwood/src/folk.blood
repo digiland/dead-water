@@ -18,7 +18,7 @@ namespace wood
 // Where: `at` takes the person's own space to the world: feet on y = 0, facing +z, their left at +x. `folk_at(place, turn)` makes
 // one, and shorter or taller people may be had by scaling it a little.
 //
-// Doing (folkmove.blood): `STAND` `WALK` `RUN` `SIT` `DRIVE` `LIFT` `JUMP` `FALL` `CROUCH` `GUARD` `KNEEL` `BOW`. `phase` is how far through,
+// Doing (folkmove.blood): `STAND` `WALK` `RUN` `SIT` `DRIVE` `LIFT` `JUMP` `FALL` `CROUCH` `GUARD` `KNEEL` `BOW` `LEAP`. `phase` is how far through,
 // `amount` a measure (height of the seat, depth of the crouch). Walking and running take their phase from the way gone, divided by
 // `folk_cycle`, so that feet hold the ground; the way along `at` is up to the world. `next`, `next_phase`, `next_amount` and `blend` pass from
 // one to another: raise `blend` from 0 to 1 over a third of a second or so.
@@ -93,7 +93,8 @@ pub struct Folk {
 /// Where a person has got to: bones in the world, the face against the chest, the head's own space and the two grips.
 pub struct FolkPosed { folds: Vec<f32>, seat: Vec<f32>, drape: Vec<f32>, bones: Vec<math.Mat4>, act: Act, neck: math.Mat4, palm: [math.Mat4; 2], bend: [f32; 4], marks: [f32; 4], edge: [f32; 4] }
 
-pub struct Crowd { folk: Vec<Folk>, posed: Vec<FolkPosed>, near: Vec<bool>, fine: Vec<bool>, cast: FolkCast, t: f32 }
+/// People ready to be drawn. `lights` may give each of them the light of the place where they stand; without it all have the one they are drawn with.
+pub struct Crowd { folk: Vec<Folk>, posed: Vec<FolkPosed>, near: Vec<bool>, fine: Vec<bool>, cast: FolkCast, t: f32, lights: Vec<FolkLight> = [] }
 
 pub fn folk_at(place: math.Vec3, turn: f32) -> math.Mat4 { math.Mat4.from_translation(place).mul(math.Mat4.from_rotation_y(turn)) }
 pub fn folk_hat_of(who: u64) -> u32 { match who { 3 => HELMET, 4 => CAP, 8 => WRAP, 12 => PEAKED, _ => BARE } }
@@ -328,7 +329,7 @@ pub fn folk_drape(d: [f32], bones: Vec<math.Mat4>) -> Vec<f32> {
 }
 
 /// Rounds of the stride in a second.
-fn folk_round(does: u32) -> f32 { if does == WALK { 0.93 } else { if does == RUN { 1.40 } else { 0.0 } } }
+fn folk_round(does: u32) -> f32 { if does == WALK { 0.93 } else { if does == RUN { 1.40 } else { if does == LEAP { 1.0 } else { 0.0 } } } }
 
 /// Sets up what all people share, the first time.
 fn folk_begin() needs { Gl, Skin } {
@@ -459,7 +460,23 @@ pub fn folk_shadow(w: Crowd, vp: math.Mat4) needs { Gl, Skin } {
 }
 
 /// Everyone, lit, into the picture, behind whatever is already nearer.
-pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l: FolkLight, c: RunCam) needs { Gl, Skin } {
+/// The light of person `i`. What they throw onto themselves was worked out for the light of all, `l`: where theirs comes from nearly the same side it is
+/// taken from exactly there, and where it does not they go without.
+fn folk_own_light(w: Crowd, i: u64, l: FolkLight) -> (FolkLight, FolkCast) {
+    if w.lights.len() != w.folk.len() { return (l.clone(), w.cast.clone()) }
+    let o = w.lights[i].clone()
+    o.sky = l.sky
+    o.haze = l.haze
+    o.ground = l.ground
+    // Close under a lamp a person would burn out while the ground beside them stays dark: the brightest is held back softly.
+    let most = std.f32.max(o.key_col.x, std.f32.max(o.key_col.y, o.key_col.z))
+    let usual = std.f32.max(0.9, 0.95 * std.f32.max(l.key_col.x, std.f32.max(l.key_col.y, l.key_col.z)))
+    if most > usual { o.key_col = o.key_col.scale((usual + (most - usual) / (1.0 + (most - usual) / usual)) / most) }
+    let c = w.cast.clone()
+    if o.key.dot(l.key) > 0.90 { o.key = l.key } else { c.on = false }
+    (o, c)
+}
+pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l0: FolkLight, c: RunCam) needs { Gl, Skin } {
     let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
     let id = math.Mat4.from_scale(math.Vec3.splat(1.0))
     Gl.bind(R_SCENE)
@@ -467,8 +484,9 @@ pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l
     for i in 0..w.folk.len() {
         let f = w.folk[i]
         let k = look_of(f.who)
+        let (l, cast_) = folk_own_light(w, i, l0)
         Gl.use_program(FOLK_P_BODY)
-        folk_plain(l, w.cast, id, c, x, jit)
+        folk_plain(l, cast_, id, c, x, jit)
         folk_bent(w, i)
         let g = dyes_of(body_of(f), f.dye)
         set("uDyeAV", g.a)
@@ -482,11 +500,11 @@ pub fn folk_draw(w: Crowd, x: Expose, bin: [f32], topo: [u32], mut mem: [f32], l
         Skin.show((if w.fine[i] { FOLK_S_BODY } else { FOLK_S_FAR }) + body_of(f).to_u32())
         if !w.near[i] {
             Gl.use_program(FOLK_P_FARHEAD)
-            folk_plain(l, w.cast, id, c, x, jit)
+            folk_plain(l, cast_, id, c, x, jit)
             Gl.draw(FOLK_M_FAR + f.who.to_u32() * 8 + f.hat, floats(w.posed[i].neck.mul(folk_tilt(w.posed[i].act))))
         }
     }
-    for i in 0..w.folk.len() { if w.near[i] { folk_head(bin, topo, mut mem, w.posed[i].act, w.folk[i].hat, w.posed[i].neck, l, w.cast, c, x, jit, [-99.0, 1.1, -2.0, 0.0]) } }
+    for i in 0..w.folk.len() { if w.near[i] { let (l, cast_) = folk_own_light(w, i, l0); folk_head(bin, topo, mut mem, w.posed[i].act, w.folk[i].hat, w.posed[i].neck, l, cast_, c, x, jit, [-99.0, 1.1, -2.0, 0.0]) } }
 }
 
 fn folk_plain(l: FolkLight, k: FolkCast, id: math.Mat4, c: RunCam, x: Expose, jit: f32) needs { Gl } {

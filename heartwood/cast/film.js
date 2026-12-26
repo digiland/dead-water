@@ -6,13 +6,13 @@ const words = {
   face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13 },
   hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4 },
   arms: { free: 0, push: 1, carry: 2, give: 3, point: 4, talk: 5, table: 6, hips: 7, fists: 8, wave: 9, spread: 10, grab: 11, shove: 12, clasp: 14 },
-  does: { stand: 0, walk: 1, run: 2, sit: 3, drive: 4, lift: 5, jump: 6, crouch: 8, guard: 9, kneel: 10, bow: 13 },
+  does: { stand: 0, walk: 1, run: 2, sit: 3, drive: 4, lift: 5, jump: 6, crouch: 8, guard: 9, kneel: 10, bow: 13, leap: 15 },
   set: { street: 0, pitch: 1, door: 2, room: 3, cafe: 4, van: 5, blank: 6 },
   hour: { gold: 0, dusk: 1, evening: 2, rain: 3, dark: 4, wet: 5, dawn: 6 },
-  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13 },
+  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14 },
   mesh: { mango: 0, bananas: 2, tomato: 3, orange: 4, avocado: 5, pine: 6, melon: 7, crate: 8, basket: 9, sack: 10, table: 11, pole: 12, cloth: 13, stool: 29, limb: 31, bird: 38, football: 52, umbrella: 63, scooter: 60,
-    funnel: 100, notice: 101, mug: 102, phone: 103, torch: 104, oldball: 105, flatball: 106, coat: 107, box: 108, goodcrate: 109, ctable: 110, flower: 111, roll: 112, door: 113, cupboard: 114, chair: 115, typewriter: 116, stall: 120, goal: 121, cart: 122, fruit: 123 },
-  car: { saloon: 0, hatch: 1, estate: 2, van: 3, bus: 4 }, sits: { up: 0, slack: 1, back: 2, on: 3 }, which: { spill: 0, trip: 1, crash: 2, match: 3, keeper: 4, skid: 5 }, how: { roll: 0, fly: 1, still: 2, match: 3 }, face_: {},
+    funnel: 100, notice: 101, mug: 102, phone: 103, torch: 104, oldball: 105, flatball: 106, coat: 107, box: 108, goodcrate: 109, ctable: 110, flower: 111, roll: 112, door: 113, cupboard: 114, chair: 115, typewriter: 116, stall: 120, goal: 121, cart: 122, fruit: 123, stairs: 124 },
+  car: { saloon: 0, hatch: 1, estate: 2, van: 3, bus: 4 }, sits: { up: 0, slack: 1, back: 2, on: 3, astride: 4 }, which: { spill: 0, trip: 1, crash: 2, match: 3, keeper: 4, skid: 5 }, how: { roll: 0, fly: 1, still: 2, match: 3 }, face_: {},
 };
 const N = Object.assign({}, ...Object.values(words)); // any of these words is its number
 // Where things are, in their holder's own space, while they are held the usual way: x y z, yaw pitch roll.
@@ -76,10 +76,15 @@ function read(file) {
   });
   return shots;
 }
+// A ball that flies from one row to the next for longer than any kick lasts would leave the picture through the sky.
+function tooLong(s) {
+  const balls = s.rows.filter(r => r[0] === K.ball);
+  balls.forEach((r, i) => { const n = balls[i + 1]; if (n && n[1] === r[1] && r[6] === 1 && !r[8] && n[2] - r[2] > 3.7) console.log(`shot ${s.n}: the ball flies for ${(n[2] - r[2]).toFixed(1)} s from ${r[2]}; should that be "roll"?`); });
+}
 const byFile = [];
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.txt')).sort()) { const list = read(dir + f); byFile.push([f.slice(0, -4), list]); films.push(...list); }
 films.sort((a, b) => a.n - b.n); const H = 20, head = [films.length], body = []; let at = 1 + films.length * H;
-for (const s of films) { s.rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); head.push(s.n, at + body.length, s.rows.length, s.long, s.set, s.hour, ...s.opt, 0, 0); for (const r of s.rows) body.push(...r); }
+for (const s of films) { s.rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); tooLong(s); head.push(s.n, at + body.length, s.rows.length, s.long, s.set, s.hour, ...s.opt, 0, 0); for (const r of s.rows) body.push(...r); }
 const out = Float32Array.from([...head, ...body]), all = new Float32Array(out.length + 2); all.set(out); all[out.length] = out.length; all[out.length + 1] = MAGIC;
 fs.writeFileSync(__dirname + '/../web/films.bin', Buffer.from(all.buffer)); console.log(`${films.length} shots, ${films.reduce((a, s) => a + s.long, 0)} s, ${(all.byteLength / 1e3).toFixed(1)} kB`);
 // The cuts, for the drawing: one for every film, by the name of its file, its shots in order.

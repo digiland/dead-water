@@ -26,6 +26,9 @@ pub const GUARD: u32 = 9
 pub const KNEEL: u32 = 10
 /// On both knees; `amount` 0 to 1 is how far bowed over an edge in front.
 pub const BOW: u32 = 13
+/// A jump for a ball in the air: `phase` is the seconds since the feet left the ground (below nought while they gather), `amount` how high the hips
+/// rise, in metres. Weight does the rest: how long it lasts, and the landing on bent legs.
+pub const LEAP: u32 = 15
 
 // What the arms do instead of what comes with the movement.
 pub const FREE: u32 = 0
@@ -382,6 +385,44 @@ fn stance_of(d: [f32], mv: [f32], m: Frame, body: u64, move_: u32, phase: f32, a
         }
         return z
     }
+    if move_ == LEAP {
+        let h = std.f32.max(amount, 0.02)
+        let v = std.f32.sqrt(2.0 * 9.81 * h)
+        let top = v / 9.81
+        let y = if phase > 0.0 && phase < 2.0 * top { v * phase - 4.905 * phase * phase } else { 0.0 }
+        // Down before it, long as they leave, and down again as they land.
+        let gather = smooth(-0.62, -0.20, phase) * (1.0 - smooth(-0.17, 0.0, phase))
+        let land = smooth(2.0 * top - 0.02, 2.0 * top + 0.11, phase) * (1.0 - smooth(2.0 * top + 0.16, 2.0 * top + 0.62, phase))
+        let bend = std.f32.max(gather, 0.85 * land)
+        let air = smooth(-0.02, 0.10, phase) * (1.0 - smooth(2.0 * top - 0.10, 2.0 * top + 0.02, phase))
+        let tip = smooth(-0.10, 0.0, phase) * (1.0 - smooth(0.0, 0.14, phase)) + smooth(2.0 * top - 0.12, 2.0 * top - 0.02, phase) * (1.0 - smooth(2.0 * top, 2.0 * top + 0.06, phase))
+        // The back is a bow, drawn on the way up and let go at the top.
+        let drawn = smooth(0.0, top * 0.80, phase) * (1.0 - smooth(top - 0.07, top + 0.05, phase))
+        let shot = smooth(top - 0.05, top + 0.07, phase) * (1.0 - smooth(top + 0.16, 2.0 * top + 0.10, phase))
+        stance_squat(mut z, m, 0.36 * bend, 0.05 + 0.50 * bend)
+        z.pel = run_euler(0.20 * bend + 0.16 * drawn - 0.14 * shot, 0.0, 0.0)
+        z.low = run_euler(0.24 * bend - 0.20 * drawn + 0.16 * shot, 0.0, 0.0)
+        z.chest = run_euler(0.03 + 0.46 * bend - 0.42 * drawn + 0.40 * shot, 0.0, 0.03 * (drawn + shot))
+        z.head = run_euler(-0.36 * bend - 0.16 * drawn + 0.20 * shot, 0.0, 0.0)
+        z.hip = z.hip.add(vec(0.0, y + 0.055 * tip * s, -0.02 * drawn))
+        for side in 0..2u64 {
+            let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+            // Heels up behind him in the air, one further than the other.
+            let tuck = air * (0.65 + 0.35 * drawn) * (if side == 0 { 1.0 } else { 0.72 })
+            z.ankle[side] = vec(sg * (m.wide + 0.05 * s + 0.03 * air), m.ankle + 0.075 * tip * s + y + 0.24 * tuck * s, (0.02 * sg - 0.36 * tuck) * s)
+            z.foot[side] = run_euler(0.75 * tip + 0.95 * tuck, sg * 0.18, 0.0)
+            z.toe[side] = turn_mix(run_euler(0.0, sg * 0.18, 0.0), z.foot[side], air)
+            z.knee[side] = vec(sg * 0.30, -0.10 * air, 1.0)
+            let hang = vec(sg * 0.165, -0.955, 0.10)
+            let back = vec(sg * 0.24, -0.72, -0.60)
+            let out = vec(sg * 0.80, 0.16, 0.46).lerp(vec(sg * 0.66, -0.34, -0.10), shot)
+            z.wrist[side] = hang.lerp(back, gather).lerp(vec(sg * 0.42, -0.35, 0.70), 0.7 * land).lerp(out, air)
+            z.elbow[side] = vec(sg * 0.55, -0.15, -0.80)
+            z.hand[side] = turn_mix(z.hand[side], hand_way(side, vec(sg * 0.62, 0.10, 0.62), vec(0.0 - sg * 0.30, 0.90, 0.10)), air)
+            z.grip[side] = grip_mix(grip_easy(), grip_open(), 0.6 * air)
+        }
+        return z
+    }
     if move_ == CROUCH {
         let k = clamp01(if amount > 0.0 { amount } else { 1.0 })
         stance_squat(mut z, m, 0.58 * k, 0.10 + 0.42 * k)
@@ -623,18 +664,50 @@ fn limb_to(from: math.Vec3, to: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) ->
 pub const SITS_UP: u32 = 0
 pub const SITS_SLACK: u32 = 1
 pub const SITS_BACK: u32 = 2
+/// Astride something narrow, somebody's shoulders: thighs apart and level, the shins hang down before it.
+pub const SITS_ASTRIDE: u32 = 4
 pub const SITS_ON: u32 = 3
 /// Nobody sits like a post for long: the hips roll back, the back rounds over them, the head comes up again to see, and the two feet do not do the same.
 fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) {
     let s = m.s
     let one: u64 = if rand((seed * 10.0).to_u32() + 77) < 0.5 { 0 } else { 1 }
     let sg: f32 = if one == 0 { 1.0 } else { -1.0 }
-    let bend: [f32; 3] = match how { 1 => [-0.30, 0.10, 0.30], 2 => [-0.46, -0.22, -0.04], _ => [0.06, 0.26, 0.42] }
+    let bend: [f32; 3] = match how { 1 => [-0.30, 0.10, 0.30], 2 => [-0.46, -0.22, -0.04], 4 => [-0.06, 0.03, 0.06], _ => [0.06, 0.26, 0.42] }
     z.pel = run_euler(bend[0], 0.0, 0.03 * sg)
     z.low = run_euler(bend[1], 0.03 * sg, 0.02 * sg)
     z.chest = run_euler(bend[2], 0.05 * sg, -0.02 * sg).mul(run_euler(-0.10, 0.0, 0.0)).mul(z.chest)
     z.head = run_euler(0.0 - 0.55 * bend[2], 0.0, 0.0).mul(z.head)
     if how == SITS_BACK { z.hip = z.hip.add(vec(0.0, -0.010 * s, 0.075 * s)) }
+    if high < 0.14 && how != SITS_ASTRIDE {
+        // On the ground: one leg out in front, heel down and toes up, the other knee raised, the back rounded.
+        z.pel = run_euler(-0.34, 0.0, 0.0)
+        z.low = run_euler(0.02, 0.02 * sg, 0.0)
+        z.chest = run_euler(0.20, 0.04 * sg, 0.0).mul(z.chest)
+        z.hip.y = high + 0.088 * s
+        let up_ = one
+        let flat_ = 1 - one
+        z.ankle[flat_] = vec(0.0 - sg * 0.17 * s, m.ankle * 0.62, 0.95 * m.leg)
+        z.foot[flat_] = run_euler(-1.05, 0.0 - sg * 0.32, 0.0)
+        z.toe[flat_] = z.foot[flat_]
+        z.knee[flat_] = vec(0.0 - sg * 0.25, 1.0, 0.2)
+        z.ankle[up_] = vec(sg * 0.15 * s, m.ankle, 0.58 * m.leg)
+        z.foot[up_] = run_euler(-0.05, sg * 0.18, 0.0)
+        z.toe[up_] = z.foot[up_]
+        z.knee[up_] = vec(sg * 0.30, 1.0, 0.25)
+        return
+    }
+    if how == SITS_ASTRIDE {
+        let long = m.leg * 0.5
+        for side in 0..2u64 {
+            let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+            z.hip.y = high + 0.080 * s
+            z.ankle[side] = vec(g * 0.150 * s, high + 0.045 * s - long * 0.985, 0.90 * long - 0.02 * s)
+            z.foot[side] = run_euler(0.42, g * 0.10, 0.0)
+            z.toe[side] = z.foot[side]
+            z.knee[side] = vec(g * 0.55, 0.62, 0.9)
+        }
+        return
+    }
     // One foot under the seat, up on its toes; the other out in front.
     let floor = high < 0.66 * m.leg + m.ankle
     let back = one

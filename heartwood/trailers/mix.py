@@ -71,28 +71,30 @@ CUES = [
     (468.86, 5, 46.76, 73.4, 1, 0.02, 1.8),       # the balls; nothing under the name on the old one
     (503.55, 5, 75.55, 90.2, 0, 0.35, 0.5),       # "You never knocked."
     (526.50, 6, 0.90, 40.90, -1, 0.02, 0.03),     # the first car lights
-    (566.50, 6, 28.90, 50.22, 0, 0.03, 0.25),     # five bars over again; stops on the bar of the goal
+    (566.50, 6, 28.90, 50.22, 0, 0.03, 0.25),     # five bars over again; stops on the keeper's fingers
     (602.90, 6, 53.95, 68.96, 1, 0.02, 0.04),     # the window
     (617.91, 6, 68.96, 69.60, 1, 0.02, 0.55),     # one last stroke on the cut
     (618.25, 6, 82.75, 94.5, 2, 0.05, 3.5),       # dawn
 ]
-# Slowed, the music is heard as through a wall: film from, to.
-MUFFLED = [(127.0, 131.9), (198.0, 203.0), (582.0, 586.9)]
+# Slowed, the music is heard as through a wall: film from, to, how loud.
+MUFFLED = [(17.0, 24.0, .65), (127.0, 131.9, 1.25), (198.0, 203.0, 1.25), (582.0, 586.9, 1.25)]
 # How much louder or softer than they were made: the effects of each act.
 ACTS, ACT_EFFECTS = (1000, 1016, 1027, 1047, 1063, 1075), (5, 6, 3, 8, 8, 4)
 # Lines through the tin funnel.
 FUNNEL = {0, 1, 2, 13, 18, 50, 53, 54}
-# Said, but by nobody we see: shot, second, number of the line.
-UNSEEN = [(1000, 2.6, 0), (1001, 1.0, 1)]
+# Said, but by nobody we see: shot, second, number of the line. All others come from the `says` rows of the film's text.
+UNSEEN = [(1000, 2.6, 0), (1001, 4.0, 1)]
 # Shouts: shot, second, file, dB, side, how far away (0 to 1).
 SHOUTS = [
-    (1001, 5.85, '12-blue', -9, .4, .6), (1002, .2, '09-red', -8, -.4, .5), (1002, 1.5, '12-blue', -8, .5, .5), (1002, 5.2, '00-fan', -13, .2, .8),
-    (1017, .5, '10-blue', -8, .4, .5), (1017, 1.9, '11-red', -6, -.4, .4), (1017, 5.6, '09-red', -7, -.3, .5),
+    (1001, .45, '12-blue', -10, .4, .7), (1001, 3.05, '04-red', -4, -.5, .7), (1001, 3.0, '05-blue', -3, .4, .7), (1001, 3.15, '08-doc', -5, .7, .8), (1001, 3.1, '07-cafe', -5, -.7, .8), (1001, 3.25, '06-van', -5, 0, .8),
+    (1017, .2, '10-blue', -8, .4, .5), (1017, 3.75, '11-red', -5, -.5, .4), (1017, 4.75, '09-red', -8, .4, .5),
     (1020, 2.80, '01-red', -5, -.5, .4), (1020, 2.92, '02-blue', -5, .4, .4), (1020, 2.86, '03-cafe', -8, .7, .6), (1020, 3.02, '00-fan', -7, 0, .4),
     (1046, 4.55, '17-cafe', -9, .5, .9), (1047, 1.1, '18-red', -10, -.6, 1),
     (1058, .72, '21-van', 0, 0, .1), (1069, 4.4, '19-boy', -3, .1, .2),
-    (1081, .3, '09-red', -8, -.4, .5), (1081, 1.75, '11-red', -8, -.1, .5), (1081, 6.15, '13-dad', -4, -.3, .3), (1081, 6.5, '14-van', -5, .5, .4), (1081, 6.95, '16-cafe', -5, .2, .4), (1081, 7.3, '15-doc', -6, -.6, .4),
-    (1083, 2.45, '01-red', -7, -.4, .5), (1083, 2.6, '03-cafe', -9, .5, .6), (1083, 2.7, '02-blue', -8, .2, .5),
+    (1081, .3, '13-dad', -4, -.3, .3), (1081, .75, '14-van', -5, .5, .4), (1081, 1.3, '16-cafe', -6, .2, .4), (1081, 1.6, '15-doc', -6, -.6, .4),
+    (1081, 3.0, '05-blue', -7, .4, .4), (1081, 3.05, '04-red', -7, -.4, .4), (1081, 3.15, '07-cafe', -8, .7, .5), (1081, 3.2, '08-doc', -8, -.7, .5), (1081, 3.3, '06-van', -7, .1, .4),
+    (1081, 5.95, '07-cafe', -6, -.5, .5), (1081, 6.0, '08-doc', -6, .5, .5), (1081, 6.1, '06-van', -6, 0, .4),
+    (1083, .82, '01-red', -8, -.4, .5), (1083, .84, '03-cafe', -9, .5, .6),
     (1085, 4.05, '04-red', -6, -.5, .4), (1085, 4.2, '05-blue', -5, .4, .4), (1085, 4.3, '07-cafe', -5, .7, .4), (1085, 4.5, '08-doc', -6, -.2, .4), (1085, 4.35, '06-van', -5, .1, .4),
     (1086, .1, '05-blue', -5, -.5, .4), (1086, .2, '04-red', -5, .3, .3), (1086, .4, '08-doc', -6, .6, .4), (1086, .6, '07-cafe', -6, -.7, .4), (1086, 1.0, '06-van', -5, .1, .4),
     (1086, 9.3, '20-dad', -6, -.1, .1), (1086, 9.6, '23-fan', -8, .5, .4), (1086, 9.75, '21-van', -8, -.6, .4)]
@@ -159,7 +161,7 @@ def film_effects(name):
     out = f'{here}/../out'; d = f'{out}/sound-{name}.d'; os.makedirs(d + '/src', exist_ok=True)
     pack = open(f'{here}/../soundtrack/package.blood').read().replace('entry: "wood.main"', f'entry: "{name}.main"')
     for f, text in [('package.blood', pack), ('package.lock', open(f'{here}/../soundtrack/package.lock').read())] + [('src/' + os.path.basename(p), open(p).read()) for p in glob.glob(f'{here}/../soundtrack/src/*.blood')]: open(f'{d}/{f}', 'w').write(text)
-    subprocess.run(['blood', 'build', '--release', f'{name}.main', '-o', f'../sound-{name}'], cwd=d, check=True, env={'BLOOD_CC': 'clang-20', **os.environ})
+    subprocess.run(['env', 'blood', 'build', '--release', f'{name}.main', '-o', f'../sound-{name}'], cwd=d, check=True, env={'BLOOD_CC': 'clang-20', **os.environ, 'PATH': os.environ['PATH'] + ':/opt/bloodtc'})
     subprocess.run(['rm', '-r', d], check=True)
     subprocess.run([f'./out/sound-{name}'], cwd=f'{here}/..', check=True)
 
@@ -179,8 +181,8 @@ def film_parts(name, start, lines, total):
         if i not in pieces: x = sound(glob.glob(f'{here}/music/{name}-{i}-*.mp3')[0]); pieces = {i: x * 10 ** ((MUSIC - loudness(x)) / 20)}
         x = pieces[i][int(a * RATE):int(b * RATE)] * 10 ** (db / 20); t = np.arange(len(x)) / RATE; x *= (np.sin(np.clip(t / up, 0, 1) * np.pi / 2) * np.sin(np.clip((t[-1] - t) / down, 0, 1) * np.pi / 2))[:, None].astype(np.float32)
         lay(music, x, at)
-    for a, b in MUFFLED:
-        p, q = int((a - 1) * RATE), int((b + 1) * RATE); x = music[p:q]; t = np.arange(q - p) / RATE + a - 1; k = (np.clip((t - a) / .12, 0, 1) * np.clip((b - t) / .12, 0, 1))[:, None].astype(np.float32); music[p:q] = x * (1 - k) + 1.25 * shape(x, between(20, 420, 3)) * k
+    for a, b, g in MUFFLED:
+        p, q = int((a - 1) * RATE), int((b + 1) * RATE); x = music[p:q]; t = np.arange(q - p) / RATE + a - 1; k = (np.clip((t - a) / .12, 0, 1) * np.clip((b - t) / .12, 0, 1))[:, None].astype(np.float32); music[p:q] = x * (1 - k) + g * shape(x, between(20, 420, 3)) * k
     effects = np.zeros((n, 2), np.float32)
     for k, s in enumerate(ACTS): lay(effects, sound(f'{here}/../out/fx-{name}-{k}.wav') * 10 ** (ACT_EFFECTS[k] / 20), start[s])
     return voice * 1.6, low * 1.6, music, effects

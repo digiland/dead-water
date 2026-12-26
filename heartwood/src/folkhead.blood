@@ -60,7 +60,7 @@ fn folk_face_programs() needs { Gl } {
     program(FOLK_P_SOAK, VS_BODY, "$FOLK_LIGHT$SKIN$FOLK_PAINT$FS_SKINLIGHT")
     program(FOLK_P_SKIN, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", "$FOLK_LIGHT$SKIN$FOLK_PAINT$OPENED$FS_SKIN$FS_FOLK_NECK")
     program(FOLK_P_NEAR, "#define main body_\n$VS_BODY$VS_FOLK_SKIN", FS_FOLK_NECKSHADE)
-    program(FOLK_P_EYE, VS_EYE, "$FOLK_LIGHT$OPENED$FS_EYE$CLOSED_EYE")
+    program(FOLK_P_EYE, VS_EYE, "$FOLK_LIGHT$OPENED_EYE$FS_EYE$CLOSED_EYE")
     program(FOLK_P_FUR, "$FEWER$VS_FUR", "$FOLK_LIGHT$HAIRLIGHT$OPENED$FS_FUR$CLOSED")
     program(FOLK_P_HAT, VS_FOLK_HAT, "$FOLK_LIGHT$OPENED$FS_FOLK_HAT$CLOSED")
     program(FOLK_P_HATDEPTH, VS_FOLK_HAT, FS_SHADE)
@@ -293,7 +293,8 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
         set_mat("uProj", vp)
         for p in worn { folk_hat_paint(a.who, a.old, p); Gl.draw(base + p, tilt) }
     }
-    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else { 0.0 }, 0.0]
+    // How the neck goes into a collar: hidden at the edge or not, how wide, how much slimmer it grows down there, and how much more at the nape.
+    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else { 0.0 }, if a.who == 12 { 0.30 } else { 0.0 }]
     Gl.use_program(FOLK_P_NEAR)
     set1("uJit", jit)
     set("uBust", bust)

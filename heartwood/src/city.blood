@@ -1698,6 +1698,8 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     if s.day && !film { for f in city_crowd(s, q) { bright.push(f.clone()) } }
     let noon = city_folk_light(s, v, s.key_at)
     if bright.len() > 0 { crowd = folk_gather(x, q, bin, topo, mut mem, bright, noon, see) }
+    // In a film everybody has the light of the place where they stand, not that of the place we look at.
+    if film && !s.day { for f in bright { crowd.lights.push(city_folk_light(s, v, f.at.transform_point3(vec(0.0, 1.35, 0.0)))) } }
     city_shadow(s, v, crowd, with)
     // The world turned over in the wet road; or, for the shot of the mirror, turned round in that.
     let g = if s.mirror { city_in_car(s, vec(0.0, 1.318, 0.304)) } else { vec(0.0, s.level, 0.0) }
@@ -1720,7 +1722,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         Gl.bind(R_SCENE)
         Gl.clear(0.0, 0.0, 0.0, 1.0)
         alive_things(with, u, x)
-        let plain = Crowd { folk: crowd.folk.clone(), posed: crowd.posed.clone(), near: Vec.filled(crowd.folk.len(), false), fine: crowd.fine.clone(), cast: crowd.cast.clone(), t: crowd.t }
+        let plain = Crowd { folk: crowd.folk.clone(), posed: crowd.posed.clone(), near: Vec.filled(crowd.folk.len(), false), fine: crowd.fine.clone(), cast: crowd.cast.clone(), t: crowd.t, lights: crowd.lights.clone() }
         folk_draw(plain, x, bin, topo, mut mem, noon, city_run_cam(u))
         u.folk = true
     }
@@ -1744,7 +1746,9 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     for i in 0..(rest.len() + 31) / 32 {
         let some: Vec<Folk> = []
         for k in i * 32..i * 32 + 32 { if k < rest.len() { some.push(rest[k].clone()) } }
-        folk_draw(folk_gather(x, q, bin, topo, mut mem, some, noon, see), x, bin, topo, mut mem, noon, see)
+        let those = folk_gather(x, q, bin, topo, mut mem, some, noon, see)
+        if film && !s.day { for f in some { those.lights.push(city_folk_light(s, v, f.at.transform_point3(vec(0.0, 1.35, 0.0)))) } }
+        folk_draw(those, x, bin, topo, mut mem, noon, see)
     }
     let street = if s.day || film { Vec<Folk>.new() } else { city_crowd(s, q) }
     if street.len() > 0 {
