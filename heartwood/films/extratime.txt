@@ -1197,9 +1197,9 @@ go dad -2.86 151.99 fast=1.9 wait=.2 face=0
 does dad 0 stand
 does dad 3.9 bow amount=.02
 hand dad left 4.2 .30,.95,.34 on=0
-hand dad left 5.3 .10,.80,.46 on=1 curl=.12 ax=-.95 ay=.12 az=-.05 px=0 py=.3 pz=-.95
+hand dad left 5.3 .10,.80,.46 on=1 curl=.22 ax=-.95 ay=.12 az=-.05 px=0 py=.98 pz=-.10
 hand dad right 4.2 -.36,1.0,.34 on=0
-hand dad right 5.3 -.20,.95,.46 on=1 curl=.12 ax=.90 ay=.30 az=-.05 px=0 py=.3 pz=-.95
+hand dad right 5.3 -.20,.95,.46 on=1 curl=.22 ax=.90 ay=.30 az=-.05 px=0 py=.98 pz=-.10
 # After the cut he is held where the boy is.
 does dad 4.455 gone
 who dadb -2.82 40 north
@@ -1207,18 +1207,18 @@ at dadb 0 -2.82 40 north
 at dadb 4.44 -2.82 40 north
 at dadb 4.45 -2.82 152.00 north
 does dadb 0 bow amount=.02
-hand dadb left 0 -.12,.82,.45 on=1 curl=.12 ax=-.95 ay=.12 az=-.05 px=0 py=.3 pz=-.95
-hand dadb left 11 -.13,.84,.45 on=1 curl=.12 ax=-.95 ay=.14 az=-.05 px=0 py=.3 pz=-.95
-hand dadb right 0 -.27,.99,.47 on=1 curl=.12 ax=.90 ay=.30 az=-.05 px=0 py=.3 pz=-.95
-hand dadb right 11 -.26,1.02,.47 on=1 curl=.12 ax=.90 ay=.32 az=-.05 px=0 py=.3 pz=-.95
+hand dadb left 0 -.12,.82,.45 on=1 curl=.22 ax=-.95 ay=.12 az=-.05 px=0 py=.98 pz=-.10
+hand dadb left 11 -.13,.84,.45 on=1 curl=.22 ax=-.95 ay=.14 az=-.05 px=0 py=.98 pz=-.10
+hand dadb right 0 -.27,.99,.47 on=1 curl=.22 ax=.90 ay=.30 az=-.05 px=0 py=.98 pz=-.10
+hand dadb right 11 -.26,1.02,.47 on=1 curl=.22 ax=.90 ay=.32 az=-.05 px=0 py=.98 pz=-.10
 hand dad left 0 .2,.9,.1 on=0
 hand dad right 0 -.2,.9,.1 on=0
 hand boy left 0 .2,.7,.1 on=0
 hand boy left 4.4 .26,.98,.26 on=0
-hand boy left 5.5 -.06,1.04,.52 on=1 curl=.12 ax=-.90 ay=-.25 az=.1 px=0 py=.3 pz=-.95
+hand boy left 5.5 -.06,1.04,.52 on=1 curl=.22 ax=-.90 ay=-.25 az=.1 px=0 py=.98 pz=-.10
 hand boy right 0 -.2,.7,.1 on=0
 hand boy right 4.5 -.44,.86,.24 on=0
-hand boy right 5.6 -.36,.84,.46 on=1 curl=.12 ax=.70 ay=.15 az=.5 px=.4 py=.3 pz=-.85
+hand boy right 5.6 -.36,.84,.46 on=1 curl=.22 ax=.70 ay=.15 az=.5 px=.1 py=.95 pz=-.2
 crowd .1,150.0 .5,154.6 5 west seed=8.3 rain=1 look=boy
 look dad 0 boy
 look dadb 5.2 -3.6,1.0,154.4
@@ -2096,6 +2096,12 @@ who red -28.8 54.0 2.8
 who man -33.0 52.2 1.9 dye=2000004 body=officer
 says dad 3.4 56 talk=0
 says boy 7.4 57 talk=0
+claps red -1 12 pace=.38
+claps man -1 12 pace=.52
+feel man 0 smile=.8 laugh=.4 brows=.4
+look red 0 boy
+look man 0 boy
+look blue 0 boy
 look dad 0 -28,1.6,49
 look dad 3.2 boy
 look boy 0 -28,1.8,49

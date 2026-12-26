@@ -31,7 +31,7 @@ function read(file) {
     if (head === 'shot') { now = { n: A(0), long: A(1), from: v('from'), set: A(2), hour: A(3), rows: [], opt: ['wet', 'rain', 'lit', 'wide', 'seed', 'exposure', 'slow', 'litgo', 'shake', 'open', 'fade', 'title', 'layer'].map((k, i) => v(k, [-1, -1, 99999, 0, 0, 1, 1, 0, .35, .004, 0, 0, 0][i])) }; shots.push(now); return; }
     if (head === 'cut') { now = null; shots.push({ n: A(0), long: A(1), from: v('from'), rows: [], other: true }); return; }   // cut N seconds from=: here a shot comes in, of this film or of another
     if (head === 'use') { const m = macros[a[0]]; if (!m) throw new Error(`${where}: no ${a[0]}`); const b = a.slice(1); for (const [l, w] of m) one(l.replace(/\$(\d)/g, (_, i) => b[i - 1] ?? '0').replace(/\$([a-z]+)/g, (_, i) => opt[i] ?? '0'), where + ' < ' + w); return; }
-    if (!(head in K)) throw new Error(`${where}: "${head}" is nothing`); if (!now) throw new Error(where + ': before the first shot');
+    if (!(head in K) && head !== 'claps') throw new Error(`${where}: "${head}" is nothing`); if (!now) throw new Error(where + ': before the first shot');
     const row = (kind, who, t, ...x) => { while (x.length < 13) x.push(0); if (x.length > 13) throw new Error(where + ': too much'); now.rows.push([K[kind], who, t, ...x]); };
     switch (head) {
       case 'cam': return row('cam', 0, A(0), A(1), A(2), A(3), A(4), A(5), A(6), A(7, 40), v('focus'), v('lens', -1), v('roll'), v('on'), v('turn'), v('line')); // aim relative to somebody: on=
@@ -43,6 +43,10 @@ function read(file) {
       case 'says': return row('says', A(0), A(1), A(2), v('talk', .5), v('tells', -1));
       case 'does': return row('does', A(0), A(1), A(2), v('amount'), v('arms'), v('arms_in', 1), v('lean'), v('hip', .53), v('front', 9), v('side'), v('twist'), v('sits'), v('deep'));   // deep= how thick the seat is; a crate goes down to the ground
       case 'hand': return row('hand', A(0) * 2 + (a[1] === 'right' ? 1 : 0), A(2), A(3), A(4), A(5), v('on', 1), v('curl', .35), v('point', .1), v('ax'), v('ay'), v('az', 1), v('px', 9), v('py'), v('pz'));
+      // claps WHO from to pace= tall= : both hands, never quite as fast or as wide twice
+      case 'claps': { const who = A(0), end = A(2), pace = v('pace', .36), k = v('tall', 1); let t = A(1), n = 0; const rnd = i => { const x = Math.sin((who * 7.1 + i) * 12.9898) * 43758.5453; return x - Math.floor(x); };
+        const both = (t, wide) => { for (const g of [1, -1]) row('hand', who * 2 + (g < 0 ? 1 : 0), t, g * wide * k, (1.31 + .02 * rnd(n + 40)) * k, (.40 - .10 * wide) * k, 1, .14, .1, -g * .42, .64, .64, g * .10, .70, -.70); };
+        while (t < end) { both(t, .115 + .05 * rnd(n)); both(t + pace * .42, .024); both(t + pace * .52, .024); t += pace * (.92 + .2 * rnd(n + 20)); n++; } return; }
       case 'hold': return row('hold', A(0), A(3), A(1), words.prop[a[2]] ?? A(2), A(4, 999), v('hands', 3), v('flat'), v('ease', .7));   // hold WHO THING PROP from to
       case 'thing': { if (!(a[0] in names)) names[a[0]] = ++id; return row('thing', names[a[0]], 0, words.mesh[a[1]] ?? A(1), v('size', 1), v('a'), v('b'), v('c'), v('in', 0), v('sx', 1), v('sy', 1), v('sz', 1)); }
       case 'place': if (poses[a[2]]) { const q = poses[a[2]], k = v('tall', 1); return row('place', A(0), A(1), q[0] * k, q[1] * k, q[2] * k, q[3], q[4], q[5], v('own')); }  // place PHONE t ear own=WHO: where such a thing is held; tall= for a child
