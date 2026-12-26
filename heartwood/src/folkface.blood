@@ -316,7 +316,7 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
 "#
 
 /// The same for eyes: the light in them follows the light there is, so that they do not glow at night; the white is that of a grown eye, not of paper.
-const OPENED_EYE: str = "\n#define main surface_\n#define EYE_GLINT(E) clamp(max(E.r,max(E.g,E.b))*.34,.05,1.)\n#define EYE_WHITE .80\n"
+const OPENED_EYE: str = "\n#define main surface_\n#define EYE_GLINT(E) clamp(max(E.r,max(E.g,E.b))*.22,.04,.62)\n#define EYE_WHITE .60\n"
 const OPENED: str = "\n#define main surface_\n"
 /// The eye's own light: whatever is bright above and beside the lens, seen in the wet of it.
 const CLOSED_EYE: str = "\n#undef main\nvoid main(){ surface_(); vec3 N=normalize(wn),V=normalize(uEye-wp),R=reflect(-V,N),up=normalize(uHeadUp); vec3 across=normalize(cross(up,V)); float s=dot(across,uKey)<0.?-1.:1.; vec3 L=normalize(V+up*.52+across*s*.42); float g=smoothstep(.984,.994,dot(R,L)); vec3 sky=envM(normalize(up+V*.6+across*s*.4),4.); o.rgb+=g*(sky*1.6+uKeyCol*.12)*step(.35,length(fr[2])*dot(fr[2],N)); o.rgb=air(o.rgb,length(uEye-wp)); }\n"

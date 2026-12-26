@@ -19,6 +19,7 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | `who NAME x z yaw y=` | they are in the shot, standing there |
 | `thing NAME MESH a= b= size=` and `place NAME t x y z yaw= pitch= roll= own=WHO` | a thing and its keys; `own=` is measured from that person, so it goes where they go |
 | `place NAME t ear own=WHO` | the same, where such a thing is usually held: `typing` `reading` `ear` for a phone, `sip` for a mug, `cradle` for a ball, `carried` for a crate; `tall=.76` for a child |
+| | Things of the kit that need no making: `stall goal cart fruit stairs`, and `namedball`, the ball with a name painted on it |
 | `car NAME KIND ink= who=`, `drive NAME t x z yaw= steer=` | a car, its way, and who drives it |
 
 ## What people do
@@ -27,12 +28,14 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | --- | --- |
 | `go NAME x z fast= wait= face=` | they walk or run there by themselves, round each other and round what stands about; `wait` is how long they stay once they are there (all of it starts two seconds before the shot; to set off later, first `go` to where you stand and `wait`) |
 | `does NAME t sit/kneel/crouch amount= lean= arms=` | a way of being; `amount` of sit is the height of the seat, `sits=slack/back/on` how one sits on it: let go, leaning back, elbows towards the knees; `front` how far its edge is before the hips and `deep` how thick it is, so that legs stay out of it |
+| `does NAME t gone` | they are not there from then on; for a cut inside a shot, after which somebody else is to stand in their place |
 | `does NAME t leap amount=` | jumps up, `amount` metres high; `t` is when the feet leave the ground, the gathering before it and the landing after it come by themselves |
 | `sits=astride`, `sit` with `amount` under .14 | on somebody's shoulders; on the ground, one leg out and the other knee drawn up |
 | `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
 | `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
 | `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |
 | `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel; `dish` lies on both open hands); 1 left, 2 right, 3 both |
+| | A new `hold` of the same thing takes over from the one before it without letting go. Whoever trips takes along what they carry |
 | `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left |
 | `part NAME SHOT who x= z= yaw= late=` | they do what a recorded person did |
 | `crowd x0,z0 x1,z1 n yaw seed= does=1 rain=1 cheer= look=` | people in a row: standing, walking with `does=1`, under umbrellas with `rain=1`. Those who stand do so in twos and threes, each in their own way |
@@ -43,8 +46,8 @@ Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a 
 
 | line | what it does |
 | --- | --- |
-| `fall NAME t x z yaw trip` with `spill t x z yaw` | runs, trips over a crate of mangoes at `t`, goes down |
-| `rolls NAME t x z KIND which=skid body= dents= from=` | a car from a crash, dents and all; `leans` is the lamp post it hit |
+| `fall NAME t x z yaw trip` with `spill t x z yaw` | runs, trips over a crate of mangoes at `t`, goes down. `spill ... from=T`: the mangoes are not there before `T` |
+| `rolls NAME t x z KIND which=skid body= dents= from=` | a car from a crash, dents and all; `leans` is the lamp post it hit; `head=-8` leaves its lamps dead until second 8, when the engine catches |
 | `pour t x z yaw from=` | a cupboard full of balls, out of a door and down its steps |
 | `sparks t x,y,z vx,vy,vz`, `steam t x,y,z` | |
 | `ball t x y z roll/fly/still/match` | the ball: rolled, thrown, lying, or as in the recorded attack |
@@ -58,3 +61,17 @@ Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a 
 | `lamp until x y z r= g= b= reach= from= on=` | a lamp, `on=` a person or a car carries it |
 | `key x y z tox toy toz r= g= b= much= reach= cone= from= until=` | a strong lamp that throws shadows |
 | `air t dark= haze= flash=` | `dark` metres of street without current |
+
+Two `cam` rows a hundredth of a second apart (`cam 2.99 ...`, `cam 3.0 ...`) make a cut inside a shot.
+
+## Showing how it is made
+
+| line | what it does |
+| --- | --- |
+| `shot ... layer=1` | only the bones of the people; `layer=2` the people in plain clay; without it, as they are |
+| `cut SHOT seconds from=` | puts a shot of another film into this one, so many seconds of it (`presentation.txt` is made that way) |
+| `shot N seconds ... from=3.5` | the film comes into this shot only at its second 3.5. Several shots of the same walk, one after another, then look like one, while what is drawn of the people changes |
+
+## Heaps
+
+`python3 cast/heap.py cx cz floor many reach seed [x,z,r ...]` lets balls fall and settle round somebody, and prints the rows for the film.

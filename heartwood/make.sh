@@ -44,10 +44,10 @@ video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundt
   if [ "${CUT:-}" = ninja ]; then frames=frames-ninja from=57 long=14.1 to=out/ninja.mp4; fi
   if [ "${CUT:-}" = talk ]; then frames=frames-talk from=0 long=13.4 to=out/talk.mp4; fi
   for n in city desert savannah bells stag; do if [ "${CUT:-}" = "$n" ]; then frames=frames-$n from=0 long=120 to=out/$n.mp4; fi; done
-  if [ "${CUT:-}" = extratime ]; then frames=frames-extratime from=0 long=$(node farm.js long) to=out/extratime.mp4; fi
+  case "${CUT:-}" in extratime|presentation) frames=frames-$CUT from=0 long=$(node farm.js long) to=out/$CUT.mp4 ;; esac
   node farm.js check || { echo "draw them first: ./make.sh frames"; exit 1; }
   sound=out/soundtrack.wav
-  case "${CUT:-}" in city|desert|savannah|extratime) sound=trailers/mix/$CUT.m4a ;; bells) sound=trailers/mix/ninja.m4a ;; stag) sound=trailers/mix/heartwood.m4a ;; esac
+  case "${CUT:-}" in city|desert|savannah|extratime|presentation) sound=trailers/mix/$CUT.m4a ;; bells) sound=trailers/mix/ninja.m4a ;; stag) sound=trailers/mix/heartwood.m4a ;; esac
   [ -f "$sound" ] || { echo "make the sound first: ./make.sh sound"; exit 1; }
   # The two spoken lines, each at the start of its shot, over the rain from behind her close-up.
   if [ "${CUT:-}" = talk ]; then
@@ -64,8 +64,8 @@ clips) # What the engine can do, a short clip each. ONLY="bikes crash" makes jus
     sound=(); if [ -f "trailers/mix/$c.m4a" ]; then sound=(-i "trailers/mix/$c.m4a" -c:a copy); fi
     ffmpeg -loglevel error -y -framerate 24 -i "frames-$c/%05d.jpg" ${sound[@]+"${sound[@]}"} -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "out/$c.mp4"; echo "out/$c.mp4"
   done ;;
-extratime) # The ten-minute film, frames and video. SHOTS=1000,1001 draws just those.
-  CUT=extratime bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=extratime bash ./make.sh video; } ;;
+extratime|presentation) # The ten-minute film, or the short one that shows the engine: frames and video. SHOTS=1000,1001 draws just those.
+  CUT=$1 bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$1 bash ./make.sh video; } ;;
 trailers) # The five trailers one after another, frames and video. ONLY="city bells" makes just those. A trailer that fails does not stop the others.
   failed=
   for c in ${ONLY:-city desert savannah bells stag}; do

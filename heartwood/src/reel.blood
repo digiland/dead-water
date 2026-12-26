@@ -42,8 +42,9 @@ const RK_POUR: u32 = 29
 /// The things only films have come after the savannah's.
 const RM_FIRST: u64 = 71
 
-/// One shot: where its rows are, how long it lasts, the place, the hour, and `opt`: wet, rain, lamps lit up to here, width of the shadows, seed, exposure, slowness, -, shake, lens, fade, title.
-pub struct Reel { on: bool = false, leans: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 12] = [0.0; 12] }
+/// One shot: where its rows are, how long it lasts, the place, the hour, and `opt`: wet, rain, lamps lit up to here, width of the shadows, seed, exposure, slowness, -, shake, lens, fade, title, and
+/// how much of the people is drawn: 0 all, 1 only their bones, 2 bodies of plain clay.
+pub struct Reel { on: bool = false, leans: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 13] = [0.0; 13] }
 
 fn reel_base(lp: [f32]) -> u64 {
     let n = lp.len()
@@ -55,7 +56,7 @@ fn reel_nth(lp: [f32], i: u64) -> Reel {
     let b = reel_base(lp)
     let h = b + 1 + i * REEL_HEAD
     let r = Reel { on: true, shot: lp[h].to_u32(), at: b + lp[h + 1].to_u64(), n: lp[h + 2].to_u64(), long: lp[h + 3], set: lp[h + 4].to_u32(), hour: lp[h + 5].to_u32() }
-    for k in 0..12u64 { r.opt[k] = lp[h + 6 + k] }
+    for k in 0..13u64 { r.opt[k] = lp[h + 6 + k] }
     r
 }
 pub fn reel_of(lp: [f32], shot: u32) -> Reel {
@@ -209,6 +210,10 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
         let g = m.transform_point3(part_reach(q.leaps, a, 3))
         return sav_turn(vec((l.x + g.x) * 0.5, m.w_axis.y, (l.z + g.z) * 0.5), p[7])
     } }
+    // Somebody who is about to trip is running until then, and takes along what they carry.
+    for m in reel_rows(q.leaps, r, RK_FALL, id.to_i64()) { if m[6].to_u64() == FALL_TRIP {
+        return reel_home(r, m, w[11]).mul(trip_place().try_inverse() ?? sav_id()).mul(trip_man(t - m[2] + TRIP_AT).at)
+    } }
     if reel_walks(q, r, id) && bout_has(q.leaps, PLAY_REEL + r.shot, reel_nth_walker(q, r, id)) {
         let g = went_at(q.leaps, Acted { on: true, shot: PLAY_REEL + r.shot, who: reel_nth_walker(q, r, id), t })
         return sav_turn(vec(g.at.x, reel_floor(r, g.at.x, g.at.z), g.at.z), g.yaw)
@@ -290,7 +295,15 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
             }
         }
         let d = reel_does(q, r, id, t)
+        // From a seat into anything else one rises; the seat does not sink away under them.
+        if d[3] == 3.0 {
+            let v = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+            let i = reel_now(v, t)
+            if i + 1 < v.len() && v[i + 1][3] != 3.0 { d[4] = mix(v[i][4], 0.46 * w[10], smooth(v[i][2], v[i + 1][2], t)); d[9] = v[i][9]; d[13] = v[i][13] }
+        }
         if d[3] >= 3.0 { p.went = Acted {} }
+        // `gone`: they have left; nobody sees where to.
+        if d[3] == 99.0 { p.at.w_axis.y -= 60.0; for k in 0..2u64 { p.hands[k].y -= 60.0; p.rest[k].y -= 60.0 }; d[3] = 0.0 }
         if d[3] == 3.0 { sav_sit(mut p, d[4]); p.sits = d[12].to_u32(); if d[9] < 1.0 { p.edge = [d[9], if d[13] > 0.0 { d[13] } else { 0.05 }] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
         else if d[3] > 3.5 { p.does = d[3].to_u32(); p.seat = d[4]; if d[3] == 8.0 { p.does = STAND; p.hip = 0.53 - 0.22 * d[4] } }
         if d[3] == 15.0 {
@@ -398,6 +411,8 @@ fn reel_put(q: Files, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
 fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
     for th in reel_rows(q.leaps, r, RK_THING, -1) { reel_put(q, mut m, reel_thing(q, r, th, t), th, t) }
     for k in reel_rows(q.leaps, r, RK_SPILL, -1) {
+        // `from`: until then it is somewhere else, in somebody's arms.
+        if t < k[6] { continue }
         let home = reel_home(r, k, 0.0).mul(trip_place().try_inverse() ?? sav_id())
         let f = std.f32.max(t - k[2], 0.0)
         sav_put(mut m, MG_CRATE, home.mul(fall_at(q.falls, FALL_TRIP, TRIP_CRATE, f)).mul(sav_at(0.0, 0.0 - SPILL_MID, 0.0)), 0.0, 0.0, 0.3)
@@ -438,21 +453,50 @@ fn p_at(body: math.Mat4, p: math.Vec3) -> math.Mat4 { math.Mat4.from_mat3_transl
 fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
     let out = f.clone()
     for h in reel_rows(q.leaps, r, RK_HOLD, id.to_i64()) {
-        if t < h[2] || t > h[5] + h[8] { continue }
+        // Somebody who only changes their grip does not let go: a hand that goes on holding the same thing stays on it until the next hold has it.
+        let stays: [bool; 2] = [false, false]
+        let last = h[5] + h[8]
+        for n in reel_rows(q.leaps, r, RK_HOLD, id.to_i64()) {
+            if n[3] != h[3] || n[2] <= h[2] || n[2] > h[5] + 0.4 { continue }
+            let b = (n[6] + 0.5).to_u32()
+            if b % 2 == 1 { stays[0] = true }
+            if b >= 2 { stays[1] = true }
+            last = std.f32.max(last, n[2] + n[8])
+        }
+        if t < h[2] || t > last { continue }
         let list = reel_rows(q.leaps, r, RK_THING, h[3].to_i64())
         let at = if list.len() > 0 { reel_thing(q, r, list[0], t) } else { reel_ball(q, r, 0, t).at }
         let home = f.at.try_inverse() ?? f.at
         let k = f.at.x_axis.truncate().length()
         // A ball turns under the fingers; it does not carry the hands round with it.
         if h[4] == 6.0 { at = p_at(f.at, at.w_axis.truncate()) }
-        let u = ease5((t - h[2]) / h[8]) * (1.0 - ease5((t - h[5]) / h[8]))
-        let c = ease5((t - h[2] - h[8] * 0.70) / 0.24) * (1.0 - ease5((t - h[5]) / 0.20))
+        let took = ease5((t - h[2]) / h[8])
+        let shut = ease5((t - h[2] - h[8] * 0.70) / 0.24)
+        let go: [f32; 2] = [if stays[0] { 1.0 } else { 1.0 - ease5((t - h[5]) / h[8]) }, if stays[1] { 1.0 } else { 1.0 - ease5((t - h[5]) / h[8]) }]
         let two = (h[6] + 0.5).to_u32()
-        let on: [f32; 2] = [if two % 2 == 1 { u } else { 0.0 }, if two >= 2 { u } else { 0.0 }]
+        let on: [f32; 2] = [if two % 2 == 1 { took * go[0] } else { 0.0 }, if two >= 2 { took * go[1] } else { 0.0 }]
+        let c: [f32; 2] = [if stays[0] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }, if stays[1] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }]
         let p = if h[7] > 0.5 { prop_raised(h[4].to_u32(), if h[4] == 7.0 { smooth(h[8] + 0.35, h[8] + 0.95, t - h[2]) * (1.0 - smooth(h[5] - 0.75, h[5] - 0.25, t)) } else { 0.0 }) } else { prop(h[4].to_u32()) }
         // What one takes in the right hand can be taken in the left as well.
         if two == 1 && p.hold[0].kind == 0 { p.hold[0] = hold_other(p.hold[1]) }
-        out = prop_held(q, out, p, home.mul(at), k, on, [c, c], [], t)
+        // Taking over from an earlier hold of the same thing: from one grip straight into the other, never by way of letting go.
+        let over: [bool; 2] = [false, false]
+        if took < 1.0 { for n in reel_rows(q.leaps, r, RK_HOLD, id.to_i64()) {
+            if n[3] != h[3] || n[2] >= h[2] || h[2] > n[5] + 0.4 { continue }
+            let b = (n[6] + 0.5).to_u32()
+            if b % 2 == 1 && two % 2 == 1 { over[0] = true; on[0] = 1.0; c[0] = 1.0 }
+            if b >= 2 && two >= 2 { over[1] = true; on[1] = 1.0; c[1] = 1.0 }
+        } }
+        let old = out.clone()
+        out = prop_held(q, out, p, home.mul(at), k, on, c, [], t)
+        for side in 0..2u64 {
+            if !over[side] { continue }
+            let x = hand_of(old.pose[side], old.hold[side])
+            let y = hand_of(out.pose[side], out.hold[side])
+            for f in 0..5u64 { for j in 0..4u64 { x.ang[f][j] = mix(x.ang[f][j], y.ang[f][j], took) } }
+            out.hold[side] = x.wrist.lerp(y.wrist, took)
+            out.pose[side] = hand_pose(HandAt { wrist: out.hold[side], way: turn_mix(x.way, y.way, took), ang: x.ang, twist: mix(x.twist, y.twist, took) }, old.pose[side].elbow.lerp(out.pose[side].elbow, took))
+        }
     }
     out
 }
@@ -495,7 +539,8 @@ fn reel_rolls(q: Files, r: Reel, c: [f32; 16], t: f32) -> CityCar {
     if turned.len() > 0 { o.pose.steer = reel_between(turned, t, false)[6] }
     o.free = true
     o.frame = f
-    o.head = c[12]
+    // Less than nought: dead until then; the starter turns twice, the lamps glow, and it catches.
+    o.head = if c[12] < 0.0 { let u = t + c[12]; if u >= 0.0 { 1.0 } else if u > -1.5 { 0.10 * std.f32.max(std.f32.sin((u + 1.5) * 8.4), 0.0) } else { 0.0 } } else { c[12] }
     o.tail = c[13]
     o.dents = fall_dents(q.falls, which, c[8].to_u64(), u)
     o
@@ -510,6 +555,26 @@ fn reel_ride(q: Files, r: Reel, id: i64, t: f32) -> [math.Mat4; 1] {
 }
 
 /// The cafe on the west pavement: a striped awning, a string of bulbs under it, a board with today's soup.
+/// The alley that runs home, in the dark street of the accident: a mouth between two shop fronts, black, and far down it one door with a light over it.
+fn alley_set(mut s: CityScene) {
+    let x: f32 = -12.52
+    let z: f32 = 149.2
+    let brick = city_ink(0.20, 0.105, 0.080)
+    let black = city_ink(0.002, 0.002, 0.003)
+    city_box(mut s, vec(x, 1.56, z), vec(0.06, 2.84, 2.1), 0.0, black, 0.0)
+    for g in [-1.0f32, 1.0] {
+        city_box(mut s, vec(x + 0.08, 1.60, z + g * 1.21), vec(0.30, 2.92, 0.34), 8.0, brick, 0.0)
+        city_box(mut s, vec(x + 0.10, 0.28, z + g * 1.21), vec(0.38, 0.28, 0.42), 7.0, city_ink(0.10, 0.10, 0.10), 0.0)
+        // Its two walls, where the far light still touches them.
+        for i in 0..3u32 { let n = i.to_f32(); city_box(mut s, vec(x + 0.034 + 0.002 * n, 0.14 + 0.95 - 0.16 * n, z + 0.12 + g * (0.62 - 0.17 * n)), vec(0.004, 1.9 - 0.32 * n, 0.15), 0.0, city_ink(0.010 + 0.012 * n, 0.007 + 0.008 * n, 0.006 + 0.005 * n), 0.0) }
+    }
+    city_box(mut s, vec(x + 0.08, 3.20, z), vec(0.34, 0.42, 2.76), 8.0, brick, 0.0)
+    city_box(mut s, vec(x + 0.12, 3.46, z), vec(0.42, 0.10, 2.9), 7.0, city_ink(0.10, 0.10, 0.10), 0.0)
+    city_box(mut s, vec(x + 0.046, 0.86, z + 0.12), vec(0.004, 0.46, 0.20), 0.0, city_ink(1.0, 0.70, 0.40), 0.0)
+    city_box(mut s, vec(x + 0.044, 0.45, z + 0.12), vec(0.004, 0.34, 0.24), 14.0, city_ink(1.0, 0.60, 0.30), 0.10)
+    city_box(mut s, vec(x + 0.048, 1.34, z + 0.12), vec(0.004, 0.05, 0.07), 0.0, city_ink(1.0, 0.8, 0.5), 0.0)
+    city_point(mut s, vec(x + 0.55, 1.75, z + 0.1), vec(1.0, 0.66, 0.38).scale(4.0), 3.6, 0.10)
+}
 fn cafe_set(mut s: CityScene) {
     if (s.eye.z - 91.0).abs() > 90.0 { return }
     let lean = math.Mat4.from_rotation_z(0.26)
@@ -694,7 +759,7 @@ fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
     match r.set {
         6 => {},
         1 | 2 => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 330.0, 2, true) },
-        _ => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 620.0, 2, true) },
+        _ => { if r.hour == 4 { alley_set(mut s) }; pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 620.0, 2, true) },
     }
     s
 }
@@ -893,6 +958,61 @@ pub fn reel_play(q: Files, k: u64) -> Play {
 }
 
 /// Everybody, ready to be drawn.
+fn reel_rod(mut m: SavTake, a: math.Vec3, b: math.Vec3, r: f32) {
+    let along = b.sub(a)
+    let up = along.normalize_or_zero()
+    let side = up.cross(if up.z.abs() > 0.9 { vec(1.0, 0.0, 0.0) } else { vec(0.0, 0.0, 1.0) }).normalize_or_zero()
+    sav_put(mut m, RM_FIRST + 21, math.Mat4.from_cols(side.scale(r).extend(0.0), along.extend(0.0), side.cross(up).scale(r).extend(0.0), a.extend(1.0)), 0.0, 0.0, 0.0)
+    for e in [a, b] { sav_put(mut m, RM_FIRST + 22, math.Mat4.from_translation(e).mul(math.Mat4.from_scale(math.Vec3.splat(r * 1.55))), 0.0, 0.0, 0.0) }
+}
+/// What is inside somebody: a rod from joint to joint and a bead on each, where they are now. For showing how the engine works.
+fn reel_bones(q: Files, f: Folk, mut m: SavTake, t: f32) {
+    let p = folk_stance(q, f, t)
+    let span = folk_span(q.folk, if f.body < 2 { f.who } else { f.body })
+    let d = q.folk[span[0]..span[1]]
+    let big = f.at.x_axis.truncate().length()
+    let bead = RM_FIRST + 22
+    // The back, one joint after another, up to the head.
+    let from = p.bones[0].transform_point3(run_joint(d, 0))
+    for i in 1..6u64 { let to = p.bones[i].transform_point3(run_joint(d, i)); reel_rod(mut m, from, to, 0.017 * big); from = to }
+    let head = p.neck.transform_point3(vec(0.0, 0.9, 0.3))
+    reel_rod(mut m, from, head, 0.015 * big)
+    sav_put(mut m, bead, math.Mat4.from_translation(head).mul(math.Mat4.from_mat3(sav_turned(p.neck))).mul(math.Mat4.from_scale(vec(0.074, 0.104, 0.090).scale(big))), 0.0, 0.0, 0.0)
+    for side in 0..2u64 {
+        let j = 7 + side * 9
+        let b = 10 + side * 6
+        let h = 20 + side * 4
+        let shoulder = p.bones[b].transform_point3(run_joint(d, j + 1))
+        let elbow = p.bones[b + 1].transform_point3(run_joint(d, j + 2))
+        let wrist = p.bones[b + 3].transform_point3(run_joint(d, j + 3))
+        let hip = p.bones[h].transform_point3(run_joint(d, j + 5))
+        let knee = p.bones[h + 1].transform_point3(run_joint(d, j + 6))
+        let ankle = p.bones[h + 2].transform_point3(run_joint(d, j + 7))
+        reel_rod(mut m, p.bones[RUN_CHEST].transform_point3(run_joint(d, j)), shoulder, 0.012 * big)
+        reel_rod(mut m, shoulder, elbow, 0.016 * big)
+        reel_rod(mut m, elbow, wrist, 0.013 * big)
+        reel_rod(mut m, p.bones[0].transform_point3(run_joint(d, 0)), hip, 0.018 * big)
+        reel_rod(mut m, hip, knee, 0.020 * big)
+        reel_rod(mut m, knee, ankle, 0.017 * big)
+        reel_rod(mut m, ankle, p.bones[h + 2].transform_point3(run_joint(d, j + 8)), 0.013 * big)
+        for g in 0..5u64 {
+            let last = wrist
+            for k in 0..4u64 {
+                let w = FIN + side * 14 + g * 3 + (if k == 0 { 0 } else if g == 4 && k > 2 { 1 } else { k - 1 })
+                let to = p.bones[w].transform_point3(finger_joint(d, side, g, k))
+                reel_rod(mut m, last, to, 0.0050 * big)
+                last = to
+            }
+        }
+    }
+}
+/// Plain clay from head to foot, before anybody is dressed.
+fn reel_clay(all: Vec<Folk>) -> Vec<Folk> {
+    let to: Vec<Folk> = []
+    for f in all { let c = f.clone(); c.dye = CLAY; to.push(c) }
+    to
+}
+
 fn reel_people(q: Files, r: Reel, s: CityScene, mut m: SavTake, t: f32) -> Vec<Folk> {
     let all: Vec<Folk> = []
     reel_things(q, r, mut m, t)
@@ -921,6 +1041,8 @@ fn reel_people(q: Files, r: Reel, s: CityScene, mut m: SavTake, t: f32) -> Vec<F
             who += 1
         }
     }
+    if r.opt[12] == 1.0 { for f in all { reel_bones(q, f, mut m, t) }; return [] }
+    if r.opt[12] == 2.0 { return reel_clay(all) }
     all
 }
 
@@ -1104,14 +1226,22 @@ fn nine_front(mut s: CityScene, at: f32, z0: f32, z1: f32, h: [f32; 4], high: f3
 /// What only films need, in the savannah's way of making things.
 /// How a ball looks once the air is out: `a` from its top, `b` round it.
 fn flat_at(a: f32, b: f32) -> math.Vec3 {
-    let in_ = 1.0 - smooth(0.95, 1.55, a)
-    let up = std.f32.cos(a)
-    let round = std.f32.sin(a) * (1.10 + 0.05 * std.f32.sin(2.0 * b + 0.6)) * (1.0 - 0.10 * in_)
-    let crease = std.f32.sin(5.0 * b + 1.3 + 2.2 * std.f32.sin(b)) * 0.055 * std.f32.sin(a) * std.f32.sin(a) + 0.045 * std.f32.sin(3.0 * b - 1.0) * smooth(0.5, 1.4, a) * std.f32.sin(a)
-    let bowl = 0.46 * up
-    let dent = 0.13 - 0.52 * (up - 0.20)
-    let tip = 0.17 * std.f32.cos(b - 0.8) * std.f32.sin(a)
-    vec(round * std.f32.cos(b), mix(bowl, dent, in_) + crease + tip + 0.06 * std.f32.sin(a), round * std.f32.sin(b))
+    // Still round; but its air is gone, so one side has been pushed in, deep, and it lies a little broad on what it lies on.
+    let p = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b))
+    let from = vec(0.34, 0.86, -0.38).normalize_or_zero()
+    // The skin beyond this plane has turned over into the ball; three soft corners along the fold.
+    let side = p.sub(from.scale(p.dot(from))).normalize_or_zero()
+    let round = std.f32.atan2(side.dot(vec(0.0, 0.40, 0.91)), side.dot(vec(0.93, -0.31, 0.14)))
+    let rim = 0.60 + 0.045 * std.f32.sin(3.0 * round + 0.7) + 0.030 * std.f32.sin(2.0 * round)
+    let over = p.dot(from) - rim
+    let back = 0.5 * (over + (over * over + 0.0022).sqrt())
+    let q = p.sub(from.scale(back * 1.62))
+    // Creases run from the fold down the side.
+    let near = std.f32.exp(0.0 - 9.0 * over * over)
+    let out = 1.0 + 0.022 * std.f32.sin(5.0 * round + 1.3) * near
+    let low = 0.0 - 0.74
+    let k = q.y * 0.90 - low
+    vec(q.x * 1.05 * out, low + 0.5 * (k + (k * k + 0.004).sqrt()), q.z * 1.05 * out)
 }
 fn flat_ball(mut k: SavKit) {
     let first = (k.v.len() / 8).to_u32()
@@ -1122,8 +1252,9 @@ fn flat_ball(mut k: SavKit) {
         let b = j.to_f32() / cols.to_f32() * TAU
         let c = std.f32.clamp(a, 0.03, 3.11)
         let n = flat_at(c, b + 0.02).sub(flat_at(c, b - 0.02)).cross(flat_at(c + 0.02, b).sub(flat_at(c - 0.02, b))).normalize_or_zero()
-        // The shader finds the panels by the way it looked before: the angle from the top goes with the point.
-        let _ = sav_dot(mut k, flat_at(a, b), n.neg(), SM_FOOTBALL, 1.0 + a)
+        // The shader finds the panels by the way they looked before: whether a point has turned over goes with it.
+        let turned = vec(std.f32.sin(a) * std.f32.cos(b), std.f32.cos(a), std.f32.sin(a) * std.f32.sin(b)).dot(vec(0.34, 0.86, -0.38).normalize_or_zero()) > 0.60
+        let _ = sav_dot(mut k, flat_at(a, b), n, SM_FOOTBALL, if turned { 2.0 } else { 1.0 })
     } }
     let w = cols + 1
     for i in 0..rows { for j in 0..cols { let o = first + i * w + j; sav_quad(mut k, o, o + 1, o + w + 1, o + w) } }
@@ -1155,6 +1286,34 @@ fn hung_coat(mut k: SavKit) {
     sav_tube(mut k, [vec(-0.075, 0.000, 0.052), vec(-0.060, 0.022, -0.020), vec(0.0, 0.032, -0.052), vec(0.060, 0.022, -0.020), vec(0.075, 0.000, 0.052), vec(0.055, -0.120, 0.085)], [0.018, 0.022, 0.022, 0.022, 0.018, 0.010], 12, SM_WEAR, 16.0, 16.0)
     for g in [-1.0f32, 1.0] { sav_tube(mut k, [vec(g * 0.165, -0.135, 0.0), vec(g * 0.215, -0.200, 0.005), vec(g * 0.238, -0.40, 0.012), vec(g * 0.236, -0.52, 0.030), vec(g * 0.225, -0.74, 0.060)], [0.050, 0.060, 0.054, 0.050, 0.056], 18, SM_WEAR, 16.0, 16.0) }
 }
+/// PETER, in brush strokes laid on a round ball: each letter a few lines of points, none quite straight.
+fn name_on(mut k: SavKit) {
+    let strokes: [[f32; 14]; 13] = [
+        [0.10, -0.04, 0.12, 0.50, 0.08, 1.02, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0], [0.08, 1.02, 0.60, 1.06, 0.88, 0.80, 0.66, 0.50, 0.12, 0.46, -1.0, -1.0, -1.0, -1.0],
+        [1.98, 1.00, 1.40, 1.03, 1.42, 0.50, 1.38, 0.00, 2.02, 0.03, -1.0, -1.0, -1.0, -1.0], [1.42, 0.52, 1.84, 0.55, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0],
+        [2.40, 1.00, 2.90, 1.05, 3.40, 1.01, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0], [2.90, 1.04, 2.94, 0.50, 2.88, -0.05, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0],
+        [4.42, 1.02, 3.84, 1.00, 3.86, 0.50, 3.82, 0.02, 4.44, -0.02, -1.0, -1.0, -1.0, -1.0], [3.86, 0.50, 4.28, 0.48, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0],
+        [4.92, -0.05, 4.94, 0.50, 4.90, 1.03, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0], [4.90, 1.03, 5.42, 1.04, 5.70, 0.80, 5.48, 0.54, 4.95, 0.48, -1.0, -1.0, -1.0, -1.0],
+        [5.22, 0.48, 5.50, 0.22, 5.82, -0.06, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0],
+        [-0.05, -0.28, 1.50, -0.34, 3.00, -0.30, 4.50, -0.36, 6.00, -0.30, -1.0, -1.0, -1.0, -1.0], [6.25, 0.02, 6.27, 0.04, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]]
+    for s in strokes {
+        let path: Vec<math.Vec3> = []
+        let thick: Vec<f32> = []
+        let last = vec(0.0, 0.0, 0.0)
+        for i in 0..7u64 {
+            if s[i * 2] < -0.9 { break }
+            let u = (s[i * 2] - 3.05) * 0.215
+            let v = (s[i * 2 + 1] - 0.45) * 0.36
+            let p = vec(std.f32.sin(u) * std.f32.cos(v), std.f32.sin(v), std.f32.cos(u) * std.f32.cos(v)).scale(1.004)
+            // Between two points the brush follows the round of the ball.
+            if i > 0 { for n in 1..4u32 { path.push(last.lerp(p, n.to_f32() * 0.25).normalize_or_zero().scale(1.004)); thick.push(0.030) } }
+            path.push(p)
+            thick.push(0.030)
+            last = p
+        }
+        sav_tube(mut k, path, thick, 8, SM_PAINT, SC_CREAM, SC_CREAM)
+    }
+}
 fn reel_make() needs { Gl } {
     sav_make_cart()
     sav_make_life()
@@ -1163,6 +1322,15 @@ fn reel_make() needs { Gl } {
     let k = sav_kit()
     sav_lathe(mut k, sav_id(), [(0.016, -0.13), (0.018, -0.13), (0.021, -0.02), (0.030, 0.05), (0.085, 0.24), (0.094, 0.262), (0.098, 0.262), (0.098, 0.258), (0.088, 0.236), (0.026, 0.05), (0.016, -0.13)], 36, SM_TIN, 0.5)
     sav_keep(RM_FIRST + 0, k)
+    // 21 and 22: a rod one metre long and one thick, and a bead, for bones.
+    let bone = sav_kit()
+    sav_lathe(mut bone, sav_id(), [(0.0, 0.0), (0.9, 0.0), (1.0, 0.03), (0.62, 0.14), (0.55, 0.5), (0.62, 0.86), (1.0, 0.97), (0.9, 1.0), (0.0, 1.0)], 20, SM_PAINT, SC_CREAM)
+    sav_keep(RM_FIRST + 21, bone)
+    let ball = sav_kit()
+    let round: Vec<(f32, f32)> = []
+    for i in 0..17u32 { let a = 0.5 * TAU * i.to_f32() / 16.0; round.push((std.f32.sin(a), 0.0 - std.f32.cos(a))) }
+    sav_lathe(mut ball, sav_id(), round, 24, SM_PAINT, SC_CREAM)
+    sav_keep(RM_FIRST + 22, ball)
     // 1 a printed notice: paper, a few lines.
     k = sav_kit()
     sav_box(mut k, sav_id(), vec(0.21, 0.295, 0.0012), 0.0, SM_PAINT, SC_CREAM)
@@ -1194,6 +1362,9 @@ fn reel_make() needs { Gl } {
     for i in 0..3u32 { let ring: Vec<math.Vec3> = []; let thin: Vec<f32> = []; for n in 0..41u32 { let a = n.to_f32() * TAU / 40.0; let p = vec(std.f32.cos(a), std.f32.sin(a), 0.0).scale(1.002); ring.push(math.Mat3.from_rotation_y(i.to_f32() * 1.0472).mul_vec3(p)); thin.push(0.016) }; sav_tube(mut k, ring, thin, 6, SM_LEATHER, 1.0, 1.0) }
     for i in 0..5u32 { sav_bar(mut k, vec(-0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), vec(0.10, 0.96 - 0.02 * i.to_f32(), -0.16 + 0.08 * i.to_f32()).normalize_or_zero().scale(1.01), 0.018, 6, SM_WEAR, SC_CREAM) }
     sav_keep(RM_FIRST + 5, k)
+    // 25 the same, with a name on it that a child has painted: it faces +z.
+    name_on(mut k)
+    sav_keep(RM_FIRST + 25, k)
     // 6 a ball without its air: the lower half has kept some of its shape, the top has fallen into it, the rim stands higher on one side.
     k = sav_kit()
     flat_ball(mut k)
@@ -1241,13 +1412,15 @@ fn reel_make() needs { Gl } {
     sav_keep(RM_FIRST + 15, k)
     // 16 a typewriter: its keys at the front, the roller behind, a sheet in it. Nought is the table under its middle, the front towards -z.
     k = sav_kit()
-    sav_box(mut k, sav_at(0.0, 0.035, 0.02), vec(0.155, 0.032, 0.150), 0.012, SM_LACQUER, SC_TEAL)
-    sav_box(mut k, sav_at(0.0, 0.085, 0.085), vec(0.150, 0.030, 0.075), 0.014, SM_LACQUER, SC_TEAL)
+    sav_box(mut k, sav_at(0.0, 0.035, 0.02), vec(0.155, 0.032, 0.150), 0.012, SM_GLOSS, SC_TEAL)
+    sav_box(mut k, sav_at(0.0, 0.085, 0.085), vec(0.150, 0.030, 0.075), 0.014, SM_GLOSS, SC_TEAL)
     sav_bar(mut k, vec(-0.19, 0.135, 0.10), vec(0.19, 0.135, 0.10), 0.019, 20, SM_RUBBER, 0.2)
     for g in [-1.0f32, 1.0] { sav_bar(mut k, vec(g * 0.19, 0.135, 0.10), vec(g * 0.215, 0.135, 0.10), 0.016, 16, SM_STEELY, 0.6) }
     for row in 0..4u32 { for i in 0..11u32 { let x = -0.120 + 0.0225 * i.to_f32() + 0.006 * row.to_f32(); let y = 0.072 + 0.010 * row.to_f32(); let z = -0.115 + 0.0225 * row.to_f32(); sav_bar(mut k, vec(x, y - 0.012, z), vec(x, y, z), 0.0082, 12, SM_GLOSS, SC_CREAM) } }
     sav_box(mut k, sav_at(0.0, 0.080, -0.128), vec(0.075, 0.004, 0.007), 0.002, SM_GLOSS, SC_CREAM)
     sav_box(mut k, sav_at(0.0, 0.235, 0.125).mul(math.Mat4.from_rotation_x(0.16)), vec(0.105, 0.110, 0.0006), 0.0, SM_GLOSS, SC_WHITE)
+    // What she has written so far, on the side towards her and faintly through the paper on the other.
+    for i in 0..7u32 { let w = 0.080 - 0.03 * rand(i + 71); for g in [-1.0f32, 1.0] { sav_box(mut k, sav_at(0.0, 0.235, 0.125).mul(math.Mat4.from_rotation_x(0.16)).mul(sav_at(w - 0.080, 0.085 - 0.017 * i.to_f32(), g * 0.0009)), vec(w, 0.0024, 0.0002), 0.0, SM_PAINT, if g < 0.0 { SC_NAVY } else { SC_KHAKI }) } }
     sav_keep(RM_FIRST + 16, k)
     // 17 a striped beach ball, 18 a red rubber one, 19 a small yellow one.
     k = sav_kit()

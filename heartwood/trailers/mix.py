@@ -2,7 +2,8 @@
 
     ./make.sh effects            # writes out/fx-<name>.wav
     python trailers/mix.py [trailer ...]
-    python trailers/mix.py extratime    # the film: its effects from trailers/events-extratime.txt, then its finished sound"""
+    python trailers/mix.py extratime    # the film: its effects from trailers/events-extratime.txt, then its finished sound
+    python trailers/mix.py presentation # the short film that shows the engine"""
 import os, re, sys, subprocess, glob
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
@@ -71,7 +72,7 @@ CUES = [
     (468.86, 5, 46.76, 73.4, 1, 0.02, 1.8),       # the balls; nothing under the name on the old one
     (503.55, 5, 75.55, 90.2, 0, 0.35, 0.5),       # "You never knocked."
     (526.50, 6, 0.90, 40.90, -1, 0.02, 0.03),     # the first car lights
-    (566.50, 6, 28.90, 50.22, 0, 0.03, 0.25),     # five bars over again; stops on the keeper's fingers
+    (566.50, 6, 28.90, 50.22, 0, 0.03, 0.25),     # five bars over again; stops on the bar of the goal
     (602.90, 6, 53.95, 68.96, 1, 0.02, 0.04),     # the window
     (617.91, 6, 68.96, 69.60, 1, 0.02, 0.55),     # one last stroke on the cut
     (618.25, 6, 82.75, 94.5, 2, 0.05, 3.5),       # dawn
@@ -209,7 +210,48 @@ def film(name):
     return f'\n{name} mixed, {len(x) / RATE:.2f} s, {loudness(sound(to)):.1f} LUFS, peak {high:.2f} dB, taken back at {back} spots'
 
 
+# ---- The short film that shows the engine ----
+# When each spoken line begins (trailers/library.py, REEL).
+SPOKEN = [1.0, 7.3, 10.6, 19.0, 24.7, 31.0, 41.6, 48.0, 53.0, 57.0, 64.9, 68.9, 77.8, 84.2, 91.3, 95.8]
+
+
+def cuts(name):
+    """The shots of a film in their order: which, how long, and from where in it."""
+    text = open(f'{here}/../web/edit.js').read(); text = text[text.index(f'\n{name}: [') + len(name) + 3:]
+    row = text.split('\n')[0]; row = row if '[[' in row else text[:text.index('\n],')]
+    return [(int(a), float(b), float(c or 0)) for a, b, c in re.findall(r'\[(\d+), ([\d.]+)(?:, ([\d.]+))?', row)]
+
+
+def reel():
+    """Narrator and music, and under them what is heard in the shots it borrows from the films."""
+    shots = cuts('presentation'); total = sum(s[1] for s in shots); n = int(total * RATE); voice, music, effects = (np.zeros((n, 2), np.float32) for _ in range(3))
+    def lay(to, x, at): i = round(at * RATE); x = x[:n - i]; to[i:i + len(x)] += x
+    for i, t in enumerate(SPOKEN): lay(voice, sound(f'{here}/voice/reel/{i:02d}-guide.wav'), t)
+    x = sound(f'{here}/music/later/reel.mp3')[:n]; x *= 10 ** ((MUSIC - loudness(x)) / 20); t = np.arange(len(x)) / RATE; x *= (np.clip(t / .6, 0, 1) * np.clip((total - t) / 3.5, 0, 1))[:, None].astype(np.float32); lay(music, x, 0)
+    where = {}
+    for name in ('city', 'desert', 'savannah', 'heartwood', 'ninja', 'extratime'):
+        at = 0.
+        for s, d, _ in cuts({'heartwood': 'stag', 'ninja': 'bells'}.get(name, name)): where.setdefault(s, (name, at)); at += d
+    start = film_text('extratime')[0]; at = 0.
+    for s, d, late in shots:
+        # The street in the rain, where the shot has no sound of its own.
+        name, a = where.get(s, ('extratime', start[1040])) if s >= 1000 or s in where else (None, 0); a += late if s in where else 0
+        if s in (1101, 1103, 1104) or name is None: at += d; continue
+        if name == 'extratime':
+            k = max(i for i, b in enumerate(ACTS) if start[b] <= a); f, a, db = f'{here}/../out/fx-{name}-{k}.wav', a - start[ACTS[k]], ACT_EFFECTS[k]
+        else: f, db = f'{here}/../out/fx-{name}.wav', 0
+        x = sound(f, '-ss', f'{a}', '-t', f'{d}'); t = np.arange(len(x)) / RATE; x *= 10 ** (db / 20) * (np.clip(t / .05, 0, 1) * np.clip((t[-1] - t) / .12, 0, 1))[:, None].astype(np.float32); lay(effects, x, at); at += d
+    x = voice * 1.7 + music * steps_back(voice, 9, .06, .6)[:, None] + effects * steps_back(voice, 9, .05, .4)[:, None]
+    x *= 10 ** ((FILM_LOUD - loudness(x)) / 20); to = f'{here}/mix/presentation.m4a'
+    for _ in range(6):
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-af', f'alimiter=limit={CEILING}:level=false:latency=1', '-c:a', 'aac', '-b:a', '224k', to], input=x.tobytes(), check=True); high = peak(to)
+        if high <= PEAK: break
+        for p, by in peaks(to): i = np.arange(max(0, int((p - .3) * RATE)), min(n, int((p + .3) * RATE))); x[i] *= (1 - (1 - 10 ** (-(by + .3) / 20)) * np.exp(-((i / RATE - p) / .06) ** 2))[:, None].astype(np.float32)
+    return f'the reel mixed, {n / RATE:.2f} s, {loudness(sound(to)):.1f} LUFS, peak {high:.2f} dB'
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['presentation']: sys.exit(print(reel()))
     if sys.argv[1:] == ['extratime']: sys.exit(print(film('extratime')))
     with ThreadPoolExecutor(2) as p:
         for r in p.map(mix, sys.argv[1:] or TRAILERS): print(r)

@@ -37,6 +37,8 @@ fn dye(mut d: Dyes, m: u64, a: [f32; 4], b: [f32; 4]) { for i in 0..4u64 { d.a[m
 pub const SIDES: u32 = 1000000
 /// From here on: the costumes of the written films.
 pub const STAGE: u32 = 2000000
+/// Everything one plain colour, as clay is.
+pub const CLAY: u32 = 3000000
 fn dyes_of(who: u64, change: u32) -> Dyes {
     let d = Dyes { a: [0.0; 48], b: [0.0; 48], cut: [0.0, 0.0, 0.0, 0.0] }
     for m in 0..12u64 { dye(mut d, m, [0.3, 0.3, 0.3, PLAIN], [0.2, 0.2, 0.2, 0.85]) }
@@ -135,6 +137,11 @@ fn dyes_of(who: u64, change: u32) -> Dyes {
             dye(mut d, 11, [0.030, 0.034, 0.050, KNIT], [0.0, 0.0, 0.0, 0.92])
             d.cut = [1.0, 1.0, 0.0, 0.0]
         },
+    }
+    if change == CLAY {
+        for m in 1..12u64 { dye(mut d, m, [0.300, 0.275, 0.250, PLAIN], [0.0, 0.0, 0.0, 0.78]) }
+        d.cut = [0.0, 0.0, 0.0, 0.0]
+        return d
     }
     if change >= STAGE {
         match change - STAGE {
