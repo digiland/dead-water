@@ -111,7 +111,7 @@ pub fn folk_eyes(folk: [f32], body: u64) -> f32 { folk[folk_span(folk, body)[0] 
 /// Where the feet of somebody who sits are, were the seat `high`.
 fn sit_feet(d: [f32], mv: [f32], m: Frame, body: u64, f: Folk, high: f32, t: f32, seed: f32) -> [math.Vec3; 2] {
     let z = stance_of(d, mv, m, body, SIT, f.phase, high, t, seed)
-    if f.sits > 0 { sit_as(mut z, m, f.sits, high, f.edge[1] > 0.2, seed) }
+    if f.sits > 0 { sit_as(mut z, m, f.sits, high, f.edge[1], seed) }
     if f.edge[0] > 0.0 { let need = sit_forward(d, z, high, f.edge[1], f.edge[0]) + (if high > 0.6 { 0.016 } else { 0.0 }); for i in 0..2u64 { z.ankle[i] = z.ankle[i].add(vec(0.0, 0.0, need)) } }
     z.ankle
 }
@@ -145,7 +145,7 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     }
     if f.does == GUARD { stance_arms(mut z, m, FISTS, 0.0, 1.0 - f.blend, t - ago, seed) }
     stance_arms(mut z, m, f.arms, f.reach, f.arms_in, t - ago, seed)
-    if f.does == SIT && f.sits > 0 { sit_as(mut z, m, f.sits, f.amount, f.edge[1] > 0.2, seed) }
+    if f.does == SIT && f.sits > 0 { sit_as(mut z, m, f.sits, f.amount, f.edge[1], seed) }
     if f.does == SIT && f.edge[0] > 0.0 {
         let need = sit_forward(d, z, f.amount, f.edge[1], f.edge[0])
         if f.amount > 0.6 { need += 0.016 }

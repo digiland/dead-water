@@ -73,14 +73,18 @@ fn wild_coat(mut m: BeastMood, shot: u32, t: f32) {
 
 // ---- A run ----
 
+/// Which animal a shot is about.
+fn wild_kind(shot: u32) -> u32 { if (shot >= 2030 && shot < 2040) || (shot >= 2085 && shot < 2090) { 1 } else { 0 } }
+
 /// How fast it goes in each shot of the run.
 fn wild_road(shot: u32) -> BeastRoad {
-    let s = beast_plan(0)
-    let leg = s.fore[1].y
+    let s = beast_plan(wild_kind(shot))
     match shot {
-        2020 => beast_road(0.0, 7.0, 0.0, [[-0.6, 3.5], [6.0, 3.5]], leg),
-        2021 => beast_road(0.0, 15.60, 0.0, [[-0.6, 3.5], [WILD_BRAKE, 3.5], [WILD_BRAKE + 0.30, 1.15], [WILD_BRAKE + 0.55, 0.0], [4.0, 0.0]], leg),
-        _ => beast_road(0.0, 22.6, 0.0, [[0.0, 0.0], [4.0, 0.0]], leg),
+        2020 => beast_road(0.0, 7.0, 0.0, [[-0.6, 3.5], [6.0, 3.5]], s),
+        2021 => beast_road(0.0, 15.60, 0.0, [[-0.6, 3.5], [WILD_BRAKE, 3.5], [WILD_BRAKE + 0.30, 1.15], [WILD_BRAKE + 0.55, 0.0], [4.0, 0.0]], s),
+        2030 => beast_road(0.0, 7.0, 0.0, [[-2.0, 3.0], [9.0, 3.0]], s),
+        2032 => beast_road(0.0, 8.0, 0.0, [[-2.0, 3.0], [9.0, 3.0]], s),
+        _ => beast_road(0.0, 22.6, 0.0, [[0.0, 0.0], [4.0, 0.0]], s),
     }
 }
 const WILD_BRAKE: f32 = 1.05
@@ -89,6 +93,7 @@ const WILD_BRAKE: f32 = 1.05
 fn wild_steps(shot: u32) -> Vec<BeastStep> {
     let s = beast_plan(0)
     let r = wild_road(shot)
+    if shot == 2030 || shot == 2032 { return beast_strides(s, r, -2.0, 9.0) }
     if shot == 2020 { return beast_strides(s, r, -0.5, 5.0) }
     if shot != 2021 { return [] }
     let k0 = WILD_BRAKE
@@ -144,9 +149,10 @@ fn wild_run(mut m: BeastMood, shot: u32, t: f32) {
         let oh = smooth(k0 - 0.05, k0 + 0.08, t) * smooth(k0 + 0.95, k0 + 0.65, t)
         beast_pull(mut m, BM_BROW_IN, 0.9 * oh)
         beast_pull(mut m, BM_BROW_OUT, 0.7 * oh)
-        beast_pull(mut m, BM_GRIM, 0.8 * oh)
+        beast_pull(mut m, BM_GRIM, 0.15 * oh)
+        beast_pull(mut m, BM_CHEEK, 0.35 * oh)
         m.lid = [m.lid[0] - 0.6 * oh, m.lid[1] - 0.6 * oh]
-        m.jaw += 0.12 * oh
+        m.jaw += 0.26 * oh
         m.pupil = mix(m.pupil, 0.35, oh)
         wild_blink(mut m, t, k0 + 0.78)
     }
@@ -177,14 +183,17 @@ fn wild_run(mut m: BeastMood, shot: u32, t: f32) {
     if shot == 2023 {
         // It watches the leaf go up, is delighted, and looks at us.
         let us = smooth(0.85, 1.15, t)
-        m.head = [mix(0.26, -0.06, us), mix(0.34, 0.02, us), mix(-0.06, 0.13, smooth(1.0, 1.4, t))]
+        m.head = [mix(0.26, -0.06, us), mix(0.22, 0.02, us), mix(-0.06, 0.13, smooth(1.0, 1.4, t))]
         m.neck = [mix(0.10, -0.02, us), mix(0.10, 0.02, us)]
         m.look = [mix(0.18, -0.04, smooth(0.80, 0.90, t)), mix(0.25, 0.0, smooth(0.80, 0.90, t))]
         m.pupil = 0.80
         m.ear = [mix(-0.5, -0.15, us) + 0.5 * wild_bump(t, 1.50, 1.56, 1.70), mix(-0.5, -0.15, us)]
         beast_pull(mut m, BM_BROW_IN, 0.7 * (1.0 - us))
         beast_pull(mut m, BM_BROW_OUT, 0.6 * (1.0 - us))
-        wild_face(mut m, 1, 0.12 + 0.88 * smooth(0.95, 1.35, t))
+        wild_face(mut m, 1, 0.62 + 0.38 * smooth(0.95, 1.35, t))
+        // The mouth stays shut until it smiles at us.
+        m.jaw *= smooth(0.95, 1.35, t)
+        beast_pull(mut m, BM_LIP_UP, -0.6 * smooth(1.35, 0.95, t))
         wild_blink(mut m, t, 0.84)
         m.tail = [0.55, 0.15 + 0.5 * std.f32.sin(t * 6.0) * us]
     }
@@ -193,10 +202,46 @@ fn wild_bump(t: f32, a: f32, b: f32, c: f32) -> f32 { smooth(a, b, t) * smooth(c
 
 fn wild_mood(shot: u32, t: f32) -> BeastMood {
     let m = BeastMood { at: vec(0.0, 0.0, 22.6), time: t, breath: 0.6 * std.f32.sin(t * 3.0), tail: [0.55, 0.45], curl: [0.7, 0.5], wave: [0.10, t * 2.0] }
+    if wild_kind(shot) == 1 { return crag_mood(shot, t) }
     if shot == 2081 { wild_face(mut m, t.to_u32(), smooth(0.0, 0.4, std.f32.fract(t))) }
     if shot == 2082 { m.yaw = t * 0.7853982 }
     if shot >= 2010 && shot < 2014 { wild_coat(mut m, shot, t) }
     if shot >= 2020 && shot < 2030 { wild_run(mut m, shot, t) }
+    m
+}
+
+/// The crag strider: walking, or stopping to say what it thinks.
+fn crag_mood(shot: u32, t: f32) -> BeastMood {
+    let s = beast_plan(1)
+    let m = BeastMood { at: vec(0.0, 0.0, 22.6), time: t, breath: 0.7 * std.f32.sin(t * 1.5), tail: [0.05, 0.0], curl: [0.10, 0.0], wave: [0.05, t * 1.1], pupil: 0.30, jaw: -0.13 }
+    m.feet[0] = BeastFoot { y: 0.006 * std.f32.sin(t * 1.5), tip: 0.10 }
+    m.feet[1] = BeastFoot { y: 0.006 * std.f32.sin(t * 1.5 + 0.4), tip: 0.10 }
+    if shot == 2086 { m.yaw = t * 0.7853982 }
+    if shot == 2030 || shot == 2032 {
+        beast_go(s, mut m, wild_road(shot), wild_steps(shot), t)
+        wild_blink(mut m, t, 1.6)
+    }
+    if shot == 2031 {
+        // It breathes in, and roars: the head goes down and out, the jaw opens, the feathers stand, everything trembles.
+        let in_ = smooth(0.2, 0.9, t) * smooth(1.15, 0.95, t)
+        let out = smooth(0.95, 1.20, t) * smooth(3.1, 2.5, t)
+        let shake = out * (std.f32.sin(t * 71.0) + 0.6 * std.f32.sin(t * 113.0 + 1.0))
+        m.neck = [0.10 * out * std.f32.sin(t * 2.2), 0.20 * in_ - 0.30 * out]
+        m.head = [0.10 * out * std.f32.sin(t * 2.2 - 0.5) + 0.006 * shake, -0.12 * in_ + 0.34 * out + 0.005 * shake, 0.05 * out * std.f32.sin(t * 3.1)]
+        m.pitch = 0.05 * in_ - 0.10 * out
+        m.ahead = 0.020 * out
+        m.jaw = -0.13 * (1.0 - out) + 0.06 * in_ + (0.88 + 0.02 * shake) * out
+        m.tongue = 0.45 * out
+        m.breath = 1.8 * in_ - 0.8 * out
+        m.puff = out
+        m.lid = [-0.3 * in_ + 0.35 * out, -0.3 * in_ + 0.35 * out]
+        beast_pull(mut m, BM_SNEER, 0.6 * out)
+        beast_pull(mut m, BM_LIP_UP, 0.6 * out)
+        beast_pull(mut m, BM_LIP_LOW, 0.3 * out)
+        beast_pull(mut m, BM_PUFF, 0.8 * out + 0.3 * in_)
+        beast_pull(mut m, BM_BROW_IN, -0.6 * out)
+        wild_blink(mut m, t, 0.35)
+    }
     m
 }
 
@@ -207,6 +252,7 @@ fn wild_set(shot: u32, t: f32) -> RunTake {
         air: [0.030, 0.06, 5.0, 1.0], air_col: [0.23, 0.27, 0.24, 0.35], wood: [0.75, 2.6, 0.7, 0.0], beam: [0.0, 24.0], split: 9.0, soft: 0.030, lit_at: vec(0.0, 0.3, 22.6), lit_wide: 1.2, clear: 1.0,
     }
     if shot == 2081 { return RunTake { eye: vec(0.12, 0.54, 24.30), aim: vec(0.0, 0.470, 22.95), fov: 17.5, focus: 1.35, ..base } }
+    if wild_kind(shot) == 1 { return crag_set(shot, t, base) }
     if shot == 2010 {
         // Close along its side, from the haunch to the shoulder and the neck, with the light coming through the coat.
         let k = smooth(-0.3, 3.3, t)
@@ -234,6 +280,26 @@ fn wild_set(shot: u32, t: f32) -> RunTake {
     base
 }
 
+/// Where the camera stands for the crag strider: always low, so that it is as big as it is.
+fn crag_set(shot: u32, t: f32, base: RunTake) -> RunTake {
+    let big = RunTake { lit_at: vec(0.0, 2.2, 22.6), lit_wide: 7.5, focus: 14.0, split: 26.0, soft: 0.05, ..base.clone() }
+    if shot == 2030 {
+        let z = wild_mood(shot, t).at.z
+        let j = beast_thud(wild_steps(shot), t)
+        let eye = vec(2.6, 0.80 + 0.020 * j, 27.5)
+        return RunTake { eye, aim: vec(-0.2, mix(2.4, 3.3, smooth(0.8, 2.6, t)) + 0.03 * j, z + 2.2), fov: 44.0, focus: eye.distance(vec(0.0, 2.8, z + 2.0)), lit_at: vec(0.0, 2.2, z), ..big }
+    }
+    if shot == 2031 { let k = smooth(-0.3, 3.4, t); let j = smooth(1.0, 1.2, t) * smooth(3.0, 2.5, t) * 0.006; return RunTake { eye: vec(1.9 + j * std.f32.sin(t * 57.0), 2.9 + j * std.f32.sin(t * 69.0), mix(30.6, 30.0, k)), aim: vec(0.05, mix(3.75, 3.42, smooth(1.0, 1.3, t) * smooth(3.3, 2.7, t)), 25.6), fov: 41.0, focus: 4.6, lit_at: vec(0.0, 3.0, 24.6), lit_wide: 5.0, ..big } }
+    if shot == 2032 {
+        let z = wild_mood(shot, t).at.z
+        return RunTake { eye: vec(2.4, 1.3, z + 11.5), aim: vec(0.0, 2.62, z), fov: 38.0, focus: 10.0, lit_at: vec(0.0, 2.2, z), pan: 3.0 / 48.0, ..big }
+    }
+    if shot == 2087 { return RunTake { eye: vec(2.7, 4.2, 28.1), aim: vec(0.0, 4.15, 25.9), fov: 34.0, focus: 3.3, lit_at: vec(0.0, 3.4, 25.0), lit_wide: 4.0, ..big } }
+    if shot == 2088 { return RunTake { eye: vec(2.3, 0.8, 25.6), aim: vec(0.4, 0.75, 22.8), fov: 38.0, focus: 3.2, lit_at: vec(0.0, 1.0, 22.6), lit_wide: 4.0, ..big } }
+    // On a turntable, the whole of it.
+    RunTake { eye: vec(1.6, 1.9, 34.0), aim: vec(0.0, 2.30, 22.6), fov: 42.0, focus: 11.0, ..big }
+}
+
 pub fn wild_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
     let _ = (bin[0], topo[0], mem[0])
     if own[STAG_HAS_WOOD] == 0.0 {
@@ -243,19 +309,21 @@ pub fn wild_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         program(STAG_P_MIST, VS_FULL, "$RUN_LIGHT$STAG_FS_MIST")
         program(STAG_P_LAY, VS_FULL, STAG_FS_LAY)
     }
-    if own[WILD_HAS] == 0.0 { own[WILD_HAS] = 1.0; beast_ready(0, mut own) }
+    let kind = wild_kind(x.shot)
+    beast_ready(kind, 0, mut own)
     let size = (x.w * 8192 + x.h).to_f32()
     if own[STAG_SIZE] != size { own[STAG_SIZE] = size; runner_size(x.w, x.h); Gl.target(STAG_R_SEEN, 1024, 512, COLOR); Gl.target(STAG_R_MIST, (x.w + 1) / 2, (x.h + 1) / 2, COLOR) }
     let m = wild_set(x.shot, x.t)
     let jit = std.f32.fract(x.sub.to_f32() * 0.754877)
     let c = run_camera(m, x, m.lens)
     let light = stag_light(m)
-    let s = beast_plan(0)
+    let s = beast_plan(kind)
     let d = wild_mood(x.shot, x.t)
-    let b = beast_pose(s, d)
+    let here = beast_here(kind, s, d, own)
+    let b = here.b.clone()
     beast_soles(s, b, mut own)
     stag_shadows(m, light, own)
-    beast_shade(light, s, d, b)
+    beast_shade(here, light)
     if x.sub == 0 { stag_far(m, x, light, jit, own) }
     stag_near(m, c, light, jit, own)
     if x.shot >= 2020 && x.shot < 2030 {
@@ -269,7 +337,8 @@ pub fn wild_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         }
         beast_litter(m, c, light, jit, leaves, drops)
     }
-    beast_draw(m, x, c, light, jit, s, d, b, BeastLook {}, own)
+    for p in BEAST_LIT { Gl.use_program(p); run_shine(m, c, light, jit, [0.0, 0.0, 0.0, 1.0]) }
+    beast_draw(here, 0, x, m.eye, c.px)
 }
 
 pub fn wild_take(shot: u32, t: f32) -> Take { let _ = (shot, t); Take {} }

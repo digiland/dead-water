@@ -54,6 +54,15 @@ struct BeastPart {
     soft: f32 = 0.03
 }
 
+/// A tooth: where it is rooted in the skull's or the jaw's space (left side, unless it stands in the middle), how long and how wide, and
+/// whether it hangs from above.
+struct BeastTooth { at: math.Vec3, long: f32, wide: f32, down: bool }
+
+/// A horn or a claw: from `at` along `to`, bending down toward its point. On the head it is given in the head's space.
+struct BeastHorn { bone: u64, head: bool = false, pair: bool = false, at: math.Vec3, to: math.Vec3, long: f32, wide: f32 }
+/// A feather on the resting body: its root, the way it lies, the way its face looks, how long, how wide for its length, and its shade.
+struct BeastFeather { bone: u64, at: math.Vec3, to: math.Vec3, up: math.Vec3, long: f32, wide: f32, tone: f32 }
+
 /// A muscle of the face: skin within `r` of `at` is drawn along `go`, and swells about `at` by `grow`, as hard as it is
 /// pulled. Given for the left side, each side is pulled by itself.
 struct BeastMuscle { at: math.Vec3, r: f32, go: math.Vec3, grow: f32 = 0.0 }
@@ -101,6 +110,36 @@ struct BeastPlan {
     /// How far the lids stand open, up and down.
     lids: [f32; 2]
     muscles: Vec<BeastMuscle>
+    teeth: Vec<BeastTooth> = []
+    /// The tongue at rest, in the jaw's space: its middle, and half its size.
+    tongue: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)]
+    /// How far ahead the mouth is still dark.
+    throat: f32 = 0.0
+    /// The part that fills with breath: from where to where it grows and ends, back to front; from which height; how much wider, how
+    /// much lower, and between which heights the lowering stops.
+    lungs: [f32; 10] = [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    /// How many hairs on the body and on the head; none, and it has skin or scales.
+    hairs: [f32; 2] = [0.0, 0.0]
+    /// Bare lids, the short hair on them, and their rim.
+    lid_skin: math.Vec3 = math.Vec3.new(0.2, 0.2, 0.2)
+    lid_hair: math.Vec3 = math.Vec3.new(0.2, 0.2, 0.2)
+    lid_rim: math.Vec3 = math.Vec3.new(0.02, 0.015, 0.01)
+    /// Goes on two legs; the front ones are arms, held where the chest is.
+    two: bool = false
+    /// How fine the skin is grown (as if for eyes of this size; nought: the eyes it has), and how far each eye looks to its own side.
+    grain: f32 = 0.0
+    across: f32 = 0.20
+    /// How much of the eye is coloured.
+    iris: f32 = 0.735
+    /// Scales: how many small ones and how many plates in one unit, how deep the lines between them are, and whether it has any.
+    scaly: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    horns: Vec<BeastHorn> = []
+    /// Where a saddle lies, if it can carry one: on the resting back.
+    seat: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)
+    /// Feathers: their own colour and that of their tips.
+    plume: [math.Vec3; 2] = [math.Vec3.new(0.1, 0.1, 0.1), math.Vec3.new(0.4, 0.2, 0.1)]
+    /// What a foot covers behind its ball and before it, and how wide its shade on the ground is.
+    sole: [f32; 3] = [0.004, 0.044, 1.0]
     /// How much bigger than its own numbers it is in the world.
     big: f32 = 1.0
 }
@@ -108,11 +147,16 @@ struct BeastPlan {
 /// Everything needed to measure how far a point is from the resting body.
 struct BeastShape { kind: u32, parts: Vec<BeastPart>, mid: Vec<math.Vec3>, reach: Vec<f32>, axes: Vec<[math.Vec3; 3]>, plan: BeastPlan }
 
-fn beast_plan(kind: u32) -> BeastPlan { match kind { _ => leo_plan() } }
-fn beast_parts(kind: u32) -> Vec<BeastPart> { match kind { _ => leo_parts() } }
-fn beast_coat(s: BeastShape, p: math.Vec3, n: math.Vec3) -> DeerCoat { match s.kind { _ => leo_coat(s.plan, p, n) } }
+fn beast_plan(kind: u32) -> BeastPlan { match kind { 1 => crag_plan(), _ => leo_plan() } }
+fn beast_parts(kind: u32) -> Vec<BeastPart> { match kind { 1 => crag_parts(), _ => leo_parts() } }
+fn beast_coat(s: BeastShape, p: math.Vec3, n: math.Vec3) -> DeerCoat { match s.kind { 1 => crag_coat(s.plan, p, n), _ => leo_coat(s.plan, p, n) } }
 /// Bare places: wet nose, inside of the mouth, thin skin or pads.
-fn beast_bare(s: BeastShape, p: math.Vec3, n: math.Vec3) -> math.Vec3 { match s.kind { _ => leo_bare(s.plan, p, n) } }
+fn beast_bare(s: BeastShape, p: math.Vec3, n: math.Vec3) -> math.Vec3 { match s.kind { 1 => crag_bare(s.plan, p, n), _ => leo_bare(s.plan, p, n) } }
+
+/// Whatever else grows on it: whiskers, a crest.
+fn beast_extra(kind: u32, s: BeastPlan, mut out: Vec<f32>) { match kind { 1 => {}, _ => leo_whiskers(s, mut out) } }
+fn beast_feathers(kind: u32) -> Vec<BeastFeather> { match kind { 1 => crag_feathers(), _ => [] } }
+fn beast_grain(s: BeastPlan) -> f32 { if s.grain > 0.0 { s.grain } else { s.ball } }
 
 fn beast_shape(kind: u32) -> BeastShape {
     let parts = beast_parts(kind)
@@ -224,7 +268,7 @@ fn beast_hold(s: BeastShape, p0: math.Vec3) -> DeerHold {
 /// Whether a place belongs to the head, which is grown on a finer grid; `slack` widens it, so that the two overlap.
 fn beast_heady(s: BeastPlan, p: math.Vec3, slack: f32) -> bool {
     let h = beast_skull(s, p)
-    h.y * 0.66 + h.z * 0.75 > -0.62 * s.ball * 3.6 - slack && h.length() < s.ball * 8.5
+    h.y * 0.66 + h.z * 0.75 > -0.62 * beast_grain(s) * 3.6 - slack && h.length() < beast_grain(s) * 8.5
 }
 
 /// Grows the skin inside a box, `h` between grid lines. One half is measured and used for both.
@@ -331,6 +375,7 @@ struct BeastMood {
     /// back or hollowed; bent toward its left.
     lift: f32 = 0.0
     ahead: f32 = 0.0
+    aside: f32 = 0.0
     pitch: f32 = 0.0
     roll: f32 = 0.0
     arch: f32 = 0.0
@@ -438,11 +483,12 @@ fn beast_pose(s: BeastPlan, m: BeastMood) -> Vec<math.Mat4> {
         let z = rest[k].z + m.feet[k].z
         let g = beast_lay(m, x, z, s.big)
         ball.push(vec(x, rest[k].y + m.feet[k].y + g, z))
+        if s.two { up += if k < 2 { 0.0 } else { g * 0.5 }; continue }
         up += g * 0.25
         slope += g * (if k < 2 { 0.5 } else { -0.5 })
     }
     let long = s.fore[4].z - s.hind[3].z
-    let trunk = math.Mat4.from_translation(vec(0.0, s.high + m.lift + up, m.ahead)).mul(math.Mat4.from_rotation_x(0.0 - m.pitch - std.f32.atan2(slope, long) * 0.8)).mul(math.Mat4.from_rotation_z(0.0 - m.roll)).mul(math.Mat4.from_translation(vec(0.0, 0.0 - s.high, 0.0)))
+    let trunk = math.Mat4.from_translation(vec(m.aside, s.high + m.lift + up, m.ahead)).mul(math.Mat4.from_rotation_x(0.0 - m.pitch - std.f32.atan2(slope, long) * 0.8)).mul(math.Mat4.from_rotation_z(0.0 - m.roll)).mul(math.Mat4.from_translation(vec(0.0, 0.0 - s.high, 0.0)))
     b[BE_LOIN] = trunk
     b[BE_HIPS] = trunk.mul(deer_about(s.rump, math.Mat4.from_rotation_y(0.0 - m.bend * 0.5).mul(math.Mat4.from_rotation_x(0.0 - m.arch))))
     b[BE_CHEST] = trunk.mul(deer_about(s.waist, math.Mat4.from_rotation_y(m.bend * 0.5).mul(math.Mat4.from_rotation_x(m.arch))))
@@ -479,7 +525,11 @@ fn beast_pose(s: BeastPlan, m: BeastMood) -> Vec<math.Mat4> {
     for k in 0..4u64 {
         let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
         let f = m.feet[k]
-        if k < 2 {
+        if k < 2 && s.two {
+            let q = BE_FORE + k * 5
+            b[q] = b[BE_CHEST]
+            beast_leg(mut b, q + 1, [s.fore[1], s.fore[2], s.fore[3], s.fore[4]], sg, b[q].transform_point3(deer_side(s.fore[1], sg)), b[q].transform_point3(vec(sg * (rest[k].x + f.x), rest[k].y + f.y, rest[k].z + f.z)), f, 1.0, 0.0)
+        } else { if k < 2 {
             // The blade slides on the ribs: with the foot, and up as it bears weight.
             let q = BE_FORE + k * 5
             b[q] = b[BE_CHEST].mul(deer_about(deer_side(s.fore[0], sg), math.Mat4.from_rotation_x(-0.75 * std.f32.tanh(0.62 * (f.z - m.ahead) / s.fore[1].y))))
@@ -488,7 +538,7 @@ fn beast_pose(s: BeastPlan, m: BeastMood) -> Vec<math.Mat4> {
             let q = BE_HIND + (k - 2) * 4
             // The further behind the foot is, the higher the heel.
             beast_leg(mut b, q, s.hind, sg, b[BE_HIPS].transform_point3(deer_side(s.hind[0], sg)), ball[k], f, -1.0, std.f32.clamp(0.0 - 1.1 * (f.z - m.ahead), -0.35, 0.6))
-        }
+        } }
     }
     let y = m.at.y + (if m.land { run_ground(m.at.x, m.at.z) } else { 0.0 })
     let to = math.Mat4.from_translation(vec(m.at.x, y, m.at.z)).mul(math.Mat4.from_rotation_y(m.yaw)).mul(math.Mat4.from_scale(math.Vec3.splat(s.big)))

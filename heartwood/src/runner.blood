@@ -1217,7 +1217,7 @@ const RUN_FS_GROUND: str = r#"
 in vec3 wp,wn; in vec2 mt; in float cut; out vec4 o; uniform vec4 uFeetV[8],uSoleV[8];
 // What a boot keeps from the ground under and round it: all but black beneath the sole, soft
 // outside it, paler and wider as the boot lifts.
-float under(vec3 p){ float l=1.; for(int i=0;i<4;i++){ vec4 a=uSoleV[i*2],b=uSoleV[i*2+1]; if(a.w<=0.) continue; vec2 e=b.xz-a.xz,q=p.xz-a.xz; if(dot(q,q)>.7) continue; float h=clamp(dot(q,e)/max(dot(e,e),1e-4),0.,1.),up=max(mix(a.y,b.y,h)-p.y,0.),r=max(length(q-e*h)-.030,0.)/(.030+.75*up); l*=1.-.80*exp(-r*r-up*7.5); } return l; }
+float under(vec3 p){ float l=1.; for(int i=0;i<4;i++){ vec4 a=uSoleV[i*2],b=uSoleV[i*2+1]; if(a.w<=0.) continue; vec2 e=b.xz-a.xz,q=p.xz-a.xz; float wide=max(a.w,1.); if(dot(q,q)>.7*wide*wide) continue; float h=clamp(dot(q,e)/max(dot(e,e),1e-4),0.,1.),up=max(mix(a.y,b.y,h)-p.y,0.),r=max(length(q-e*h)-.030*wide,0.)/(.030*wide+.75*up); l*=1.-.80*exp(-r*r-up*7.5); } return l; }
 float ql;
 // Height of the mud; what is finer than a dot on the picture is left out.
 float mud_(vec2 g,vec3 k){ float h=(nl(vec3(g*1.1,.4),ql).r-.5)*.050*k.x; h+=(nl(vec3(g*4.3,.7),ql+2.1).g-.5)*.020*k.y+(nl(vec3(g*4.3,.7),ql+2.1).r-.5)*.012*k.y; if(k.z>.01) h+=(nl(vec3(g*13.,.2),ql+3.7).r-.5)*.0055*k.z;

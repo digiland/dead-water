@@ -1938,10 +1938,15 @@ pub fn sav_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit
 }
 
 /// Draws one exposure of a savannah shot into `R_SCENE`.
-pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+/// What the land needs before it can be drawn.
+fn sav_prepare(x: Expose, mut own: [f32]) needs { Gl } {
     if own[0] < 0.5 { own[0] = 1.0; sav_ready() }
     let size = (x.w * 10000 + x.h).to_f32()
     if own[1] != size { own[1] = size; sav_sizes(x.w, x.h) }
+}
+
+pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    sav_prepare(x, mut own)
     if x.shot == 592 || x.shot == 593 { let m = sav_blank(); let cast = match_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 594 || x.shot == 595 { let m = sav_blank(); let cast = chat_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
     if x.shot == 598 || x.shot == 599 { let m = sav_blank(); let cast = plays_scene(q, x.shot, mut m, x.t); sav_show(m, cast, x, q, bin, topo, mut mem); return }
@@ -1955,7 +1960,7 @@ pub fn savannah_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32
 /// How its frames are developed: exposure, fade, title.
 pub fn savannah_take(shot: u32, t: f32) -> Take {
     let m = Take {}
-    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 | 591 => 0.72, 508 => 0.62, 515 => 1.0, 596 | 597 => 1.32, 516 | 517 | 518 => 0.85, 520 => 0.55, _ => 0.80 }
+    m.exposure = match shot { 500 => 2.0, 501 => 1.15, 502 => 1.5, 503 => 1.1, 510 | 511 | 512 | 513 | 590 | 591 => 0.72, 508 => 0.62, 515 => 1.0, 596 | 597 => 1.32, 516 | 517 | 518 => 0.85, 520 => 0.55, 2040 | 2041 | 2042 | 2043 => 0.74, 2044 | 2045 | 2046 | 2047 | 2048 => 1.25, 2049 => 0.74, 2050 | 2051 => 0.80, 2052 => 1.3, _ => 0.80 }
     if shot == 500 { m.fade = smooth(0.0, 0.9, t) }
     if shot % 100 == 20 { m.card = smooth(0.3, 0.9, t); m.plate = 1.0 }
     m

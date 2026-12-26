@@ -67,6 +67,13 @@ struct SavTake {
     /// Thin threads (eng_cord.blood), sixteen numbers each.
     cords: Vec<f32> = []
     things: Vec<Vec<f32>> = []
+    /// Fires, and lava instead of earth (eng_fire.blood).
+    fires: Vec<Fire> = []
+    lava: Lava = Lava {}
+    /// Many-legged creatures (eng_swarm.blood).
+    swarms: Vec<Swarm> = []
+    /// Animals (eng_beast.blood).
+    beasts: Vec<BeastHere> = []
 }
 
 /// The height of the ground, exactly as the shaders have it.
@@ -320,6 +327,8 @@ fn sav_ready() needs { Gl } {
     program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
     program(SAV_P_DEPTH, SAV_VS_THING, SAV_FS_DEPTH)
     cord_make()
+    fire_make()
+    swarm_make()
     program(SAV_P_LEAF, SAV_VS_LEAF, "$SAV_BASE$SAV_LIGHT$SAV_LEAFCUT$SAV_FS_LEAF")
     program(SAV_P_LEAFCAST, SAV_VS_LEAF, "$SAV_LEAFCUT$SAV_FS_LEAFCAST")
     program(SAV_P_GRASS, "$SAV_BASE$SAV_VS_GRASS", "$SAV_BASE$SAV_LIGHT$SAV_FS_GRASS")
@@ -452,6 +461,8 @@ fn sav_cast(m: SavTake, crowd: Crowd, folk: bool, light: math.Mat4, target: u32,
         }
     }
     if folk { folk_shadow(crowd, light) }
+    for b in m.beasts { beast_shade(b, light) }
+    swarm_shade(m, light)
 }
 
 /// Lays the patches of grass each distance needs, where the lens can see them.
@@ -572,6 +583,12 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     Gl.use_program(SAV_P_THING)
     sav_shine(m, c, s, x)
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    if m.swarms.len() > 0 { Gl.use_program(SWARM_P); sav_shine(m, c, s, x); swarm_draw(m, c.eye, false) }
+    if m.beasts.len() > 0 {
+        for p in BEAST_LIT { Gl.use_program(p + BEAST_OTHER); sav_shine(m, c, s, x); set("uClip", [0.0, 0.0, 0.0, 1.0]) }
+        for b in m.beasts { beast_draw(b, 1, x, c.eye, c.px) }
+        Gl.state(1, OPAQUE)
+    }
     // The people, before the leaves.
     folk_draw(crowd, x, bin, topo, mut mem, light, rc)
     Gl.bind(R_SCENE)
@@ -582,8 +599,9 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     Gl.use_program(SAV_P_GRASS)
     sav_shine(m, c, s, x)
     sav_mow(m, c)
-    Gl.use_program(SAV_P_GROUND)
+    Gl.use_program(if m.lava.on { LAVA_P } else { SAV_P_GROUND })
     sav_shine(m, c, s, x)
+    if m.lava.on { let q = m.lava; set("uLavaA", [q.x, q.wide, q.fast, 0.0]); set("uLavaB", [q.bank, q.swing, q.shelf, q.open]) }
     Gl.draw(SAV_BLADES + 4, floats(sav_id()))
     // The sky last, where nothing else stands.
     Gl.state(2, OPAQUE)
@@ -621,6 +639,17 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
         set("uPuffV", at)
         set("uPuffAV", how)
         Skin.strands(n.to_u32(), 4)
+    }
+    if m.fires.len() > 0 {
+        Gl.state(0, OVER)
+        Gl.use_program(FIRE_P)
+        sav_shine(m, c, s, x)
+        tex("uDepth", 6, R_SCENE + DEPTH)
+        fire_draw(m)
+        Gl.state(0, ADD)
+        Gl.use_program(FIRE_P_SPARK)
+        sav_shine(m, c, s, x)
+        fire_sparks(m, 1.0 / 48.0)
     }
     if m.rain > 0.0 {
         Gl.state(0, ADD)

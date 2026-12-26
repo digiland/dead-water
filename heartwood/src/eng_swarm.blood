@@ -1,0 +1,152 @@
+namespace wood
+
+// Many-legged creatures, by the hundred. Each one's body follows the path its head has taken, every foot stands still on the ground while
+// it carries, and the legs move in waves along the body, as a real one's do. All of it is worked out on the graphics card, so a thousand
+// cost little to describe.
+//
+//   m.swarms.push(Swarm { at: vec(0.0, 0.0, 4.0), yaw: 3.1, wide: 2.0, deep: 6.0, many: 300 })
+//   m.swarms[0].over.push([x, y, z, r])      // round things they climb over instead of going through
+
+pub struct Swarm {
+    /// The middle of its front at time nought, which way it goes, how broad and how deep it is, and how many there are.
+    at: math.Vec3
+    yaw: f32 = 0.0
+    wide: f32 = 2.0
+    deep: f32 = 6.0
+    many: u32 = 200
+    /// How long one is, from nose to tail, and how fast they go (metres a second).
+    long: f32 = 0.22
+    fast: f32 = 0.45
+    seed: u32 = 0
+    over: Vec<[f32; 4]> = []
+}
+
+const SWARM_P: u32 = 2324
+const SWARM_P_DEPTH: u32 = 2325
+const SWARM_M: u32 = 2956
+const SWARM_JOINTS: u32 = 21
+const SWARM_OVER: u64 = 8
+
+fn swarm_make() needs { Gl } {
+    program(SWARM_P, "$SAV_BASE$LAVA_LIE$SWARM_VS", "$SAV_BASE$SAV_LIGHT$SWARM_FS")
+    program(SWARM_P_DEPTH, "$SAV_BASE$LAVA_LIE$SWARM_VS", SAV_FS_DEPTH)
+    swarm_mesh(SWARM_M, 10, 6, 7, 5)
+    swarm_mesh(SWARM_M + 1, 6, 3, 4, 3)
+}
+
+/// One of them: a plate for each joint, a pair of legs under each, feelers in front and a longer pair of legs behind.
+/// Each point says what it belongs to (0 a plate, 1 a leg, 2 a feeler, 3 a fang), which joint, which side, and where on it.
+fn swarm_mesh(id: u32, round: u32, rows: u32, steps: u32, sides: u32) needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    for j in 0..SWARM_JOINTS {
+        let first = (v.len() / 8).to_u32()
+        for i in 0..rows + 1 { for k in 0..round + 1 {
+            let a = i.to_f32() / rows.to_f32() * 0.5 * TAU
+            let b = k.to_f32() / round.to_f32() * TAU
+            for q in [std.f32.sin(a) * std.f32.cos(b), std.f32.sin(a) * std.f32.sin(b), std.f32.cos(a), 0.0, 0.0, 0.0, j.to_f32(), 0.0] { v.push(q) }
+            if i < rows && k < round { let o = first + i * (round + 1) + k; for q in [o, o + round + 1, o + 1, o + 1, o + round + 1, o + round + 2] { t.push(q) } }
+        } }
+        for part in 1..4u32 { for side in 0..2u32 {
+            if part > 1 && j > 0 { continue }
+            let from = (v.len() / 8).to_u32()
+            for i in 0..steps + 1 { for k in 0..sides + 1 {
+                let b = k.to_f32() / sides.to_f32() * TAU
+                for q in [std.f32.cos(b), std.f32.sin(b), i.to_f32() / steps.to_f32(), if side == 0 { 1.0 } else { -1.0 }, 0.0, 0.0, j.to_f32(), part.to_f32()] { v.push(q) }
+                if i < steps && k < sides { let o = from + i * (sides + 1) + k; for q in [o, o + sides + 1, o + 1, o + 1, o + sides + 1, o + sides + 2] { t.push(q) } }
+            } }
+        } }
+    }
+    Gl.mesh(id, v, t)
+}
+
+/// Those of a swarm that are near enough to `eye` to be drawn finely (`fine`), or the others.
+fn swarm_list(q: Swarm, time: f32, eye: math.Vec3, fine: bool, all: bool) -> Vec<f32> {
+    let list: Vec<f32> = []
+    let ahead = vec(std.f32.sin(q.yaw), 0.0, std.f32.cos(q.yaw))
+    let left = vec(ahead.z, 0.0, 0.0 - ahead.x)
+    for i in 0..q.many {
+        let s = q.seed + i * 11
+        let back = rand(s + 1)
+        // The front is ragged: a few run ahead, most come behind.
+        let long = q.long * mix(0.55, 1.25, rand(s + 2) * rand(s + 3) + 0.25 * rand(s + 4))
+        let fast = q.fast * mix(0.85, 1.15, rand(s + 5))
+        let at = q.at.add(left.scale((rand(s + 6) + rand(s + 7) - 1.0) * q.wide)).sub(ahead.scale(back * back * q.deep))
+        let gone = fast * time
+        let near = at.add(ahead.scale(gone)).distance(eye) < q.long * 14.0
+        if !all && near != fine { continue }
+        for x in [at.x, at.z, q.yaw + 0.30 * (rand(s + 8) - 0.5), long, gone, mix(0.10, 0.30, rand(s + 9)) * q.long * 1.6, mix(1.2, 2.4, rand(s + 10)) / q.long * 0.9, rand(s + 12) * TAU, rand(s + 13), rand(s + 14), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { list.push(x) }
+    }
+    list
+}
+
+/// Draws them, or only their shadows. The program is in use and its light set.
+fn swarm_draw(m: SavTake, eye: math.Vec3, plain: bool) needs { Gl } {
+    let r = m.lava
+    set("uLavaA", [r.x, r.wide, r.fast, if r.on { 1.0 } else { 0.0 }])
+    set("uLavaB", [r.bank, r.swing, r.shelf, r.open])
+    for q in m.swarms {
+        let over: Vec<f32> = []
+        for i in 0..SWARM_OVER { if i < q.over.len() { for x in q.over[i] { over.push(x) } } else { for x in [0.0f32, 0.0, 0.0, 0.0] { over.push(x) } } }
+        set("uOverV", over)
+        for fine in [true, false] {
+            if plain && fine { continue }
+            let list = swarm_list(q, m.time - 300.0, eye, fine, plain)
+            if list.len() > 0 { Gl.draw(SWARM_M + (if fine { 0 } else { 1 }), list) }
+        }
+    }
+}
+/// Their shadows, into the map that is bound.
+fn swarm_shade(m: SavTake, light: math.Mat4) needs { Gl } {
+    if m.swarms.len() == 0 { return }
+    Gl.use_program(SWARM_P_DEPTH)
+    set_mat("uProj", light)
+    set1("uTime", m.time)
+    set("uLand", m.land)
+    set("uRoad", m.road)
+    set("uFlat", m.flat)
+    tex("uNoise", 2, T_NOISE)
+    swarm_draw(m, m.eye, true)
+}
+
+const SWARM_VS: str = r#"
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aT; layout(location=4) in vec4 i0; layout(location=5) in vec4 i1; layout(location=6) in vec4 i2;
+uniform mat4 uProj; uniform vec4 uOverV[8]; out vec3 vW,vN,vL; flat out vec4 vI; out float vJ;
+float ground(vec2 p){ float h=uLavaA.w>.5?rockH(p,lavaD(p),0.):land(p);
+  // Up one side of a stone and down the other; its foot is rounded off, as nobody walks up a sheer wall.
+  for(int i=0;i<8;i++){ vec4 s=uOverV[i]; if(s.w<=0.) continue; float d=distance(p,s.xz)/s.w,top=s.y+s.w*(d<.8?sqrt(1.-d*d):.6*max(1.-(d-.8)*3.2,0.)-9.*step(1.12,d)); float k=clamp(.5+.5*(top-h)/(.18*s.w),0.,1.); h=mix(h,top,k)+k*(1.-k)*.18*s.w*.5; } return h; }
+vec2 A,L;
+vec2 way(float d){ float f=i1.z,p=i1.w; return i0.xy+A*d+L*(i1.y*sin(d*f+p)+i1.y*.45*sin(d*f*2.27+p*3.1)); }
+vec3 on(float d,float up){ vec2 p=way(d); return vec3(p.x,ground(p)+up,p.y); }
+void main(){
+  A=vec2(sin(i0.z),cos(i0.z)); L=vec2(A.y,-A.x); float len=i0.w,r=len*.034,n=21.,j=aT.x,D=i1.x,seg=len/n,s=(j+.5)*seg; int part=int(aT.y+.5); vI=i2; vJ=j; vL=aP;
+  // Thick behind the head, slender at the tail.
+  float w=r*(j<.5?.92:mix(1.08,.62,smoothstep(6.,20.,j)))*mix(.8,1.,smoothstep(0.,3.,j+1.5)); float high_=r*1.05;
+  vec3 a=on(D-s+seg*.6,high_),b=on(D-s-seg*.6,high_),c=(a+b)*.5,Z=normalize(a-b),X=normalize(cross(vec3(0.,1.,0.),Z)),Y=cross(Z,X);
+  // The body sways a little against its legs.
+  c+=X*r*.16*sin(D*42./len-j*.6);
+  if(part==0){ vec3 q=aP; float flat_=j<.5?.55:.50; vec3 k=vec3(w,w*flat_*(q.y<0.?.8:1.),seg*(j<.5?.95:.68)); if(j<.5) k.x*=1.-.25*max(q.z,0.); vW=c+X*q.x*k.x+Y*q.y*k.y+Z*q.z*k.z; vN=normalize(X*q.x/k.x+Y*q.y/k.y+Z*q.z/k.z); }
+  else {
+    float g=aN.x,u=aP.z; vec3 h,m,f; float thick;
+    if(part==1){
+      if(j<.5){ gl_Position=vec4(2.,2.,2.,1.); vW=c; vN=Y; return; }
+      float last=step(19.5,j),stride=len*.150,duty=.62,ph=fract(D/stride+j*.105+g*.25),reach=r*mix(2.7,2.1,smoothstep(8.,19.,j)),at,lift=0.;
+      // Standing: the foot stays where it is while the body goes by. Then it is swung forward.
+      if(ph<duty) at=mix(.5,-.5,ph/duty)*stride*duty; else { float q=(ph-duty)/(1.-duty); at=mix(-.5,.5,q*q*(3.-2.*q))*stride*duty; lift=sin(q*3.14159)*r*1.1; }
+      h=c+X*g*w*.75-Y*r*.12; vec2 e=way(D-s+at+r*.6*(10.-j)/10.),dir=normalize(way(D-s+at+.01*len)-way(D-s+at-.01*len)); e+=vec2(dir.y,-dir.x)*g*reach; f=vec3(e.x,ground(e)+lift+r*.05,e.y);
+      if(last>.5) f=c-Z*len*.13+X*g*r*(1.5+.4*sin(uTime*2.+i1.w))+Y*r*.7;
+      m=(h+f)*.5+vec3(0.,1.,0.)*r*(1.55-last*.8)+X*g*r*.55; thick=r*mix(.26,.055,u);
+    } else if(part==2){ float t=uTime*5.+i1.w*7.+g; h=c+Z*seg*.7+X*g*w*.40; f=h+Z*len*(.145+.02*sin(t))+X*g*len*(.085+.045*sin(t*.83+g*1.7))+Y*r*(.5+1.2*sin(t*1.21)); m=h+Z*len*.07+X*g*len*.055+Y*r*1.2; thick=r*mix(.15,.035,u); }
+    else { h=c+X*g*w*.75-Y*r*.25+Z*seg*.1; f=c+Z*seg*1.25+X*g*w*.12-Y*r*.42; m=c+Z*seg*.95+X*g*w*1.15-Y*r*.35; thick=r*mix(.30,.05,u*u); }
+    vec3 p=mix(mix(h,m,u),mix(m,f,u),u),T=normalize(mix(m-h,f-m,u)+1e-6),E=normalize(cross(T,abs(T.y)>.95?vec3(1.,0.,0.):vec3(0.,1.,0.))),F=cross(T,E); if(part==1) thick*=1.+.35*exp(-pow((u-.52)/.08,2.)); vN=E*aP.x+F*aP.y; vW=p+vN*thick; vJ=j+float(part)*100.;
+  }
+  gl_Position=uProj*vec4(vW,1.);
+}
+"#
+const SWARM_FS: str = r#"
+in vec3 vW,vN,vL; flat in vec4 vI; in float vJ; out vec4 o;
+void main(){ vec3 V=unit(uEye-vW),N=unit(vN); if(dot(N,V)<0.) N=unit(N-V*dot(N,V)*1.02); float t=vI.x,leg=step(50.,vJ); vec3 dark=mix(vec3(.022,.010,.008),vec3(.085,.022,.010),t),red=mix(vec3(.26,.050,.012),vec3(.36,.115,.020),vI.y); Mat m;
+  if(leg<.5){ float edge=smoothstep(.45,.95,abs(vL.z)),low=smoothstep(.1,-.4,vL.y),head=1.-step(.5,vJ); vec3 c=mix(dark,red*.65,edge*.55+low*.7); c=mix(c,red,head*.85); c*=1.-.55*exp(-pow((abs(vL.x)-.45)/.06,2.))*(1.-low); m=plainMat(c); m.rough=mix(.24,.42,edge); m.spec=.05; m.coat=.35*(1.-low); m.ao=mix(1.,.45,low)*mix(1.,.6,edge); }
+  else { vec3 c=mix(red*1.25,vec3(.42,.21,.045),vI.y*.6); c=mix(c,dark,smoothstep(.72,1.,vL.z)*.8); m=plainMat(c); m.rough=.34; m.spec=.045; m.thin=.4; m.thinC=c*.6; m.ao=.8; }
+  o=vec4(air(lit(m,N,V,vW,N),vW),1.); }
+"#

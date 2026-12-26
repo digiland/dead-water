@@ -667,17 +667,46 @@ pub const SITS_BACK: u32 = 2
 /// Astride something narrow, somebody's shoulders: thighs apart and level, the shins hang down before it.
 pub const SITS_ASTRIDE: u32 = 4
 pub const SITS_ON: u32 = 3
+/// Astride something as broad as a horse: thighs wide and forward, calves down along its sides, heels low.
+pub const SITS_RIDING: u32 = 5
+/// Hanging on a rope with the knees drawn up and the feet closed on it.
+pub const SITS_SWINGING: u32 = 6
 /// Nobody sits like a post for long: the hips roll back, the back rounds over them, the head comes up again to see, and the two feet do not do the same.
-fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) {
+fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, thick: f32, seed: f32) {
+    let solid = thick > 0.2
     let s = m.s
     let one: u64 = if rand((seed * 10.0).to_u32() + 77) < 0.5 { 0 } else { 1 }
     let sg: f32 = if one == 0 { 1.0 } else { -1.0 }
-    let bend: [f32; 3] = match how { 1 => [-0.30, 0.10, 0.30], 2 => [-0.46, -0.22, -0.04], 4 => [-0.06, 0.03, 0.06], _ => [0.06, 0.26, 0.42] }
+    let bend: [f32; 3] = match how { 1 => [-0.30, 0.10, 0.30], 2 => [-0.46, -0.22, -0.04], 4 => [-0.06, 0.03, 0.06], 5 => [0.02, 0.05, 0.06], 6 => [-0.16, -0.02, 0.02], _ => [0.06, 0.26, 0.42] }
     z.pel = run_euler(bend[0], 0.0, 0.03 * sg)
     z.low = run_euler(bend[1], 0.03 * sg, 0.02 * sg)
     z.chest = run_euler(bend[2], 0.05 * sg, -0.02 * sg).mul(run_euler(-0.10, 0.0, 0.0)).mul(z.chest)
     z.head = run_euler(0.0 - 0.55 * bend[2], 0.0, 0.0).mul(z.head)
     if how == SITS_BACK { z.hip = z.hip.add(vec(0.0, -0.010 * s, 0.075 * s)) }
+    if how == SITS_SWINGING {
+        for side in 0..2u64 {
+            let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+            z.hip.y = high + 0.085 * s
+            z.ankle[side] = vec(g * 0.052 * s, high + 0.085 * s - m.leg * (0.60 + 0.045 * g), 0.235 * s + 0.02 * s * g)
+            z.foot[side] = run_euler(0.62, g * -0.12, 0.0)
+            z.toe[side] = z.foot[side]
+            z.knee[side] = vec(g * 0.34, 0.35, 0.95)
+        }
+        return
+    }
+    if how == SITS_RIDING {
+        for side in 0..2u64 {
+            let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+            z.hip.y = high + 0.085 * s
+            // `thick` is half the width of what they ride, where their calves lie against it.
+            let out = std.f32.max(thick, 0.20) + 0.055 * s
+            z.ankle[side] = vec(g * out, high + 0.085 * s - m.leg * 0.70, 0.10 * s)
+            z.foot[side] = run_euler(-0.16, g * 0.24, 0.0)
+            z.toe[side] = z.foot[side]
+            z.knee[side] = vec(g * 0.95, 0.34, 0.75)
+        }
+        return
+    }
     if high < 0.14 && how != SITS_ASTRIDE {
         // On the ground: one leg out in front, heel down and toes up, the other knee raised, the back rounded.
         z.pel = run_euler(-0.34, 0.0, 0.0)

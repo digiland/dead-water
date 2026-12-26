@@ -4,13 +4,15 @@ namespace wood
 // stays on it until it is lifted, unless it is told to slide. From a walk to a gallop is one list of numbers that runs from one to the
 // other, so an animal can set off, change its pace and stop.
 //
-//   let road = beast_road(0.0, 8.0, 0.0, [[0.0, 3.4], [2.0, 3.4], [2.5, 0.0]])      // where, which way, and how fast at which second
+//   let road = beast_road(0.0, 8.0, 0.0, [[0.0, 3.4], [2.0, 3.4], [2.5, 0.0]], plan)    // where, which way, and how fast at which second
 //   let steps = beast_strides(plan, road, 0.0, 2.0)                                 // its strides between two moments
 //   beast_go(plan, mut mood, road, steps, t)                                        // the pose
 
 /// A way to go: from where, turned how, the speed at given seconds (metres a second), and worked out from it, a hundred and
 /// twenty times a second, how far it has come and how many strides it has made.
-struct BeastRoad { x: f32, z: f32, yaw: f32, keys: Vec<[f32; 2]>, far: Vec<f32>, turn: Vec<f32> }
+/// Lengths and speeds inside are in the animal's own numbers. A big one moves slowly for its size: `slow` is by how much, the root
+/// of its size, so that its weight falls as fast as anything else does.
+struct BeastRoad { x: f32, z: f32, yaw: f32, keys: Vec<[f32; 2]>, far: Vec<f32>, turn: Vec<f32>, slow: f32 = 1.0, two: bool = false }
 const GAIT_RATE: f32 = 120.0
 
 /// One paw on the ground: which, from when until when, and where: outward from its place, and along the way. While it slides, the
@@ -33,7 +35,19 @@ fn beast_beats(v: f32) -> [[f32; 2]; 4] {
     [[mix(0.25, 0.57, k), fore], [mix(0.75, 0.46, k), fore], [0.0, hold], [mix(0.50, 0.10, k), hold]]
 }
 
-fn beast_road(x: f32, z: f32, yaw: f32, keys: Vec<[f32; 2]>, leg: f32) -> BeastRoad {
+/// The same for any animal: two legs swing in turn, and there is no gallop.
+fn beast_tread(two: bool, v: f32) -> [[f32; 2]; 4] {
+    if !two { return beast_beats(v) }
+    let hold = mix(0.66, 0.44, smooth(0.5, 2.0, v))
+    [[0.0, 1.0], [0.5, 1.0], [0.0, hold], [0.5, hold]]
+}
+fn beast_leg_long(s: BeastPlan) -> f32 { if s.two { s.hind[0].y } else { s.fore[1].y } }
+
+fn beast_road(x: f32, z: f32, yaw: f32, speeds: Vec<[f32; 2]>, plan: BeastPlan) -> BeastRoad {
+    let leg = beast_leg_long(plan)
+    let slow = std.f32.sqrt(plan.big)
+    let keys: Vec<[f32; 2]> = []
+    for q in speeds { keys.push([q[0], q[1] / plan.big]) }
     let far: Vec<f32> = []
     let turn: Vec<f32> = []
     let s: f32 = 0.0
@@ -45,9 +59,9 @@ fn beast_road(x: f32, z: f32, yaw: f32, keys: Vec<[f32; 2]>, leg: f32) -> BeastR
         turn.push(p)
         let v = beast_speed(keys, from + (i.to_f32() + 0.5) / GAIT_RATE)
         s += v / GAIT_RATE
-        if v > 0.02 { p += 1.0 / (GAIT_RATE * beast_beat(v, leg)) }
+        if v * slow > 0.02 { p += 1.0 / (GAIT_RATE * slow * beast_beat(v * slow, leg)) }
     }
-    BeastRoad { x, z, yaw, keys: keys.clone(), far, turn }
+    BeastRoad { x, z, yaw, keys: keys.clone(), far, turn, slow, two: plan.two }
 }
 fn beast_read(list: [f32], from: f32, t: f32) -> f32 {
     let k = std.f32.max((t - from) * GAIT_RATE, 0.0)
@@ -65,18 +79,19 @@ fn beast_strides(s: BeastPlan, r: BeastRoad, from: f32, to: f32) -> Vec<BeastSte
     let dt = 1.0 / 240.0
     let n = ((to - from) / dt).to_u64()
     for k in 0..4u64 {
-        let last = std.f32.floor(beast_turn_at(r, from - 0.5 * dt) - beast_beats(beast_speed(r.keys, from))[k][0])
+        if s.two && k < 2 { continue }
+        let last = std.f32.floor(beast_turn_at(r, from - 0.5 * dt) - beast_tread(s.two, beast_speed(r.keys, from) * r.slow)[k][0])
         for i in 0..n {
             let t = from + i.to_f32() * dt
             let v = beast_speed(r.keys, t)
-            let b = beast_beats(v)[k]
+            let b = beast_tread(s.two, v * r.slow)[k]
             let now = std.f32.floor(beast_turn_at(r, t) - b[0])
             if now <= last { continue }
             last = now
-            let off = t + b[1] * beast_beat(v, s.fore[1].y)
-            let quick = smooth(1.0, 2.6, v)
+            let off = t + b[1] * r.slow * beast_beat(v * r.slow, beast_leg_long(s))
+            let quick = if s.two { 0.0 } else { smooth(1.0, 2.6, v * r.slow) }
             // A gallop throws the hind paws far under it, and narrows the track of all four.
-            out.push(BeastStep { foot: k, on: t, off, x: 0.0 - 0.022 * quick, z: 0.5 * (beast_far_at(r, t) + beast_far_at(r, off)) + rest[k] + quick * (if k < 2 { 0.020 } else { 0.055 }), high: mix(0.030, if k < 2 { 0.085 } else { 0.065 }, quick) })
+            out.push(BeastStep { foot: k, on: t, off, x: if s.two { 0.0 - 0.45 * s.hind[3].x * smooth(0.2, 1.0, v * r.slow) } else { 0.0 - 0.022 * quick }, z: 0.5 * (beast_far_at(r, t) + beast_far_at(r, off)) + rest[k] + quick * (if k < 2 { 0.020 } else { 0.055 }), high: if s.two { 0.060 } else { mix(0.030, if k < 2 { 0.085 } else { 0.065 }, quick) } })
         }
     }
     out
@@ -96,7 +111,7 @@ fn beast_paw(r: BeastRoad, steps: [BeastStep], foot: u64, rest: f32, t: f32) -> 
     if was < 0 { was = next }
     let a = steps[was.to_u64()]
     let v = beast_speed(r.keys, t)
-    let quick = smooth(0.8, 2.6, v)
+    let quick = if r.two { 0.0 } else { smooth(0.8, 2.6, v * r.slow) }
     if t < a.off || next < 0 {
         let u = std.f32.clamp((t - a.on) / std.f32.max(a.off - a.on, 0.001), 0.0, 1.0)
         f.x = a.x
@@ -115,9 +130,9 @@ fn beast_paw(r: BeastRoad, steps: [BeastStep], foot: u64, rest: f32, t: f32) -> 
     f.z = mix(p, q, go) - far - rest
     f.y = b.high * std.f32.sin(3.1415927 * std.f32.pow(u, 0.85))
     // Folded back under the leg on its way, opened again before it lands.
-    let fold = mix(0.30, if foot < 2 { 1.45 } else { 0.95 }, quick)
+    let fold = if r.two { 0.85 } else { mix(0.30, if foot < 2 { 1.45 } else { 0.95 }, quick) }
     f.tip = mix(mix(0.30, 0.55, quick), 0.0, smooth(0.0, 0.5, u)) + fold * smooth(0.0, 0.32, u) * smooth(0.95, 0.45, u)
-    f.toes = 0.35 * quick * smooth(0.0, 0.3, u) * smooth(1.0, 0.6, u)
+    f.toes = (if r.two { 0.75 } else { 0.35 * quick }) * smooth(0.0, 0.3, u) * smooth(1.0, 0.6, u)
     f
 }
 
@@ -126,6 +141,7 @@ fn beast_go(s: BeastPlan, mut m: BeastMood, r: BeastRoad, steps: [BeastStep], t:
     let far = beast_far_at(r, t) * s.big
     m.at = vec(r.x + far * std.f32.sin(r.yaw), m.at.y, r.z + far * std.f32.cos(r.yaw))
     m.yaw = r.yaw
+    if s.two { beast_go_two(s, mut m, r, steps, t); return }
     for k in 0..4u64 { m.feet[k] = beast_paw(r, steps, k, (if k < 2 { s.fore[4].z } else { s.hind[3].z }), t) }
     let v = beast_speed(r.keys, t)
     let quick = smooth(1.0, 2.6, v)
@@ -157,6 +173,35 @@ fn beast_go(s: BeastPlan, mut m: BeastMood, r: BeastRoad, steps: [BeastStep], t:
     }
 }
 
+/// On two legs: the body swings over the foot that stands, sinks as the next one comes down and rises over it; the head is thrown
+/// forward and held level, and the tail swings against the hips.
+fn beast_go_two(s: BeastPlan, mut m: BeastMood, r: BeastRoad, steps: [BeastStep], t: f32) {
+    for k in 2..4u64 { m.feet[k] = beast_paw(r, steps, k, s.hind[3].z, t) }
+    let v = beast_speed(r.keys, t) * r.slow
+    let on = smooth(0.05, 0.6, v)
+    let hold = beast_tread(true, v)[2][1]
+    // Nought when the left foot is halfway through its stand.
+    let p = (beast_turn_at(r, t) - 0.5 * hold) * TAU
+    let leg = s.hind[0].y
+    m.aside += on * 0.075 * leg * std.f32.cos(p)
+    m.lift += on * leg * (0.030 * std.f32.cos(2.0 * p) - 0.045)
+    m.roll += on * 0.045 * std.f32.cos(p - 0.5)
+    m.pitch += on * (0.030 * std.f32.cos(2.0 * p + 0.9) - 0.03)
+    m.bend += on * 0.10 * std.f32.sin(p)
+    m.neck = [m.neck[0] - on * 0.05 * std.f32.sin(p), m.neck[1] + on * 0.075 * std.f32.cos(2.0 * p - 0.7)]
+    m.head = [m.head[0] - on * 0.05 * std.f32.sin(p), m.head[1] - on * (0.060 * std.f32.cos(2.0 * p - 0.7) + 0.030 * std.f32.cos(2.0 * p + 0.9)), m.head[2] - on * 0.030 * std.f32.cos(p - 0.5)]
+    m.tail = [m.tail[0] + on * 0.05 * std.f32.cos(2.0 * p - 1.2), m.tail[1] - on * 0.16 * std.f32.sin(p - 0.5)]
+    m.curl = [m.curl[0] + on * 0.12 * std.f32.cos(2.0 * p - 2.2), m.curl[1] - on * 0.42 * std.f32.sin(p - 1.3)]
+    beast_reach(s, mut m)
+}
+
+/// How hard the ground shakes at a moment: each foot that comes down gives it a jolt, which dies away.
+fn beast_thud(steps: [BeastStep], t: f32) -> f32 {
+    let k: f32 = 0.0
+    for q in steps { if t >= q.on && t < q.on + 0.9 { let e = t - q.on; k += std.f32.exp(-6.5 * e) * std.f32.sin(e * 48.0) * smooth(0.0, 0.03, e) } }
+    k
+}
+
 /// The trunk gives way toward a paw that is on the ground, or nearly, and too far off for its leg: the chest sinks, or the hips do.
 fn beast_reach(s: BeastPlan, mut m: BeastMood) {
     let long = s.fore[1].z - s.hind[0].z
@@ -167,6 +212,7 @@ fn beast_reach(s: BeastPlan, mut m: BeastMood) {
         for k in 0..4u64 {
             let f = m.feet[k]
             let e = k / 2
+            if s.two && k < 2 { continue }
             let sg: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
             let rest = if e == 0 { s.fore[4] } else { s.hind[3] }
             let root = if e == 0 { b[BE_FORE + k * 5].transform_point3(deer_side(s.fore[1], sg)) } else { b[BE_HIPS].transform_point3(deer_side(s.hind[0], sg)) }
@@ -179,7 +225,8 @@ fn beast_reach(s: BeastPlan, mut m: BeastMood) {
             let most = std.f32.sqrt(std.f32.max(can * can - flat * flat, 0.25 * can * can))
             short[e] = std.f32.max(short[e], (d.y - most) * smooth(0.095, 0.0, f.y))
         }
-        m.lift -= 0.5 * (short[0] + short[1])
+        m.lift -= if s.two { 0.9 * short[1] } else { 0.5 * (short[0] + short[1]) }
+        if s.two { continue }
         m.pitch += (short[1] - short[0]) / long
     }
 }
@@ -244,7 +291,7 @@ fn beast_kick(s: BeastPlan, r: BeastRoad, steps: [BeastStep], t: f32, dt: f32, m
             if e <= 0.0 || (!leaf && e > 0.9) { continue }
             let v = beast_speed(r.keys, born)
             let z = if q.slide { q.z + beast_far_at(r, born) } else { q.z }
-            let at0 = vec(r.x, 0.0, r.z).add(ahead.scale(z * s.big + 0.03 * (rand(h + 2) - 0.3))).add(left.scale(side * s.big + 0.05 * (rand(h + 3) - 0.5)))
+            let at0 = vec(r.x, 0.0, r.z).add(ahead.scale(z * s.big + 0.03 * (rand(h + 2) - 0.3))).add(left.scale(side * s.big + (if leaf { (if rand(h + 9) < 0.5 { -1.0 } else { 1.0 }) * s.big * (0.040 + 0.035 * rand(h + 3)) } else { 0.05 * (rand(h + 3) - 0.5) })))
             let at = vec(at0.x, run_ground(at0.x, at0.z) + 0.012, at0.z)
             let out = rand(h + 4) - 0.5
             let up = rand(h + 5)
@@ -278,7 +325,7 @@ fn beast_litter(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, leaves: Vec<f
 
 test "a paw that is set down stays on its spot, at any pace" {
     let s = beast_plan(0)
-    let r = beast_road(0.0, 0.0, 0.0, [[0.0, 0.5], [1.0, 0.5], [2.0, 3.4], [4.0, 3.4]], s.fore[1].y)
+    let r = beast_road(0.0, 0.0, 0.0, [[0.0, 0.5], [1.0, 0.5], [2.0, 3.4], [4.0, 3.4]], s)
     let steps = beast_strides(s, r, 0.0, 4.0)
     assert(steps.len() > 20)
     let worst: f32 = 0.0

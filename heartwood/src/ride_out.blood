@@ -1,0 +1,231 @@
+namespace wood
+
+// Somebody on the back of a crag strider, on the road through the grass. The seat is where the beast's back is, so the rider goes with
+// every step; the back above it gives, and the head stays level.
+
+/// A young one, no bigger than a horse.
+const MOUNT_BIG: f32 = 4.4
+fn mount_plan() -> BeastPlan { let s = beast_plan(1); s.big = MOUNT_BIG; s }
+
+fn mount_road(shot: u32) -> BeastRoad {
+    let s = mount_plan()
+    match shot {
+        2040 => beast_road(0.0, -14.0, 0.0, [[-2.0, 3.6], [12.0, 3.6]], s),
+        2041 => beast_road(0.0, -8.0, 0.0, [[-2.0, 3.6], [12.0, 3.6]], s),
+        _ => beast_road(0.0, 0.0, 0.0, [[0.0, 0.0], [12.0, 0.0]], s),
+    }
+}
+fn mount_mood(shot: u32, t: f32, road: BeastRoad, steps: [BeastStep]) -> BeastMood {
+    let s = mount_plan()
+    let m = BeastMood { time: t, breath: 0.8 * std.f32.sin(t * 2.6), tail: [0.05, 0.0], curl: [0.10, 0.0], wave: [0.05, t * 1.6], pupil: 0.30, jaw: -0.13, land: false }
+    m.feet[0] = BeastFoot { y: 0.006 * std.f32.sin(t * 2.5), tip: 0.10 }
+    m.feet[1] = BeastFoot { y: 0.006 * std.f32.sin(t * 2.5 + 0.4), tip: 0.10 }
+    if steps.len() > 0 { beast_go(s, mut m, road, steps, t) } else { m.at = vec(road.x, 0.0, road.z) }
+    wild_blink(mut m, t, 1.1)
+    m
+}
+
+/// Where somebody sits on it: upright over the saddle, whatever size it is.
+fn mount_seat(b: BeastHere) -> math.Mat4 {
+    let on = b.b[BE_CHEST]
+    let at = on.transform_point3(b.s.seat.add(vec(0.0, 0.012, 0.0)))
+    math.Mat4.from_mat3_translation(math.Mat3.from_cols(on.x_axis.truncate().normalize_or_zero(), on.y_axis.truncate().normalize_or_zero(), on.z_axis.truncate().normalize_or_zero()), at)
+}
+
+/// Half as wide as the animal is where a rider's calves lie, in metres.
+fn mount_wide(kind: u32, s: BeastPlan) -> f32 {
+    let q = beast_shape(kind)
+    let most: f32 = 0.0
+    for down in [0.06f32, 0.10, 0.14] { for on in [0.0f32, 0.03, 0.06] {
+        let p = vec(0.0, s.seat.y - down, s.seat.z + on)
+        let x: f32 = 0.0
+        for _ in 0..24u64 { x += std.f32.max(0.0 - beast_far(q, p.add(vec(x, 0.0, 0.0))), 0.0) * 0.8 }
+        most = std.f32.max(most, x)
+    } }
+    most * s.big
+}
+
+/// Puts a person on an animal that wears a saddle: hands on the bar, legs along its sides, the back taking up what the animal does.
+fn mount_rider(mut m: SavTake, mut p: SavPerson, b: BeastHere) {
+    let seat: f32 = 0.95
+    let on = mount_seat(b)
+    p.at = on.mul(sav_at(0.0, 0.0 - seat, 0.0))
+    sav_sit(mut p, seat)
+    p.sits = SITS_RIDING
+    p.edge = [0.0, mount_wide(b.kind, b.s)]
+    let up = on.y_axis.truncate()
+    let ahead = vec(on.z_axis.x, 0.0, on.z_axis.z).normalize_or_zero()
+    p.lean = 0.10 - 0.8 * std.f32.atan2(up.dot(ahead), up.y)
+    let bar = on.mul(sav_at(0.0, 0.044 * b.s.big, 0.048 * b.s.big)).mul(sav_at(0.0, 0.0 - SAV_BAR.y, 0.0 - SAV_BAR.z))
+    for s in 0..2u64 { let g: f32 = if s == 0 { 1.0 } else { -1.0 }; sav_on_bar(mut p, s, bar, g * 0.105, 1.0) }
+    // Leathers and stirrups: they hang from the saddle and the balls of the feet stand in them.
+    let hide = vec(0.075, 0.034, 0.016)
+    let iron = vec(0.30, 0.27, 0.22)
+    let out = p.edge[1] + 0.075
+    for g in [1.0f32, -1.0] {
+        let foot = vec(g * out, seat - 0.545, 0.215)
+        let top = p.at.transform_point3(foot.add(vec(0.0, 0.135, -0.01)))
+        let side = p.at.transform_point3(vec(g * (0.16 + 0.35 * p.edge[1]), seat + 0.01, 0.10))
+        cord(mut m, side, top, 0.011, hide)
+        let last = top
+        for q in [[0.045f32, 0.095], [0.058, 0.0], [-0.058, 0.0], [-0.045, 0.095], [0.0, 0.135]] {
+            let next = p.at.transform_point3(foot.add(vec(q[0], q[1], -0.01)))
+            cord(mut m, last, next, 0.0065, iron)
+            last = next
+        }
+    }
+    p.doing = "riding"
+}
+
+/// Places to look at fire and lava by themselves.
+fn mount_fire(shot: u32, t: f32, mut m: SavTake) {
+    m.time = 300.0 + t
+    if shot == 2045 {
+        sav_dawn(mut m, 250.0, 0.35)
+        let z = 0.0
+        let x = sav_roadx(m, z)
+        m.fires.push(Fire { at: vec(x, sav_land(m, x, z), z), wide: 0.45, high: 1.7, smoke: 7.0, seed: 0.3 })
+        m.fires.push(Fire { at: vec(x + 3.0, sav_land(m, x + 3.0, z - 4.0), z - 4.0), wide: 1.1, high: 3.6, smoke: 16.0, seed: 1.7, dark: 0.85 })
+        m.eye = vec(x - 1.2, 1.5, z + 8.0)
+        m.aim = vec(x + 1.0, 1.9, z)
+        m.fov = 42.0
+        m.near = vec(x, 1.0, z)
+        fire_light(mut m)
+    } else {
+        lava_hour(mut m)
+        m.lava = Lava { on: true }
+        m.eye = vec(5.6, 2.6, 9.0)
+        m.aim = vec(0.0, 0.6, -2.0)
+        m.fov = 44.0
+        m.near = vec(3.0, 0.5, 0.0)
+    }
+    m.lens = 0.004
+    m.focus = m.eye.distance(m.aim)
+}
+
+/// The young leopard by a fire: any animal can stand in any place.
+fn mount_cub(t: f32, own: [f32], mut m: SavTake) {
+    m.time = 300.0 + t
+    sav_dawn(mut m, 250.0, 0.25)
+    let x = sav_roadx(m, 0.0)
+    let s = beast_plan(0)
+    let d = BeastMood { time: t, at: vec(x, sav_land(m, x, 0.0), 0.0), yaw: 0.5, breath: 0.8 * std.f32.sin(t * 2.6), tail: [0.05, 0.0], curl: [0.10, 0.0], wave: [0.05, t * 1.6], pupil: 0.6, land: false }
+    wild_blink(mut d, t, 1.1)
+    m.beasts.push(beast_here(0, s, d, own))
+    m.fires.push(Fire { at: vec(x + 1.0, sav_land(m, x + 1.0, 0.75), 0.75), wide: 0.17, high: 0.60, smoke: 3.0, seed: 0.3, dark: 0.5 })
+    fire_light(mut m)
+    m.eye = vec(x + 0.75, 0.50, 2.0)
+    m.aim = vec(x + 0.33, 0.35, 0.2)
+    m.fov = 30.0
+    m.near = vec(x, 0.3, 0.2)
+    m.near_r = 1.0
+    m.lens = 0.006
+    m.focus = m.eye.distance(vec(x + 0.1, 0.4, 0.3))
+}
+
+/// A swarm by itself: 2050 on the road among stones, 2051 close by.
+fn mount_swarm(shot: u32, t: f32, mut m: SavTake) {
+    m.time = 300.0 + t
+    sav_gold(mut m, 118.0, 30.0)
+    let x = sav_roadx(m, 0.0)
+    let s = Swarm { at: vec(x, 0.0, 0.2), wide: 0.75, deep: 4.5, many: 260, long: 0.30, fast: 0.5 }
+    let stones: Vec<[f32; 3]> = [[0.35, 0.9, 0.10], [-0.32, 1.35, 0.14], [0.08, 1.9, 0.08]]
+    for q in stones { let y = sav_land(m, x + q[0], q[1]) - q[2] * 0.35; s.over.push([x + q[0], y - 0.15 * q[2], q[1], q[2] * 0.92]); sav_put(mut m, MG_ROCK, sav_at(x + q[0], y, q[1]).mul(math.Mat4.from_scale(vec(q[2], q[2], q[2]))), 0.0, 0.0, 0.4) }
+    m.swarms.push(s)
+    if shot == 2050 { m.eye = vec(x + 1.0, 0.85, 3.5); m.aim = vec(x, 0.02, 1.25); m.fov = 38.0 } else { m.eye = vec(x + 0.40, 0.22, 2.35); m.aim = vec(x - 0.05, 0.03, 1.45); m.fov = 34.0 }
+    m.near = vec(x, 0.1, 1.2)
+    m.near_r = 1.6
+    m.lens = 0.004
+    m.focus = m.eye.distance(m.aim)
+}
+
+/// Over the lava on a rope.
+fn mount_swing(t: f32, mut m: SavTake) -> Vec<SavPerson> {
+    m.time = 300.0 + t
+    lava_hour(mut m)
+    m.lava = Lava { on: true, bank: 0.9 }
+    let w = Swing { top: vec(lava_middle(m.lava, 0.0), 10.4, 0.0), long: 7.0, yaw: 0.25 * TAU, from: -0.80, at: -0.45 }
+    let p = sav_person(WHO_CROWD + 7, vec(0.0, 0.0, 0.0), 0.0)
+    p.face = EXPLORER
+    p.body = EXPLORER
+    p.hat = BARE
+    p.tall = 1.70
+    p.detail = 1
+    swing_on(mut m, mut p, w, t)
+    let at = swing_space(w, t).transform_point3(vec(0.0, 0.0, 0.0))
+    p.look = at.add(vec(6.0, -1.2, 0.5))
+    m.eye = vec(at.x * 0.55 + 2.2, 2.5, 5.0)
+    m.aim = vec(at.x * 0.85, at.y - 0.95, 0.0)
+    m.fov = 38.0
+    lava_light(mut m, at.add(vec(0.0, -0.9, 0.0)))
+    m.near = at
+    m.near_r = 2.2
+    m.wide_r = 30.0
+    m.focus = m.eye.distance(at)
+    m.lens = 0.005
+    [p]
+}
+
+fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> {
+    if shot == 2052 { mount_cub(t, own, mut m); return [] }
+    if shot >= 2050 { mount_swarm(shot, t, mut m); return [] }
+    if shot == 2048 { return mount_swing(t, mut m) }
+    if shot == 2045 || shot == 2046 { mount_fire(shot, t, mut m); return [] }
+    m.time = 300.0 + t
+    sav_gold(mut m, 118.0, 24.0)
+    let road = mount_road(shot)
+    let steps = if shot == 2040 || shot == 2041 { beast_strides(mount_plan(), road, -2.0, 10.0) } else { [] }
+    let mood = mount_mood(shot, t, road, steps)
+    let x = sav_roadx(m, mood.at.z)
+    mood.at = vec(x, sav_land(m, x, mood.at.z), mood.at.z)
+    if shot == 2044 {
+        // By a fire at nightfall.
+        sav_dawn(mut m, 250.0, 0.25)
+        m.fires.push(Fire { at: vec(x + 1.7, sav_land(m, x + 1.7, 2.3), 2.3), wide: 0.42, high: 1.5, smoke: 6.0, seed: 0.3 })
+        fire_light(mut m)
+    }
+    if shot == 2047 {
+        lava_hour(mut m)
+        m.lava = Lava { on: true, x: x - 6.0 }
+        mood.at = vec(x, lava_high(m.lava, x, 0.0), 0.0)
+        lava_light(mut m, mood.at.add(vec(0.0, 1.3, 1.0)))
+    }
+    mood.yaw = std.f32.atan2(sav_roadx(m, mood.at.z + 0.5) - sav_roadx(m, mood.at.z - 0.5), 1.0)
+    let here = beast_here(1, mount_plan(), mood, own)
+    here.saddle = true
+    let p = sav_person(WHO_CROWD + 7, vec(0.0, 0.0, 0.0), 0.0)
+    p.face = EXPLORER
+    p.body = EXPLORER
+    p.hat = BARE
+    p.tall = 1.70
+    p.detail = 1
+    mount_rider(mut m, mut p, here)
+    let z = mood.at.z
+    p.look = vec(x + 1.0, 2.3, z + 14.0)
+    p.smile = 0.25
+    m.near = vec(x, 1.5, z)
+    m.near_r = 3.4
+    m.wide_r = 40.0
+    m.soft = 0.0016
+    m.lens = 0.006
+    match shot {
+        2040 => { m.eye = vec(x + 4.6, 1.15, z + 6.4); m.aim = vec(x, 1.75, z + 0.3); m.fov = 36.0 },
+        2041 => { m.eye = vec(x - 1.0, 2.95, z + 1.9); m.aim = vec(x, 2.20, z + 0.65); m.fov = 30.0 },
+        2044 => { m.eye = vec(x + 4.4, 1.5, z + 5.6); m.aim = vec(x + 0.7, 1.55, z + 0.8); m.fov = 40.0 },
+        2047 => { m.eye = vec(x - 2.6, 1.9, z + 6.2); m.aim = vec(x - 0.5, 1.75, z); m.fov = 40.0 },
+        2049 => { m.eye = vec(x + 2.3, 2.05, z + 1.7); m.aim = vec(x, 1.75, z + 0.55); m.fov = 36.0 },
+        2042 => { m.eye = vec(x + 6.6, 1.5, z + 0.6); m.aim = vec(x, 1.65, z + 0.4); m.fov = 36.0 },
+        _ => { m.eye = vec(x + 2.0, 2.5, z + 2.3); m.aim = vec(x, 2.15, z + 0.55); m.fov = 34.0 },
+    }
+    m.focus = m.eye.distance(vec(x, 2.0, z + 0.4))
+    m.beasts.push(here)
+    [p]
+}
+
+pub fn mount_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    sav_prepare(x, mut own)
+    beast_ready(if x.shot == 2052 { 0 } else { 1 }, 1, mut own)
+    let m = sav_blank()
+    let cast = mount_scene(x.shot, x.t, own, mut m)
+    sav_show(m, cast, x, q, bin, topo, mut mem)
+}

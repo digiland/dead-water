@@ -1,0 +1,65 @@
+namespace wood
+
+// Swinging on a rope: a weight on a line, worked out as one, and somebody who holds on to it.
+//
+//   let w = Swing { top: vec(0.0, 9.0, 0.0), long: 7.0, yaw: 1.57, from: -0.8 }
+//   swing_on(mut m, mut p, w, t)
+
+pub struct Swing {
+    /// Where the rope is tied, how long it is down to the hands, which way it swings, and the angle it is let go at, in radians.
+    top: math.Vec3
+    long: f32 = 6.0
+    yaw: f32 = 0.0
+    from: f32 = -0.75
+    /// The second they leave the ground.
+    at: f32 = 0.0
+}
+/// The rope's angle at a moment and how fast that changes. Wide swings take longer than small ones, so this is stepped through and not looked up.
+fn swing_now(w: Swing, t: f32) -> [f32; 2] {
+    let a = w.from
+    let v: f32 = 0.0
+    if t <= w.at { return [a, 0.0] }
+    // The weight hangs a little below the hands; the air takes a little.
+    let long = w.long + 0.65
+    let h: f32 = 1.0 / 240.0
+    let n = ((t - w.at) / h).to_u32()
+    for _ in 0..n { v -= (9.81 / long * std.f32.sin(a) + 0.02 * v) * h; a += v * h }
+    let rest = t - w.at - n.to_f32() * h
+    v -= 9.81 / long * std.f32.sin(a) * rest
+    [a + v * rest, v]
+}
+/// The space of the rope: its hands' height is nought, up is along it, and ahead is the way it swings.
+fn swing_space(w: Swing, t: f32) -> math.Mat4 {
+    let a = swing_now(w, t)[0]
+    math.Mat4.from_translation(w.top).mul(math.Mat4.from_rotation_y(w.yaw)).mul(math.Mat4.from_rotation_x(0.0 - a)).mul(sav_at(0.0, 0.0 - w.long, 0.0))
+}
+
+/// Hangs a person on it: one hand above the other over their head, knees drawn up, the rope between their feet.
+fn swing_on(mut m: SavTake, mut p: SavPerson, w: Swing, t: f32) {
+    let on = swing_space(w, t)
+    let v = swing_now(w, t)[1]
+    let s = p.tall
+    let before: f32 = 0.115 * s
+    let hip: f32 = 0.42 * s
+    let hands: f32 = 1.115 * s
+    p.at = on.mul(sav_at(0.0, 0.0 - hands, 0.0 - before))
+    sav_sit(mut p, hip)
+    p.sits = SITS_SWINGING
+    p.lean = 0.10 - 0.05 * v
+    for side in 0..2u64 {
+        let g: f32 = if side == 0 { 1.0 } else { -1.0 }
+        p.hands[side] = on.transform_point3(vec(0.0, if side == 0 { 0.055 } else { -0.050 }, 0.0))
+        p.pose[side] = HandPose { on: 1.0, way: hand_way(side, vec(0.0 - g * 0.62, 0.0, 0.78), vec(0.0, 1.0, 0.0)), grip: grip_bar(0.0185) }
+    }
+    p.doing = "swinging"
+    let rope = vec(0.36, 0.27, 0.15)
+    cord(mut m, w.top, on.transform_point3(vec(0.0, 0.0, 0.0)), 0.0165, rope)
+    // Below the hands it hangs down before them, and its loose end comes after.
+    let last = on.transform_point3(vec(0.0, 0.0, 0.0))
+    for i in 1..9u32 {
+        let u = i.to_f32() / 8.0
+        let next = on.transform_point3(vec(0.0, 0.0 - u * (hands + 0.12), 0.0 - v * 0.42 * u * u))
+        cord(mut m, last, next, 0.0165, rope)
+        last = next
+    }
+}
