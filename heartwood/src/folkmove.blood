@@ -709,10 +709,14 @@ fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) 
         return
     }
     // One foot under the seat, up on its toes; the other out in front.
-    let floor = high < 0.66 * m.leg + m.ankle
+    // From a seat so high that the feet no longer reach round, they stay below the knees; in between, in between.
+    let reach = 0.66 * m.leg + m.ankle
+    let k = smooth(reach + 0.06, reach, high)
     let back = one
     let front = 1 - one
-    if floor && solid && how != SITS_BACK {
+    if k <= 0.0 { return }
+    let was = z.clone()
+    if solid && how != SITS_BACK {
         // Nothing goes under a crate: one heel stands against it, the other foot has gone for a walk.
         z.ankle[back] = z.ankle[back].add(vec(0.03 * sg * s, 0.0, 0.0))
         z.foot[back] = run_euler(0.0, sg * 0.20, 0.0)
@@ -720,7 +724,7 @@ fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) 
         z.ankle[front] = z.ankle[front].add(vec(-0.02 * sg * s, 0.0, 0.11 * s))
         z.foot[front] = run_euler(0.0, sg * -0.26, 0.0)
         z.toe[front] = z.foot[front]
-    } else if floor {
+    } else {
         let in_: f32 = if how == SITS_BACK { 0.06 } else { 0.21 }
         z.ankle[back] = z.ankle[back].add(vec(0.02 * sg * s, (if how == SITS_BACK { 0.0 } else { 0.052 }) * s, 0.0 - in_ * s))
         if how != SITS_BACK { z.foot[back] = run_euler(0.52, sg * 0.14, 0.0); z.toe[back] = run_euler(0.04, sg * 0.14, 0.0) }
@@ -728,6 +732,7 @@ fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) 
         z.foot[front] = run_euler(0.0, sg * -0.22, 0.0)
         z.toe[front] = z.foot[front]
     }
+    if k < 1.0 { for i in 0..2u64 { z.ankle[i] = was.ankle[i].lerp(z.ankle[i], k); z.foot[i] = turn_mix(was.foot[i], z.foot[i], k); z.toe[i] = turn_mix(was.toe[i], z.toe[i], k) } }
 }
 /// A hand set down flat beside its owner, the fingers forward and a little out over the edge.
 pub fn hand_leans(side: u64, out: f32) -> HandPose {
@@ -744,17 +749,19 @@ fn hands_on_lap(d: [f32], mut z: Stance, s: f32) {
         let leg = limb_to(ph, z.ankle[side], jh.distance(jk), jk.distance(ja), z.knee[side])
         let dir = leg[0].normalize_or_zero()
         let over = vec(0.0, 1.0, 0.0).sub(dir.scale(dir.y)).normalize_or_zero()
-        if over.y < 0.5 { continue }
+        // Only a thigh that lies carries a hand; while somebody sits down it comes there by and by.
+        let lies = smooth(0.15, 0.50, over.y)
+        if lies <= 0.0 { continue }
         // A little to the inside, and tipped that way as the thigh is round.
         let up = over.add(vec(sg * 0.10, 0.0, 0.0)).normalize_or_zero()
         let way = hand_way(side, dir.add(vec(0.0 - sg * 0.06, 0.0, 0.0)), up.cross(dir).scale(0.0 - 1.0 * sg))
         if way.z_axis.dot(up) > 0.0 { way = hand_way(side, dir.add(vec(0.0 - sg * 0.06, 0.0, 0.0)), up.cross(dir).scale(sg)) }
         let wrist = ph.add(leg[0].scale(0.50)).add(up.scale(0.112 * s))
-        z.hand[side] = way
-        z.grip[side] = Grip { thumb: [2.0, 8.0, 8.0], point: [20.0, 16.0, 8.0], rest: [23.0, 18.0, 9.0] }
+        z.hand[side] = turn_mix(z.hand[side], way, lies)
+        z.grip[side] = grip_mix(z.grip[side], Grip { thumb: [2.0, 8.0, 8.0], point: [20.0, 16.0, 8.0], rest: [23.0, 18.0, 9.0] }, lies)
         z.tip[side] = 0.0
         z.hold[side] = wrist.add(way.mul_vec3(hand_axes(d, side).transpose().mul_vec3(hand_touch(d, side, z.grip[side], 0.0).sub(run_joint(d, 10 + side * 9)))))
-        z.held[side] = 1.0
+        z.held[side] = lies
     }
 }
 /// How far somebody who sits has to come forward so that no shin goes through what they sit on. `top` is how high that is, `thick` how thick, `edge` where it ends before them.

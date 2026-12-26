@@ -68,6 +68,8 @@ pub struct Act {
     who: u64 = 0
     /// How many years are laid on the face: lines and grey hair, 0 to 1.
     old: f32 = 0.0
+    /// How much wider the neck grows towards the shoulders, in tenths of a metre: for a head on a body that was made for somebody else's.
+    neck: f32 = 0.0
     face: [f32; 64] = [0.0; 64]
     yaw: f32 = 0.0
     pitch: f32 = 0.0

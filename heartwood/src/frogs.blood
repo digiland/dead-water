@@ -1867,7 +1867,7 @@ fn frog_moment(shot: u32, t: f32, now: f32, s: [f32], ja: FrogLeap) -> FrogMomen
             let p = frog_leap(sit, ja, now)
             // Sharp on the stone, then on its face from the top of the leap to the water.
             v.focus = mix(v.eye.z - mix(1.1, 2.0, smooth(3.0, 3.8, t)), p.at.add(p.fwd.scale(1.2)).sub(v.eye).dot(v.aim.sub(v.eye).normalize_or_zero()), smooth(3.5, 3.95, t))
-            FrogMoment { v, a: p, ground: if now > ja.start + ja.push { ja.to } else { g } }
+            FrogMoment { v, a: p, ground: if now > ja.start + ja.push { ja.to.clone() } else { g } }
         }
     }
 }

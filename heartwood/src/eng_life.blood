@@ -45,9 +45,16 @@ fn life_mirror(a: BoutRow) -> BoutRow {
 /// in the recording they are at the shot's beginning.
 fn stance_lives(lp: [f32], mut z: Stance, m: Frame, t: f32, seed: f32, much: f32, talk: f32, from: f32) {
     if !bout_has(lp, LIFE_SHOT, 0) { return }
-    let r = life_row(lp, if talk > 0.0 { 1 } else { 0 }, t + (if from >= 0.0 { from } else { 40.0 + std.f32.fract((seed * 0.619).abs()) * 23.0 }))
-    // Half of those who listen do it the other way round.
-    if talk <= 0.0 && std.f32.fract((seed * 0.377).abs() + 0.13) > 0.5 { r = LifeRow { now: life_mirror(r.now), mid: life_mirror(r.mid) } }
+    // Whoever begins to speak goes over from listening into telling, and back when they have done: never from one to the other at once.
+    let tells = smooth(0.0, 0.35, talk)
+    let own = 40.0 + std.f32.fract((seed * 0.619).abs()) * 23.0
+    let r = life_row(lp, if tells > 0.0 { 1 } else { 0 }, t + (if tells > 0.0 && from >= 0.0 { from } else { own }))
+    if tells < 1.0 {
+        let a = if tells > 0.0 { life_row(lp, 0, t + own) } else { r.clone() }
+        // Half of those who listen do it the other way round.
+        if std.f32.fract((seed * 0.377).abs() + 0.13) > 0.5 { a = LifeRow { now: life_mirror(a.now), mid: life_mirror(a.mid) } }
+        r = if tells > 0.0 { LifeRow { now: life_mix(a.now, r.now, tells), mid: life_mix(a.mid, r.mid, tells) } } else { a }
+    }
     z.hip = z.hip.add(r.now.hip.sub(r.mid.hip).scale(much * m.leg / BOUT_LEG))
     // Never higher than the legs reach.
     z.hip.y = std.f32.min(z.hip.y, m.ankle + m.leg * 0.992)

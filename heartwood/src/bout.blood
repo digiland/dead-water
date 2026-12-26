@@ -78,16 +78,34 @@ pub fn bout_posed(d: [f32], lp: [f32], shot: u32, who: u32, t: f32) -> Posed {
 /// A recorded part that anybody in any world may play: which shot's, whose, and the moment. Feet and hands are then where the recording has them, in the
 /// space the shot was made in, so `at` of whoever plays it is that space, brought to their height.
 pub struct Acted { on: bool = false, shot: u32 = 0, who: u32 = 0, t: f32 = 0.0 }
+/// A moment of a part. A recording that comes to its end does not stop like a picture: its last second runs out slower and slower, and whoever it is
+/// goes on breathing and shifting their weight where they are, each in their own time.
+fn acted_row(lp: [f32], a: Acted) -> BoutRow {
+    let p = bout_part(lp, a.shot, a.who)
+    let slow: f32 = 0.55
+    let over = a.t - (p.from + (p.rows - 1.001) / p.rate - slow)
+    if p.rows < 2.0 || over <= 0.0 { return bout_row(lp, p, a.t) }
+    let s = bout_row(lp, p, a.t - over + slow * (1.0 - std.f32.exp(0.0 - over / slow)))
+    let own = a.who.to_f32() * 1.7
+    let much = smooth(0.0, 1.4, over)
+    let air = std.f32.sin(over * 2.6 + own) * much
+    let lean = std.f32.sin(over * 1.1 + own * 2.0) * much
+    s.turn[2] = run_euler(0.022 * air, 0.0, 0.018 * lean).mul(s.turn[2])
+    s.turn[4] = run_euler(0.030 * lean, 0.050 * std.f32.sin(over * 0.8 + own) * much, 0.0).mul(s.turn[4])
+    s.hip = s.hip.add(vec(0.012 * lean, -0.003 * (much + air), 0.0))
+    for i in 0..2u64 { s.reach[i] = s.reach[i].add(vec(0.020 * lean, 0.014 * air + 0.020 * std.f32.sin(over * 1.7 + own + i.to_f32() * 2.2) * much, 0.0)) }
+    s
+}
 /// `k` is how much the person is enlarged by `at`; the part was made for a body of that size.
 pub fn part_posed(d: [f32], lp: [f32], p: Acted, k: f32) -> Posed {
-    let s = bout_row(lp, bout_part(lp, p.shot, p.who), p.t)
+    let s = acted_row(lp, p)
     s.hip = s.hip.scale(1.0 / k)
     for i in 0..4u64 { s.reach[i] = s.reach[i].scale(1.0 / k) }
     row_posed(d, s, 1.0, false)
 }
 /// Where someone's ankle or wrist (left wrist, right wrist, left ankle, right ankle) has to be at a moment of a part, and how the foot is turned.
-pub fn part_reach(lp: [f32], p: Acted, i: u64) -> math.Vec3 { bout_row(lp, bout_part(lp, p.shot, p.who), p.t).reach[i] }
-pub fn part_turn(lp: [f32], p: Acted, joint: u64) -> math.Mat3 { bout_row(lp, bout_part(lp, p.shot, p.who), p.t).turn[joint] }
+pub fn part_reach(lp: [f32], p: Acted, i: u64) -> math.Vec3 { acted_row(lp, p).reach[i] }
+pub fn part_turn(lp: [f32], p: Acted, joint: u64) -> math.Mat3 { acted_row(lp, p).turn[joint] }
 
 fn row_posed(d: [f32], s: BoutRow, size: f32, ninja: bool) -> Posed {
     let one = math.Mat4.from_scale(math.Vec3.splat(1.0))

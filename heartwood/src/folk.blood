@@ -40,6 +40,10 @@ pub struct Folk {
     who: u64
     /// Whose body and clothes: nobody's (0) means their own.
     body: u64 = 0
+    /// How much fuller than that body was made: 1 is stout, less than nothing is thin.
+    build: f32 = 0.0
+    /// Feet that step by themselves; see `eng_feet.blood`.
+    steps: Steps = Steps {}
     dye: u32 = 0
     hat: u32 = 0
     at: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0))
@@ -48,6 +52,8 @@ pub struct Folk {
     /// How they sit: `SITS_UP`, `SITS_SLACK`, `SITS_BACK`, `SITS_ON` (elbows near the knees, a heel on the rung).
     sits: u32 = 0
     amount: f32 = 0.0
+    /// Who sits down or shifts on a seat: from what height to what height. The feet then go over in one step each instead of being dragged.
+    settles: [f32; 2] = [0.0, 0.0]
     next: u32 = 0
     next_phase: f32 = 0.0
     next_amount: f32 = 0.0
@@ -102,6 +108,13 @@ pub fn folk_hat_of(who: u64) -> u32 { match who { 3 => HELMET, 4 => CAP, 8 => WR
 /// How high above the ground someone's eyes are when they stand.
 pub fn folk_eyes(folk: [f32], body: u64) -> f32 { folk[folk_span(folk, body)[0] + RUN_JOINTS + 76] }
 
+/// Where the feet of somebody who sits are, were the seat `high`.
+fn sit_feet(d: [f32], mv: [f32], m: Frame, body: u64, f: Folk, high: f32, t: f32, seed: f32) -> [math.Vec3; 2] {
+    let z = stance_of(d, mv, m, body, SIT, f.phase, high, t, seed)
+    if f.sits > 0 { sit_as(mut z, m, f.sits, high, f.edge[1] > 0.2, seed) }
+    if f.edge[0] > 0.0 { let need = sit_forward(d, z, high, f.edge[1], f.edge[0]) + (if high > 0.6 { 0.016 } else { 0.0 }); for i in 0..2u64 { z.ankle[i] = z.ankle[i].add(vec(0.0, 0.0, need)) } }
+    z.ankle
+}
 fn body_of(f: Folk) -> u64 { if f.body < 2 { f.who } else { f.body } }
 
 /// Works out where one person is at the moment `t`. The same for the same numbers, always.
@@ -140,6 +153,16 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         z.hip = z.hip.add(vec(0.0, 0.020, need))
         for i in 0..2u64 { z.ankle[i] = z.ankle[i].add(vec(0.0, 0.0, need)) }
     }
+    if f.does == SIT && (f.settles[0] - f.settles[1]).abs() > 0.02 {
+        let gone = std.f32.clamp((f.amount - f.settles[0]) / (f.settles[1] - f.settles[0]), 0.0, 1.0)
+        let a = sit_feet(d, q.moves, m, body, f, f.settles[0], t - ago, seed)
+        let b = sit_feet(d, q.moves, m, body, f, f.settles[1], t - ago, seed)
+        for i in 0..2u64 {
+            let u = smooth(0.04 + 0.24 * i.to_f32(), 0.42 + 0.24 * i.to_f32(), gone)
+            z.ankle[i] = a[i].lerp(b[i], u).add(vec(0.0, 0.035 * std.f32.sin(3.14159265 * u) * smooth(0.02, 0.08, a[i].distance(b[i])), 0.0))
+        }
+    }
+    if f.steps.on[0] > 0.0 || f.steps.on[1] > 0.0 { stance_steps(mut z, m, f.at, f.steps) }
     if f.does == SIT && f.arms == 0 { hands_on_lap(d, mut z, m.s) }
     if f.lean[0] != 0.0 || f.lean[1] != 0.0 || f.lean[2] != 0.0 {
         z.chest = run_euler(f.lean[0], f.lean[1], f.lean[2]).mul(z.chest)
@@ -439,7 +462,7 @@ fn folk_row(mut table: Vec<f32>, row: u64, bones: Vec<math.Mat4>) {
 fn folk_bent(w: Crowd, i: u64) needs { Gl } {
     let f = w.folk[i]
     tex("uBones", 7, FOLK_T_BONES)
-    set("uRow", [i.to_f32(), w.t, f.seed * 3.1 + f.who.to_f32(), 0.0])
+    set("uRow", [i.to_f32(), w.t, f.seed * 3.1 + f.who.to_f32(), f.build])
     set("uFoldV", w.posed[i].folds)
     set("uSeatV", w.posed[i].seat)
     set("uWind", [f.wind.x, f.wind.y, f.wind.z, 0.0])

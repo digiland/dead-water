@@ -34,9 +34,9 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
 | `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
 | `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |
-| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel; `dish` lies on both open hands); 1 left, 2 right, 3 both |
+| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel horn pick roll; `dish` lies on both open hands); 1 left, 2 right, 3 both |
 | | A new `hold` of the same thing takes over from the one before it without letting go. Whoever trips takes along what they carry |
-| `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left. `ax ay az` is where the fingers point, `px py pz` where the thumb points; the palm follows from the two |
+| `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left. `ax ay az` is where the fingers point, `px py pz` where the thumb points; the palm follows from the two. `of=THING`: all of this in that thing's own space, so that the hand leads a door by its knob |
 | `claps NAME from to pace=.36` | both hands clap, no two claps quite alike |
 | `part NAME SHOT who x= z= yaw= late=` | they do what a recorded person did |
 | `crowd x0,z0 x1,z1 n yaw seed= does=1 rain=1 cheer= look=` | people in a row: standing, walking with `does=1`, under umbrellas with `rain=1`. Those who stand do so in twos and threes, each in their own way |

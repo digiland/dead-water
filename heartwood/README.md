@@ -50,8 +50,8 @@ JavaScript only passes WebGL calls through (`web/shell.js`) and saves frames (`f
 
 ## Build
 
-You need Blood 0.0.19, clang and lld 20, Node with Playwright, and ffmpeg. `runcast.sh`, `movecast.sh` and `build.sh` look for
-Blood in `/opt/bloodtc` first and then on your `PATH`.
+You need Blood 0.0.23, clang and lld 20, Node with Playwright, and ffmpeg. `runcast.sh`, `movecast.sh` and `build.sh` look for
+Blood in `~/.blood/toolchains/v0.0.23` first and then on your `PATH`.
 
 ```
 git clone https://github.com/USC-ICT/ict-facekit data/ict-facekit   # only needed for cast
@@ -121,7 +121,7 @@ Parts that any film here can use, in `src/eng_*.blood`:
 - **Riding and carrying** (`eng_ride.blood`): a rider wants a speed and a way, and the machine leans before it turns, dips when it brakes and nods over the road. Things are gone for, bent down to, lifted, carried and stacked by whoever has the errand.
 - **Traffic** (`eng_auto.blood`): drivers keep a lane and a distance, brake for whoever crosses and stop at red; signals and drivers read one clock. `node cast/play.js` says how hard they brake and how near they come.
 - **Faces in every light**: whoever a shot is about gets as much soft light from the camera's side as the exposure lacks (`sav_faces`), and never more.
-- **Checks**: `node check/watch.js savannah` (or `city`, or `desert`) goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
+- **Checks**: `node check/watch.js savannah` (or `city`, `desert`, or any film written in `films/`) goes through a whole film in seconds, without drawing, and lists hands in things, jumps and impossible wrists. `node check/fall.js` does the same for falls.
 
 To see what it can do, one short clip each, on a Linux machine with a graphics card or on a Mac (there it draws through Metal). Nothing needs to be built first; the program comes along as `web/ready.wasm`. Needed are Node, `npm install -g playwright`, `npx playwright install chromium` and ffmpeg.
 

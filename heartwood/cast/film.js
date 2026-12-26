@@ -1,15 +1,15 @@
 // node cast/film.js : reads the films written in films/*.txt and packs them into web/films.bin, where src/reel.blood finds them. Run it after changing a film; the program itself need not be built again.
 // How a film is written is told at the head of films/README.md. Every row becomes sixteen numbers: kind, whose, when, and thirteen of its own.
 const fs = require('fs'), path = require('path'), dir = __dirname + '/../films/', MAGIC = 777001;
-const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, sparks: 27, steam: 28, pour: 29 };
+const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, sparks: 27, steam: 28, pour: 29, types: 30 };
 const words = {
   face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13 },
-  hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4 },
+  hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4, combed: 6 },
   arms: { free: 0, push: 1, carry: 2, give: 3, point: 4, talk: 5, table: 6, hips: 7, fists: 8, wave: 9, spread: 10, grab: 11, shove: 12, clasp: 14 },
   does: { stand: 0, walk: 1, run: 2, sit: 3, drive: 4, lift: 5, jump: 6, crouch: 8, guard: 9, kneel: 10, bow: 13, leap: 15, gone: 99 },
   set: { street: 0, pitch: 1, door: 2, room: 3, cafe: 4, van: 5, blank: 6 },
   hour: { gold: 0, dusk: 1, evening: 2, rain: 3, dark: 4, wet: 5, dawn: 6 },
-  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14 },
+  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14, horn: 15, pick: 16, roll: 17, knob: 18, 'knob-small': 19 },
   mesh: { mango: 0, bananas: 2, tomato: 3, orange: 4, avocado: 5, pine: 6, melon: 7, crate: 8, basket: 9, sack: 10, table: 11, pole: 12, cloth: 13, stool: 29, limb: 31, bird: 38, football: 52, umbrella: 63, scooter: 60,
     funnel: 100, notice: 101, mug: 102, phone: 103, torch: 104, oldball: 105, namedball: 125, flatball: 106, coat: 107, box: 108, goodcrate: 109, ctable: 110, flower: 111, roll: 112, door: 113, cupboard: 114, chair: 115, typewriter: 116, stall: 120, goal: 121, cart: 122, fruit: 123, stairs: 124 },
   car: { saloon: 0, hatch: 1, estate: 2, van: 3, bus: 4 }, sits: { up: 0, slack: 1, back: 2, on: 3, astride: 4 }, which: { spill: 0, trip: 1, crash: 2, match: 3, keeper: 4, skid: 5 }, how: { roll: 0, fly: 1, still: 2, match: 3 }, face_: {},
@@ -35,18 +35,19 @@ function read(file) {
     const row = (kind, who, t, ...x) => { while (x.length < 13) x.push(0); if (x.length > 13) throw new Error(where + ': too much'); now.rows.push([K[kind], who, t, ...x]); };
     switch (head) {
       case 'cam': return row('cam', 0, A(0), A(1), A(2), A(3), A(4), A(5), A(6), A(7, 40), v('focus'), v('lens', -1), v('roll'), v('on'), v('turn'), v('line')); // aim relative to somebody: on=
-      case 'who': { const c = { ...casts[a[0]], ...opt }, w = (k, d = 0) => k in c ? num(c[k], names, where) : d; return row('who', A(0), 0, A(1), A(2), A(3), w('face', 6), w('body'), w('dye'), w('hat'), w('tall', 1.7), v('y'), v('ease', 1), w('detail'), v('seed', A(0)), v('stage')); }
+      case 'who': { const c = { ...casts[a[0]], ...opt }, w = (k, d = 0) => k in c ? num(c[k], names, where) : d; return row('who', A(0), 0, A(1), A(2), A(3), w('face', 6), w('body'), w('dye'), w('hat'), w('tall', 1.7), v('y'), v('ease', 1), Math.floor(w('detail')) + Math.min(Math.max(w('build'), 0), 1.9) / 2, v('seed', A(0)), v('stage')); }
       case 'at': return row('at', A(0), A(1), A(2), A(3), A(4), v('y'), v('walks'), 0, 0, 0, 0, 0, 0, 0, v('line'));
       case 'go': return row('go', A(0), now.rows.length, A(1), A(2), v('fast', 1.3), v('wait'), v('face', 99), v('from'), v('near', .24), v('before', 0));
       case 'look': return row('look', A(0), A(1), a.length > 3 ? 0 : a[2] === '0' || a[2] === 'ball' ? -1 : a[2] === 'lens' ? -2 : A(2), a.length > 3 ? A(2) : 0, A(3), A(4), v('eyes'), v('high', .93));
       case 'feel': return row('feel', A(0), A(1), v('smile'), v('laugh'), v('brows'), v('shut'), v('nod'), v('tip'), v('fear'), v('grief'), v('will'), v('relief'), v('strain'), v('dread'), v('open'));
       case 'says': return row('says', A(0), A(1), A(2), v('talk', .5), v('tells', -1));
       case 'does': return row('does', A(0), A(1), A(2), v('amount'), v('arms'), v('arms_in', 1), v('lean'), v('hip', .53), v('front', 9), v('side'), v('twist'), v('sits'), v('deep'));   // deep= how thick the seat is; a crate goes down to the ground
-      case 'hand': return row('hand', A(0) * 2 + (a[1] === 'right' ? 1 : 0), A(2), A(3), A(4), A(5), v('on', 1), v('curl', .35), v('point', .1), v('ax'), v('ay'), v('az', 1), v('px', 9), v('py'), v('pz'));
+      case 'hand': return row('hand', A(0) * 2 + (a[1] === 'right' ? 1 : 0), A(2), A(3), A(4), A(5), v('on', 1), v('curl', .35), v('point', .1), v('ax'), v('ay'), v('az', 1), v('px', 9), v('py'), v('pz'), v('of'));   // of=THING: in that thing's space, and along with it
       // claps WHO from to pace= tall= : both hands, never quite as fast or as wide twice
       case 'claps': { const who = A(0), end = A(2), pace = v('pace', .36), k = v('tall', 1); let t = A(1), n = 0; const rnd = i => { const x = Math.sin((who * 7.1 + i) * 12.9898) * 43758.5453; return x - Math.floor(x); };
         const both = (t, wide) => { for (const g of [1, -1]) row('hand', who * 2 + (g < 0 ? 1 : 0), t, g * wide * k, (1.31 + .02 * rnd(n + 40)) * k, (.40 - .10 * wide) * k, 1, .14, .1, -g * .42, .64, .64, g * .10, .70, -.70); };
         while (t < end) { both(t, .115 + .05 * rnd(n)); both(t + pace * .42, .024); both(t + pace * .52, .024); t += pace * (.92 + .2 * rnd(n + 20)); n++; } return; }
+      case 'types': return row('types', A(0), A(2), A(1), A(3, 999), v('speed', 1), v('text'));   // types WHO TYPEWRITER from to text= speed=: ten fingers, from the words (TYPE_WORDS in reel.blood)
       case 'hold': return row('hold', A(0), A(3), A(1), words.prop[a[2]] ?? A(2), A(4, 999), v('hands', 3), v('flat'), v('ease', .7));   // hold WHO THING PROP from to
       case 'thing': { if (!(a[0] in names)) names[a[0]] = ++id; return row('thing', names[a[0]], 0, words.mesh[a[1]] ?? A(1), v('size', 1), v('a'), v('b'), v('c'), v('in', 0), v('sx', 1), v('sy', 1), v('sz', 1)); }
       case 'place': if (poses[a[2]]) { const q = poses[a[2]], k = v('tall', 1); return row('place', A(0), A(1), q[0] * k, q[1] * k, q[2] * k, q[3], q[4], q[5], v('own')); }  // place PHONE t ear own=WHO: where such a thing is held; tall= for a child

@@ -24,6 +24,15 @@ pub const PROP_WHEEL: u32 = 13
 /// Something soft and flat on both hands, as a ball without its air.
 pub const PROP_DISH: u32 = 14
 pub const PROPS: u32 = 14
+/// A tube that points away from whoever holds it (y is the way it points): the hand from below and from its own side.
+pub const PROP_HORN: u32 = 15
+/// Fruit taken from above, out of a crate or laid on a heap.
+pub const PROP_PICK: u32 = 16
+/// A rolled paper carried in a hanging hand; it lies along x, x being forward.
+pub const PROP_ROLL: u32 = 17
+/// The knob on the inside of the front door, and the one on the cupboard: held where it is on the leaf, however far that has turned.
+pub const PROP_KNOB: u32 = 18
+pub const PROP_KNOB_SMALL: u32 = 19
 
 pub const HOLD_NONE: u32 = 0
 /// A fist round a bar; the bar runs along y, the fingers come to it along x.
@@ -66,6 +75,29 @@ pub fn prop(which: u32) -> Prop {
         0 => {
             p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0155, 0.8), at: bar_at(vec(0.0, 0.0, 0.0), vec(-0.80, 0.0, 0.60), up), roll: 1.4, skew: 0.4, elbow: vec(-0.60, -0.80, -0.10) }
             p.solids = [solid(thing_can(0.0155, 0.8), sav_id())]
+        },
+        15 => {
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0155, 0.8), at: bar_at(vec(0.0, 0.0, 0.0), vec(0.85, 0.0, -0.50), up), roll: 0.7, skew: 0.4, elbow: vec(-0.60, -0.80, -0.10) }
+            p.solids = [solid(thing_can(0.0155, 0.8), sav_id())]
+        },
+        16 => {
+            let s = thing_ball(vec(0.0395, 0.0510, 0.0395))
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(0.20, -0.42, 0.88), palm: vec(0.12, -0.90, -0.42), to: vec(0.0, 0.0, 0.0), roll: 0.7, elbow: vec(-0.55, -0.80, -0.20) }
+            p.solids = [solid(s, sav_id())]
+        },
+        17 => {
+            p.hold[1] = Hold { kind: HOLD_BAR, thing: thing_can(0.0235, 0.8), at: bar_at(vec(0.0, 0.0, 0.0), vec(0.0, -0.90, 0.35), vec(1.0, 0.0, 0.0)), roll: 0.8, skew: 0.4, elbow: vec(-0.45, -0.60, -0.65) }
+            p.solids = [solid(thing_can(0.0235, 0.4), math.Mat4.from_rotation_z(1.5708))]
+        },
+        18 => {
+            let s = thing_ball(vec(0.026, 0.026, 0.026))
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: s.clone(), at: sav_at(-0.060, 1.0, 0.90), along: vec(0.42, 0.50, 0.76), palm: vec(0.88, -0.30, -0.30), roll: 0.9, skew: 0.9, elbow: vec(-0.60, -0.80, -0.20) }
+            p.solids = [solid(s, sav_at(-0.060, 1.0, 0.90)), solid(thing_box(vec(0.022, 1.05, 0.49)), sav_at(0.0, 1.05, 0.49))]
+        },
+        19 => {
+            let s = thing_ball(vec(0.018, 0.018, 0.018))
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: s.clone(), at: sav_at(0.040, 0.72, 0.74), along: vec(-0.80, -0.55, 0.10), palm: vec(-0.45, 0.10, 0.88), roll: 0.9, skew: 0.9, elbow: vec(-0.60, -0.70, -0.30) }
+            p.solids = [solid(s, sav_at(0.040, 0.72, 0.74)), solid(thing_box(vec(0.016, 0.70, 0.40)), sav_at(0.0, 0.70, 0.40))]
         },
         1 => {
             p.hold[0] = Hold { kind: HOLD_BAR, thing: thing_can(0.0315, 1.4), at: bar_at(vec(0.0, 0.23, 0.0), vec(-0.45, 0.0, 0.90), up), roll: 1.4, skew: 0.4, elbow: vec(0.75, -0.65, -0.10) }
@@ -194,6 +226,20 @@ pub fn prop_held(q: Files, f: Folk, p: Prop, at: math.Mat4, k: f32, on: [f32; 2]
     }
     let easy = arms_ease(q, out, on, t)
     for side in 0..2u64 { if works[side] { out.pose[side].elbow = easy[side] } }
+    // A hand that was already led somewhere comes from there and goes back there, not by way of hanging down.
+    for side in 0..2u64 {
+        let was = f.held[side]
+        if !works[side] || on[side] >= 1.0 || was <= 0.0 { continue }
+        let all = on[side] + (1.0 - on[side]) * was
+        let u = on[side] / all
+        let old = f.pose[side].clone()
+        let new = out.pose[side].clone()
+        let from = f.hold[side]
+        if old.tip >= 0.0 { from = from.sub(old.way.mul(hand_axes(d, side).transpose()).mul_vec3(hand_touch(d, side, old.grip, old.tip).sub(run_joint(d, 10 + side * 9)))) }
+        out.hold[side] = from.lerp(out.hold[side], u)
+        out.held[side] = all
+        out.pose[side] = HandPose { on: mix(old.on, 1.0, u), way: if old.on > 0.0 { turn_mix(old.way, new.way, u) } else { new.way }, grip: grip_mix(old.grip, new.grip, u), tip: -1.0, elbow: old.elbow.normalize_or_zero().lerp(new.elbow.normalize_or_zero(), u) }
+    }
     out.worked = true
     out
 }

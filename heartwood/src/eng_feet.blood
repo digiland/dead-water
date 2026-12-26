@@ -1,0 +1,103 @@
+namespace wood
+
+
+// Small steps, for somebody whose body is moved over the ground a little: to a door, out of the way, round to face someone. A foot stays exactly where it
+// stands until the body has gone too far from it; then it lifts, one foot at a time, and comes down where the body will be. Long ways are walked out of
+// recordings instead (`eng_way.blood`).
+
+/// Where both feet are. `on` is how far each is held to it; `at` is the place on the ground in the world, with the height it is lifted by; `yaw` the way it
+/// points; `roll` how far its heel is up; `over` how far the weight has gone to the left leg (1) or the right (-1).
+pub struct Steps { on: [f32; 2] = [0.0, 0.0], at: [math.Vec3; 2] = [math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.new(0.0, 0.0, 0.0)], yaw: [f32; 2] = [0.0, 0.0], roll: [f32; 2] = [0.0, 0.0], over: f32 = 0.0 }
+
+pub const STEPS_DT: f32 = 0.0333333
+/// Moments of the way that have to be known beyond the one asked for.
+pub const STEPS_AHEAD: u64 = 20
+const STEP_LONG: f32 = 0.34
+const STEP_REST: f32 = 0.05
+
+/// Where a foot belongs under a body at `p` (x, z, and its yaw).
+fn steps_home(p: math.Vec3, side: u64, s: f32) -> math.Vec3 {
+    let x: f32 = if side == 0 { 0.113 * s } else { -0.108 * s }
+    let z: f32 = if side == 0 { 0.015 * s } else { -0.025 * s }
+    let c = std.f32.cos(p.z)
+    let n = std.f32.sin(p.z)
+    vec(p.x + x * c + z * n, p.y - x * n + z * c, p.z)
+}
+fn steps_turn(a: f32, b: f32) -> f32 { let d = b - a; std.f32.atan2(std.f32.sin(d), std.f32.cos(d)) }
+fn steps_way(way: Vec<math.Vec3>, t: f32) -> math.Vec3 {
+    let x = std.f32.clamp(t / STEPS_DT, 0.0, way.len().to_f32() - 1.001)
+    let i = x.to_u64()
+    way[i].lerp(way[i + 1], x - i.to_f32())
+}
+/// The feet at `t` of somebody `tall` whose body goes along `way`: x, z and yaw every `STEPS_DT` from 0 on.
+pub fn steps_of(way: Vec<math.Vec3>, t: f32, tall: f32) -> Steps {
+    let s = tall / 1.75
+    let foot: [math.Vec3; 2] = [steps_home(way[0], 0, s), steps_home(way[0], 1, s)]
+    let from = foot
+    let goal = foot
+    let began: f32 = -9.0
+    let side: u64 = 2
+    let n = std.f32.max(t / STEPS_DT, 0.0).to_u64()
+    for i in 0..n + 1 {
+        let now = std.f32.min(i.to_f32() * STEPS_DT, t)
+        // Put somewhere else between two pictures: they stand there at once.
+        let p = steps_way(way, now)
+        if vec(p.x - foot[0].x, 0.0, p.y - foot[0].y).length() > 1.6 * s { for k in 0..2u64 { foot[k] = steps_home(p, k, s) }; side = 2; began = -9.0 }
+        if side < 2 && now >= began + STEP_LONG { foot[side] = goal[side]; side = 2 }
+        if side == 2 && now >= began + STEP_LONG + STEP_REST {
+            let far: [f32; 2] = [0.0, 0.0]
+            for k in 0..2u64 {
+                let h = steps_home(steps_way(way, now + STEP_LONG), k, s)
+                far[k] = vec(h.x - foot[k].x, 0.0, h.y - foot[k].y).length() + 0.22 * steps_turn(foot[k].z, h.z).abs()
+            }
+            let k: u64 = if far[0] >= far[1] { 0 } else { 1 }
+            if far[k] > 0.055 * s {
+                let h = steps_home(steps_way(way, now + STEP_LONG * 1.5), k, s)
+                side = k
+                began = now
+                from[k] = foot[k]
+                goal[k] = vec(h.x, h.y, foot[k].z + steps_turn(foot[k].z, h.z))
+            }
+        }
+    }
+    let o = Steps { on: [1.0, 1.0] }
+    for k in 0..2u64 { o.at[k] = vec(foot[k].x, 0.0, foot[k].y); o.yaw[k] = foot[k].z }
+    if side < 2 {
+        let u = std.f32.clamp((t - began) / STEP_LONG, 0.0, 1.0)
+        let g = u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
+        let a = from[side].lerp(goal[side], g)
+        let long = vec(goal[side].x - from[side].x, 0.0, goal[side].y - from[side].y).length()
+        let up = std.f32.sin(3.14159265 * u)
+        o.roll[side] = 1.1 * std.f32.min(long / (0.45 * s), 1.0) * up * (1.0 - u) * (1.0 - u)
+        o.at[side] = vec(a.x, s * (up * up * (0.025 + 0.07 * std.f32.min(long, 0.6)) + 0.10 * std.f32.sin(o.roll[side])), a.y)
+        o.yaw[side] = a.z
+        o.over = (if side == 0 { -1.0 } else { 1.0 }) * up * up
+    }
+    o
+}
+/// Sets a stance on its feet: `at` takes the person's own space to the world.
+fn stance_steps(mut z: Stance, m: Frame, at: math.Mat4, p: Steps) {
+    let home = at.try_inverse() ?? at
+    let k = at.x_axis.truncate().length()
+    let own = std.f32.atan2(at.z_axis.x, at.z_axis.z)
+    z.hip.x += 0.030 * m.s * p.over * std.f32.min(p.on[0], p.on[1])
+    for i in 0..2u64 {
+        if p.on[i] <= 0.0 { continue }
+        let g = home.transform_point3(vec(p.at[i].x, at.w_axis.y, p.at[i].z))
+        let y = steps_turn(own, p.yaw[i])
+        let turned = y + (if i == 0 { 0.17 } else { -0.22 })
+        z.ankle[i] = z.ankle[i].lerp(vec(g.x, m.ankle + p.at[i].y / k, g.z), p.on[i])
+        z.foot[i] = turn_mix(z.foot[i], run_euler(p.roll[i], turned, 0.0), p.on[i])
+        z.toe[i] = turn_mix(z.toe[i], run_euler(p.roll[i] * 0.3, turned, 0.0), p.on[i])
+        z.knee[i] = z.knee[i].lerp(vec(std.f32.sin(y * 0.6) + (if i == 0 { 0.12 } else { -0.12 }), 0.0, std.f32.cos(y * 0.6)), p.on[i])
+    }
+    // Legs reach only so far: with the feet apart the hips are lower.
+    let low = z.hip.y
+    for i in 0..2u64 {
+        let x = z.ankle[i].x - z.hip.x - (if i == 0 { m.wide } else { 0.0 - m.wide })
+        let q = z.ankle[i].z - z.hip.z
+        let reach = m.leg * 0.992
+        low = std.f32.min(low, z.ankle[i].y + std.f32.sqrt(std.f32.max(reach * reach - x * x - q * q, 0.09)))
+    }
+    z.hip.y = mix(z.hip.y, low, std.f32.max(p.on[0], p.on[1]))
+}

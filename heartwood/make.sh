@@ -8,10 +8,10 @@ mkdir -p out
 # The program comes built (web/ready.wasm). One built here is used instead, until a newer one arrives.
 if [ -f web/ready.wasm ] && { [ ! -f web/wood.wasm ] || [ web/ready.wasm -nt web/wood.wasm ]; }; then cp web/ready.wasm web/wood.wasm; fi
 # Before hours of drawing: everybody in the film is looked over first, which takes seconds. Anything new that no body does stops it; SKIP_CHECK=1 draws all the same.
-gate() { [ -z "${SKIP_CHECK:-}" ] || return 0; case "$1" in savannah|city|desert) node check/watch.js "$1" --gate ;; esac; }
+gate() { [ -z "${SKIP_CHECK:-}" ] || return 0; case "$1" in savannah|city|desert|extratime|presentation) node check/watch.js "$1" --gate ;; esac; }
 case "${1:-}" in
 check) # Looks everything over before a render: movement in the test set and the films, then the test pictures against the approved ones. PICTURES=0 leaves those out.
-  bad=0; pids=(); for f in proof savannah city desert; do node check/watch.js "$f" --gate & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || bad=1; done
+  bad=0; pids=(); for f in proof savannah city desert extratime presentation; do node check/watch.js "$f" --gate & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || bad=1; done
   if [ "${PICTURES:-1}" != 0 ]; then node check/bench.js || bad=1; node check/order.js || bad=1; fi
   exit "$bad" ;;
 cast) # Two invented people. Needs data/ict-facekit (see the README).

@@ -39,6 +39,7 @@ const RK_SPILL: u32 = 26
 const RK_SPARKS: u32 = 27
 const RK_STEAM: u32 = 28
 const RK_POUR: u32 = 29
+const RK_TYPES: u32 = 30
 /// The things only films have come after the savannah's.
 const RM_FIRST: u64 = 71
 
@@ -130,6 +131,14 @@ fn reel_last(v: Vec<[f32; 16]>, t: f32) -> i64 { let k: i64 = -1; for i in 0..v.
 /// The row that holds now: the last that has begun, or the first.
 fn reel_now(v: Vec<[f32; 16]>, t: f32) -> u64 { let k = reel_last(v, t); if k < 0 { 0 } else { k.to_u64() } }
 
+/// Whether a boy's feet hang free on the seat he is on, `high` above the ground: not while he only passes that height on his way down to a lower one.
+fn reel_hangs(q: Files, r: Reel, id: u32, t: f32, high: f32) -> bool {
+    if high <= 0.44 || high >= 0.60 { return false }
+    let v = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+    let i = reel_now(v, t)
+    i + 1 >= v.len() || v[i + 1][3] != 3.0 || (v[i][4] < 0.60 && v[i + 1][4] > 0.44)
+}
+
 // ---- The ball ----
 
 struct ReelBall { on: bool, at: math.Mat4, flat: bool }
@@ -172,6 +181,7 @@ fn reel_line(q: Files, r: Reel, w: [f32; 16]) -> SavPerson {
     p.dye = (w[8] + 0.5).to_u32()
     p.hat = (w[9] + 0.5).to_u32()
     p.tall = w[10]
+    p.build = std.f32.fract(w[13]) * 2.0
     reel_stand(mut p, sav_turn(vec(w[3], reel_floor(r, w[3], w[4]) + w[11], w[4]), w[5]))
     p
 }
@@ -192,6 +202,25 @@ fn reel_gone(v: Vec<[f32; 16]>, t: f32) -> [f32; 2] {
     let a = reel_between(v, t - 0.05, false)
     let b = reel_between(v, t + 0.05, false)
     [s, city_hyp(b[3] - a[3], b[4] - a[4]) * 10.0]
+}
+/// The feet of somebody whose place is told by `at`. Whoever sits has theirs where the seat wants them; sitting down and getting up they go there one by one.
+fn reel_steps(q: Files, r: Reel, id: u32, v: Vec<[f32; 16]>, tall: f32, t: f32) -> Steps {
+    let from = std.f32.min(v[0][2], 0.0)
+    let way: Vec<math.Vec3> = []
+    let n = std.f32.max((t - from) / STEPS_DT, 0.0).to_u64() + STEPS_AHEAD
+    for i in 0..n { let k = reel_between(v, from + i.to_f32() * STEPS_DT, false); way.push(vec(k[3], k[4], k[5])) }
+    let o = steps_of(way, t - from, tall)
+    let d = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+    if d.len() == 0 { return o }
+    let i = reel_now(d, t)
+    let sits = d[i][3] == 3.0
+    let was = i > 0 && d[i - 1][3] == 3.0
+    for s in 0..2u64 {
+        let u = if i > 0 && was != sits { smooth(0.0, 1.0, (t - d[i][2] - 0.14 * s.to_f32()) / 0.26) } else { 1.0 }
+        o.on[s] = if sits { 1.0 - u } else { u }
+        if u > 0.0 && u < 1.0 { o.at[s].y += 0.05 * std.f32.sin(3.14159265 * u) }
+    }
+    o
 }
 /// Which of those who walk by themselves somebody is.
 fn reel_nth_walker(q: Files, r: Reel, id: u32) -> u32 { let n: u32 = 0; for w in reel_rows(q.leaps, r, RK_WHO, -1) { if w[1] >= id.to_f32() { break }; if reel_walks(q, r, w[1].to_u32()) { n += 1 } }; n }
@@ -292,7 +321,7 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
                 sav_walk(mut p, g[0], 1.0, true)
                 if g[1] > 2.1 { p.does = RUN }
                 p.still = 1.0 - smooth(0.05, 0.75, g[1])
-            }
+            } else if v.len() > 1 { p.steps = reel_steps(q, r, id, v, p.tall, t) }
         }
         let d = reel_does(q, r, id, t)
         // From a seat into anything else one rises; the seat does not sink away under them.
@@ -304,7 +333,20 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
         if d[3] >= 3.0 { p.went = Acted {} }
         // `gone`: they have left; nobody sees where to.
         if d[3] == 99.0 { p.at.w_axis.y -= 60.0; for k in 0..2u64 { p.hands[k].y -= 60.0; p.rest[k].y -= 60.0 }; d[3] = 0.0 }
-        if d[3] == 3.0 { sav_sit(mut p, d[4]); p.sits = d[12].to_u32(); if d[9] < 1.0 { p.edge = [d[9], if d[13] > 0.0 { d[13] } else { 0.05 }] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
+        if d[3] == 3.0 {
+            // On its way from one seat height to another, through however many rows.
+            let v = reel_rows(q.leaps, r, RK_DOES, id.to_i64())
+            let i = reel_now(v, t)
+            if i + 1 < v.len() && v[i + 1][3] == 3.0 && v[i][4] != v[i + 1][4] {
+                let a = i
+                let b = i + 1
+                let down = v[b][4] < v[a][4]
+                while a > 0 && v[a - 1][3] == 3.0 && v[a - 1][4] != v[a][4] && (v[a][4] < v[a - 1][4]) == down { a -= 1 }
+                while b + 1 < v.len() && v[b + 1][3] == 3.0 && v[b + 1][4] != v[b][4] && (v[b + 1][4] < v[b][4]) == down { b += 1 }
+                p.settles = [v[a][4], v[b][4]]
+            }
+        }
+        if d[3] == 3.0 { sav_sit(mut p, d[4]); p.sits = d[12].to_u32(); if d[9] < 1.0 { p.edge = [d[9], if d[13] > 0.0 { d[13] } else { 0.05 }] }; if p.tall < 1.5 && reel_hangs(q, r, id, t, d[4]) { p.gone = 1.0 + t } }
         else if d[3] > 3.5 { p.does = d[3].to_u32(); p.seat = d[4]; if d[3] == 8.0 { p.does = STAND; p.hip = 0.53 - 0.22 * d[4] } }
         if d[3] == 15.0 {
             // A jump; of several, the one that is nearest.
@@ -365,6 +407,19 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
     for side in 0..2u64 {
         let h = reel_rows(q.leaps, r, RK_HAND, id.to_i64() * 2 + side.to_i64())
         if h.len() == 0 { continue }
+        // `of`: a place on some thing; wherever that goes, the hand goes too.
+        for i in 0..h.len() {
+            if h[i][15] < 0.5 { continue }
+            let list = reel_rows(q.leaps, r, RK_THING, h[i][15].to_i64())
+            h[i][15] = 0.0
+            if list.len() == 0 { continue }
+            let m = (p.at.try_inverse() ?? p.at).mul(reel_thing(q, r, list[0], t))
+            let c = m.transform_point3(vec(h[i][3], h[i][4], h[i][5]))
+            let a = m.transform_vector3(vec(h[i][9], h[i][10], h[i][11]))
+            h[i][3] = c.x; h[i][4] = c.y; h[i][5] = c.z
+            h[i][9] = a.x; h[i][10] = a.y; h[i][11] = a.z
+            if h[i][12] < 8.0 { let b = m.transform_vector3(vec(h[i][12], h[i][13], h[i][14])); h[i][12] = b.x; h[i][13] = b.y; h[i][14] = b.z }
+        }
         let k = reel_between(h, t, true)
         let on = clamp01(k[6])
         if on <= 0.0 { continue }
@@ -377,7 +432,51 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
         let key = SavKey { t, p: own.lerp(goal, on), along: vec(0.0, -1.0, 0.1).lerp(along, smooth(0.0, 0.8, on)).normalize_or_zero(), thumb: vec(0.0 - g * 0.3, 0.1, 1.0).lerp(thumb, smooth(0.0, 0.8, on)).normalize_or_zero(), grip: grip_mix(grip_easy(), grip, on) }
         sav_hand_own(mut p, side, [key], vec(g * 0.50, -0.78, -0.30), t)
     }
+    for y in reel_rows(q.leaps, r, RK_TYPES, id.to_i64()) { reel_types(q, r, mut p, y, t) }
     p
+}
+
+// ---- Typing ----
+
+/// How far apart the keys of a typewriter are, across and up its slope, how steep that is, and where the row of a, s, d, f lies on it.
+const TYPE_X: f32 = 0.0225
+const TYPE_Z: f32 = 0.0246
+const TYPE_TILT: f32 = 0.4182
+const TYPE_HOME: math.Vec3 = math.Vec3.new(0.0, 0.082, -0.0775)
+const TYPE_WORDS: [str; 4] = [
+    "nobody kept the score that night, so i did.__ it was raining and we were one short.",
+    "dear sir, i have your ball.__ i have had it for eleven years.",
+    "number nine, who never came on.",
+    "they are still out there.__ they are still playing.",
+]
+fn reel_key(v: math.Vec3, k: f32) -> math.Vec3 { vec((v.x / KEY_UNIT - 1.0) * TYPE_X, 0.0, v.z / KEY_UNIT * TYPE_Z).scale(1.0 / k) }
+/// Somebody types on thing `y[3]` from `y[2]` to `y[4]`: which finger strikes which key, and when, comes from the words themselves (eng_type.blood).
+fn reel_types(q: Files, r: Reel, mut p: SavPerson, y: [f32; 16], t: f32) {
+    let on = smooth(y[2] - 0.45, y[2], t) * (1.0 - smooth(y[4], y[4] + 0.60, t))
+    if y[2] <= 0.0 && t < y[4] { on = 1.0 }
+    if on <= 0.0 { return }
+    let list = reel_rows(q.leaps, r, RK_THING, y[3].to_i64())
+    if list.len() == 0 { return }
+    let body = if p.body < 2 { p.face } else { p.body }
+    let k = p.tall / (folk_eyes(q.folk, body) + 0.115)
+    let span = folk_span(q.folk, body)
+    let d = q.folk[span[0]..span[1]]
+    let own = typing(TYPE_WORDS[y[6].to_u64() % 4], y[2] + 0.12, y[5], p.who + 3)
+    // On these keys, and for somebody of this size.
+    for i in 0..10u64 { own.home[i] = reel_key(own.home[i], k) }
+    for i in 0..own.strokes.len() { own.strokes[i].spot = reel_key(own.strokes[i].spot, k); own.strokes[i].deep = 0.0005 }
+    own.lift = 0.0125
+    own.hover = 0.0040
+    let board = (p.at.try_inverse() ?? p.at).mul(reel_thing(q, r, list[0], t)).mul(math.Mat4.from_translation(TYPE_HOME)).mul(math.Mat4.from_rotation_x(0.0 - TYPE_TILT))
+    let at = board.w_axis
+    board.w_axis = math.Vec4.new(at.x / k, at.y / k, at.z / k, 1.0)
+    let play = hands_play(d, own, board, Lie { inward: 15.0, rise: -6.0, lean: 6.0 }, t)
+    for s in 0..2u64 {
+        let to = p.at.transform_point3(play.hold[s].scale(k))
+        p.hands[s] = p.hands[s].lerp(to, on)
+        p.pose[s] = play.pose[s].clone()
+        p.pose[s].on = on
+    }
 }
 
 // ---- Things ----
@@ -466,6 +565,8 @@ fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
         if t < h[2] || t > last { continue }
         let list = reel_rows(q.leaps, r, RK_THING, h[3].to_i64())
         let at = if list.len() > 0 { reel_thing(q, r, list[0], t) } else { reel_ball(q, r, 0, t).at }
+        // What is let go may be gone the next moment (thrown, and drawn as something that flies): the hands stay where it left them and do not go after it.
+        if t > h[5] && at.w_axis.y < -5.0 { at = if list.len() > 0 { reel_thing(q, r, list[0], h[5]) } else { reel_ball(q, r, 0, h[5]).at } }
         let home = f.at.try_inverse() ?? f.at
         let k = f.at.x_axis.truncate().length()
         // A ball turns under the fingers; it does not carry the hands round with it.
@@ -1413,12 +1514,18 @@ fn reel_make() needs { Gl } {
     sav_keep(RM_FIRST + 15, k)
     // 16 a typewriter: its keys at the front, the roller behind, a sheet in it. Nought is the table under its middle, the front towards -z.
     k = sav_kit()
-    sav_box(mut k, sav_at(0.0, 0.035, 0.02), vec(0.155, 0.032, 0.150), 0.012, SM_GLOSS, SC_TEAL)
+    sav_box(mut k, sav_at(0.0, 0.029, 0.012), vec(0.160, 0.026, 0.158), 0.012, SM_GLOSS, SC_TEAL)
     sav_box(mut k, sav_at(0.0, 0.085, 0.085), vec(0.150, 0.030, 0.075), 0.014, SM_GLOSS, SC_TEAL)
     sav_bar(mut k, vec(-0.19, 0.135, 0.10), vec(0.19, 0.135, 0.10), 0.019, 20, SM_RUBBER, 0.2)
     for g in [-1.0f32, 1.0] { sav_bar(mut k, vec(g * 0.19, 0.135, 0.10), vec(g * 0.215, 0.135, 0.10), 0.016, 16, SM_STEELY, 0.6) }
-    for row in 0..4u32 { for i in 0..11u32 { let x = -0.120 + 0.0225 * i.to_f32() + 0.006 * row.to_f32(); let y = 0.072 + 0.010 * row.to_f32(); let z = -0.115 + 0.0225 * row.to_f32(); sav_bar(mut k, vec(x, y - 0.012, z), vec(x, y, z), 0.0082, 12, SM_GLOSS, SC_CREAM) } }
-    sav_box(mut k, sav_at(0.0, 0.080, -0.128), vec(0.075, 0.004, 0.007), 0.002, SM_GLOSS, SC_CREAM)
+    // The very keys the fingers know (reel_types), on a slope.
+    for c in keyboard() {
+        if c.sign == 0 || (c.wide > 1.01 && c.sign != 32) { continue }
+        let x = (c.x / KEY_UNIT - 1.0) * TYPE_X
+        let y = TYPE_HOME.y + 0.010 * c.z / KEY_UNIT
+        let z = TYPE_HOME.z + 0.0225 * c.z / KEY_UNIT
+        if c.sign == 32 { sav_box(mut k, sav_at(x, y - 0.004, z), vec(0.066, 0.004, 0.0075), 0.002, SM_GLOSS, SC_CREAM) } else { sav_bar(mut k, vec(x, y - 0.014, z), vec(x, y, z), 0.0084, 14, SM_GLOSS, SC_CREAM) }
+    }
     sav_box(mut k, sav_at(0.0, 0.235, 0.125).mul(math.Mat4.from_rotation_x(0.16)), vec(0.105, 0.110, 0.0006), 0.0, SM_GLOSS, SC_WHITE)
     // What she has written so far, on the side towards her and faintly through the paper on the other.
     for i in 0..7u32 { let w = 0.080 - 0.03 * rand(i + 71); for g in [-1.0f32, 1.0] { sav_box(mut k, sav_at(0.0, 0.235, 0.125).mul(math.Mat4.from_rotation_x(0.16)).mul(sav_at(w - 0.080, 0.085 - 0.017 * i.to_f32(), g * 0.0009)), vec(w, 0.0024, 0.0002), 0.0, SM_PAINT, if g < 0.0 { SC_NAVY } else { SC_KHAKI }) } }
@@ -1515,4 +1622,26 @@ fn reel_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
     let more = if l.key_col.x + l.key_col.y > l.rim_col.x + l.rim_col.y { l.key_col } else { l.rim_col }
     let from = if l.key_col.x + l.key_col.y > l.rim_col.x + l.rim_col.y { l.key } else { l.rim }
     FolkLight { key: e, key_col: c, rim: from, rim_col: more.scale(0.8), sky: l.sky.add(c.scale(0.030)), haze: l.haze.add(c.scale(0.045)), ground: l.ground.add(c.scale(0.075)), fill: 1.0, kind: 0.12, shade: CITY_R_FAR + DEPTH, shade_m: v.light, shade_deep: deep, shade_gap: 0.05, ..l }
+}
+
+/// For the checker (eng_watch.blood): everybody with a part in a shot of a written film. The first number is how many.
+@export("wood_watch_film")
+pub fn film_watch(shot: u32, t: f32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
+    let r = reel_of(q.leaps, shot)
+    let s = reel_scene(q, r, t, 0.0)
+    let m = sav_blank()
+    reel_things(q, r, mut m, s.time)
+    let n: u64 = 0
+    for w in reel_rows(q.leaps, r, RK_WHO, -1) {
+        if (n + 1) * WATCH_ONE + 1 > out.len() { continue }
+        let p = reel_person(q, r, w, s.eye, s.time)
+        let f = reel_held(q, r, w[1].to_u32(), sav_folk(q, m, p, s.time), s.time)
+        let list = p.solids.clone()
+        for side in 0..2u64 { for o in sav_solids(m, f.at.transform_point3(f.hold[side]), 0.16) { list.push(o.clone()) } }
+        folk_watch(q, f, list, s.time, mut out, 1 + n * WATCH_ONE)
+        out[1 + n * WATCH_ONE + 31] = w[1]
+        n += 1
+    }
+    out[0] = n.to_f32()
 }
