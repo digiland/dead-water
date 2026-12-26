@@ -5,7 +5,7 @@ import numpy as np
 
 path = sys.argv[1]
 f = np.fromfile(path, '<f4').copy()
-N = 12
+N = int(f[0])
 
 def dense(P):
     b, w = P[:, 3].astype(np.uint32), P[:, 4].astype(np.uint32)

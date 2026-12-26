@@ -299,7 +299,7 @@ fn folk_head(bin: [f32], topo: [u32], mut mem: [f32], a: Act, hat: u32, neck: ma
         for p in worn { folk_hat_paint(a.who, a.old, p); Gl.draw(base + p, tilt) }
     }
     // How the neck goes into a collar: hidden at the edge or not, how wide, how much slimmer it grows down there, and how much more at the nape.
-    let bust: [f32; 4] = [if a.who == EXPLORER { 1.0 } else { 0.0 }, if a.who == EXPLORER { 9.0 } else { if a.who == MASTER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else { 0.0 }, if a.who == 12 { 0.56 } else { 0.0 }]
+    let bust: [f32; 4] = [if a.who == EXPLORER && !a.collar { 1.0 } else { 0.0 }, if a.who == EXPLORER && !a.collar { 9.0 } else { if a.who == MASTER || a.collar && a.who == EXPLORER { 0.40 } else { 0.62 } }, if a.who == 2 || a.who == 12 { 0.14 } else if a.who == 9 { 0.10 } else if a.who == EXPLORER && a.collar { 0.24 } else { 0.0 }, if a.who == 12 { 0.56 } else { 0.0 }]
     bust[2] -= a.neck
     Gl.use_program(FOLK_P_NEAR)
     set1("uJit", jit)

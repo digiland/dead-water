@@ -125,7 +125,7 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     let d = q.folk[span[0]..span[1]]
     let m = frame_of(d)
     // Hands hang clear of wide clothes.
-    m.out = match body { 8 => 0.185, 5 | 11 => 0.145, 13 => 0.13, 7 => 0.13, _ => 0.115 }
+    m.out = match body { 8 => 0.185, 5 | 11 => 0.145, 13 => 0.13, 7 => 0.13, 14 | 15 => 0.125, _ => 0.115 }
     let seed = f.seed + f.who.to_f32() * 1.7
     // A moment ago, for cloth that trails: only what repeats is known of it.
     let z = if f.went.on { let g = f.went.clone(); g.t = g.t - ago; stance_went(d, q.leaps, m, g, t - ago, seed) } else { stance_of(d, q.moves, m, body, f.does, f.phase - folk_round(f.does) * ago, f.amount, t - ago, seed) }
@@ -168,14 +168,19 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
         z.chest = run_euler(f.lean[0], f.lean[1], f.lean[2]).mul(z.chest)
         z.low = run_euler(f.lean[0] * 0.6, f.lean[1] * 0.5, f.lean[2] * 0.6).mul(z.low)
     }
-    for i in 0..2u64 { if f.held[i] > 0.0 { z.hold[i] = if z.held[i] > 0.0 { z.hold[i].lerp(f.hold[i], f.held[i]) } else { f.hold[i] }; z.held[i] = std.f32.max(z.held[i], f.held[i]) } }
+    // Two that want the same hand, the lap it lies on and the thing it goes for: as one lets go the other has it, with no step between.
+    for i in 0..2u64 { if f.held[i] > 0.0 {
+        let all = f.held[i] + z.held[i] * (1.0 - f.held[i])
+        z.hold[i] = z.hold[i].lerp(f.hold[i], if z.held[i] > 0.0 { f.held[i] / all } else { 1.0 })
+        z.held[i] = all
+    } }
     for i in 0..2u64 {
         let h = f.pose[i]
         if h.on <= 0.0 { continue }
         z.hand[i] = turn_mix(z.hand[i], h.way, h.on)
         z.grip[i] = grip_mix(z.grip[i], h.grip, h.on)
         z.tip[i] = h.tip
-        if h.elbow.length() > 0.0 { z.elbow[i] = if f.worked { z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) } else { way_mix(z.elbow[i], h.elbow, h.on) } }
+        if h.elbow.length() > 0.0 { z.elbow[i] = if f.worked && !f.swings { z.elbow[i].normalize_or_zero().lerp(h.elbow.normalize_or_zero(), h.on) } else { way_mix(z.elbow[i], h.elbow, h.on) } }
     }
     z.gives = if f.worked { 0.0 } else { 1.0 }
     z.round = if f.worked && !f.swings { 0.0 } else { 1.0 }

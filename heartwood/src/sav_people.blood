@@ -305,6 +305,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
     blink(mut a, std.f32.max(p.shut, blinked(std.f32.fract(u) * beat, 0.4 + rand(u.to_u32() + p.who) * (beat - 1.0))))
     if p.dye == STAGE + 2 { a.old = 1.0 }
     if p.build > 0.0 { a.neck = 0.06 }
+    a.collar = p.body == PLAYER || p.body == PLAYER_HER
     f.act = a
     f
 }

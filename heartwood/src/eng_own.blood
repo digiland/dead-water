@@ -1,0 +1,141 @@
+namespace wood
+
+// Hands on people: on one's own head, chest or knees, on the ground beside one, on somebody else's back or shoulder. Where the surface is comes from the
+// clothes themselves, so a hand lies on a thick coat as well as on a thin shirt, and stays there however the body under it moves.
+//
+//   body_held(q, f, whom, BODY_HEAD, t)      the thing to hold for `prop_held`: a piece of `whom`, in the space of `f`
+
+pub const BODY_FIRST: u32 = 40
+/// Both hands on top of one's own head: it cannot be true.
+pub const BODY_HEAD: u32 = 40
+/// A flat hand on the breastbone.
+pub const BODY_CHEST: u32 = 41
+/// Hands on the thighs, just above the knees.
+pub const BODY_KNEES: u32 = 42
+/// Propped on the ground, or on what one sits on, behind and beside the hips.
+pub const BODY_FLOOR: u32 = 43
+/// On the back of somebody who stands close, as one holds a child.
+pub const BODY_BACK: u32 = 44
+/// On the near shoulder of somebody beside one.
+pub const BODY_SHOULDER: u32 = 45
+/// Round the shins of somebody who sits on one's shoulders.
+pub const BODY_SHINS: u32 = 46
+/// On the front edge of what one sits on, beside the thighs, the fingers over it.
+pub const BODY_EDGE: u32 = 47
+/// A hand on the hip.
+pub const BODY_HIPS: u32 = 48
+/// At the brim of one's own cap.
+pub const BODY_BRIM: u32 = 49
+
+/// How far out the clothes are at `p` of the resting body, looking along `n`: within three centimetres round it.
+fn body_out(d: [f32], p: math.Vec3, n: math.Vec3) -> f32 {
+    let far: f32 = 0.0
+    for i in 0..d[0].to_u64() {
+        let v = get3(d, RUN_POINTS + i * 8).sub(p)
+        let a = v.dot(n)
+        if a > far && a < 0.30 && v.sub(n.scale(a)).length() < 0.03 { far = a }
+    }
+    far
+}
+/// A piece of the body as something round of radius `r` whose surface is the clothes at `p`, looking along `n`; carried by `bone`.
+fn body_piece(d: [f32], bone: math.Mat4, p: math.Vec3, n: math.Vec3, r: f32) -> math.Mat4 { bone.mul(math.Mat4.from_translation(p.add(n.scale(body_out(d, p, n) - r)))) }
+
+/// What to hold when `f` puts their hands on `whom`, in the space of `f`; `whom` may be themselves.
+pub fn body_held(q: Files, f: Folk, whom: Folk, which: u32, t: f32) -> Prop {
+    let span = folk_span(q.folk, body_of(whom))
+    let d = q.folk[span[0]..span[1]]
+    let home = f.at.try_inverse() ?? f.at
+    let k = whom.at.x_axis.truncate().length()
+    let own = f.at.x_axis.truncate().length()
+    let b = folk_stance(q, whom, t).bones
+    let front = vec(0.0, 0.0, 1.0)
+    let out = Prop {}
+    let chest = b[RUN_CHEST]
+    let high = run_joint(d, 8).y
+    match which {
+        40 => {
+            // The skull, a finger's breadth more for the hair.
+            let r = vec(0.084, 0.108, 0.102).scale(look_of(whom.who).size)
+            let at = home.mul(b[7]).mul(math.Mat4.from_translation(get3(d, RUN_JOINTS + 75).add(vec(0.0, 0.035, -0.010))))
+            let u = vec(0.50, 0.80, -0.33).normalize_or_zero()
+            out.hold[0] = Hold { kind: HOLD_ROUND, thing: thing_ball(r.scale(k)), at, along: vec(-0.72, 0.40, -0.50), palm: u.neg(), to: vec(u.x * r.x, u.y * r.y, u.z * r.z).scale(k), roll: 0.5, skew: 0.5, elbow: vec(0.90, 0.10, 0.35) }
+            out.hold[1] = hold_other(out.hold[0])
+        },
+        41 => {
+            let r: f32 = 0.16
+            out.hold[1] = Hold { kind: HOLD_ROUND, thing: thing_ball(vec(r, r, r).scale(k)), at: home.mul(body_piece(d, chest, vec(-0.005, high - 0.115 * high / 1.33, 0.0), front, r)), along: vec(0.90, 0.40, 0.0), palm: vec(0.0, 0.0, -1.0), to: vec(0.0, 0.0, r * k), roll: 0.35, skew: 0.4, elbow: vec(-0.75, -0.65, 0.05) }
+        },
+        42 => {
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let p = run_joint(d, 12 + s * 9).lerp(run_joint(d, 13 + s * 9), 0.80)
+                let r: f32 = 0.072
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_can(r * k, 0.30 * k), at: home.mul(body_piece(d, b[20 + s * 4], p, front, r)), along: vec(0.0 - g * 0.12, -1.0, 0.0), palm: vec(0.0, 0.0, -1.0), to: vec(0.0, 0.0, r * k), roll: 0.3, skew: 0.5, elbow: vec(g * 0.75, -0.25, -0.60) }
+            }
+        },
+        43 => {
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_box(vec(0.50, 0.10, 0.50)), at: sav_at(g * 0.205, -0.10 / own, -0.125), along: vec(g * 0.45, 0.0, -0.88), palm: vec(0.0, -1.0, 0.0), to: vec(0.0, 0.10, 0.0), roll: 0.2, skew: 0.5, elbow: vec(g * 0.35, 0.0, -0.90) }
+            }
+        },
+        44 => {
+            // Each hand comes round the other's far side: seen from the one who is held, the left hand of the other is at their right. Short arms do not
+            // meet behind a broad back: they lie further round its sides.
+            let me = folk_span(q.folk, body_of(f))
+            let mine = frame_of(q.folk[me[0]..me[1]]).arm * own
+            let e = 0.40 * std.f32.clamp(1.0 - mine / (frame_of(d).arm * k), 0.0, 0.30)
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let r: f32 = 0.17
+                let p = vec(0.0 - g * (0.045 + e), high - (if s == 0 { 0.27 } else { 0.11 }) * high / 1.33, 0.0)
+                let n = vec(0.0 - g * e * 6.0, 0.0, -1.0).normalize_or_zero()
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_ball(vec(r, r, r).scale(k)), at: home.mul(body_piece(d, chest, p, n, r)), along: vec(g * 0.95, 0.22, 0.0), palm: n.neg(), to: n.scale(r * k), roll: 0.6, skew: 0.8, elbow: vec(g * 0.80, -0.45, 0.10) }
+            }
+        },
+        46 => {
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let p = run_joint(d, 13 + s * 9).lerp(run_joint(d, 14 + s * 9), 0.50)
+                let r: f32 = 0.042
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_can(r * k, 0.30 * k), at: home.mul(body_piece(d, b[21 + s * 4], p, front, r)), along: vec(0.0 - g * 0.96, 0.28, 0.0), palm: vec(0.0, 0.0, -1.0), to: vec(0.0, 0.0, r * k), roll: 0.7, skew: 0.5, elbow: vec(g * 0.50, -0.85, 0.05) }
+            }
+        },
+        47 => {
+            let deep = std.f32.min(f.edge[0], 0.30)
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_box(vec(0.12 * own, 0.03, 0.20)), at: sav_at(g * 0.205, f.amount - 0.03 / own, deep - 0.20 / own), along: vec(g * 0.42, -0.10, 0.90), palm: vec(0.0, -1.0, 0.0), to: vec(0.0, 0.03, 0.165), roll: 0.2, skew: 0.5, elbow: vec(g * 0.45, 0.10, -0.90) }
+            }
+        },
+        48 => {
+            for s in 0..2u64 {
+                let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+                let r: f32 = 0.11
+                let hip = run_joint(d, 12 + s * 9)
+                let n = vec(g * 0.93, 0.0, 0.36)
+                out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_ball(vec(r, r * 1.4, r).scale(k)), at: home.mul(body_piece(d, b[0], vec(0.0, hip.y + 0.10, 0.0), n, r)), along: vec(0.0 - g * 0.34, -0.38, 0.86), palm: n.neg(), to: n.scale(r * k), roll: 0.3, skew: 0.5, elbow: vec(g * 0.90, -0.05, -0.45) }
+            }
+        },
+        49 => {
+            let r = vec(0.092, 0.118, 0.116).scale(look_of(whom.who).size)
+            let at = home.mul(b[7]).mul(math.Mat4.from_translation(get3(d, RUN_JOINTS + 75).add(vec(0.0, 0.035, -0.010))))
+            let u = vec(0.42, 0.42, 0.80).normalize_or_zero()
+            out.hold[0] = Hold { kind: HOLD_ROUND, thing: thing_ball(r.scale(k)), at, along: vec(-0.90, 0.30, 0.31), palm: u.neg(), to: vec(u.x * r.x, u.y * r.y, u.z * r.z).scale(k), room: 0.012, roll: 0.4, skew: 0.5, elbow: vec(0.80, -0.45, 0.35) }
+            out.hold[1] = hold_other(out.hold[0])
+        },
+        _ => {
+            // The one beside them: whichever side they are on.
+            let to = home.mul(chest).transform_point3(run_joint(d, 8))
+            let s: u64 = if to.x > 0.0 { 0 } else { 1 }
+            let a = run_joint(d, 8 + 9 * (if home.mul(chest).transform_point3(run_joint(d, 17)).length() < to.length() { 1u64 } else { 0 }))
+            let up = vec(0.0, 1.0, 0.0)
+            let r: f32 = 0.070
+            let g: f32 = if s == 0 { 1.0 } else { -1.0 }
+            let m = home.mul(body_piece(d, chest, a.add(vec(0.0 - a.x * 0.25, -0.02, 0.0)), up, r))
+            out.hold[s] = Hold { kind: HOLD_ROUND, thing: thing_ball(vec(r, r, r).scale(k)), at: math.Mat4.from_translation(m.w_axis.truncate()), along: vec(g * 0.75, -0.15, 0.62), palm: vec(0.0, -1.0, 0.0), to: vec(0.0, r * k, 0.0), roll: 0.4, skew: 0.6, elbow: vec(g * 0.85, -0.40, -0.25) }
+        },
+    }
+    for s in 0..2u64 { if out.hold[s].kind != HOLD_NONE && which != BODY_FLOOR { out.solids.push(solid(out.hold[s].thing, out.hold[s].at)) } }
+    out
+}

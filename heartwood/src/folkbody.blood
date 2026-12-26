@@ -180,6 +180,31 @@ fn dyes_of(who: u64, change: u32) -> Dyes {
         return d
     }
     // A side's colours: shirts alike, trousers nearly so.
+    if who >= PLAYER && change < STAGE {
+        // Football kit: the shirt and its second colour, shorts, socks, boots. The number is the last two figures of `change`.
+        let side = if change >= SIDES { ((change - SIDES) / 100).to_u64() % 3 } else { 0 }
+        let n: u32 = if change >= SIDES { (change - SIDES) % 100 } else { change % 100 }
+        let shirt: [[f32; 3]; 3] = [[0.400, 0.030, 0.022], [0.030, 0.095, 0.330], [0.560, 0.430, 0.035]]
+        let trim: [[f32; 3]; 3] = [[0.660, 0.640, 0.590], [0.660, 0.660, 0.640], [0.026, 0.028, 0.032]]
+        let shorts: [[f32; 3]; 3] = [[0.560, 0.545, 0.510], [0.020, 0.040, 0.120], [0.024, 0.026, 0.030]]
+        let socks: [[f32; 3]; 3] = [[0.390, 0.030, 0.022], [0.560, 0.555, 0.540], [0.540, 0.415, 0.035]]
+        // Everybody has their own boots.
+        let boots: [[f32; 3]; 5] = [[0.024, 0.024, 0.026], [0.600, 0.590, 0.560], [0.560, 0.190, 0.020], [0.060, 0.330, 0.260], [0.480, 0.400, 0.030]]
+        let b = boots[(n * 7 + side.to_u32() * 2).to_u64() % 5]
+        let dark = b[0] + b[1] + b[2] < 0.2
+        let s = shirt[side]
+        let e = trim[side]
+        let h = shorts[side]
+        let k = socks[side]
+        dye(mut d, 1, [s[0], s[1], s[2], KNIT], [e[0], e[1], e[2], 0.80])
+        dye(mut d, 2, [h[0], h[1], h[2], KNIT], [e[0] * 0.98, e[1] * 0.98, e[2] * 0.98, 0.80])
+        if side == 0 { for i in 0..3u64 { d.b[8 + i] = s[i] } }
+        dye(mut d, 3, [b[0], b[1], b[2], HIDE], [if dark { 0.60 } else { 0.03 }, if dark { 0.60 } else { 0.03 }, if dark { 0.58 } else { 0.03 }, 0.38])
+        dye(mut d, 4, [0.045, 0.045, 0.048, PLAIN], [0.0, 0.0, 0.0, 0.50])
+        dye(mut d, 11, [k[0], k[1], k[2], KNIT], [if side == 1 { 0.030 } else { e[0] }, if side == 1 { 0.095 } else { e[1] }, if side == 1 { 0.330 } else { e[2] }, 0.94])
+        d.cut = [0.0, 0.0, 0.0, 2.0 + n.to_f32() + (if side == 2 { 100.0 } else { 0.0 })]
+        return d
+    }
     if change >= SIDES {
         let c: [[f32; 3]; 3] = [[0.42, 0.045, 0.030], [0.045, 0.120, 0.300], [0.50, 0.40, 0.06]]
         let k = c[((change - SIDES) / 100).to_u64() % 3]
@@ -470,6 +495,13 @@ float threads(vec2 p,float T){ vec2 s=sin(p*(PI/T)); vec2 g=smoothstep(vec2(0.),
 float canvas(vec3 q,vec3 n,float d_){ vec3 w=n*n; w*=w; w/=w.x+w.y+w.z+1e-6; float l=max(log2(d_*3.2/.0018),0.),i=floor(l),f=smoothstep(.15,.85,l-i),v=0.; for(int k=0;k<2;k++){ float T=.0018*exp2(i+float(k)); v+=(k==0?1.-f:f)*down(.0110,.0050,T)*(w.z*threads(q.xy,T)+w.x*threads(q.zy,T)+w.y*threads(q.xz,T)-.47); } return v; }
 // One soft fold: a ridge with a hollow on one side.
 float fold(float d,float w){ float e=d/w,g=e-1.7; return exp(-e*e)-.75*exp(-g*g*.8); }
+// Figures as they stand on a shirt: straight strokes with cut corners. `p` from 0 to 1 across and up; how far inside a stroke, less than nothing is in it.
+float bar_(vec2 p,vec2 a,vec2 b){ vec2 e=abs(p-(a+b)*.5)-abs(b-a)*.5-vec2(.13,.085); return max(max(e.x,e.y),(e.x+e.y)*.7+.022); }
+float figure(vec2 p,int n){ int on=n==0?63:n==1?6:n==2?91:n==3?79:n==4?102:n==5?109:n==6?125:n==7?7:n==8?127:111; vec2 l=vec2(.13,.085),r=vec2(.87,.915); float y=.5,d=9.; if(n==1) p.x+=.37;
+  if((on&1)!=0) d=min(d,bar_(p,vec2(l.x,r.y),r)); if((on&2)!=0) d=min(d,bar_(p,vec2(r.x,y),r)); if((on&4)!=0) d=min(d,bar_(p,vec2(r.x,l.y),vec2(r.x,y))); if((on&8)!=0) d=min(d,bar_(p,l,vec2(r.x,l.y)));
+  if((on&16)!=0) d=min(d,bar_(p,l,vec2(l.x,y))); if((on&32)!=0) d=min(d,bar_(p,vec2(l.x,y),vec2(l.x,r.y))); if((on&64)!=0) d=min(d,bar_(p,vec2(l.x,y),vec2(r.x,y))); return d; }
+// A number of one or two figures round the point `p` = 0, `h` high.
+float number_(vec2 p,int n,float h){ float w=h*.56; p.y=p.y/h+.5; float d; if(n<10) d=figure(vec2(p.x/w+.5,p.y),n); else { float s=p.x<0.?-1.:1.; d=figure(vec2((p.x-s*w*.57)/w+.5,p.y),p.x<0.?n/10:n%10); } return d*h*.75; }
 void main(){
   vec3 N=normalize(wn),V=normalize(uEye-wp); int m=int(floor(tg.x+.001)); { // Where cloth has been pulled so far that its old direction says nothing any more, the surface itself is asked.
     vec3 g=cross(dFdx(wp),dFdy(wp)); float f=dot(N,V),l=length(g); g=l>1e-12?g/l:V; g*=dot(g,V)<0.?-1.:1.; if(!gl_FrontFacing&&f<0.) N=-N; else if(f<.12&&(m==1||m==2||m==7||m==8)) N=normalize(mix(N,g,1.-smoothstep(-.25,.12,f))+V*1e-3); } float u=tg.y,a=tg.z; vec3 q=rp; if(m==1||m==2) a=atan(rd.y,rd.x+1e-6); if(m==1&&u>7.&&u<16.6){ u=1.; a=atan(q.x,q.z+.01); } bool left=rp.x>0.;
@@ -481,9 +513,15 @@ void main(){
     // Bare skin: creases at the knuckles, paler palms, darker knees and elbows.
     c=uTone.rgb; float deep=1.-smoothstep(.16,.30,c.r); c*=.92+.14*n1.r; c*=1.+(n3.r-.5)*.10; float hand=step(0.,u)*smoothstep(1.9,2.4,u*.1/max(uMarks.y,.1)); float kk=wt(a-1.,.35)+wt(a-2.,.28); float palm=smoothstep(.25,.75,-rn.y)*smoothstep(1.80,2.25,u*.1/max(uMarks.y,.1)); c=mix(c,mix(c*1.04,vec3(.36,.20,.135),deep*.62),palm); c*=mix(vec3(1.),vec3(1.05,.86,.80),kk*.4*step(0.,u)*(1.-deep)); c*=1.-.16*kk*deep*(1.-palm)*step(1.5,u);
     float knee=wt((q.y-uMarks.w)*10.,.7)*step(u,-5.)*smoothstep(.0,.6,rn.z); c*=1.-.18*knee; ro=mix(.68,.62,deep)+(n2.r-.5)*.14+(n3.g-.5)*.10; f0=.027; h=(n3.r-.5)*.0007*near+(n2.r-.5)*.0012-near*((wt(a-1.,.17)+wt(a-2.,.13))*(.00030-.00020*palm)*(.5+.5*sin(a*61.+(n2.r-.5)*5.))+palm*.00045*(wt(a-.96,.030)+.7*wt(a-1.06,.022)+wt(a-2.,.028))*step(1.6,u)); thin=.6; if(u>1.6&&a>3.2){ float nw=max(px*260.,.10),nl=smoothstep(5.-nw,5.+nw,a); float rim=wt(a-5.,.34); c=mix(c,mix(c*1.16+vec3(.055,.030,.026),vec3(.78,.60,.52),.22*(1.-deep)+.10),nl); c*=1.-.30*rim*(1.-.5*nl); ro=mix(ro,.30,nl); f0=mix(f0,.040,nl); h=mix(h,.0002*smoothstep(5.,6.2,a)+n2.r*.00005,nl)-.00030*rim*near; } fuzz=0.;
+    if(uCutF.w>101.5&&u>0.){ // A keeper's gloves: pale foam with a dark back and a broad strap.
+      float g=smoothstep(2.02,2.02+max(px*10.,.01),u),st=smoothstep(2.10,2.12,u)*(1.-smoothstep(2.42,2.44,u)),pm=smoothstep(-.1,.2,-rn.y); vec3 gc=mix(vec3(.05,.30,.22),vec3(.60,.60,.56),pm); gc=mix(gc,vec3(.03,.032,.036),st); gc*=.86+.28*n3.r; c=mix(c,gc,g); ro=mix(ro,.85,g); h+=g*((n3.b-.5)*.0009*near+.0022+.0010*st); thin*=1.-g; c*=1.-.4*(1.-g)*wt(u-1.99,.05); }
     if(uCutF.y>1.5&&u>0.){ float e0=uEdgeV[0].x-.42,g=smoothstep(e0,e0+max(px*10.,.01),u)*(1.-smoothstep(1.02,1.02+max(px*20.,.02),a)); float edge=max(wt(u-e0-.02,.035),wt(a-1.0,.05)); /* A glove is a made thing: bound at its edges, a strap at the wrist, seams between the fingers, hide that has been worn. */ float hem=max(1.-smoothstep(.05,.075,u-e0),smoothstep(.86,.90,a)),strap=smoothstep(.16,.18,u-e0)*(1.-smoothstep(.34,.36,u-e0)),sw=wt(u-e0-.10,.012)+wt(u-e0-.41,.012)+wt(a-.80,.018); vec3 lc=uDyeAV[3].rgb*(.55+.9*n2.r); lc=mix(lc,uDyeAV[3].rgb*1.9+.02,smoothstep(.50,.78,n2.g*.6+n3.g*.4)*.45); lc*=mix(1.,.62,hem); lc=mix(lc,vec3(.035,.030,.026),strap*.8); c=mix(c,lc*(1.-.45*edge),g); c*=1.-.45*g*sw*near; ro=mix(ro,mix(.62,.78,n3.r),g); f0=mix(f0,.040,g); h+=g*((n3.b-.5)*.0013*near+.0016+.0007*hem+.0009*strap-.0008*sw*near); c*=1.-.40*(1.-g)*max(wt(u-e0+.05,.05),wt(a-1.09,.06)*step(1.02,a)); } }
   else if(k==4.){ // Hide: grain, rubbed edges.
-    c*=.65+.6*n1.r; h=(n3.b-.5)*.0010*near+(n2.b-.5)*.0010; float rub=smoothstep(.55,.75,n2.g*.6+n3.g*.4); c=mix(c,B.rgb,rub*.45); ro+=.10*(n2.r-.5); f0=.042; fuzz=0.; if(m==3) ao*=mix(.6,1.,smoothstep(.0,.05,q.y)); }
+    c*=.65+.6*n1.r; h=(n3.b-.5)*.0010*near+(n2.b-.5)*.0010; float rub=smoothstep(.55,.75,n2.g*.6+n3.g*.4); c=mix(c,B.rgb,rub*.45); ro+=.10*(n2.r-.5); f0=.042; fuzz=0.;
+    if(m==3&&uCutF.w>1.5){ // A football boot: smooth, two slanted strokes on its outer side, laces over a tongue.
+      c=A.rgb*(.90+.20*n2.r); ro=.40+.12*n2.g; h=(n3.b-.5)*.0002*near; float sd_=left?1.:-1.,aa=a*sd_,out_=smoothstep(.25,.45,aa)*(1.-smoothstep(2.0,2.3,aa)); float sl=(aa-1.1)*.9+(u-2.)*.34; float st=max(wt(sl-.17,.10),wt(sl+.17,.10)); c=mix(c,B.rgb,smoothstep(.35,.60,st)*out_*step(.7,u)*step(u,4.6)); c=mix(c,A.rgb*.45,wt(u-.55,.10)*.7);
+      float lz=(1.-smoothstep(.16,.20,abs(a)))*smoothstep(2.6,2.8,u)*step(u,5.8); c*=1.-.35*wt(abs(a)-.20,.03)*smoothstep(2.6,2.8,u); float ln=wt(fract(u*1.8)-.5,.17); c=mix(c,mix(A.rgb*.6,B.rgb*.9+.03,ln),lz); h+=lz*ln*.0018; }
+    if(m==3) ao*=mix(.6,1.,smoothstep(.0,.05,q.y)); }
   else if(k==7.){ c*=.8+.4*n2.r; f0=.28; ro+=.1*(n3.r-.5); fuzz=0.; }
   else {
     // The weave.
@@ -551,12 +589,22 @@ void main(){
       else if(uCutF.x>2.5){ // Crossed fronts, left over right.
         float e=x-(q.y-uMarks.z)*.40+.02; float on=front*smoothstep(-.05,.02,q.y-uMarks.z); h+=.0050*smoothstep(-.002-px,.002+px,e)*on*mid; c*=1.-.50*wt(e+.004,.007)*on; float bandw=smoothstep(-px*.5,.004+px*.5,e)*(1.-smoothstep(.046-px,.050+px,e))*on; c=mix(c,B.rgb,bandw*.55); h+=.0022*bandw*mid; c*=1.-.40*wt(e-.050,.0022+px*.4)*on*mid; sew=max(sew,stitch(e-.044,q.y,px)*on); }
       if(uCutF.y>.5&&uCutF.y<1.5){ vec2 b=vec2(abs(x)-uMarks.x*.52,q.y-uMarks.y+.075); vec2 e=abs(b)-vec2(.052,.060); float r=max(e.x,e.y); float on=front*(uCutF.y>1.5?1.:step(0.,uTone.a+x*0.)); h+=.0011*(1.-smoothstep(-.001,.001,r))*on*mid; c*=1.-.28*wt(r,.0016+px*.4)*on*mid; sew=max(sew,stitch(r+.004,(b.x+b.y),px)*on*step(r,.0)); float fl=b.y-.030-.012*abs(b.x)/.05; c*=1.-.30*wt(fl,.0016+px*.4)*step(r,0.)*on*mid; }
-      if(uCutF.w>.5){ float y=(q.y-uMarks.y+.095); float bn=1.-smoothstep(.028,.028+px,abs(y)); c=mix(c,B.rgb*(.8+.4*n1.r),bn); c=mix(c,vec3(.66,.60,.48),(1.-smoothstep(.005,.005+px,abs(abs(y)-.040)))); }
+      if(uCutF.w>1.5){ // A side's shirt: a big number behind, a small one and a badge in front, lines along the shoulders, a collar of the second colour.
+        int num=int(mod(uCutF.w-2.+.5,100.)); float e=max(px*.7,.0006),nd=9.;
+        if(q.z<0.){ vec2 p=vec2(-q.x,q.y-uMarks.y+.205); nd=number_(p,num,.215); } else { nd=number_(vec2(q.x,q.y-uMarks.y+.215),num,.095); vec2 b=vec2(q.x-uMarks.x*.52,q.y-uMarks.y+.105); float sh_=max(max(abs(b.x)-.024,b.y-.028),(abs(b.x)*.72-b.y-.034)); c=mix(c,B.rgb,1.-smoothstep(-e,e,sh_)); float in_=max(max(abs(b.x)-.019,b.y-.023),(abs(b.x)*.72-b.y-.028)); c=mix(c,A.rgb*.55,1.-smoothstep(-e,e,in_)); float bl=length(b-vec2(0.,-.001))-.011; c=mix(c,B.rgb,1.-smoothstep(-e,e,bl)); }
+        float on=1.-smoothstep(-e,e,nd); c=mix(c,B.rgb*(.92+.12*n1.r),on); h+=.0005*on*mid; c*=1.-.25*wt(nd,.0012+px*.4)*mid;
+        if(tg.y>8.&&tg.y<9.&&abs(q.x)<uMarks.x*.55) c=mix(c,B.rgb,.95); float pip=abs((abs(az)-1.62)*.14)-.011; c=mix(c,B.rgb,(1.-smoothstep(-e,e,pip))*(1.-smoothstep(uMarks.y-.16,uMarks.y-.13,q.y)));
+        // Shiny threads and dull ones, in faint slanted bands.
+        c*=1.+.05*smoothstep(-.2,.2,sin((q.x+q.y*.6)*95.))*mid; }
+      else if(uCutF.w>.5){ float y=(q.y-uMarks.y+.095); float bn=1.-smoothstep(.028,.028+px,abs(y)); c=mix(c,B.rgb*(.8+.4*n1.r),bn); c=mix(c,vec3(.66,.60,.48),(1.-smoothstep(.005,.005+px,abs(abs(y)-.040)))); }
       float side_=(abs(az)-1.62)*.14; c*=1.-.25*exp(-side_*side_/(4e-6+px*px*.25))*mid*(1.-smoothstep(uMarks.y-.17,uMarks.y-.13,q.y));  vec2 pit=vec2(abs(q.x)-uMarks.x*.86,q.y-uMarks.y+.115); h+=mix(.0008,.0016,front)*sin(pit.x*70.-pit.y*46.+1.3*sin(pit.y*21.))*exp(-dot(pit,pit)/.0040)*mid; }
+    if(uCutF.w>1.5){ float e=max(px*.7,.0006); if(m==1&&arm){ float cu=(uEdgeV[0].x-U)*.1; c=mix(c,B.rgb,(1.-smoothstep(.020-e,.020+e,cu))*step(.8,rd.z)); }
+      if(m==2){ float sst=abs((a-1.571)*.085)-.013; c=mix(c,B.rgb,1.-smoothstep(-e,e,sst)); float nd=left&&q.z>0.?number_(vec2((a-.35)*.085,q.y-uEdgeV[0].z-.085),int(mod(uCutF.w-1.5,100.)),.060):9.; c=mix(c,B.rgb,1.-smoothstep(-e,e,nd)); }
+      if(m==11){ float hi=step(uMarks.w-.22,q.y),r1=1.-smoothstep(.055,.055+e*10.,abs(u+.22)),r2=1.-smoothstep(.030,.030+e*10.,abs(u+.36)); c=mix(c,B.rgb,max(r1,r2)*hi); float rb=.5+.5*sin(a*90.); c*=mix(1.,.90+.14*rb,near); h+=rb*.0004*near; } }
     // Hems: turned up and sewn, a little paler where they rub.
     float he=9.; if(m==1) he=arm?(rd.z>.85?(uEdgeV[0].x-U)*.1:9.):(uEdgeV[0].y<uMarks.z-.03?q.y-uEdgeV[0].y:9.); if(m==2&&uEdgeV[0].z>.03) he=q.y-uEdgeV[0].z-(uEdgeV[0].z<.06?.052*smoothstep(-.7,.9,cos(a)):0.); if(m==7) he=q.y-uEdgeV[0].w; if(he<.2){ float hw=m==1?(arm?(uEdgeV[0].x>2.2&&uCutF.x<2.5?.046:.018):.012):.022; h+=(1.-smoothstep(hw-.001,hw+.001,he))*(hw>.04?.0026:.0010)*mid; c*=1.-(hw>.04?.22:0.)*wt(he-hw-.003,.0045); sew=max(sew,stitch(he-hw+.003,(arm?a*.05:a*.15)+q.y*.0,px)); c*=1.-.22*wt(he-hw-.001,.0012+px*.5)*mid; float rub_=smoothstep(.35,.70,n3.r*.5+n2.g*.5); c=mix(c,c*1.30+.018,(wt(he,.0035)*.8+wt(he-hw,.0030)*.35)*rub_*mid); }
     float worn=smoothstep(.45,.8,n2.b)*(m==2?(1.-smoothstep(.0,.10,abs(U)*.1))*smoothstep(0.,.8,cos(a)):m==1&&arm?exp(-U*U*2.)*.8:smoothstep(uMarks.y-.05,uMarks.y+.03,q.y)*.5); c=mix(c,c*1.22+.012,clamp(worn,0.,1.)*.6);
-    if(m==2&&k!=6.){ // Trousers: slanted front pockets and a fly; behind, a yoke, the seam down the middle of the seat, two patch pockets; a waistband.
+    if(m==2&&k!=6.&&uCutF.w<1.5){ // Trousers: slanted front pockets and a fly; behind, a yoke, the seam down the middle of the seat, two patch pockets; a waistband.
       float w=max(uMarks.z*.105,.06),lw=.0014+px*.4,y=q.y-uMarks.z,bk=step(q.z,0.),fr=1.-bk; float pk=abs(q.x)-w*.95+(y+.10)*.45,on=fr*step(-.155,y)*step(y,-.02); c*=1.-.35*wt(pk,lw)*on*mid; h+=.0010*smoothstep(-.001,.001,-pk)*on*mid; sew=max(sew,stitch(pk+.005,q.y,px)*on);
       float fly=fr*step(-.17,y); c*=1.-.35*wt(q.x-.003,lw)*fly*mid; sew=max(sew,stitch(q.x-.030,q.y,px)*fly*step(-.13,y));
       c*=1.-.28*wt(q.x,lw)*bk*step(-.27,y)*mid; c*=1.-.45*wt(q.x,.009)*bk*(1.-smoothstep(-.135,-.105,y))*step(-.27,y); h-=.0010*wt(q.x,.003)*bk*step(-.27,y)*mid; sew=max(sew,stitch(abs(q.x)-.005,q.y,px)*bk*step(-.27,y)); float yk=y+.062-.28*(w*1.6-abs(q.x)*1.)*.0+.030*(1.-abs(q.x)/(w*1.7)); c*=1.-.28*wt(yk,lw)*bk*mid; sew=max(sew,stitch(yk+.005,q.x,px)*bk);
@@ -573,7 +621,7 @@ void main(){
     float ax=abs(atan(q.x,q.z+.01)),lp=1.; if(uCutF.y>1.1) lp=min(min(abs(ax-.72),abs(ax-1.95)),abs(ax-2.72))*.16-.0065; float on=1.-smoothstep(-.0005,.0005+px*.5,lp); c=mix(c*(1.-.35*wt(lp,.003)),(uCutF.y<1.4?uDyeAV[1]:uDyeAV[2]).rgb,on); h+=.0022*on; }
   // Dust, thickest low down and on what faces up.
   float dust=uCutF.z*(.55+.45*smoothstep(.2,.8,n1.g))*clamp(.35+1.1*(1.-smoothstep(.0,.75,q.y))+.25*rn.y,0.,1.); if(m!=0) c=mix(c,vec3(.36,.265,.165),clamp(dust,0.,.72));
-  if(m==1) sew*=1.-smoothstep(6.2,7.,u)*(1.-smoothstep(16.2,17.,u))*smoothstep(.02,.06,rd.z); if(k==8.) sew*=.45; c=mix(c,c*.95+vec3(.035,.032,.027),clamp(sew,0.,1.)*.6*float(m!=0)); if(m==1) h*=smoothstep(.20,.48,abs(rd.z-.5)); 
+  if(m==1) sew*=1.-smoothstep(6.2,7.,u)*(1.-smoothstep(16.2,17.,u))*smoothstep(.02,.06,rd.z); if(k==8.) sew*=.45; if(uCutF.w>1.5) sew*=.12; c=mix(c,c*.95+vec3(.035,.032,.027),clamp(sew,0.,1.)*.6*float(m!=0)); if(m==1) h*=smoothstep(.20,.48,abs(rd.z-.5)); 
   // Where trunk and sleeve meet, their measures run from one count into the other: nothing drawn by them counts there.
   if(m==1){ float z_=smoothstep(6.2,7.,u)*(1.-smoothstep(16.2,17.,u))*smoothstep(.02,.06,rd.z); h*=1.-z_; }
   // The armhole: the body of the garment laps over the sleeve.

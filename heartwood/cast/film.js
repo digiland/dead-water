@@ -3,13 +3,14 @@
 const fs = require('fs'), path = require('path'), dir = __dirname + '/../films/', MAGIC = 777001;
 const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, sparks: 27, steam: 28, pour: 29, types: 30 };
 const words = {
-  face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13 },
+  face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13, player: 14, playerher: 15 },
   hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4, combed: 6 },
   arms: { free: 0, push: 1, carry: 2, give: 3, point: 4, talk: 5, table: 6, hips: 7, fists: 8, wave: 9, spread: 10, grab: 11, shove: 12, clasp: 14 },
   does: { stand: 0, walk: 1, run: 2, sit: 3, drive: 4, lift: 5, jump: 6, crouch: 8, guard: 9, kneel: 10, bow: 13, leap: 15, gone: 99 },
   set: { street: 0, pitch: 1, door: 2, room: 3, cafe: 4, van: 5, blank: 6 },
   hour: { gold: 0, dusk: 1, evening: 2, rain: 3, dark: 4, wet: 5, dawn: 6 },
-  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14, horn: 15, pick: 16, roll: 17, knob: 18, 'knob-small': 19 },
+  body: { head: 40, chest: 41, knees: 42, floor: 43, back: 44, shoulder: 45, shins: 46, edge: 47, hips: 48, brim: 49 },
+  prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14, horn: 15, pick: 16, roll: 17, knob: 18, 'knob-small': 19, box: 20 },
   mesh: { mango: 0, bananas: 2, tomato: 3, orange: 4, avocado: 5, pine: 6, melon: 7, crate: 8, basket: 9, sack: 10, table: 11, pole: 12, cloth: 13, stool: 29, limb: 31, bird: 38, football: 52, umbrella: 63, scooter: 60,
     funnel: 100, notice: 101, mug: 102, phone: 103, torch: 104, oldball: 105, namedball: 125, flatball: 106, coat: 107, box: 108, goodcrate: 109, ctable: 110, flower: 111, roll: 112, door: 113, cupboard: 114, chair: 115, typewriter: 116, stall: 120, goal: 121, cart: 122, fruit: 123, stairs: 124 },
   car: { saloon: 0, hatch: 1, estate: 2, van: 3, bus: 4 }, sits: { up: 0, slack: 1, back: 2, on: 3, astride: 4 }, which: { spill: 0, trip: 1, crash: 2, match: 3, keeper: 4, skid: 5 }, how: { roll: 0, fly: 1, still: 2, match: 3 }, face_: {},
@@ -31,7 +32,7 @@ function read(file) {
     if (head === 'shot') { now = { n: A(0), long: A(1), from: v('from'), set: A(2), hour: A(3), rows: [], opt: ['wet', 'rain', 'lit', 'wide', 'seed', 'exposure', 'slow', 'litgo', 'shake', 'open', 'fade', 'title', 'layer'].map((k, i) => v(k, [-1, -1, 99999, 0, 0, 1, 1, 0, .35, .004, 0, 0, 0][i])) }; shots.push(now); return; }
     if (head === 'cut') { now = null; shots.push({ n: A(0), long: A(1), from: v('from'), rows: [], other: true }); return; }   // cut N seconds from=: here a shot comes in, of this film or of another
     if (head === 'use') { const m = macros[a[0]]; if (!m) throw new Error(`${where}: no ${a[0]}`); const b = a.slice(1); for (const [l, w] of m) one(l.replace(/\$(\d)/g, (_, i) => b[i - 1] ?? '0').replace(/\$([a-z]+)/g, (_, i) => opt[i] ?? '0'), where + ' < ' + w); return; }
-    if (!(head in K) && head !== 'claps') throw new Error(`${where}: "${head}" is nothing`); if (!now) throw new Error(where + ': before the first shot');
+    if (!(head in K) && head !== 'claps' && head !== 'rests') throw new Error(`${where}: "${head}" is nothing`); if (!now) throw new Error(where + ': before the first shot');
     const row = (kind, who, t, ...x) => { while (x.length < 13) x.push(0); if (x.length > 13) throw new Error(where + ': too much'); now.rows.push([K[kind], who, t, ...x]); };
     switch (head) {
       case 'cam': return row('cam', 0, A(0), A(1), A(2), A(3), A(4), A(5), A(6), A(7, 40), v('focus'), v('lens', -1), v('roll'), v('on'), v('turn'), v('line')); // aim relative to somebody: on=
@@ -49,6 +50,7 @@ function read(file) {
         while (t < end) { both(t, .115 + .05 * rnd(n)); both(t + pace * .42, .024); both(t + pace * .52, .024); t += pace * (.92 + .2 * rnd(n + 20)); n++; } return; }
       case 'types': return row('types', A(0), A(2), A(1), A(3, 999), v('speed', 1), v('text'));   // types WHO TYPEWRITER from to text= speed=: ten fingers, from the words (TYPE_WORDS in reel.blood)
       case 'hold': return row('hold', A(0), A(3), A(1), words.prop[a[2]] ?? A(2), A(4, 999), v('hands', 3), v('flat'), v('ease', .7));   // hold WHO THING PROP from to
+      case 'rests': return row('hold', A(0), A(2), v('on', A(0)), words.body[a[1]], A(3, 999), v('hands', 3), 0, v('ease', .7));   // rests WHO PLACE from to on=OTHER : a hand on a body
       case 'thing': { if (!(a[0] in names)) names[a[0]] = ++id; return row('thing', names[a[0]], 0, words.mesh[a[1]] ?? A(1), v('size', 1), v('a'), v('b'), v('c'), v('in', 0), v('sx', 1), v('sy', 1), v('sz', 1)); }
       case 'place': if (poses[a[2]]) { const q = poses[a[2]], k = v('tall', 1); return row('place', A(0), A(1), q[0] * k, q[1] * k, q[2] * k, q[3], q[4], q[5], v('own')); }  // place PHONE t ear own=WHO: where such a thing is held; tall= for a child
         return row('place', A(0), A(1), A(2), A(3), A(4), v('yaw'), v('pitch'), v('roll'), v('own'), v('spin'), 0, 0, 0, 0, v('line'));  // own=WHO: in that person's own space

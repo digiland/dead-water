@@ -25,6 +25,7 @@ if (!FILMS[film]) { const text = fs.readFileSync(`${__dirname}/../films/${film}.
       const t = FROM(s) + i / FPS; ex['wood_watch_' + (F.words ? 'film' : film)](s, t, ...files, ...out); const o = Float32Array.from(f(...out)), n = o[0];
       for (let p = 0; p < n; p++) {
         const at = 1 + p * ONE, who = F.who[o[at + 31]] || 'person ' + o[at + 31], same = a && b && !cuts.some(c => c > t - 2.2 / FPS && c < t + .01) && a[0] === n && b[0] === n && a[at + 31] === o[at + 31];
+        if (o[at + 13] < -20) continue; // gone
         for (let h = 0; h < 2; h++) {
           if (same && o[at + 13] > -20) (feet[p + ' ' + h] = feet[p + ' ' + h] || { who, h, at: [] }).at.push([t, o[at + 19 + h * 3], Math.hypot(o[at + 18 + h * 3] - b[at + 18 + h * 3], o[at + 20 + h * 3] - b[at + 20 + h * 3]) * FPS * 100]);
           const side = h ? 'right' : 'left';

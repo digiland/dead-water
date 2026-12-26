@@ -12,7 +12,7 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 
 | line | what it does |
 | --- | --- |
-| `cast NAME face= body= dye= hat= tall= detail=` | somebody of the film: a face, whose body, which colours |
+| `cast NAME face= body= dye= hat= tall= build= detail=` | somebody of the film: a face, whose body, which colours; `build=.9` makes that body fuller, `hat=combed` is full hair combed back into a bun; `body=player` and `body=playerher` are football kit: `dye=1000007` is number 7 of the reds, `10001..` the blues, `10002..` a keeper with gloves |
 | `let NAME number` | a name for a number |
 | `do NAME` ... `done`, `use NAME a b key=v` | lines used again and again; `$1` and `$key` are filled in |
 | `shot N seconds SET HOUR wet= rain= lit= exposure= slow= shake= fade= title=` | begins a shot. Sets: street pitch van blank. Hours: gold dusk evening rain dark wet dawn |
@@ -34,7 +34,9 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
 | `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
 | `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |
-| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel horn pick roll; `dish` lies on both open hands); 1 left, 2 right, 3 both |
+| `hold NAME THING HOW from to hands=1/2/3` | takes hold: `HOW` is how such a thing is held (rail pole mug bottle fruit ball dish crate typing ear phone note wheel horn pick roll knob knob-small box; `dish` lies on both open hands); 1 left, 2 right, 3 both |
+| `rests NAME PLACE from to hands=1/2/3 on=OTHER ease=` | lays hands on a body: `head` (both on top: it cannot be true), `chest`, `knees`, `hips`, `brim` (of the cap), `edge` (of what they sit on), `floor` (propped behind); on somebody else `back` (a hug), `shoulder`, `shins` (of a child carried on the shoulders). The hand finds the clothes and stays on them |
+| `types NAME TYPEWRITER from to text=N speed=1` | types real words with ten fingers, each on its own key |
 | | A new `hold` of the same thing takes over from the one before it without letting go. Whoever trips takes along what they carry |
 | `hand NAME left/right t x y z on= curl= point=` | a hand somewhere of its own, in their own space, +x is their left. `ax ay az` is where the fingers point, `px py pz` where the thumb points; the palm follows from the two. `of=THING`: all of this in that thing's own space, so that the hand leads a door by its knob |
 | `claps NAME from to pace=.36` | both hands clap, no two claps quite alike |

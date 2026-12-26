@@ -7,7 +7,7 @@ for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.txt'))) {
     const a = l.trim().split(/\s+/), to = part ? parts[part] : { own, held };
     if (a[0] === 'shot') { tell(); shot = a[1]; } else if (a[0] === 'do') parts[part = a[1]] = { own: {}, held: new Set() }; else if (a[0] === 'done') part = '';
     else if (a[0] === 'use') uses.push(a[1]);
-    else if (a[0] === 'place') { const m = l.match(/own=(\S+)/); if (m && m[1] !== 'nobody' && !/# sat on/.test(l)) (part ? parts[part].own : own)[a[1]] = m[1]; }
+    else if (a[0] === 'place') { const m = l.match(/own=(\S+)/); if (m && m[1] !== 'nobody' && !/# (sat on|stands)/.test(l)) (part ? parts[part].own : own)[a[1]] = m[1]; }
     else if (a[0] === 'hold') (part ? parts[part].held : held).add(a[2]);
   }
   tell();

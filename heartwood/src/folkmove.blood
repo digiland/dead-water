@@ -270,7 +270,7 @@ pub fn folk_cycle(folk: [f32], body: u64, k: f32) -> f32 {
     let at = folk_span(folk, body)
     mix(CYCLE_WALK, CYCLE_RUN, k) * leg_long(folk[at[0]..at[1]]) / (if folk_her(body) { LEG_HER } else { LEG_HIM })
 }
-fn folk_her(body: u64) -> bool { body == DOCTOR || body == CUSTOMER || body == RIVAL || body == EXPLORER }
+fn folk_her(body: u64) -> bool { body == DOCTOR || body == CUSTOMER || body == RIVAL || body == EXPLORER || body == PLAYER_HER }
 
 /// Lays the hips down by `drop` and the back forward by `lean`, feet staying put.
 fn stance_squat(mut z: Stance, m: Frame, drop: f32, lean: f32) {

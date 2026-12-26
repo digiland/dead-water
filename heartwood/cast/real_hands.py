@@ -73,7 +73,7 @@ def at(line, s):
     i = int(np.clip(np.searchsorted(start, s) - 1, 0, len(seg) - 1))
     return line[i] + seg[i] / long[i] * (s - start[i])
 
-for who in range(12):
+for who in range(int(F[0])):
     a, b = int(F[1 + who]), int(F[2 + who])
     d = F[a:b]
     nv, nq = int(d[0]), int(d[1])

@@ -199,9 +199,9 @@ fn match_player(i: u32, t: f32, place_: math.Mat4) -> SavPerson {
     let p = sav_person(match i { 0 => 0, 1 => 0, 2 => 0, 3 => 2, _ => 2 }, vec(0.0, 0.0, 0.0), 0.0)
     p.at = place_
     p.tall = match i { 0 => 1.75, 1 => 1.78, 2 => 1.72, _ => 1.80 }
-    p.dye = match i { 0 => SIDES + 1, 1 => SIDES + 7, 2 => SIDES + 103, 3 => SIDES + 109, _ => SIDES + 205 }
+    p.dye = match i { 0 => SIDES + 1, 1 => SIDES + 7, 2 => SIDES + 103, 3 => SIDES + 109, _ => SIDES + 201 }
     p.hat = if i == 4 { CAP } else { BARE }
-    p.body = FATHER
+    p.body = PLAYER
     p.part = Acted { on: true, shot: 592, who: i, t }
     p.who = WHO_CROWD + 40 + i
     p.detail = 1

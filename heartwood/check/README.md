@@ -4,6 +4,7 @@
 
 | What went wrong | What looks for it |
 | --- | --- |
+| A thing that goes along with somebody while no hand has hold of it | `floats.js` |
 | A hand beside the thing it holds, or fingers in the air | `watch.js proof`: "loose", fewer than three fingers on it; "short", the hand does not get there |
 | A hand or fingers inside a thing | `watch.js`: "deep" |
 | A wrist bent further than it goes | `watch.js`: "bent" |

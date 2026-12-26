@@ -70,6 +70,8 @@ pub struct Act {
     old: f32 = 0.0
     /// How much wider the neck grows towards the shoulders, in tenths of a metre: for a head on a body that was made for somebody else's.
     neck: f32 = 0.0
+    /// Wears something with a collar, whatever this head usually goes with.
+    collar: bool = false
     face: [f32; 64] = [0.0; 64]
     yaw: f32 = 0.0
     pitch: f32 = 0.0

@@ -16,6 +16,9 @@ pub const MASTER: u64 = 11
 pub const OFFICER: u64 = 12
 pub const EXPLORER: u64 = 13
 pub const FOLKS: u64 = 14
+/// Two bodies without a face of their own, in football kit: for anybody who plays (`body=player`, `body=playerher`).
+pub const PLAYER: u64 = 14
+pub const PLAYER_HER: u64 = 15
 
 // How hair is cut.
 const CUT_SHORT: u32 = 0

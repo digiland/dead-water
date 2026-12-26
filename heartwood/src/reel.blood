@@ -549,7 +549,9 @@ fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
 /// There, but turned as `body` is.
 fn p_at(body: math.Mat4, p: math.Vec3) -> math.Mat4 { math.Mat4.from_mat3_translation(turn_of(mat_even(body)), p) }
 /// Puts what somebody holds into their hands, as `eng_prop.blood` knows how.
-fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
+fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk { reel_held_(q, r, id, f, t, true) }
+/// `both`: whoever they lay their hands on may be laying theirs on them, and leans as that asks. Asked once each way, not for ever.
+fn reel_held_(q: Files, r: Reel, id: u32, f: Folk, t: f32, both: bool) -> Folk {
     let out = f.clone()
     for h in reel_rows(q.leaps, r, RK_HOLD, id.to_i64()) {
         // Somebody who only changes their grip does not let go: a hand that goes on holding the same thing stays on it until the next hold has it.
@@ -577,6 +579,15 @@ fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
         let two = (h[6] + 0.5).to_u32()
         let on: [f32; 2] = [if two % 2 == 1 { took * go[0] } else { 0.0 }, if two >= 2 { took * go[1] } else { 0.0 }]
         let c: [f32; 2] = [if stays[0] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }, if stays[1] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }]
+        if h[4] >= 40.0 {
+            // A hand on somebody, or on oneself.
+            let whom = out.clone()
+            if h[3].to_u32() != id {
+                for w in reel_rows(q.leaps, r, RK_WHO, h[3].to_i64()) { whom = sav_folk(q, sav_blank(), reel_person(q, r, w, vec(0.0, 1.6, 0.0), t), t); if both { whom = reel_held_(q, r, h[3].to_u32(), whom, t, false) } }
+            }
+            out = prop_held(q, out, body_held(q, out, whom, h[4].to_u32(), t), sav_id(), k, on, c, [], t)
+            continue
+        }
         let p = if h[7] > 0.5 { prop_raised(h[4].to_u32(), if h[4] == 7.0 { smooth(h[8] + 0.35, h[8] + 0.95, t - h[2]) * (1.0 - smooth(h[5] - 0.75, h[5] - 0.25, t)) } else { 0.0 }) } else { prop(h[4].to_u32()) }
         // What one takes in the right hand can be taken in the left as well.
         if two == 1 && p.hold[0].kind == 0 { p.hold[0] = hold_other(p.hold[1]) }

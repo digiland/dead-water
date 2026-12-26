@@ -7,8 +7,8 @@ cast dad  face=father tall=1.77 detail=1
 cast boyb face=son tall=1.34 detail=1
 cast dadb face=father tall=1.77 detail=1
 cast man  face=officer body=doctor dye=2000001 tall=1.79 detail=1
-cast red  face=captain body=father dye=1000003 tall=1.80 detail=1
-cast blue face=explorer dye=1000104 tall=1.70 detail=1
+cast red  face=captain body=player dye=1000003 tall=1.80 detail=1
+cast blue face=explorer body=playerher dye=1000104 tall=1.70 detail=1
 cast van  face=driver tall=1.76 detail=1
 cast cafe face=customer dye=2000003 tall=1.68 detail=1
 cast doc  face=doctor tall=1.70 detail=1
@@ -16,15 +16,15 @@ cast nine face=doctor body=customer dye=2000002 hat=combed build=.9 tall=1.58 de
 cast guest face=officer body=father dye=1000412 tall=1.78 detail=1
 cast guest2 face=explorer body=explorer dye=1000527 tall=1.69
 cast porter face=captain body=father dye=1000633 tall=1.78 detail=1
-cast r2   face=driver body=father dye=1000011 tall=1.76
-cast r3   face=rival  body=explorer dye=1000015 tall=1.68
-cast r4   face=father body=father dye=1000022 tall=1.82
-cast r5   face=rookie body=father dye=1000031 tall=1.74
-cast b2   face=rookie body=father dye=1000112 tall=1.79
-cast b3   face=customer body=explorer dye=1000117 tall=1.71
-cast b4   face=seller body=father dye=1000126 tall=1.70
-cast b5   face=officer body=father dye=1000135 tall=1.83
-cast goalie face=father body=father dye=1000205 hat=cap tall=1.80
+cast r2   face=driver body=player dye=1000011 tall=1.76
+cast r3   face=rival  body=playerher dye=1000015 tall=1.68
+cast r4   face=father body=player dye=1000022 tall=1.82
+cast r5   face=rookie body=player dye=1000031 tall=1.74
+cast b2   face=rookie body=player dye=1000112 tall=1.79
+cast b3   face=customer body=playerher dye=1000117 tall=1.71
+cast b4   face=seller body=player dye=1000126 tall=1.70
+cast b5   face=officer body=player dye=1000135 tall=1.83
+cast goalie face=father body=player dye=1000201 hat=cap tall=1.80
 let west -1.571
 let east 1.571
 let north 0
@@ -60,10 +60,10 @@ hold fan funnel horn -2 999 hands=2
 done
 # What his other hand does: on the hip, at the brim of his cap, held out towards the pitch.
 do hip
-hand fan left 0 .27,.98,.10 curl=.3 ay=-.7 az=.6
+rests fan hips -2 999 hands=1
 done
 do brim
-hand fan left 0 .17,1.60,.20 curl=.55 ax=-.75 ay=.45 az=.35 px=-.3 py=-.5 pz=.8
+rests fan brim -2 999 hands=1
 done
 do shows
 hand fan left $from .20,.92,.10 on=0
@@ -73,8 +73,7 @@ done
 do perch
 who boy -19.26 47.2 west
 does boy 0 sit amount=.52 front=.19 sits=slack deep=.52
-hand boy left 0 .205,.565,.13 curl=.45 ay=-.75 az=.6 px=-.3 py=.2 pz=.9
-hand boy right 0 -.205,.565,.13 curl=.45 ay=-.75 az=.6 px=.3 py=.2 pz=.9
+rests boy edge -2 999
 done
 # The recorded attack on the north goal, from `$late` of its seconds on.
 do attack
@@ -511,8 +510,7 @@ feel blue 0 brows=.6
 feel b2 0 brows=.5 open=.2
 does r2 0 stand arms=hips
 does r3 .9 stand arms=point
-hand blue left 0 .11,1.70,.02 curl=.22 ax=-.85 ay=.35 az=-.1 px=.2 py=.2 pz=-.9
-hand blue right 0 -.11,1.70,.02 curl=.22 ax=.85 ay=.35 az=-.1 px=-.2 py=.2 pz=-.9
+rests blue head -2 999
 hand red right 0 -.12,1.72,.17 curl=.15 ax=.75 ay=.3 az=.2 px=.1 py=-.4 pz=.8
 ball 0 -24,11.5,50 fly
 ball 2.4 -13.4,6.5,31.4 fly
@@ -539,8 +537,8 @@ who nine -18.05 30.9 east y=4.30
 does nine 0 sit amount=.46
 thing tw typewriter
 thing desk table size=.8
-place desk 0 0,-.04,.57 own=nine
-place tw 0 0,.70,.54 own=nine
+place desk 0 0,-.04,.57 own=nine   # stands before nine
+place tw 0 0,.70,.54 own=nine   # stands before nine
 types nine tw 0 99 text=0
 look nine 0 -17.3,5.2,30.9
 who red -24.2 47.4 south
@@ -579,8 +577,7 @@ does boy 0 gone
 does boy 1.295 stand
 who boyb -19.26 47.2 west
 does boyb 0 sit amount=.52 front=.19 sits=slack deep=.52
-hand boyb left 0 .205,.565,.13 curl=.45 ay=-.75 az=.6 px=-.3 py=.2 pz=.9
-hand boyb right 0 -.205,.565,.13 curl=.45 ay=-.75 az=.6 px=.3 py=.2 pz=.9
+rests boyb edge -2 .38 ease=.2
 at boyb 0 -19.26 47.2 west
 at boyb .42 -19.26 47.2 west
 at boyb .70 -19.88 47.2 west
@@ -767,10 +764,8 @@ cam 0 -9.35,.62,102.3 -11.45,.50,99.7 36 lens=.012 focus=3.3
 cam 6 -9.55,.66,102.1 -11.45,.56,99.7 34 lens=.012 focus=3.1
 who porter -11.55 99.7 .75
 does porter 0 sit amount=.02 sits=slack lean=.10
-hand porter left 0 .30,.09,-.10 curl=.1 ay=-.5 az=-.7 px=.2 py=.9 pz=.2
-hand porter right 0 -.10,.93,.05 curl=.30 ax=.55 ay=.75 az=-.1 px=-.2 py=-.1 pz=-.9
-hand porter right 3.2 -.10,.93,.05 curl=.30 ax=.55 ay=.75 az=-.1 px=-.2 py=-.1 pz=-.9
-hand porter right 4.0 -.30,.62,.42 curl=.25 ax=-.1 ay=.2 az=.9 px=.8 py=.5
+rests porter floor -2 999 hands=1
+rests porter head -2 999 hands=2
 spill -.75 -11.5 98.4 west
 ball 0 -10.7,.25,101.0 roll
 ball 6 -10.2,.25,112 roll
@@ -965,8 +960,7 @@ done
 do sitsdown
 who boy -2.3 153.2 north
 does boy 0 sit amount=.02 sits=slack
-hand boy left 0 .22,.10,-.06 curl=.1 ay=-.5 az=-.7 px=.2 py=.9 pz=.2
-hand boy right 0 -.22,.10,-.06 curl=.1 ay=-.5 az=-.7 px=-.2 py=.9 pz=.2
+rests boy floor -2 999
 done
 do gathered
 crowd -5.6,149.6 -.3,149.4 6 north seed=3.1 rain=1 look=boy
@@ -997,16 +991,7 @@ cam 8 -3.2,1.35,155.6 -6.0,1.25,157.2 38 lens=.012
 use wreck
 who van -6.7 158.2 .84
 go van -5.7 156.5 fast=.7 wait=.9 face=2.6
-hand van right 0 -.34,1.18,.52 on=0
-hand van right 1.9 -.34,1.18,.52 on=0
-hand van left 0 .34,1.18,.52 on=0
-hand van left 2.1 .34,1.18,.52 on=0
-hand van right 2.9 -.12,1.70,.05 curl=.22 ax=.85 ay=.35 az=-.1 px=-.2 py=.2 pz=-.9
-hand van left 3.1 .12,1.70,.05 curl=.22 ax=-.85 ay=.35 az=-.1 px=.2 py=.2 pz=-.9
-hand van right 5.6 -.12,1.68,.05 curl=.22 ax=.85 ay=.35 az=-.1 px=-.2 py=.2 pz=-.9
-hand van left 5.6 .12,1.68,.05 curl=.22 ax=-.85 ay=.35 az=-.1 px=.2 py=.2 pz=-.9
-hand van right 6.8 -.34,1.18,.52 on=0
-hand van left 6.9 .34,1.18,.52 on=0
+rests van head 2.0 5.8 ease=1.1
 look van 0 -5,.4,157
 look van 1.0 -2.3,.8,153.2
 says van 1.8 25
@@ -1172,8 +1157,9 @@ cam 5 -5.0,1.06,156.4 -6.45,1.0,157.85 25 lens=.014
 use wreck
 who van -6.62 158.02 .84
 does van 0 sit amount=.38 lean=-.30 sits=on front=.08 deep=.38
-hand van right 0 -.16,.74,.24 curl=.3
-hand van right 1.7 -.03,.76,.18 curl=.25 ax=.8 ay=.2 az=.2 px=.1 py=.9 pz=.3
+rests van knees -2 999 hands=1
+rests van knees -2 .7 hands=2
+rests van chest 1.0 999 hands=2 ease=.8
 look van 0 -5.2,.70,156.2
 look van 2.6 -5.0,.3,157.4
 feel van 0 smile=.3
@@ -1195,30 +1181,17 @@ who dad -2.4 146.6 north
 go dad -2.86 151.99 fast=1.9 wait=.2 face=0
 does dad 0 stand
 does dad 3.9 bow amount=.02
-hand dad left 4.2 .30,.95,.34 on=0
-hand dad left 5.3 .10,.80,.46 on=1 curl=.22 ax=-.95 ay=.12 az=-.05 px=0 py=.98 pz=-.10
-hand dad right 4.2 -.36,1.0,.34 on=0
-hand dad right 5.3 -.20,.95,.46 on=1 curl=.22 ax=.90 ay=.30 az=-.05 px=0 py=.98 pz=-.10
 # After the cut he is held where the boy is.
 does dad 4.455 gone
 who dadb -2.82 40 north
 at dadb 0 -2.82 40 north
 at dadb 4.44 -2.82 40 north
-at dadb 4.45 -2.82 152.00 north
+at dadb 4.45 -2.79 152.02 north
 does dadb 0 bow amount=.02
-hand dadb left 0 -.12,.82,.45 on=1 curl=.22 ax=-.95 ay=.12 az=-.05 px=0 py=.98 pz=-.10
-hand dadb left 11 -.13,.84,.45 on=1 curl=.22 ax=-.95 ay=.14 az=-.05 px=0 py=.98 pz=-.10
-hand dadb right 0 -.27,.99,.47 on=1 curl=.22 ax=.90 ay=.30 az=-.05 px=0 py=.98 pz=-.10
-hand dadb right 11 -.26,1.02,.47 on=1 curl=.22 ax=.90 ay=.32 az=-.05 px=0 py=.98 pz=-.10
-hand dad left 0 .2,.9,.1 on=0
-hand dad right 0 -.2,.9,.1 on=0
-hand boy left 0 .2,.7,.1 on=0
-hand boy left 4.4 .26,.98,.26 on=0
-hand boy left 5.5 -.06,1.04,.52 on=1 curl=.22 ax=-.90 ay=-.25 az=.1 px=0 py=.98 pz=-.10
-hand boy right 0 -.2,.7,.1 on=0
-hand boy right 4.5 -.44,.86,.24 on=0
-hand boy right 5.6 -.36,.84,.46 on=1 curl=.22 ax=.70 ay=.15 az=.5 px=.1 py=.95 pz=-.2
 crowd .1,150.0 .5,154.6 5 west seed=8.3 rain=1 look=boy
+rests dad back 4.1 999 on=boy ease=1.2
+rests boy back 4.9 999 on=dadb ease=1.1 hands=2
+rests dadb back 4.4 999 on=boy ease=.01
 look dad 0 boy
 look dadb 5.2 -3.6,1.0,154.4
 look boy 0 dad
@@ -1235,7 +1208,7 @@ cam 9 -4.6,1.22,156.3 -3.4,1.18,153.4 32 lens=.012 focus=2.9
 use wreck
 who dad -3.35 153.3 -.45
 who boy -3.75 153.6 -.45
-hand dad right 0 -.36,1.10,.18 curl=.15 ay=-.3 az=.7
+rests dad shoulder -2 999 on=boy hands=2
 says dad 1.0 35 talk=.35
 look dad 0 -6.4,1.0,157.7
 look boy 0 -5,.2,156
@@ -1906,28 +1879,18 @@ use carlights 0 0 0
 thing stall1 stall a=22 b=20
 place stall1 0 -17.75,.15,50.4 yaw=west
 thing seat goodcrate
-place seat 0 -19.35,.67,47.2 yaw=west
-place seat 1.4 -19.35,.67,47.2 yaw=west
-place seat 3.0 -19.35,.335,46.94 yaw=west roll=1.571
-who dad -19.45 47.98 south
+place seat 0 -19.35,.335,47.16 yaw=west roll=1.571
+place seat 1.5 -19.35,.335,47.16 yaw=west roll=1.571
+place seat 2.7 -19.35,.335,46.94 yaw=west roll=1.571
+who dad -19.37 48.03 south
+hold dad seat box .35 2.75 hands=3 ease=.8
 does dad 0 crouch amount=1 lean=.55
 does dad 3.2 crouch amount=1 lean=.55
 does dad 4.6 crouch amount=.6 lean=.10
-hand dad left 0 .20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad left 1.4 .20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad left 3.0 .20,.40,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad left 4.6 .2,.8,.2 on=0
-hand dad right 0 -.20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad right 1.4 -.20,.62,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad right 3.0 -.20,.40,.62 on=1 curl=.4 ay=-.3 az=.9
-hand dad right 4.6 -.2,.8,.2 on=0
 who boy -19.85 46.55 .1
 does boy 0 stand
 at boy 3.5 -19.85 46.55 .1
-at boy 4.3 -19.60 46.95 -1.3
-at boy 4.68 -19.72 46.94 west
-at boy 4.92 -19.55 46.94 west
-at boy 5.25 -19.50 46.94 west
+at boy 4.35 -19.52 46.94 west
 does boy 4.4 sit amount=.64 sits=slack
 does boy 4.7 sit amount=.64 sits=slack
 does boy 5.4 sit amount=.37 sits=slack
@@ -1950,10 +1913,10 @@ place coat 0 -34.60,1.74,73.92 yaw=2.4
 who man -33.2 73.2 2.7 dye=2000004 body=officer
 does man 0 crouch amount=.16 lean=.12
 does man 2.4 crouch amount=.34 lean=.20
-hand man right 0 -.27,.92,.38 on=1 curl=.16 ax=-.15 ay=.75 az=.65 px=.8 py=.3 pz=-.2
-hand man right 2.4 -.36,.96,.44 on=1 curl=.10 ax=-.25 ay=.80 az=.55 px=.8 py=.3 pz=-.2
-hand man left 0 .27,.92,.38 on=1 curl=.16 ax=.15 ay=.75 az=.65 px=-.8 py=.3 pz=-.2
-hand man left 2.4 .36,.96,.44 on=1 curl=.10 ax=.25 ay=.80 az=.55 px=-.8 py=.3 pz=-.2
+hand man right 0 -.27,.92,.38 on=1 curl=.16 ax=-.15 ay=.25 az=.95 px=.8 py=.3 pz=-.2
+hand man right 2.4 -.36,.96,.44 on=1 curl=.10 ax=-.25 ay=.25 az=.95 px=.8 py=.3 pz=-.2
+hand man left 0 .27,.92,.38 on=1 curl=.16 ax=.15 ay=.25 az=.95 px=-.8 py=.3 pz=-.2
+hand man left 2.4 .36,.96,.44 on=1 curl=.10 ax=.25 ay=.25 az=.95 px=-.8 py=.3 pz=-.2
 says fan 1.0 53
 look man 0 -30,1.2,62
 feel man 0 will=.5
@@ -2101,8 +2064,7 @@ hand boy left 0 .10,.62,.16 on=1 curl=.4 ay=-.6 az=.6
 hand boy left 1.0 .32,1.12,.10 on=1 curl=.9 ay=1 az=.1
 hand boy right 0 -.10,.62,.16 on=1 curl=.4 ay=-.6 az=.6
 hand boy right 1.4 -.32,1.10,.10 on=1 curl=.9 ay=1 az=.1
-hand dad left 0 .155,1.22,.27 on=1 curl=.60 ax=-.75 ay=.45 az=.35 px=-.2 py=.8 pz=-.3
-hand dad right 0 -.155,1.22,.27 on=1 curl=.60 ax=.75 ay=.45 az=.35 px=.2 py=.8 pz=-.3
+rests dad shins -2 999 on=boy
 crowd -34.5,55.5 -27.5,56.5 9 2.6 seed=2.2 cheer=0 look=boy
 who blue -32.2 53.6 2.2
 who red -28.8 54.0 2.8
