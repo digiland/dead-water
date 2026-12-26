@@ -45,6 +45,8 @@ pub struct Folk {
     at: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0))
     does: u32 = 0
     phase: f32 = 0.0
+    /// How they sit: `SITS_UP`, `SITS_SLACK`, `SITS_BACK`, `SITS_ON` (elbows near the knees, a heel on the rung).
+    sits: u32 = 0
     amount: f32 = 0.0
     next: u32 = 0
     next_phase: f32 = 0.0
@@ -129,8 +131,10 @@ fn folk_stance_(q: Files, f: Folk, t: f32, ago: f32) -> FolkPosed {
     }
     if f.does == GUARD { stance_arms(mut z, m, FISTS, 0.0, 1.0 - f.blend, t - ago, seed) }
     stance_arms(mut z, m, f.arms, f.reach, f.arms_in, t - ago, seed)
+    if f.does == SIT && f.sits > 0 { sit_as(mut z, m, f.sits, f.amount, f.edge[1] > 0.2, seed) }
     if f.does == SIT && f.edge[0] > 0.0 {
         let need = sit_forward(d, z, f.amount, f.edge[1], f.edge[0])
+        if f.amount > 0.6 { need += 0.016 }
         // Up by what their clothes are thick, too: a thigh lies on a seat, not in it.
         z.hip = z.hip.add(vec(0.0, 0.020, need))
         for i in 0..2u64 { z.ankle[i] = z.ankle[i].add(vec(0.0, 0.0, need)) }

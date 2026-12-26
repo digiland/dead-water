@@ -132,7 +132,7 @@ fn reel_ball(q: Files, r: Reel, id: u32, t: f32) -> ReelBall {
     let v = reel_rows(q.leaps, r, RK_BALL, id.to_i64())
     if v.len() == 0 || t < v[0][2] - 0.001 { return ReelBall { on: false, at: sav_at(0.0, -9.0, 0.0), flat: false } }
     let i = reel_now(v, t)
-    if v[i][6] > 2.5 { return ReelBall { on: true, at: sav_turn(vec(v[i][3], v[i][4], v[i][5]), v[i][7]).mul(fall_at(q.falls, FALL_MATCH, MATCH_BALL, t - v[i][2] + v[i][10])), flat: false } }
+    if v[i][6] > 2.5 { return ReelBall { on: true, at: sav_turn(vec(v[i][3], v[i][4], v[i][5]), 0.0).mul(fall_at(q.falls, FALL_MATCH, MATCH_BALL, t - v[i][2] + v[i][10])), flat: false } }
     let at = vec(v[i][3], v[i][4], v[i][5])
     let turn = math.Mat3.from_rotation_y(0.4)
     // What it has rolled so far.
@@ -198,7 +198,7 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
         return sav_at(0.0, 0.0, 0.0)
     }
     let w = who[0]
-    for p in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= p[2] && t < p[12] {
+    for p in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= p[2] && t < p[10] {
         let m = sav_turn(vec(p[5], reel_floor(r, p[5], p[6]) + w[11], p[6]), p[7])
         let a = Acted { on: true, shot: p[3].to_u32(), who: p[4].to_u32(), t: p[9] + (t - p[2]) * p[8] }
         let l = m.transform_point3(part_reach(q.leaps, a, 2))
@@ -235,6 +235,7 @@ fn reel_does(q: Files, r: Reel, id: u32, t: f32) -> [f32; 16] {
     let k = reel_between(v, t, true)
     k[3] = v[i][3]
     k[5] = v[i][5]
+    k[12] = v[i][12]
     k
 }
 fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPerson {
@@ -243,11 +244,11 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
     p.detail = w[13].to_u32()
     let at = reel_place(q, r, id, t)
     let part = false
-    for m in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= m[2] && t < m[12] {
+    for m in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= m[2] && t < m[10] {
         part = true
         reel_stand(mut p, sav_turn(vec(m[5], reel_floor(r, m[5], m[6]) + w[11], m[6]), m[7]))
         p.part = Acted { on: true, shot: m[3].to_u32(), who: m[4].to_u32(), t: m[9] + (t - m[2]) * m[8] }
-        if m[3] == 592.0 && m[4] == 4.0 && p.part.t > MATCH_DIVE { p.fall = Fallen { on: true, which: FALL_KEEPER, first: 3, t: p.part.t - MATCH_DIVE } }
+        if m[3] == 592.0 && m[4] == 4.0 && p.part.t > MATCH_DIVE { p.fall = Fallen { on: true, which: FALL_KEEPER, first: 3, t: p.part.t - MATCH_DIVE, home: p.at } }
     } }
     for m in reel_rows(q.leaps, r, RK_FALL, id.to_i64()) {
         if m[6].to_u64() == FALL_TRIP {
@@ -265,7 +266,7 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
             part = true
             continue
         }
-        if t >= m[2] { reel_stand(mut p, sav_turn(vec(m[3], reel_floor(r, m[3], m[4]) + w[11], m[4]), m[5])); p.fall = Fallen { on: true, which: m[6].to_u64(), first: m[7].to_u64(), t: t - m[2] }; part = true }
+        if t >= m[2] { reel_stand(mut p, sav_turn(vec(m[3], reel_floor(r, m[3], m[4]) + w[11], m[4]), m[5])); p.fall = Fallen { on: true, which: m[6].to_u64(), first: m[7].to_u64(), t: t - m[2], home: p.at }; part = true }
     }
     if !part {
         if reel_walks(q, r, id) && bout_has(q.leaps, PLAY_REEL + r.shot, reel_nth_walker(q, r, id)) {
@@ -286,7 +287,7 @@ fn reel_person(q: Files, r: Reel, w: [f32; 16], eye: math.Vec3, t: f32) -> SavPe
         }
         let d = reel_does(q, r, id, t)
         if d[3] >= 3.0 { p.went = Acted {} }
-        if d[3] == 3.0 { sav_sit(mut p, d[4]); if d[9] < 1.0 { p.edge = [d[9], 0.05] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
+        if d[3] == 3.0 { sav_sit(mut p, d[4]); p.sits = d[12].to_u32(); if d[9] < 1.0 { p.edge = [d[9], if d[13] > 0.0 { d[13] } else { 0.05 }] }; if d[4] > 0.44 && d[4] < 0.60 && p.tall < 1.5 { p.gone = 1.0 + t } }
         else if d[3] > 3.5 { p.does = d[3].to_u32(); p.seat = d[4]; if d[3] == 8.0 { p.does = STAND; p.hip = 0.53 - 0.22 * d[4] } }
         if d[3] != 3.0 && d[8] < 0.529 { p.hip = d[8] }
         p.arms = d[5].to_u32()
@@ -431,7 +432,7 @@ fn reel_held(q: Files, r: Reel, id: u32, f: Folk, t: f32) -> Folk {
         let c = ease5((t - h[2] - h[8] * 0.70) / 0.24) * (1.0 - ease5((t - h[5]) / 0.20))
         let two = (h[6] + 0.5).to_u32()
         let on: [f32; 2] = [if two % 2 == 1 { u } else { 0.0 }, if two >= 2 { u } else { 0.0 }]
-        let p = if h[7] > 0.5 { prop_flat(h[4].to_u32()) } else { prop(h[4].to_u32()) }
+        let p = if h[7] > 0.5 { prop_raised(h[4].to_u32(), if h[4] == 7.0 { smooth(h[8] + 0.35, h[8] + 0.95, t - h[2]) * (1.0 - smooth(h[5] - 0.75, h[5] - 0.25, t)) } else { 0.0 }) } else { prop(h[4].to_u32()) }
         // What one takes in the right hand can be taken in the left as well.
         if two == 1 && p.hold[0].kind == 0 { p.hold[0] = hold_other(p.hold[1]) }
         out = prop_held(q, out, p, home.mul(at), k, on, [c, c], [], t)
@@ -875,7 +876,7 @@ pub fn reel_take(lp: [f32], shot: u32, t: f32) -> Take {
     m.exposure = r.opt[5] * (match r.hour { 0 => 1.05, 1 => 1.45, 2 => 1.35, 3 => 1.25, 4 | 5 => 1.7, _ => 1.05 })
     if r.opt[10] == 1.0 || r.opt[10] == 3.0 { m.fade = smooth(0.0, 0.9, t) }
     if r.opt[10] >= 2.0 { m.fade = 1.0 - smooth(r.long - 1.0, r.long - 0.1, t) }
-    if r.opt[11] > 0.0 { m.card = smooth(r.opt[11], r.opt[11] + 0.8, t) }
+    if r.opt[11] > 0.0 { m.card = smooth(r.opt[11], r.opt[11] + 0.8, t); m.plate = 1.0 }
     m
 }
 

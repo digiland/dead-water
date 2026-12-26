@@ -1858,6 +1858,34 @@ fn make(fit: Fit) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys
         }
         hq = divide(mut hand, wide, hq)
         if fit.collar == TANK { hq = divide(mut hand, wide, hq) }
+        if fit.who == 7 {
+            // On a child's thin shin the points of the crest crowd and fold over one another: they are eased apart, without the leg getting thinner.
+            let n = hand.len() / wide
+            for step in 0..160u64 {
+                let sum: Vec<math.Vec3> = Vec.filled(n, vec(0.0, 0.0, 0.0))
+                let many: Vec<f32> = Vec.filled(n, 0.0)
+                for f in 0..hq.len() / 4 { for k in 0..4u64 {
+                    let i = hq[f * 4 + k]
+                    let j = hq[f * 4 + (k + 1) % 4]
+                    if i == j { continue }
+                    let a = vec(hand[i * wide], hand[i * wide + 1], hand[i * wide + 2])
+                    let b = vec(hand[j * wide], hand[j * wide + 1], hand[j * wide + 2])
+                    sum[i] = sum[i].add(b)
+                    sum[j] = sum[j].add(a)
+                    many[i] += 1.0
+                    many[j] += 1.0
+                } }
+                for i in 0..n {
+                    let y = hand[i * wide + 1]
+                    if many[i] < 5.5 || y > knee[0].y + 0.9 { continue }
+                    let k = (if step % 2 == 0 { 0.62 } else { -0.58 }) * smooth(knee[0].y + 0.9, knee[0].y - 0.5, y)
+                    let c = sum[i].scale(1.0 / many[i])
+                    hand[i * wide] = mix(hand[i * wide], c.x, k)
+                    hand[i * wide + 1] = mix(y, c.y, k)
+                    hand[i * wide + 2] = mix(hand[i * wide + 2], c.z, k)
+                }
+            }
+        }
         let hp: Vec<math.Vec3> = []
         for i in 0..hand.len() / wide { hp.push(vec(hand[i * wide], hand[i * wide + 1], hand[i * wide + 2])) }
         let hn = normals(hp, hq)

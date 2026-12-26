@@ -92,7 +92,7 @@ fn proof_shown(i: u32, t: f32) -> Shown {
         6 => vec(0.0, 1.12, 0.34),
         7 => vec(0.0, 0.98, 0.33),
         8 => vec(0.0, 1.20, 0.30),
-        9 => vec(-0.092, 1.515, 0.060),
+        9 => vec(-0.094, 1.500, 0.066),
         10 => vec(-0.10, 1.22, 0.29),
         11 => vec(-0.25, 0.79, 0.04),
         12 => vec(0.0, 1.16, 0.30),
@@ -102,7 +102,7 @@ fn proof_shown(i: u32, t: f32) -> Shown {
         1 => math.Mat4.from_rotation_z(0.10),
         8 | 10 | 12 => math.Mat4.from_rotation_x(0.55),
         2 => math.Mat4.from_rotation_y(3.0),
-        9 => math.Mat4.from_rotation_z(-0.32).mul(math.Mat4.from_rotation_y(-1.35)).mul(math.Mat4.from_rotation_x(0.10)),
+        9 => math.Mat4.from_rotation_z(-0.32).mul(math.Mat4.from_rotation_y(-1.35)).mul(math.Mat4.from_rotation_x(0.10)).mul(math.Mat4.from_rotation_z(0.42)),
         5 => math.Mat4.from_rotation_z(0.35),
         13 => math.Mat4.from_rotation_x(0.42),
         _ => sav_id(),
@@ -162,6 +162,7 @@ fn proof_does(q: Files, n: u32, t: f32) -> ProofNow {
                 on[i] = ease5((t - 0.25) / 0.72) * (1.0 - ease5((t - 2.50 - 0.75 * slow) / 0.60))
                 shut[i] = ease5((t - 0.80) / 0.26) * (1.0 - ease5((t - 2.38 - 0.75 * slow) / 0.20))
             }
+            if n == 7 { p = prop_raised(n, smooth(0.05, 0.22, at.w_axis.y - rest.w_axis.y)) }
             look = at.w_axis.truncate()
             solids = [solid(thing_box(vec(0.60, 0.016, 0.30)), sav_at(0.0, table - 0.016, 0.55))]
         },
@@ -209,7 +210,10 @@ pub fn proof_now(q: Files, shot: u32, t: f32) -> ProofNow {
         let s = PROOF_SEAT[n]
         f.who = [SON, FATHER, EXPLORER, DRIVER, CUSTOMER][n]
         f.hat = folk_hat_of(f.who)
-        f = seat_on(f, Seat { high: s[0], front: s[2], thick: s[1] })
+        f = seat_on(f, Seat { high: s[0], front: s[2], thick: s[1], how: [SITS_SLACK, SITS_BACK, SITS_BACK, SITS_ON, SITS_SLACK][n] })
+        // Up high one props oneself on the edge with both hands; on a bench with one, beside one.
+        if n == 4 { f.held[0] = 1.0; f.hold[0] = vec(0.29, s[0] + 0.075, 0.05); f.pose[0] = hand_leans(0, 0.35) }
+        if n == 4 || n == 1 { let g: f32 = if n == 4 { -1.0 } else { 1.0 }; let i: u64 = if n == 4 { 1 } else { 0 }; f.held[i] = 1.0; f.hold[i] = vec(g * 0.27, s[0] + 0.075, if n == 4 { 0.02 } else { -0.02 }); f.pose[i] = hand_leans(i, 0.35) }
         f.act = proof_face(q, f.who, vec(0.5, 1.1, 2.0), 0.4)
         return ProofNow { f, prop: Prop {}, at: own, solids: [solid(thing_box(vec(0.8, s[1] * 0.5, 0.20)), sav_at(0.0, s[0] - s[1] * 0.5, s[2] - 0.20))], seat: n.to_u32(), table: 0.0 }
     }

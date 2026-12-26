@@ -620,6 +620,47 @@ fn limb_to(from: math.Vec3, to: math.Vec3, l1: f32, l2: f32, pole: math.Vec3) ->
 }
 
 /// The hands of somebody who sits, on their own thighs: palms down along them, wherever those are.
+pub const SITS_UP: u32 = 0
+pub const SITS_SLACK: u32 = 1
+pub const SITS_BACK: u32 = 2
+pub const SITS_ON: u32 = 3
+/// Nobody sits like a post for long: the hips roll back, the back rounds over them, the head comes up again to see, and the two feet do not do the same.
+fn sit_as(mut z: Stance, m: Frame, how: u32, high: f32, solid: bool, seed: f32) {
+    let s = m.s
+    let one: u64 = if rand((seed * 10.0).to_u32() + 77) < 0.5 { 0 } else { 1 }
+    let sg: f32 = if one == 0 { 1.0 } else { -1.0 }
+    let bend: [f32; 3] = match how { 1 => [-0.30, 0.10, 0.30], 2 => [-0.46, -0.22, -0.04], _ => [0.06, 0.26, 0.42] }
+    z.pel = run_euler(bend[0], 0.0, 0.03 * sg)
+    z.low = run_euler(bend[1], 0.03 * sg, 0.02 * sg)
+    z.chest = run_euler(bend[2], 0.05 * sg, -0.02 * sg).mul(run_euler(-0.10, 0.0, 0.0)).mul(z.chest)
+    z.head = run_euler(0.0 - 0.55 * bend[2], 0.0, 0.0).mul(z.head)
+    if how == SITS_BACK { z.hip = z.hip.add(vec(0.0, -0.010 * s, 0.075 * s)) }
+    // One foot under the seat, up on its toes; the other out in front.
+    let floor = high < 0.66 * m.leg + m.ankle
+    let back = one
+    let front = 1 - one
+    if floor && solid && how != SITS_BACK {
+        // Nothing goes under a crate: one heel stands against it, the other foot has gone for a walk.
+        z.ankle[back] = z.ankle[back].add(vec(0.03 * sg * s, 0.0, 0.0))
+        z.foot[back] = run_euler(0.0, sg * 0.20, 0.0)
+        z.toe[back] = z.foot[back]
+        z.ankle[front] = z.ankle[front].add(vec(-0.02 * sg * s, 0.0, 0.11 * s))
+        z.foot[front] = run_euler(0.0, sg * -0.26, 0.0)
+        z.toe[front] = z.foot[front]
+    } else if floor {
+        let in_: f32 = if how == SITS_BACK { 0.06 } else { 0.21 }
+        z.ankle[back] = z.ankle[back].add(vec(0.02 * sg * s, (if how == SITS_BACK { 0.0 } else { 0.052 }) * s, 0.0 - in_ * s))
+        if how != SITS_BACK { z.foot[back] = run_euler(0.52, sg * 0.14, 0.0); z.toe[back] = run_euler(0.04, sg * 0.14, 0.0) }
+        z.ankle[front] = z.ankle[front].add(vec(-0.03 * sg * s, 0.0, (if how == SITS_BACK { 0.10 } else { 0.03 }) * s))
+        z.foot[front] = run_euler(0.0, sg * -0.22, 0.0)
+        z.toe[front] = z.foot[front]
+    }
+}
+/// A hand set down flat beside its owner, the fingers forward and a little out over the edge.
+pub fn hand_leans(side: u64, out: f32) -> HandPose {
+    let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+    HandPose { on: 1.0, way: hand_way(side, vec(sg * out, -0.30, 0.90), vec(0.0 - sg, 0.0, 0.25)), grip: grip_mix(grip_flat(), grip_easy(), 0.35), elbow: vec(sg * 0.55, -0.10, -0.85) }
+}
 fn hands_on_lap(d: [f32], mut z: Stance, s: f32) {
     for side in 0..2u64 {
         let sg: f32 = if side == 0 { 1.0 } else { -1.0 }

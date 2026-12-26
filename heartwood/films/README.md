@@ -18,14 +18,15 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 | `shot N seconds SET HOUR wet= rain= lit= exposure= slow= shake= fade= title=` | begins a shot. Sets: street pitch van blank. Hours: gold dusk evening rain dark wet dawn |
 | `who NAME x z yaw y=` | they are in the shot, standing there |
 | `thing NAME MESH a= b= size=` and `place NAME t x y z yaw= pitch= roll= own=WHO` | a thing and its keys; `own=` is measured from that person, so it goes where they go |
+| `place NAME t ear own=WHO` | the same, where such a thing is usually held: `typing` `reading` `ear` for a phone, `sip` for a mug, `cradle` for a ball, `carried` for a crate; `tall=.76` for a child |
 | `car NAME KIND ink= who=`, `drive NAME t x z yaw= steer=` | a car, its way, and who drives it |
 
 ## What people do
 
 | line | what it does |
 | --- | --- |
-| `go NAME x z fast= wait= face=` | they walk or run there by themselves, round each other and round what stands about |
-| `does NAME t sit/kneel/crouch amount= lean= arms=` | a way of being; `amount` of sit is the height of the seat |
+| `go NAME x z fast= wait= face=` | they walk or run there by themselves, round each other and round what stands about; `wait` is how long they stay once they are there (all of it starts two seconds before the shot; to set off later, first `go` to where you stand and `wait`) |
+| `does NAME t sit/kneel/crouch amount= lean= arms=` | a way of being; `amount` of sit is the height of the seat, `sits=slack/back/on` how one sits on it: let go, leaning back, elbows towards the knees; `front` how far its edge is before the hips and `deep` how thick it is, so that legs stay out of it |
 | `look NAME t WHOM` or `x,y,z`, `ball`, `lens` | eyes first, then the head |
 | `feel NAME t smile= laugh= brows= fear= grief= will= relief= shut= open=` | the face |
 | `says NAME t LINE talk=` | a recorded line; lips and hands follow the sound |

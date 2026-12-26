@@ -36,6 +36,8 @@ struct SavPerson {
     /// far a walk has come to a stand.
     does: u32 = STAND
     gone: f32 = 0.0
+    /// How they sit (`SITS_UP` and so on).
+    sits: u32 = 0
     /// How far through picking something up from the ground, from 0 to 1; a walk that has come to a stand turns into it.
     lift: f32 = 0.0
     still: f32 = 0.0
@@ -181,7 +183,7 @@ fn sav_folk(q: Files, m: SavTake, p: SavPerson, t: f32) -> Folk {
         f.blend = p.still
         if p.lift > 0.0 { f.next = LIFT; f.next_phase = p.lift; f.next_amount = 0.24 }
         else if p.hip < 0.49 { f.next = CROUCH; f.next_amount = clamp01((0.53 - p.hip) * p.tall / (0.55 * k)); lean -= 0.42 * f.next_amount }
-    } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone; f.edge = [p.edge[0] / k, p.edge[1] / k] }
+    } else if p.does == SIT { f.amount = p.seat / k; f.phase = p.gone; f.sits = p.sits; f.edge = [p.edge[0] / k, p.edge[1] / k] }
     else if p.does == BOW { f.amount = p.seat }
     else if p.does == STAND && p.hip < 0.515 {
         // Hips lower than standing: down on bent legs, which leans by itself.

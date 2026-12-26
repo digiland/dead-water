@@ -1,0 +1,5 @@
+namespace extratime
+
+// The sound effects of EXTRA TIME, as a program of its own. trailers/mix.py builds it and runs it: python3 trailers/mix.py extratime
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { audio.Error, std.sys.IoError, std.Malformed, std.Overflow } { wood.extratime_effects()? }

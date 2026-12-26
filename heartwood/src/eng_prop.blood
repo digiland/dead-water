@@ -71,7 +71,7 @@ pub fn prop(which: u32) -> Prop {
             p.solids = [solid(thing_can(0.0315, 1.4), sav_id())]
         },
         2 => {
-            p.hold[1] = Hold { kind: HOLD_ROUND, thing: thing_can(0.0412, 0.20), at: sav_at(0.0, 0.047, 0.0).mul(math.Mat4.from_rotation_y(3.14159)), along: vec(0.42, 0.10, 0.90), palm: vec(0.90, 0.0, -0.42), room: 0.004, roll: 0.5, skew: 0.18, elbow: vec(-0.55, -0.80, -0.20) }
+            p.hold[1] = Hold { kind: HOLD_ROUND, thing: thing_can(0.0412, 0.075), at: sav_at(0.0, 0.010, 0.0).mul(math.Mat4.from_rotation_y(3.14159)), to: vec(0.0, 0.026, 0.0), along: vec(0.42, 0.02, 0.90), palm: vec(0.90, 0.0, -0.42), room: 0.004, roll: 0.5, skew: 0.18, elbow: vec(-0.55, -0.80, -0.20) }
             p.solids = [solid(thing_can(0.0412, 0.047), sav_at(0.0, 0.047, 0.0))]
         },
         3 => {
@@ -96,7 +96,7 @@ pub fn prop(which: u32) -> Prop {
         7 => {
             // Palms on the ends, fingers under the bottom.
             let s = thing_box(vec(0.255, 0.140, 0.170))
-            p.hold[0] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(0.0, -0.72, 0.70), palm: vec(-1.0, 0.0, 0.0), to: vec(0.255, -0.118, -0.045), skew: 0.35, elbow: vec(0.55, -0.60, -0.60) }
+            p.hold[0] = Hold { kind: HOLD_ROUND, thing: s.clone(), along: vec(0.0, -0.90, 0.44), palm: vec(-0.98, 0.20, 0.0), to: vec(0.255, -0.112, -0.030), skew: 0.30, elbow: vec(0.55, -0.60, -0.60) }
             p.hold[1] = hold_other(p.hold[0])
             p.solids = [solid(s, sav_id())]
         },
@@ -111,7 +111,7 @@ pub fn prop(which: u32) -> Prop {
                 // The tips of one hand meet those of the other, a little above them.
                 p.hold[0].to.y = -0.012
             } else if which == 9 {
-                p.hold[1] = Hold { kind: HOLD_ROUND, thing: s, along: vec(-0.26, 0.97, 0.0), palm: vec(0.05, -0.12, -0.99), to: vec(-0.012, -0.036, 0.004), room: 0.012, elbow: vec(-0.35, -0.90, 0.35) }
+                p.hold[1] = Hold { kind: HOLD_ROUND, thing: s, along: vec(0.52, 0.85, 0.0), palm: vec(0.10, -0.06, -0.99), to: vec(-0.020, -0.034, 0.004), room: 0.009, skew: 0.55, elbow: vec(-0.45, -0.88, 0.15) }
             } else {
                 p.hold[1] = Hold { kind: HOLD_ROUND, thing: s, along: vec(0.62, 0.78, 0.0), palm: vec(0.25, -0.12, -0.96), to: vec(-0.012, -0.030, 0.004), room: 0.012, skew: 0.55, elbow: vec(-0.50, -0.85, -0.10) }
             }
@@ -191,24 +191,41 @@ pub fn prop_held(q: Files, f: Folk, p: Prop, at: math.Mat4, k: f32, on: [f32; 2]
 }
 
 /// Something to sit on: how high its top is above the ground they stand on, how far before the sitter's hips its edge ends, and how thick it is there.
-pub struct Seat { high: f32, front: f32 = 9.0, thick: f32 = 0.05 }
+pub struct Seat { high: f32, front: f32 = 9.0, thick: f32 = 0.05, how: u32 = 0 }
 /// Sits `f` down. Their hips and legs go as far forward as the edge asks; the feet find the ground, or hang.
 pub fn seat_on(f: Folk, s: Seat) -> Folk {
     let out = f.clone()
     out.does = SIT
     out.amount = s.high
+    out.sits = s.how
     out.edge = if s.front < 1.0 { [s.front, s.thick] } else { [0.0, 0.0] }
     out
 }
 
+/// The same while it comes up: once there is room under it the fingers slide there. `k` nought lies, one is carried.
+pub fn prop_raised(which: u32, k: f32) -> Prop {
+    let low = prop_flat(which)
+    let high = prop(which)
+    for i in 0..2u64 {
+        let a = low.hold[i].clone()
+        let b = high.hold[i].clone()
+        if b.kind == HOLD_NONE { continue }
+        low.hold[i].along = a.along.lerp(b.along, k).normalize_or_zero()
+        low.hold[i].palm = a.palm.lerp(b.palm, k).normalize_or_zero()
+        low.hold[i].to = a.to.lerp(b.to, k)
+        low.hold[i].skew = mix(a.skew, b.skew, k)
+        low.hold[i].roll = mix(a.roll, b.roll, k)
+    }
+    low
+}
 /// The same thing taken up from something flat: the fingers cannot be under it, they lie along its lower edge.
 pub fn prop_flat(which: u32) -> Prop {
     let p = prop(which)
     if which == PROP_CRATE {
-        for i in 0..2u64 { p.hold[i].along = vec(0.0, -0.22, 0.97); p.hold[i].to.y = -0.082 }
+        for i in 0..2u64 { let g: f32 = if i == 0 { -1.0 } else { 1.0 }; p.hold[i].along = vec(0.0, -0.22, 0.97); p.hold[i].palm = vec(g, 0.0, 0.0); p.hold[i].skew = 0.16; p.hold[i].to.y = -0.070 }
     }
     // Down there the arm comes from above, and the hand lies more aslant.
-    if which == PROP_MUG { p.hold[1].skew = 0.42; p.hold[1].roll = 0.9; p.hold[1].to.y = 0.016 }
+    if which == PROP_MUG { p.hold[1].skew = 0.42; p.hold[1].roll = 0.9; p.hold[1].to.y = 0.040 }
     if which == PROP_MUG_EAR { p.hold[1].skew = 0.50; p.hold[1].roll = 0.5 }
     p
 }

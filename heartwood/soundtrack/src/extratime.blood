@@ -1,0 +1,337 @@
+namespace wood
+
+// The sound effects of EXTRA TIME, act by act. What happens at one moment stands in trailers/events-extratime.txt, a line each; what goes on for a while
+// (streets, rain, engines, voices all round) stands here. Times count from the beginning of the shot, as in films/extratime.txt.
+
+/// How long an act rings on over the next one.
+const RINGS: f32 = 4.0
+const FILM_ACTS: [u32; 7] = [1000, 1016, 1027, 1047, 1063, 1075, 9999]
+
+// ---- Sounds this film needs and the others did not ----
+
+/// A shoe against a ball: the skin, then the air in it.
+fn kick(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 71 + 3)
+    let skin = band(1500.0 * h.between(0.9, 1.1), 0.9)
+    let hz = 104.0 * h.between(0.94, 1.06)
+    let p: f32 = 0.0
+    let s = spot(v, pan, 0.30, 0.10)
+    for i in 0..at(0.22) {
+        let u = i.to_f32() / RATE
+        p += hz * (1.0 + 1.1 * std.f32.exp(-u * 55.0)) / RATE
+        b.put(at(t) + i, (std.f32.sin(TAU * p) * std.f32.exp(-u * 24.0) * 0.95 + skin.mid(h.next()) * std.f32.exp(-u * 160.0) * 1.7 + std.f32.sin(TAU * hz * 3.9 * u) * std.f32.exp(-u * 34.0) * 0.16) * std.f32.min(u * 2200.0, 1.0), s)
+    }
+}
+/// A ball that comes down. `size` 1 is a football, 0.3 a tennis ball; it rings a little, as air shut in does.
+fn bounce(mut b: Layer, t: f32, v: f32, pan: f32, size: f32, seed: u32) {
+    let h = Hiss.seed(seed * 37 + 11)
+    let hz = 128.0 / std.f32.pow(size, 0.75) * h.between(0.88, 1.14)
+    let skin = band(1050.0 / std.f32.sqrt(size) * h.between(0.85, 1.2), 0.9)
+    let p: f32 = 0.0
+    let s = spot(v, pan, 0.32, 0.09)
+    for i in 0..at(0.20) {
+        let u = i.to_f32() / RATE
+        p += hz * (1.0 + 0.5 * std.f32.exp(-u * 70.0)) / RATE
+        b.put(at(t) + i, (std.f32.sin(TAU * p) * std.f32.exp(-u * 30.0) * 0.9 + skin.mid(h.next()) * std.f32.exp(-u * 210.0) * 1.0 + std.f32.sin(TAU * hz * 4.7 * u) * std.f32.exp(-u * 26.0) * 0.20) * std.f32.min(u * 2600.0, 1.0), s)
+    }
+}
+/// A ball rolling, from side to side; `hz` around 260 on stone, 170 on earth.
+fn roll(mut b: Layer, t: f32, long: f32, v0: f32, v1: f32, pan0: f32, pan1: f32, hz: f32, seed: u32) {
+    let h = Hiss.seed(seed * 53 + 5)
+    let f = band(hz, 1.0)
+    let g = band(hz * 5.5, 0.8)
+    let grit: f32 = 0.0
+    let n = at(long)
+    let s = spot(1.0, pan0, 0.2, 0.05)
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        if i % 240 == 0 { s = spot(1.0, blend(pan0, pan1, u), 0.2, 0.05); if h.unit() < 0.10 { grit = h.between(0.5, 1.6) } }
+        grit *= 0.9975
+        let x = h.next()
+        // Once round, and it says so.
+        let turn = 1.0 + 0.35 * std.f32.sin(TAU * 3.1 * i.to_f32() / RATE)
+        b.put(at(t) + i, (f.mid(x) * 1.3 * turn + g.mid(x) * (0.10 + 0.55 * grit)) * blend(v0, v1, u) * std.f32.min(std.f32.min(u * 12.0, (1.0 - u) * 8.0), 1.0), s)
+    }
+}
+/// One key of an old typewriter: the lever, the type on the platen, and the carriage moving one tooth on.
+fn typed(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 91 + 7)
+    let tap = band(2700.0 * h.between(0.85, 1.15), 1.4)
+    let body = band(760.0 * h.between(0.9, 1.1), 2.2)
+    let ring_ = 3900.0 * h.between(0.9, 1.1)
+    let s = spot(v, pan + 0.06 * h.next(), 0.35, 0.02)
+    for i in 0..at(0.13) {
+        let u = i.to_f32() / RATE
+        let x = h.next()
+        let hit = std.f32.exp(-u * 190.0)
+        let tooth = if u > 0.052 { std.f32.exp(0.0 - (u - 0.052) * 260.0) } else { 0.0 }
+        b.put(at(t) + i, (tap.mid(x) * (hit * 1.9 + tooth * 0.55) + body.mid(x) * (hit * 1.5 + tooth * 0.35) + std.f32.sin(TAU * ring_ * u) * std.f32.exp(-u * 75.0) * 0.07) * std.f32.min(u * 3500.0, 1.0), s)
+    }
+}
+/// The end of a line: the small bell, and the carriage pushed back.
+fn carriage(mut b: Layer, t: f32, v: f32, pan: f32) {
+    let s = spot(v, pan, 0.35, 0.03)
+    for i in 0..at(0.9) { let u = i.to_f32() / RATE; b.put(at(t) + i, (std.f32.sin(TAU * 2350.0 * u) + 0.4 * std.f32.sin(TAU * 5480.0 * u)) * std.f32.exp(-u * 5.5) * std.f32.min(u * 1800.0, 1.0) * 0.20, s) }
+    for q in 0..16u32 { let k = q.to_f32() / 15.0; knock(mut b, t + 0.34 + 0.30 * k, 2300.0 + 300.0 * k, v * 0.16, pan + 0.08 * k, 300 + q) }
+    knock(mut b, t + 0.67, 620.0, v * 0.55, pan + 0.08, 320)
+}
+/// Glass that breaks and comes down. `slow` 1 is as it is; 3 is three times as long and lower.
+fn glass(mut b: Layer, t: f32, v: f32, pan: f32, long: f32, slow: f32, seed: u32) {
+    let h = Hiss.seed(seed * 131 + 19)
+    let many = (90.0 * long).to_u32()
+    for q in 0..many {
+        let k = std.f32.pow(h.unit(), 1.9)
+        let when = t + k * long * slow
+        let hz = h.between(2100.0, 8200.0) / std.f32.pow(slow, 0.75)
+        let fall = h.between(16.0, 60.0) / slow
+        let s = spot(v * h.between(0.03, 0.17) * (1.0 - 0.55 * k), pan + 0.5 * h.next(), 0.3, 0.10)
+        for i in 0..at(4.6 / fall) { let u = i.to_f32() / RATE; b.put(at(when) + i, (std.f32.sin(TAU * hz * u) + 0.5 * std.f32.sin(TAU * hz * 1.73 * u) + 0.3 * h.next() * std.f32.exp(-u * 700.0)) * std.f32.exp(0.0 - u * fall) * std.f32.min(u * 4000.0, 1.0), s) }
+    }
+    let f = band(4300.0 / slow, 0.6)
+    let s = spot(v * 0.9, pan, 0.3, 0.12)
+    for i in 0..at(0.5 * slow) { let u = i.to_f32() / RATE / slow; b.put(at(t) + i, f.mid(h.next()) * std.f32.exp(-u * 17.0) * std.f32.min(u * 1500.0, 1.0), s) }
+}
+/// A flower pot, a cup, a tile.
+fn clay(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed * 59 + 23)
+    for q in 0..15u32 {
+        let k = if q < 4 { 0.004 * q.to_f32() } else { 0.05 + 0.75 * std.f32.pow(h.unit(), 1.6) }
+        let hz = h.between(620.0, 2600.0)
+        let s = spot(v * (if q < 4 { 0.55 } else { h.between(0.08, 0.30) }), pan + 0.25 * h.next(), 0.35, 0.08)
+        let f = band(hz * 1.3, 1.2)
+        for i in 0..at(0.12) { let u = i.to_f32() / RATE; b.put(at(t + k) + i, (std.f32.sin(TAU * hz * u) * 0.6 + std.f32.sin(TAU * hz * 1.51 * u) * 0.35 + f.mid(h.next()) * std.f32.exp(-u * 200.0) * 1.2) * std.f32.exp(-u * 52.0) * std.f32.min(u * 3000.0, 1.0), s) }
+    }
+}
+/// Current jumping where it should not: mains, and the crackle on top of it. `low` below 1 is one slowed down.
+fn arc(mut b: Layer, t: f32, long: f32, v: f32, pan: f32, low: f32, seed: u32) {
+    let h = Hiss.seed(seed * 83 + 29)
+    let f = band(3100.0 * low, 0.7)
+    let e: f32 = 0.0
+    let s = spot(v, pan, 0.3, 0.14)
+    let n = at(long)
+    for i in 0..n {
+        let u = i.to_f32() / RATE
+        let mains = std.f32.sin(TAU * 100.0 * low * u)
+        if h.unit() < 0.0016 * low { e = h.between(0.4, 1.4) }
+        e *= 1.0 - 0.0035 * low
+        let buzz = std.f32.max(mains, 0.0)
+        b.put(at(t) + i, (f.mid(h.next()) * (0.35 * buzz * buzz * buzz + e) + 0.16 * std.f32.sin(3.0 * mains)) * std.f32.min(u * 400.0, 1.0) * std.f32.pow(1.0 - i.to_f32() / n.to_f32(), 0.7), s)
+    }
+}
+/// A street lamp goes out: the relay far off, and the note of it that stops.
+fn lampout(mut b: Layer, t: f32, v: f32, pan: f32, seed: u32) {
+    knock(mut b, t, 96.0, v, pan, seed)
+    knock(mut b, t + 0.012, 410.0, v * 0.40, pan, seed + 1)
+    clang(mut b, t, v * 0.30, pan, 1.6, 0.18, seed)
+    let s = spot(v * 0.20, pan, 0.2, 0.25)
+    for i in 0..at(0.7) { let u = i.to_f32() / RATE; b.put(at(t) + i, std.f32.sin(TAU * (100.0 - 34.0 * u) * u) * std.f32.exp(-u * 5.0), s) }
+}
+/// The hum of a lamp or a lit street.
+fn hum(mut b: Layer, from: f32, to: f32, hz: f32, v: [f32], pan: f32) {
+    for i in at(from)..at(to) {
+        let t = i.to_f32() / RATE
+        let e = curve(v, t)
+        if e > 0.00001 { b.put(i, (std.f32.sin(TAU * hz * t) + 0.45 * std.f32.sin(TAU * hz * 2.0 * t + 0.6) + 0.22 * std.f32.sin(TAU * hz * 3.0 * t)) * e, spot(1.0, pan, 0.1, 0.1)) }
+    }
+}
+/// Something to drink going from one pot into another, `v` through its time.
+fn pours(mut b: Layer, t: f32, long: f32, v: f32, pan: f32, seed: u32) {
+    let h = Hiss.seed(seed + 5)
+    let u = t
+    while u < t + long { let k = (u - t) / long; plink(mut b, u, h.between(420.0, 900.0) * (1.0 + 0.9 * k), v * h.between(0.3, 1.0), pan, 0.3, 0.006); u += h.between(0.018, 0.050) }
+}
+
+// ---- One line of the list ----
+
+fn event(mut b: Layer, grains: Vec<Vec<f32>>, t: f32, pan: f32, what: str, v: f32, a: [f32], seed: u32) fails { std.Malformed } {
+    match what {
+        "kick" => kick(mut b, t, v, pan, seed),
+        "bounce" => bounce(mut b, t, v, pan, a[0], seed),
+        "roll" => roll(mut b, t, a[0], v, v * a[3], pan, a[1], a[2], seed),
+        "key" => typed(mut b, t, v, pan, seed),
+        "carriage" => carriage(mut b, t, v, pan),
+        "glass" => glass(mut b, t, v, pan, a[0], a[1], seed),
+        "clay" => clay(mut b, t, v, pan, seed),
+        "arc" => arc(mut b, t, a[0], v, pan, a[1], seed),
+        "lampout" => lampout(mut b, t, v, pan, seed),
+        "pour" => pours(mut b, t, a[0], v, pan, seed),
+        "step" => step(mut b, t, v, pan, a[0], seed),
+        "wetstep" => { step(mut b, t, v, pan, a[0], seed); boot(mut b, grains, t, v * 0.55, pan, a[1], seed) },
+        "walk" => tread(mut b, t, t + a[0], a[1], v, a[2], pan, a[3], a[4], seed),
+        "knock" => knock(mut b, t, a[0], v, pan, seed),
+        "slap" => slap(mut b, t, v, pan, a[0]),
+        "blow" => blow(mut b, t, v, pan, a[0], seed),
+        "clang" => clang(mut b, t, v, pan, a[0], a[1], seed),
+        "coin" => coin(mut b, t, v, pan, seed),
+        "creak" => creak(mut b, t, a[0], a[1], v, pan, seed),
+        "rustle" => rustle(mut b, t, a[0], v, pan),
+        "scrape" => scrape(mut b, t, a[0], v, pan, a[1], seed),
+        "whoosh" => whoosh(mut b, t, a[0], a[1], a[2], a[3], v, pan, a[4]),
+        "flap" => flap(mut b, t, a[0], v, pan, a[1], a[2], seed),
+        "breathin" => breath(mut b, t, a[0], true, v, a[1], pan),
+        "breathout" => breath(mut b, t, a[0], false, v, a[1], pan),
+        "heart" => heart(mut b, t, v),
+        "hiss" => hiss(mut b, t, a[0], a[1], v, pan),
+        "boom" => boom(mut b, t, v, a[0]),
+        "skid" => skid(mut b, t, a[0], v, pan, a[1], a[2], seed),
+        "motor" => motor(mut b, t, a[0], a[1], v, pan),
+        "hoot" => hoot(mut b, t, a[0], v, pan, a[1], a[2]),
+        "drop" => plink(mut b, t, a[0], v, pan, 0.4, 0.02),
+        "bird" => songbird(mut b, t, a[0].to_u32(), v, pan),
+        "wing" => wingbeat(mut b, t, v, pan, a[0], a[1], seed),
+        "beep" => beep(mut b, t, a[0], v, pan),
+        "bell" => bell(mut b, t, a[0], v, pan, a[1], a[2]),
+        "flick" => leaf_flick(mut b, t, v, pan, a[0]),
+        // No such sound: the number is the line of the list.
+        _ => fail std.Malformed { at: seed.to_u64() },
+    }
+}
+
+fn film_number(s: str) -> f32 fails { std.Malformed, std.Overflow } { std.num.parse_f64(s)?.to_f32() }
+
+/// Where a shot begins, in seconds of the act that began at `zero`.
+struct Cuts { first: u32, shots: Vec<f32>, zero: f32 }
+fn Cuts.at(c: Cuts, shot: u32, t: f32) -> f32 { c.shots[(shot - 1000).to_u64()] - c.zero + t }
+/// A curve written shot by shot (shot, second, value ...) as one of the act's own time.
+fn Cuts.line(c: Cuts, k: [f32]) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for q in 0..k.len() / 3 { out.push(c.at(k[q * 3].to_u32(), k[q * 3 + 1])); out.push(k[q * 3 + 2]) }
+    out
+}
+
+// ---- What goes on ----
+
+/// Evening on the pitch, before anything has gone wrong: the town a long way down, late birds, people along the lines.
+fn pitch_evening(mut b: Layer, c: Cuts, from: f32, to: f32, people: Vec<f32>) {
+    air(mut b, from, to, [from, 0.0, from + 0.06, 0.050, to - 0.06, 0.050, to, 0.0], 130.0, 420.0, 0.5, 3)
+    air(mut b, from, to, [from, 0.0, from + 0.06, 0.010, to - 0.06, 0.010, to, 0.0], 1600.0, 4200.0, 1.0, 5)
+    crowd(mut b, from, to, people, 12, 0.20, 21)
+}
+
+fn film_beds(mut b: Layer, grains: Vec<Vec<f32>>, c: Cuts, act: u64) {
+    let end = c.at(1087, 12.0)
+    match act {
+        0 => {
+            air(mut b, 0.0, c.at(1001, 0.0), [0.0, 0.10, 9.0, 0.09], 120.0, 380.0, 0.8, 1)
+            air(mut b, 0.0, c.at(1001, 0.0), [0.0, 0.030, 9.0, 0.030], 700.0, 1900.0, 1.2, 2)
+            pitch_evening(mut b, c, c.at(1001, 0.0), c.at(1016, 0.0), c.line([1001.0, 0.0, 0.10, 1001.0, 7.9, 0.12, 1002.0, 0.1, 0.30, 1002.0, 6.9, 0.36, 1003.0, 0.1, 0.34, 1005.0, 0.0, 0.22, 1006.0, 0.0, 0.12, 1009.0, 8.0, 0.12, 1010.0, 0.0, 0.26, 1010.0, 5.0, 0.10, 1011.0, 0.0, 0.05, 1012.0, 0.0, 0.05, 1013.0, 0.0, 0.03, 1015.0, 7.0, 0.02]))
+        },
+        1 => {
+            pitch_evening(mut b, c, 0.0, c.at(1027, 0.0), c.line([1016.0, 0.0, 0.03, 1016.0, 4.0, 0.12, 1017.0, 0.0, 0.34, 1017.0, 7.9, 0.46, 1018.0, 0.1, 0.10, 1019.0, 0.0, 0.14, 1019.0, 2.6, 0.20, 1019.0, 3.4, 0.0, 1022.0, 0.0, 0.0, 1025.0, 0.0, 0.05, 1026.0, 0.0, 0.14, 1026.0, 6.9, 0.24]))
+        },
+        2 => {
+            // The street in the evening: feet, talk, cars further off.
+            let s1 = c.at(1036, 0.0)
+            air(mut b, 0.0, s1, [0.0, 0.09, s1, 0.08], 110.0, 420.0, 0.6, 11)
+            crowd(mut b, 0.0, s1, c.line([1027.0, 0.0, 0.62, 1028.0, 5.9, 0.62, 1029.0, 0.1, 0.36, 1030.0, 0.0, 0.12, 1030.0, 4.9, 0.12, 1031.0, 0.1, 0.34, 1032.0, 4.9, 0.32, 1033.0, 0.1, 0.42, 1033.0, 5.9, 0.42, 1034.0, 0.1, 0.12, 1035.0, 0.0, 0.26, 1035.0, 6.9, 0.18]), 26, 0.30, 31)
+            for q in 0..5u32 { let t = [2.2f32, 9.4, 27.5, 38.0, 52.0][q.to_u64()]; let side: f32 = if q % 2 == 0 { -0.8 } else { 0.8 }; engine(mut b, t - 2.2, t + 2.6, [t - 2.2, 1700.0, t, 1650.0, t + 0.3, 1480.0, t + 2.6, 1440.0], [t, 0.4], [t - 2.2, 0.0, t, 0.055, t + 2.6, 0.0], [t - 2.2, side, t + 2.6, 0.0 - side], 4.0, 1.4, 0.4, 40 + q) }
+            // In her room: the street behind glass, a clock.
+            let s2 = c.at(1037, 0.0)
+            air(mut b, s1, s2, [s1, 0.050, s2, 0.050], 90.0, 260.0, 0.4, 12)
+            crowd(mut b, s1, s2, [s1, 0.035, s2, 0.035], 6, 0.6, 32)
+            // Cars waiting at a red light, over a ball.
+            let s3 = c.at(1038, 0.0)
+            engine(mut b, s2, s3, [s2, 830.0, s3, 850.0], [s2, 0.10], [s2, 0.17, s3, 0.12], [s2, 0.45], 4.0, 1.2, 0.3, 45)
+            engine(mut b, s2, s3, [s2, 760.0, s3, 750.0], [s2, 0.10], [s2, 0.10, s2 + 2.7, 0.18, s3, 0.12], [s2, 0.10], 4.0, 1.6, 0.3, 46)
+            engine(mut b, s2, s3, [s2, 910.0, s3, 900.0], [s2, 0.10], [s2, 0.06, s3, 0.14], [s2, 0.7], 4.0, 1.0, 0.3, 47)
+            air(mut b, s2, s3, [s2, 0.07, s3, 0.09], 120.0, 500.0, 0.6, 13)
+            crowd(mut b, s2, s3, [s2, 0.12, s3, 0.12], 10, 0.4, 33)
+            // The van from its own cab, and the first drops on the glass.
+            let s4 = c.at(1039, 0.0)
+            engine(mut b, s3, s4, [s3, 1950.0, s3 + 2.6, 2050.0, s3 + 5.2, 1990.0, s4, 2080.0], [s3, 0.35], [s3, 0.23, s4, 0.23], [s3, 0.0], 4.0, 1.9, 0.10, 48)
+            air(mut b, s3, s4, [s3, 0.16, s4, 0.17], 110.0, 520.0, 0.5, 14)
+            rain(mut b, grains, [s3, 0.0, s3 + 0.8, 0.015, s3 + 4.0, 0.06, s4, 0.22], [s3, 0.45, s4, 0.40], s3, s4)
+            // Rain in the street, till the crash and after.
+            let s5 = c.at(1042, 0.0)
+            let s6 = c.at(1043, 0.0)
+            let s7 = c.at(1044, 0.0)
+            let s8 = c.at(1045, 0.0)
+            rain(mut b, grains, [s4, 0.46, c.at(1040, 0.0), 0.50, c.at(1041, 0.0), 0.44, s5 - 0.02, 0.44, s5 + 0.05, 0.10, s6 - 0.02, 0.10, s6 + 0.03, 0.44, s7 - 0.05, 0.36, s7 + 0.05, 0.08, s8 - 0.05, 0.07, s8 + 0.3, 0.30, end + 4.0, 0.30],
+                [s4, 0.12, s5 - 0.02, 0.15, s5 + 0.05, 0.92, s6 - 0.02, 0.92, s6 + 0.03, 0.15, s7 - 0.05, 0.40, s7 + 0.05, 0.94, s8 - 0.05, 0.90, s8 + 0.5, 0.45, c.at(1046, 0.0), 0.40, c.at(1046, 6.0), 0.30], s4, c.at(1047, 0.0))
+            for q in 0..3u32 { let t = [s4 + 1.7, s4 + 4.0, c.at(1040, 3.7)][q.to_u64()]; let side: f32 = if q == 1 { 0.8 } else { -0.7 }; pass(mut b, t, 2.4, 0.42 - 0.14 * q.to_f32(), side, 0.0 - side, 500.0, 2600.0); engine(mut b, t - 1.8, t + 1.8, [t - 1.8, 1800.0, t, 1750.0, t + 0.25, 1560.0, t + 1.8, 1500.0], [t, 0.4], [t - 1.8, 0.0, t, 0.12, t + 1.8, 0.0], [t - 1.8, side, t + 1.8, 0.0 - side], 4.0, 1.6, 0.4, 50 + q) }
+            // It is coming.
+            let v0 = c.at(1041, 0.0)
+            engine(mut b, v0, s5, [v0, 2150.0, s5, 2250.0], [v0, 0.45], [v0, 0.05, v0 + 2.4, 0.16, s5, 0.62], [v0, 0.05, s5, 0.10], 4.0, 1.9, 0.2, 53)
+            air(mut b, v0, s5, [v0, 0.03, s5, 0.34], 260.0, 1600.0, 0.3, 15)
+            // Slowed: the same engine, very low.
+            engine(mut b, s5, s6, [s5, 520.0, s5 + 1.4, 500.0, s6, 400.0], [s5, 0.5], [s5, 0.34, s6, 0.20], [s5, 0.0], 4.0, 3.2, 0.2, 53)
+            engine(mut b, s6, c.at(1043, 3.02), [s6, 2300.0, s6 + 0.6, 2700.0, s6 + 2.9, 1700.0], [s6, 0.3], [s6, 0.26, s6 + 1.4, 0.36, s6 + 2.9, 0.30, s6 + 3.0, 0.0], [s6, 0.25, s6 + 1.6, 0.05, s6 + 3.0, -0.35], 4.0, 1.9, 0.2, 54)
+            // The hum of a lit street, until it is not one.
+            hum(mut b, s4, c.at(1046, 0.0), 100.0, [s4, 0.004, s8, 0.010, s8 + 1.6, 0.012, s8 + 6.6, 0.0], 0.0)
+        },
+        3 => {
+            let last = c.at(1062, 0.0)
+            let done = c.at(1063, 0.0)
+            rain(mut b, grains, c.line([1047.0, 0.0, 0.24, 1050.0, 0.0, 0.22, 1053.0, 0.0, 0.22, 1054.0, 0.0, 0.17, 1055.0, 4.9, 0.17, 1056.0, 0.1, 0.20, 1059.0, 0.0, 0.17, 1061.0, 6.9, 0.14, 1062.0, 0.1, 0.24, 1063.0, 0.0, 0.18]),
+                c.line([1047.0, 0.0, 0.35, 1053.0, 0.0, 0.30, 1054.0, 0.0, 0.62, 1055.0, 4.9, 0.62, 1056.0, 0.1, 0.35, 1062.0, 0.0, 0.40]), 0.0, done)
+            // Umbrellas: the same drops on tight cloth.
+            air(mut b, c.at(1051, 0.0), last, c.line([1051.0, 0.0, 0.010, 1053.0, 0.0, 0.018, 1054.0, 0.0, 0.003, 1056.0, 0.0, 0.016, 1062.0, 0.0, 0.010]), 260.0, 900.0, 1.4, 61)
+            crowd(mut b, c.at(1051, 0.0), last, c.line([1051.0, 0.0, 0.03, 1053.0, 0.0, 0.20, 1053.0, 3.6, 0.10, 1053.0, 7.9, 0.10, 1054.0, 0.1, 0.035, 1055.0, 4.9, 0.03, 1056.0, 0.1, 0.09, 1056.0, 2.2, 0.0, 1059.0, 0.0, 0.0]), 9, 0.35, 62)
+            air(mut b, last, done, [last, 0.045, done, 0.045], 120.0, 420.0, 1.0, 63)
+        },
+        4 => {
+            // After the rain: gutters, drops, nothing on the road.
+            air(mut b, 0.0, c.at(1075, 0.0), c.line([1063.0, 0.0, 0.035, 1064.0, 0.0, 0.010, 1065.0, 0.0, 0.030, 1075.0, 0.0, 0.035]), 120.0, 420.0, 0.7, 71)
+            let h = Hiss.seed(733)
+            let t: f32 = 0.2
+            while t < c.at(1075, 0.0) { let inside = t > c.at(1064, 0.0) && t < c.at(1065, 0.0) || t > c.at(1068, 0.0) && t < c.at(1069, 0.0); plink(mut b, t, h.between(480.0, 1500.0), (if inside { 0.02 } else { 0.07 }) * h.between(0.3, 1.0), h.next() * 0.85, 0.5, h.between(0.01, 0.03)); t += h.between(0.12, 0.75) }
+            // The van, on one eye.
+            let v0 = c.at(1073, 7.72)
+            let v1 = c.at(1074, 0.0)
+            engine(mut b, v0, v1, [v0, 500.0, v0 + 0.35, 1500.0, v0 + 1.0, 900.0, v1, 860.0], [v0, 0.5, v0 + 1.0, 0.1], [v0, 0.12, v0 + 0.3, 0.32, v0 + 1.2, 0.17, v1, 0.17], [v0, -0.25], 4.0, 1.9, 0.3, 72)
+            crowd(mut b, v1, c.at(1075, 0.0), [v1, 0.05, c.at(1075, 0.0), 0.08], 6, 0.4, 73)
+        },
+        _ => {
+            let dawn = c.at(1087, 0.0)
+            air(mut b, 0.0, dawn, [0.0, 0.040, dawn, 0.040], 120.0, 420.0, 0.7, 81)
+            // Cars standing round, their engines running for the light.
+            for q in 0..4u32 {
+                let from = [0.0f32, 0.0, 1.0, 0.0][q.to_u64()]
+                let side = [-0.7f32, -0.3, 0.4, 0.8][q.to_u64()]
+                let rpm = [820.0f32, 760.0, 890.0, 850.0][q.to_u64()]
+                engine(mut b, from, dawn, [from, rpm * 1.5, from + 1.5, rpm, dawn, rpm], [from, 0.1], c.line([1075.0, 0.0, 0.07, 1075.0, 4.4, 0.055, 1075.0, 6.0, 0.022, 1081.0, 8.9, 0.018, 1082.0, 0.0, 0.0, 1082.0, 5.0, 0.0, 1083.0, 0.1, 0.018, 1084.0, 0.0, 0.018, 1084.0, 1.0, 0.012, 1087.0, 0.0, 0.012]), [from, side], 4.0, 1.2 + 0.2 * q.to_f32(), 0.4, 82 + q)
+            }
+            crowd(mut b, 0.0, dawn, c.line([1075.0, 0.0, 0.16, 1075.0, 4.3, 0.14, 1075.0, 5.5, 0.05, 1076.0, 0.0, 0.14, 1076.0, 7.6, 0.36, 1077.0, 1.0, 0.22, 1078.0, 0.0, 0.05, 1079.0, 0.0, 0.04, 1080.0, 0.0, 0.24, 1081.0, 0.0, 0.40, 1081.0, 8.9, 0.60, 1082.0, 0.05, 0.08, 1083.0, 0.0, 0.10, 1083.0, 0.3, 0.40, 1083.0, 2.6, 0.20, 1083.0, 3.4, 0.0, 1085.0, 2.4, 0.0, 1085.0, 4.2, 0.50, 1086.0, 0.0, 0.90, 1086.0, 10.9, 0.70]), 22, 0.25, 87)
+            // Dawn: nobody. Birds, one after another, then all of them.
+            air(mut b, dawn, end, [dawn, 0.0, dawn + 0.8, 0.035, end - 1.5, 0.035, end, 0.0], 160.0, 600.0, 0.6, 90)
+        },
+    }
+}
+
+/// Writes act by act out/fx-extratime-0.wav to -5.wav, or the one named: `out/extratime 3`. Each goes on for a few seconds after its end.
+pub fn extratime_effects() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { audio.Error, std.sys.IoError, std.Malformed, std.Overflow } {
+    let shots: Vec<f32> = []
+    let now: f32 = 0.0
+    for line in std.sys.Fs.read_text("films/extratime.txt")?.lines() {
+        if line.starts_with("shot ") { shots.push(now); now += film_number(std.text.split_whitespace(line)[2])? }
+    }
+    shots.push(now)
+    let rooms = Rooms { nl: room(1, 0.85, 0.011, 5200.0, 2.2, 0.10), nr: room(2, 0.85, 0.013, 5200.0, 2.2, 0.10), fl: room(3, 1.9, 0.028, 5200.0, 1.3, 0.8), fr: room(4, 1.9, 0.031, 5200.0, 1.3, 0.8) }
+    let grains = drops()
+    let list = std.sys.Fs.read_text("trailers/events-extratime.txt")?
+    let only: i32 = -1
+    if std.os.args().len() > 0 { only = film_number(std.os.args()[0])?.to_i32() }
+    for act in 0..6u64 {
+        if only >= 0 && only != act.to_i32() { continue }
+        let zero = shots[(FILM_ACTS[act] - 1000).to_u64()]
+        let stop = if act == 5 { now } else { shots[(FILM_ACTS[act + 1] - 1000).to_u64()] }
+        let c = Cuts { first: FILM_ACTS[act], shots: shots.clone(), zero }
+        let b = Layer.new(at(stop - zero + (if act == 5 { 0.0 } else { RINGS })))
+        film_beds(mut b, grains, c, act)
+        let n: u32 = 0
+        for line in list.lines() {
+            n += 1
+            let w = std.text.split_whitespace(line.split("#")[0])
+            if w.len() < 5 { continue }
+            let shot = std.text.parse_u64(w[0])?.to_u32()
+            if shot < FILM_ACTS[act] || shot >= FILM_ACTS[act + 1] { continue }
+            let a: Vec<f32> = []
+            for k in 5..w.len() { a.push(film_number(w[k])?) }
+            while a.len() < 8 { a.push(0.0) }
+            event(mut b, grains, c.at(shot, film_number(w[1])?), film_number(w[2])?, w[3], film_number(w[4])?, a, n)?
+        }
+        let x = finish(mut b, rooms, 0.9, 0.9, [0.0, 0.5])
+        std.sys.Fs.write("out/fx-extratime-${act}.wav", audio.encode_wav_i24(audio.Buffer { sample_rate: 48000, samples: move x })?)?
+        std.sys.Stdio.eprintln("out/fx-extratime-${act}.wav")
+    }
+}
