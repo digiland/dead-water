@@ -1,0 +1,144 @@
+// The eye on finished pictures: what flickers, pops, jumps or flashes from one frame to the next. Called by check/eyes.js.
+// Flashes, pops and the motion between two pictures are bloodshot's (bloodshot/src/{picture_qa,flicker_qa}.blood).
+
+pub const EYES_X: u64 = 32
+pub const EYES_Y: u64 = 18
+/// Five numbers for every patch of every frame.
+pub const EYES_ONE: u64 = 5
+const EYES_SPANS: u64 = 64
+
+/// What of a picture is left after the picture beside it has been moved over it, in brightness.
+fn eyes_left(now: [f32], beside: [f32], w: u64, h: u64) -> Vec<f32> {
+    let go = bloodshot.eyes_motion(beside, now, w, h)
+    let out: Vec<f32> = Vec.with_capacity(w * h)
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x
+            out.push(now[i] - bloodshot.eyes_sample(beside, w, h, (x.to_f32() - go[i * 2]).to_f64(), (y.to_f32() - go[i * 2 + 1]).to_f64()))
+        }
+    }
+    out
+}
+
+/// How far a piece of a picture is from what lies `dx, dy` beside it in another one, in brightness. Every second point is enough.
+fn eyes_far(now: [f32], other: [f32], w: u64, h: u64, at: [u64; 4], dx: i64, dy: i64) -> f32 {
+    let (s, n): (f32, f32) = (0.0, 0.0)
+    for j in 0..(at[3] - at[1]) / 2 {
+        for i in 0..(at[2] - at[0]) / 2 {
+            let (x, y) = (at[0] + i * 2, at[1] + j * 2)
+            let (u, v) = (x.to_i64() + dx, y.to_i64() + dy)
+            if u < 0 || v < 0 || u.to_u64() >= w || v.to_u64() >= h { continue }
+            s += (now[y * w + x] - other[v.to_u64() * w + u.to_u64()]).abs()
+            n += 1.0
+        }
+    }
+    if n < 12.0 { 9.0 } else { s / n }
+}
+/// Whether what is seen in a piece of picture `k` goes along a straight way: it is in the picture after, and as far the other way in one of the three before. Then it only passes by, or something in front of it has.
+/// `much` is by how much the piece differed.
+fn eyes_passing(grey: Vec<Vec<f32>>, k: u64, first: u64, w: u64, h: u64, at: [u64; 4], much: f32) -> bool {
+    let near = std.f32.max(much * 0.33, 0.02)
+    for j in 0..17u64 {
+        for i in 0..81u64 {
+            let (dx, dy) = ((i.to_i64() - 40) * 4, (j.to_i64() - 8) * 4)
+            let on = eyes_far(grey[k].view_of(), grey[k + 1].view_of(), w, h, at, dx, dy)
+            // Out of the picture on one side, and there on the other: it comes in, or goes out.
+            let far = (dx > 7 || dx < -7 || dy > 7 || dy < -7) && dx < 73 && dx > -73
+            if far && on > 8.0 && eyes_far(grey[k].view_of(), grey[k - 1].view_of(), w, h, at, -dx, -dy) <= near { return true }
+            if on > near { continue }
+            if far && eyes_far(grey[k].view_of(), grey[k - 1].view_of(), w, h, at, -dx, -dy) > 8.0 { return true }
+            for b in 1..4u64 {
+                if k < first + b { continue }
+                if eyes_far(grey[k].view_of(), grey[k - b].view_of(), w, h, at, -dx * b.to_i64(), -dy * b.to_i64()) <= near { return true }
+            }
+        }
+    }
+    false
+}
+
+/// Looks at `n` pictures of `w` by `h`, one after another in `rgba`. `cuts[k]` is 1 where picture `k` begins a new shot.
+/// `out`: for every picture and patch how far it pops, how much its brightness left after the motion differs from the picture before, the same against the picture after, how much it shimmers, and 1 if it was only something passing by;
+/// then how many flashing stretches there are, and eight numbers for each: kind (0 light, 1 red; 2 a picture that stands still, 3 a black one, with only first and last), how wide (0 whole picture, 1 part of it, 2 small), first, last, flashes a second, share, middle x, middle y.
+@export("wood_eyes")
+pub fn eyes_look(rgba: [u8], w: u32, h: u32, n: u32, cuts: [f32], mut out: [f32]) {
+    let (wu, hu, nu) = (w.to_u64(), h.to_u64(), n.to_u64())
+    let one = wu * hu * 4
+    let cells = EYES_X * EYES_Y
+    let scan = bloodshot.PictureQaScanner.new(w, h, 24.0, bloodshot.PictureQaConfig { min_freeze_frames: 12, ..bloodshot.PictureQaConfig.default() })
+    let grey: Vec<Vec<f32>> = []
+    for k in 0..nu {
+        let pic = rgba[k * one..(k + 1) * one]
+        let rgb: Vec<u8> = Vec.with_capacity(wu * hu * 3)
+        for i in 0..wu * hu { rgb.push(pic[i * 4]); rgb.push(pic[i * 4 + 1]); rgb.push(pic[i * 4 + 2]) }
+        scan.push_rgb(rgb.view_of())
+        grey.push(bloodshot.eyes_grey(pic, wu * hu))
+    }
+    let first: u64 = 0
+    for k in 0..nu {
+        if cuts[k] > 0.5 { first = k }
+        let base = k * cells * EYES_ONE
+        for i in 0..cells * EYES_ONE { out[base + i] = 0.0 }
+        let old = k > 0 && cuts[k] < 0.5
+        let new = k + 1 < nu && cuts[k + 1] < 0.5
+        let back: Vec<f32> = if old { eyes_left(grey[k].view_of(), grey[k - 1].view_of(), wu, hu) } else { [] }
+        let on: Vec<f32> = if new { eyes_left(grey[k].view_of(), grey[k + 1].view_of(), wu, hu) } else { [] }
+        for gy in 0..EYES_Y {
+            for gx in 0..EYES_X {
+                let (x0, x1, y0, y1) = (gx * wu / EYES_X, (gx + 1) * wu / EYES_X, gy * hu / EYES_Y, (gy + 1) * hu / EYES_Y)
+                let (a, b, s, m): (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0)
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        let i = y * wu + x
+                        m += 1.0
+                        if old { a += back[i] }
+                        if new { b += on[i] }
+                        // Brighter than both, or darker than both: that is no motion.
+                        if old && new && back[i] * on[i] > 0.0 { s += std.f32.min(back[i].abs(), on[i].abs()) }
+                    }
+                }
+                let o = base + (gy * EYES_X + gx) * EYES_ONE
+                let d = std.f32.max(m, 1.0)
+                out[o + 1] = a / d
+                out[o + 2] = b / d
+                out[o + 3] = s / d
+                let much = std.f32.max((a / d).abs(), (b / d).abs())
+                if old && new && much > 0.04 {
+                    let at: [u64; 4] = [if x0 > 4 { x0 - 4 } else { 0 }, if y0 > 4 { y0 - 4 } else { 0 }, if x1 + 4 < wu { x1 + 4 } else { wu }, if y1 + 4 < hu { y1 + 4 } else { hu }]
+                    if eyes_passing(grey, k, first, wu, hu, at, much) { out[o + 4] = 1.0 }
+                }
+            }
+        }
+        if old && new {
+            let r = bloodshot.eyes_pops(rgba[(k - 1) * one..k * one], rgba[k * one..(k + 1) * one], rgba[(k + 1) * one..(k + 2) * one], w, h)
+            for p in r.pops { out[base + (p.gy.to_u64() * EYES_X + p.gx.to_u64()) * EYES_ONE] = std.f32.max(p.luma_delta, p.rgb_delta) }
+        }
+    }
+    let r = scan.finish()
+    let q = nu * cells * EYES_ONE
+    let c: u64 = 0
+    for f in r.flash_spans {
+        if c >= EYES_SPANS { continue }
+        let o = q + 1 + c * 8
+        out[o] = if f.kind is .SaturatedRed { 1.0 } else { 0.0 }
+        out[o + 1] = if f.scope is .FullFrame { 0.0 } else if f.scope is .LocalWindow { 1.0 } else { 2.0 }
+        out[o + 2] = f.start_frame.to_f32()
+        out[o + 3] = f.end_frame.to_f32()
+        out[o + 4] = f.peak_flashes_per_s.to_f32()
+        out[o + 5] = f.peak_area_frac
+        out[o + 6] = (f.bbox.x.to_f32() + f.bbox.w.to_f32() * 0.5) / w.to_f32()
+        out[o + 7] = (f.bbox.y.to_f32() + f.bbox.h.to_f32() * 0.5) / h.to_f32()
+        c += 1
+    }
+    for (kind, list) in [(2.0f32, r.frozen_spans.clone()), (3.0f32, r.low_luma_spans.clone())] {
+        for f in list {
+            if c >= EYES_SPANS { continue }
+            let o = q + 1 + c * 8
+            for i in 0..8u64 { out[o + i] = 0.0 }
+            out[o] = kind
+            out[o + 2] = f.start_frame.to_f32()
+            out[o + 3] = f.end_frame.to_f32()
+            c += 1
+        }
+    }
+    out[q] = c.to_f32()
+}

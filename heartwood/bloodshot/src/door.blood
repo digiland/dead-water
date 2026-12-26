@@ -1,0 +1,10 @@
+/// Ours, not theirs: a door to what `flicker_qa.blood` keeps to itself, so that file can stay as it is.
+namespace bloodshot
+
+/// How far every pixel moved from one grey picture to the next: `b(x, y)` was at `a(x - dx, y - dy)`.
+pub fn eyes_motion(a: [f32], b: [f32], w: u64, h: u64) -> Vec<f32> { fq_estimate_flow(a, b, w, h) }
+/// The brightness between pixels.
+pub fn eyes_sample(a: [f32], w: u64, h: u64, x: f64, y: f64) -> f32 { fq_sample_bilinear(a, w, h, x, y) }
+pub fn eyes_grey(rgba: [u8], n: u64) -> Vec<f32> { fq_rgba_to_luma(rgba, n) }
+/// The patches of a picture that jump away from the one before and the one after, 32 by 18 of them.
+pub fn eyes_pops(before: [u8], now: [u8], after: [u8], w: u32, h: u32) -> PopReport { check_pops_rgba8(before, now, after, w, h, 0u32, 0u32) }

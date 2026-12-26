@@ -394,7 +394,7 @@ pub fn bells_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], 
     }
     // The world upside down, for the wet floor to show.
     let over = moved(vec(0.0, 2.0 * s.level, 0.0)).mul(math.Mat4.from_scale(vec(1.0, -1.0, 1.0)))
-    let under = RunCam { eye: vec(c.eye.x, 2.0 * s.level - c.eye.y, c.eye.z), vp: c.vp.mul(over), ..c }
+    let under = RunCam { eye: vec(c.eye.x, 2.0 * s.level - c.eye.y, c.eye.z), vp: c.vp.mul(over), ..c.clone() }
     let above: [f32; 4] = [0.0, 1.0, 0.0, -0.002 - s.level]
     for pass in 0..2u32 {
         let mirror = pass == 0

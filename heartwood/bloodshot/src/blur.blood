@@ -1,0 +1,75 @@
+/// Two functions, cut out of `verify/picture/seam_qa.blood` unchanged.
+namespace bloodshot
+
+/// O(w * h) separable sliding-window box blur with edge-clamped padding over a single `f32` plane.
+/// Shared across `src/verify/` (`seam_qa` and `flicker_qa`).
+priv fn qa_box_blur_f32(src: [f32], w: u64, h: u64, radius: u64) -> Vec<f32> {
+    let n = w * h
+    if n == 0 || src.len() != n { return [] }
+    if radius == 0 {
+        let out: Vec<f32> = Vec.with_capacity(n)
+        for i in 0..n { out.push(src[i]) }
+        return out
+    }
+    let tmp: Vec<f32> = Vec.filled(n, 0.0)
+    let out: Vec<f32> = Vec.filled(n, 0.0)
+    let win = (2 * radius + 1).to_f64()
+    let inv_win = 1.0 / win
+    let ri = radius.to_i64()
+    let wi = w.to_i64()
+    let hi = h.to_i64()
+
+    // Horizontal pass.
+    for y in 0..h {
+        let row = y * w
+        let sum: f64 = 0.0
+        for k in 0..(2 * radius + 1) {
+            let sx = k.to_i64() - ri
+            let cx = if sx < 0 { 0u64 } else if sx >= wi { w - 1 } else { sx.to_u64() }
+            sum += src[row + cx].to_f64()
+        }
+        for x in 0..w {
+            tmp[row + x] = (sum * inv_win).to_f32()
+            if x + 1 < w {
+                let out_x = x.to_i64() - ri
+                let in_x = x.to_i64() + ri + 1
+                let co = if out_x < 0 { 0u64 } else if out_x >= wi { w - 1 } else { out_x.to_u64() }
+                let ci = if in_x < 0 { 0u64 } else if in_x >= wi { w - 1 } else { in_x.to_u64() }
+                sum += src[row + ci].to_f64() - src[row + co].to_f64()
+            }
+        }
+    }
+
+    // Vertical pass.
+    for x in 0..w {
+        let sum: f64 = 0.0
+        for k in 0..(2 * radius + 1) {
+            let sy = k.to_i64() - ri
+            let cy = if sy < 0 { 0u64 } else if sy >= hi { h - 1 } else { sy.to_u64() }
+            sum += tmp[cy * w + x].to_f64()
+        }
+        for y in 0..h {
+            out[y * w + x] = (sum * inv_win).to_f32()
+            if y + 1 < h {
+                let out_y = y.to_i64() - ri
+                let in_y = y.to_i64() + ri + 1
+                let co = if out_y < 0 { 0u64 } else if out_y >= hi { h - 1 } else { out_y.to_u64() }
+                let ci = if in_y < 0 { 0u64 } else if in_y >= hi { h - 1 } else { in_y.to_u64() }
+                sum += tmp[ci * w + x].to_f64() - tmp[co * w + x].to_f64()
+            }
+        }
+    }
+    out
+}
+
+priv fn sq_solid_rgba(w: u32, h: u32, v: u8) -> Vec<u8> {
+    let n = w.to_u64() * h.to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n * 4)
+    for _ in 0..n {
+        out.push(v)
+        out.push(v)
+        out.push(v)
+        out.push(255u8)
+    }
+    out
+}

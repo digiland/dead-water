@@ -1,6 +1,6 @@
 # What went wrong before, and what keeps it from coming back
 
-`./make.sh check` runs everything here in about five minutes. `./make.sh trailers` runs the movement part first and stops before drawing if something new is wrong.
+`./make.sh check` runs everything here in about five minutes. `./make.sh trailers`, `extratime` and `presentation` run the movement part first and stop before drawing if something new is wrong. When the frames are drawn, `eyes.js` looks at them one after another.
 
 | What went wrong | What looks for it |
 | --- | --- |
@@ -17,11 +17,29 @@
 | Good close by, dummies from afar | `bench.js`: pictures 884 to 886, the same people at 6, 15 and 34 metres |
 | Everybody standing to attention | the same; `ease` in `Folk` puts the weight on one leg |
 | A picture spoilt by what was drawn before it: grass on the floor of a room, somebody else's skirt on an old man | `order.js`: a shot of every world, forwards and backwards in one page; and the drawing itself says when two worlds use one number for different things |
+| Something in the picture for one frame only, or there all at once: a trunk that turned black for a 24th of a second, a tree that sprang up beside two runners | `eyes.js`: "pop", "jump" |
+| Fine detail that trembles | `eyes.js`: "shimmer" |
+| Flashes that can harm people who are sensitive to them | `eyes.js`: "flash" |
+| A picture that stands still, or stays black | `eyes.js`: "same", "black" |
+| A hand on hips that became a straight arm, because a word meant two things | `cast/film.js` refuses such a word |
+| Things that float above the desk they stand on | `floats.js`, from the remark `# stands on DESK` in the film |
 | A live scene that does not look the same when it is drawn again | `cast/live.js` |
 
 `known.json` holds what the movement check found and we live with for now. A new finding, or one that got a quarter worse, stops the gate. After looking at a change and finding it good:
 
     node check/watch.js savannah --learn      # what is found now is what is known
     node check/bench.js --approve 871 872     # these pictures are now the good ones
+
+## The finished frames
+
+    ./make.sh eyes extratime            # as far as its frames are drawn, or out/extratime.mp4
+    ./make.sh eyes extratime 1044 1045  # only these shots
+    ./make.sh eyes out/any.mp4          # any video
+
+It lists shot, second and place, the worst first, and lays five frames of each of the first ten in `out/eyes.jpg`, with a box around the place. About 60 frames a second on four cores, so four minutes for the ten-minute film. It takes the motion of the picture out first, and follows what moves, so that a person running past is no fault. What it cannot know is what was meant: lightning, a breaking lamp and a splash are listed too. Look at the picture, then `--learn`, and from then on `--gate` tells only what is new.
+
+"passing" and "small flash" are remarks: trees rushing past in front of a bright sky count as flashes by the strict count, patch by patch, though no light goes on and off. A film that passes is not certified as safe. Few exposures (`EXPOSURES=2`) make everything tremble; "shimmer" says something only from about 8 on.
+
+`node check/eyes.js --test` puts faults into a piece of our own film and wants every one found, and nothing without them. `./make.sh check` does that too.
 
 `bench.js` lays everything that changed side by side in `out/bench.jpg`, the approved picture above the new one.

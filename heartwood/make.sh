@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./make.sh check | films | cast | film | sound | effects | frames [workers] | video | trailers [workers] | clips [workers]
+# ./make.sh check | eyes FILM|video [SHOT …] | films | cast | film | sound | effects | frames [workers] | video | trailers [workers] | clips [workers]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 export BLOOD_CC=${BLOOD_CC:-clang-20} BLOOD_WASM_LD=${BLOOD_WASM_LD:-$(command -v wasm-ld-20 || true)}
@@ -9,10 +9,14 @@ mkdir -p out
 if [ -f web/ready.wasm ] && { [ ! -f web/wood.wasm ] || [ web/ready.wasm -nt web/wood.wasm ]; }; then cp web/ready.wasm web/wood.wasm; fi
 # Before hours of drawing: everybody in the film is looked over first, which takes seconds. Anything new that no body does stops it; SKIP_CHECK=1 draws all the same.
 gate() { [ -z "${SKIP_CHECK:-}" ] || return 0; case "$1" in savannah|city|desert|extratime|presentation) node check/watch.js "$1" --gate ;; esac; }
+# After drawing: the finished frames are looked at one after another, for what only shows in motion (check/eyes.js). It tells, and stops nothing. SKIP_CHECK=1 leaves it out.
+eyes() { [ -z "${SKIP_CHECK:-}" ] || return 0; local film=$1; shift; echo "== looking at the finished frames of $film"; node check/eyes.js "$film" "$@" || true; }
 case "${1:-}" in
+eyes) shift; node check/eyes.js "$@" ;;
 check) # Looks everything over before a render: movement in the test set and the films, then the test pictures against the approved ones. PICTURES=0 leaves those out.
   bad=0; pids=(); for f in proof savannah city desert extratime presentation; do node check/watch.js "$f" --gate & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || bad=1; done
   node check/floats.js || bad=1
+  node check/eyes.js --test || bad=1
   if [ "${PICTURES:-1}" != 0 ]; then node check/bench.js || bad=1; node check/order.js || bad=1; fi
   exit "$bad" ;;
 cast) # Two invented people. Needs data/ict-facekit (see the README).
@@ -61,17 +65,17 @@ video) # CUT=ninja makes the ninja's clip, over the storm from the film's soundt
     -c:a aac -b:a 256k -movflags +faststart "$to" ;;
 clips) # What the engine can do, a short clip each. ONLY="bikes crash" makes just those. A Mac or a machine without a big card: WIDTH=960 HEIGHT=402 EXPOSURES=8.
   for c in ${ONLY:-typing mug crash spill trip football chat day evening bikes walkers street}; do
-    echo "== $c"; CUT=$c bash ./make.sh frames "${2:-2}" || exit 1
+    echo "== $c"; CUT=$c bash ./make.sh frames "${2:-2}" || exit 1; eyes "$c"
     sound=(); if [ -f "trailers/mix/$c.m4a" ]; then sound=(-i "trailers/mix/$c.m4a" -c:a copy); fi
     ffmpeg -loglevel error -y -framerate 24 -i "frames-$c/%05d.jpg" ${sound[@]+"${sound[@]}"} -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "out/$c.mp4"; echo "out/$c.mp4"
   done ;;
 extratime|presentation) # The ten-minute film, or the short one that shows the engine: frames and video. SHOTS=1000,1001 draws just those.
-  CUT=$1 bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$1 bash ./make.sh video; } ;;
+  gate "$1" && CUT=$1 bash ./make.sh frames "${2:-2}" && { eyes "$1" ${SHOTS:+${SHOTS//,/ }}; [ -n "${SHOTS:-}" ] || CUT=$1 bash ./make.sh video; } ;;
 trailers) # The five trailers one after another, frames and video. ONLY="city bells" makes just those. A trailer that fails does not stop the others.
   failed=
   for c in ${ONLY:-city desert savannah bells stag}; do
     echo "== $c"
-    if gate "$c" && CUT=$c bash ./make.sh frames "${2:-2}" && { [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
+    if gate "$c" && CUT=$c bash ./make.sh frames "${2:-2}" && { eyes "$c" ${SHOTS:+${SHOTS//,/ }}; [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
   done
   [ -z "$failed" ] || { echo "not finished:$failed (run the same command again, finished frames are kept)"; exit 1; } ;;
 *) sed -n 2p "$0"; exit 2 ;;

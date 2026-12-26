@@ -2056,7 +2056,15 @@ pub fn runner_size(w: u32, h: u32) needs { Gl } {
 /// How the frame is developed: exposure, fade.
 pub fn runner_take(shot: u32, t: f32) -> Take { let _ = shot; let _ = t; Take {} }
 
-struct RunCam { eye: math.Vec3, dir: math.Vec3, right: math.Vec3, up: math.Vec3, vp: math.Mat4, wide: f32, px: f32 }
+/// `way`: where the camera goes during the whole shot, x and z, and `gap`, how close to it no trunk may stand. `RunTake.clear` alone would let a trunk the camera backs through spring up when it is far enough away.
+struct RunCam { eye: math.Vec3, dir: math.Vec3, right: math.Vec3, up: math.Vec3, vp: math.Mat4, wide: f32, px: f32, way: Vec<f32> = [], gap: f32 = 0.0 }
+
+/// Only for shots whose camera is `run_take`'s; the ninja and the stag have their own.
+fn run_way(shot: u32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..21u32 { let e = run_take(shot, i.to_f32() * 0.2).eye; out.push(e.x); out.push(e.z) }
+    out
+}
 
 /// The camera for one exposure, moved about inside the lens opening so only one distance stays sharp.
 /// Where in the pixel's neighbourhood an exposure falls: mostly near the middle, up to a pixel off.
@@ -2077,7 +2085,7 @@ fn run_camera(m: RunTake, x: Expose, open: f32) -> RunCam {
     let jy = tent(std.f32.fract(0.5 + s * 0.569840)) * 2.0 / x.h.to_f32()
     let slide = math.Mat4.from_translation(vec(0.0 - look.dot(right) / (high * aspect) + jx, 0.0 - look.dot(up) / high + jy, 0.0))
     let vp = slide.mul(math.Mat4.perspective_rh_no(m.fov * DEG, aspect, 0.06, 140.0)).mul(math.Mat4.look_to_rh(eye, dir, up))
-    RunCam { eye, dir, right, up, vp, wide: std.f32.tan(m.fov * DEG * 0.5) * aspect, px: 2.0 * std.f32.tan(m.fov * DEG * 0.5) / x.h.to_f32() }
+    RunCam { eye, dir, right, up, vp, wide: std.f32.tan(m.fov * DEG * 0.5) * aspect, px: 2.0 * std.f32.tan(m.fov * DEG * 0.5) / x.h.to_f32(), way: if m.clear > 0.0 && run_take(x.shot, x.t).eye.distance(m.eye) < 0.001 { run_way(x.shot) } else { [] }, gap: m.clear }
 }
 
 /// What every lit surface needs to know.
@@ -2116,6 +2124,11 @@ fn run_kind(kind: u64, c: RunCam, lo: f32, hi: f32, own: [f32]) needs { Gl } {
         let z = d.dot(c.dir)
         let far = d.length()
         if far < lo || far >= hi || z < 0.0 - r || d.dot(c.right).abs() > z * c.wide * 1.06 + r * 1.35 { continue }
+        if (kind == RUN_K_TREE || kind == RUN_K_POLE) && c.way.len() > 0 {
+            let hit = false
+            for j in 0..c.way.len() / 2 { let (x, z) = (own[o + 12] - c.way[j * 2], own[o + 14] - c.way[j * 2 + 1]); if x * x + z * z < c.gap * c.gap { hit = true } }
+            if hit { continue }
+        }
         let b = std.f32.min((far - lo) / (hi - lo) * 8.0, 7.0).to_u64()
         for k in 0..16u64 { bands[b].push(own[o + k]) }
         some = true
@@ -2313,7 +2326,7 @@ pub fn runner_draw(x: Expose, data: [f32], mut own: [f32], bin: [f32], topo: [u3
         if m.pool {
             // The same place seen in the puddle: the view turned over in the water's plane.
             let flip = math.Mat4.from_scale(vec(1.0, -1.0, 1.0))
-            let below = RunCam { eye: vec(still.eye.x, 0.0 - still.eye.y, still.eye.z), dir: still.dir, right: still.right, up: still.up, vp: still.vp.mul(flip), wide: still.wide, px: still.px }
+            let below = RunCam { eye: vec(still.eye.x, 0.0 - still.eye.y, still.eye.z), dir: still.dir, right: still.right, up: still.up, vp: still.vp.mul(flip), wide: still.wide, px: still.px, way: still.way.clone(), gap: still.gap }
             let over: [f32; 4] = [0.0, 1.0, 0.0, 0.004]
             Gl.bind(RUN_R_MIRROR)
             Gl.clear(0.0, 0.0, 0.0, 0.0)

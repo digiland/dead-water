@@ -1,0 +1,31 @@
+/// One function, cut out of `verify/measure/measure_extra.blood` unchanged.
+namespace bloodshot.measure
+
+/// Deterministic fixed-decimal formatter (half away from zero, no `-0.00`, no exponent).
+pub fn fmt_f(v: f64, decimals: u32) -> str {
+    if !std.f64.is_finite(v) { return "0.0" }
+    let dec = if decimals <= 6u32 { decimals } else { 6u32 }
+    let scale: u64 = 1
+    for _ in 0..dec.to_u64() { scale = scale.wrapping_mul(10) }
+    let neg = v < 0.0
+    let av = if neg { -v } else { v }
+    let scaled = std.f64.floor(av * scale.to_f64() + 0.5).to_u64()
+    if scaled == 0 {
+        if dec == 0u32 { return "0" }
+        let z: str = "0."
+        for _ in 0..dec.to_u64() { z.push("0") }
+        return z
+    }
+    let whole = scaled / scale
+    let frac = scaled % scale
+    let out: str = if neg { "-$whole" } else { "$whole" }
+    if dec == 0u32 { return out }
+    out.push(".")
+    let div = scale / 10
+    for _ in 0..dec.to_u64() {
+        let d = (frac / div) % 10
+        out.push("$d")
+        div = if div > 1 { div / 10 } else { 1 }
+    }
+    out
+}

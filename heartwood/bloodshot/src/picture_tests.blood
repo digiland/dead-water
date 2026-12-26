@@ -1,0 +1,182 @@
+/// The four picture tests out of `verify/qa_tests.blood`, unchanged.
+namespace bloodshot
+
+priv fn qa_solid_rgb(w: u32, h: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
+    let n = w.to_u64() * h.to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n * 3)
+    for _ in 0..n {
+        out.push(r); out.push(g); out.push(b)
+    }
+    out
+}
+
+@derive(Copy)
+priv struct QaRectSpec { x: u32, y: u32, w: u32, h: u32, r: u8, g: u8, b: u8 }
+
+priv fn qa_paint_rect(mut rgb: Vec<u8>, w: u32, s: QaRectSpec) {
+    let wu = w.to_u64()
+    for y in s.y.to_u64()..(s.y + s.h).to_u64() {
+        for x in s.x.to_u64()..(s.x + s.w).to_u64() {
+            let off = (y * wu + x) * 3
+            rgb[off] = s.r
+            rgb[off + 1] = s.g
+            rgb[off + 2] = s.b
+        }
+    }
+}
+
+test "qa.picture: WCAG 2.3.1 general flash passes at 2/s and high-luma 4/s, fails at 4/s" {
+    let dark = qa_solid_rgb(16u32, 12u32, 0u8, 0u8, 0u8)
+    let bright = qa_solid_rgb(16u32, 12u32, 255u8, 255u8, 255u8)
+    let cfg = PictureQaConfig.default()
+
+    // 2 Hz at 24 fps: half-period = 6 frames (2 full opposing cycles per 24-frame second).
+    let sc2 = PictureQaScanner.new(16u32, 12u32, 24.0, cfg)
+    for f in 0..48u64 {
+        let on = ((f / 6) % 2) == 1
+        sc2.push_rgb(if on { bright.view_of() } else { dark.view_of() })
+    }
+    let r2 = sc2.finish()
+    assert r2.passed && r2.flash_violations == 0 && r2.peak_general_flashes_per_s == 2u32
+
+    // 4 Hz at 24 fps: half-period = 3 frames (4 full opposing cycles in 24 frames -> > 3/s).
+    let sc4 = PictureQaScanner.new(16u32, 12u32, 24.0, cfg)
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc4.push_rgb(if on { bright.view_of() } else { dark.view_of() })
+    }
+    let r4 = sc4.finish()
+    assert !r4.passed && r4.flash_violations >= 1 && r4.peak_general_flashes_per_s == 4u32
+    assert r4.flash_spans[0].kind is FlashKind.General
+    assert r4.flash_spans[0].scope is FlashScope.FullFrame
+    assert r4.flash_spans[0].bbox == QaBounds { x: 0u32, y: 0u32, w: 16u32, h: 12u32 }
+    let j4 = r4.to_json()
+    let parsed = std.json.decode<std.json.Value>(j4)?
+    assert parsed is std.json.Value.Object { .. }
+    assert j4.contains("\"kind\":\"general\"") && j4.contains("\"scope\":\"full_frame\"")
+
+    // Darker state >= 0.80 (sRGB 235 -> L ~ 0.831, sRGB 255 -> L = 1.0, dL ~ 0.169) is exempt.
+    let hi_a = qa_solid_rgb(16u32, 12u32, 235u8, 235u8, 235u8)
+    let sc_hi = PictureQaScanner.new(16u32, 12u32, 24.0, cfg)
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc_hi.push_rgb(if on { bright.view_of() } else { hi_a.view_of() })
+    }
+    let r_hi = sc_hi.finish()
+    assert r_hi.passed && r_hi.peak_general_flashes_per_s == 0u32
+}
+
+test "qa.picture: WCAG 2.3.1 saturated red flash catches isoluminant red/grey at 4/s" {
+    // sRGB(127,127,127) has L ~ 0.212; sRGB(255,0,0) has L = 0.2126 (dL < 0.01, no general flash).
+    let grey = qa_solid_rgb(16u32, 12u32, 127u8, 127u8, 127u8)
+    let red = qa_solid_rgb(16u32, 12u32, 255u8, 0u8, 0u8)
+    let sc = PictureQaScanner.new(16u32, 12u32, 24.0, PictureQaConfig.default())
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc.push_rgb(if on { red.view_of() } else { grey.view_of() })
+    }
+    let rep = sc.finish()
+    assert !rep.passed
+    assert rep.peak_general_flashes_per_s == 0u32
+    assert rep.peak_red_flashes_per_s == 4u32
+    assert rep.flash_violations >= 1
+    assert rep.flash_spans[0].kind is FlashKind.SaturatedRed
+    assert rep.flash_spans[0].scope is FlashScope.FullFrame
+}
+
+test "qa.picture: local 341x256-scaled window violation and strict small-patch warning report bbox" {
+    // On 64x48, scaled 341x256 window is 21x16 = 336 px (25% = 84 px).
+    let base = qa_solid_rgb(64u32, 48u32, 40u8, 40u8, 40u8)
+    let local_on = base.clone()
+    // 10x10 = 100 px: 29.8% of local window, only 3.3% of full frame.
+    qa_paint_rect(mut local_on, 64u32, QaRectSpec { x: 20u32, y: 12u32, w: 10u32, h: 10u32, r: 255u8, g: 255u8, b: 255u8 })
+
+    let sc_loc = PictureQaScanner.new(64u32, 48u32, 24.0, PictureQaConfig.default())
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc_loc.push_rgb(if on { local_on.view_of() } else { base.view_of() })
+    }
+    let r_loc = sc_loc.finish()
+    assert !r_loc.passed && r_loc.flash_violations == 1
+    assert r_loc.window_w == 21u32 && r_loc.window_h == 16u32
+    let sp = r_loc.flash_spans[0]
+    assert sp.scope is FlashScope.LocalWindow && !sp.warning
+    assert sp.bbox == QaBounds { x: 20u32, y: 12u32, w: 10u32, h: 10u32 }
+    assert sp.peak_flashes_per_s == 4u32 && sp.end_frame >= sp.start_frame
+
+    // 4x4 = 16 px: 4.76% of local window (>= 2% small-patch threshold, < 25% WCAG fail).
+    let small_on = base.clone()
+    qa_paint_rect(mut small_on, 64u32, QaRectSpec { x: 8u32, y: 6u32, w: 4u32, h: 4u32, r: 255u8, g: 255u8, b: 255u8 })
+
+    let sc_sm = PictureQaScanner.new(64u32, 48u32, 24.0, PictureQaConfig.default())
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc_sm.push_rgb(if on { small_on.view_of() } else { base.view_of() })
+    }
+    let r_sm = sc_sm.finish()
+    assert r_sm.passed && r_sm.flash_violations == 0 && r_sm.flash_warnings == 1
+    assert r_sm.flash_spans[0].scope is FlashScope.SmallPatch && r_sm.flash_spans[0].warning
+    assert r_sm.flash_spans[0].bbox == QaBounds { x: 8u32, y: 6u32, w: 4u32, h: 4u32 }
+
+    let strict_cfg = PictureQaConfig { fail_on_small_patch: true, ..PictureQaConfig.default() }
+    let sc_st = PictureQaScanner.new(64u32, 48u32, 24.0, strict_cfg)
+    for f in 0..36u64 {
+        let on = ((f / 3) % 2) == 1
+        sc_st.push_rgb(if on { small_on.view_of() } else { base.view_of() })
+    }
+    let r_st = sc_st.finish()
+    assert !r_st.passed && r_st.flash_violations == 1
+}
+
+test "qa.picture: black head/tail, crushed low-luma spans, and near-duplicate freeze runs" {
+    let black = qa_solid_rgb(8u32, 8u32, 0u8, 0u8, 0u8)
+    let dim = qa_solid_rgb(8u32, 8u32, 20u8, 20u8, 20u8) // L ~ 0.007 <= 0.015, peak <= 0.10
+    let dark_ui = qa_solid_rgb(8u32, 8u32, 10u8, 10u8, 10u8)
+    // Crisp white glyph on dark UI.
+    qa_paint_rect(mut dark_ui, 8u32, QaRectSpec { x: 0u32, y: 0u32, w: 1u32, h: 1u32, r: 240u8, g: 240u8, b: 240u8 })
+
+    let cfg = PictureQaConfig {
+        max_black_head_frames: 4
+        max_black_tail_frames: 5
+        min_low_luma_frames: 6
+        min_freeze_frames: 8
+        ..PictureQaConfig.default()
+    }
+    let sc = PictureQaScanner.new(8u32, 8u32, 30.0, cfg)
+    // 2 black head frames (below warn=4)
+    for _ in 0..2u64 { sc.push_rgb(black.view_of()) }
+    // 10 varying mid-bright frames (not frozen, not low-luma)
+    for i in 0..10u64 {
+        let v = (100u64 + i * 8).to_u8()
+        let fr = qa_solid_rgb(8u32, 8u32, v, v, v)
+        sc.push_rgb(fr.view_of())
+    }
+    // 6 crushed low-luma frames (indices 12..=17)
+    for _ in 0..6u64 { sc.push_rgb(dim.view_of()) }
+    // 8 identical dark-mode UI frames (indices 18..=25): frozen, NOT crushed low-luma
+    for _ in 0..8u64 { sc.push_rgb(dark_ui.view_of()) }
+    // 5 black tail frames (indices 26..=30): triggers black_tail_warn
+    for _ in 0..5u64 { sc.push_rgb(black.view_of()) }
+
+    let rep = sc.finish()
+    assert rep.passed // advisory by default
+    assert rep.black_head_frames == 2 && !rep.black_head_warn
+    assert rep.black_tail_frames == 5 && rep.black_tail_warn
+    assert rep.low_luma_spans.len() == 1
+    assert rep.low_luma_spans[0].start_frame == 12 && rep.low_luma_spans[0].end_frame == 17
+    assert rep.frozen_spans.len() == 1
+    assert rep.frozen_spans[0].start_frame == 18 && rep.frozen_spans[0].end_frame == 25 && rep.frozen_spans[0].frames == 8
+    assert rep.warning_count >= 3
+
+    // Strict health promotes black tail / freeze to failure.
+    let sc_fail = PictureQaScanner.new(8u32, 8u32, 30.0, PictureQaConfig { fail_on_black_edges: true, ..cfg })
+    for _ in 0..5u64 { sc_fail.push_rgb(black.view_of()) }
+    assert !sc_fail.finish().passed
+
+    // Isoluminant color change is not misclassified as a freeze.
+    let grey = qa_solid_rgb(8u32, 8u32, 127u8, 127u8, 127u8)
+    let red = qa_solid_rgb(8u32, 8u32, 255u8, 0u8, 0u8)
+    let sc_iso = PictureQaScanner.new(8u32, 8u32, 30.0, PictureQaConfig { min_freeze_frames: 3, ..cfg })
+    for f in 0..6u64 { sc_iso.push_rgb(if (f % 2) == 0 { grey.view_of() } else { red.view_of() }) }
+    assert sc_iso.finish().frozen_spans.len() == 0
+}
