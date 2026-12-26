@@ -16,6 +16,7 @@ add(2010, 0.6); add(2011, 1.9); add(2012, 1.0); add(2021, 0.8); add(2031, 0.6, 1
 add(1130, 0.8, 3.4); add(1131, 0.8, 2.2); add(1132, 1.5); add(1133, 1.1); add(1134, 0.5, 2.6);
 // Faces with their hair, close by: a hairline, a beard and brows are easily spoilt.
 for (const w of [2, 3, 4, 5, 6, 9, 11, 13]) add(910 + w, 0.4);
+add(927, 0.4);
 const list = all.filter(([s]) => !only.length || only.includes(s)), name = ([s, t]) => `${s}_${t}.jpg`, type = { '.js': 'text/javascript', '.html': 'text/html', '.wasm': 'application/wasm' };
 fs.mkdirSync(GOOD, { recursive: true }); const now = root + '/out/bench'; fs.rmSync(now, { recursive: true, force: true }); fs.mkdirSync(now, { recursive: true });
 const s = http.createServer((q, r) => { const f = path.join(web, q.url.slice(1).split('?')[0] || 'lab.html'); if (!f.startsWith(web) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(0, async () => {

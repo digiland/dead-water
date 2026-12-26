@@ -13,6 +13,8 @@ pub struct Swing {
     from: f32 = -0.75
     /// The second they leave the ground.
     at: f32 = 0.0
+    /// How much of the rope hangs free below their feet.
+    tail: f32 = 0.95
 }
 /// The rope's angle at a moment and how fast that changes. Wide swings take longer than small ones, so this is stepped through and not looked up.
 fn swing_now(w: Swing, t: f32) -> [f32; 2] {
@@ -29,9 +31,62 @@ fn swing_now(w: Swing, t: f32) -> [f32; 2] {
     [a + v * rest, v]
 }
 /// The space of the rope: its hands' height is nought, up is along it, and ahead is the way it swings.
-fn swing_space(w: Swing, t: f32) -> math.Mat4 {
-    let a = swing_now(w, t)[0]
+fn swing_space(w: Swing, t: f32) -> math.Mat4 { swing_at(w, swing_now(w, t)[0]) }
+fn swing_at(w: Swing, a: f32) -> math.Mat4 {
     math.Mat4.from_translation(w.top).mul(math.Mat4.from_rotation_y(w.yaw)).mul(math.Mat4.from_rotation_x(0.0 - a)).mul(sav_at(0.0, 0.0 - w.long, 0.0))
+}
+
+/// The rope below the hands, link after link: a little slack down to the feet that hold it, and free from there on. It is stepped through
+/// from the moment they leave the ground, so that the end drags behind and whips round as a real one does.
+const SWING_HELD: u64 = 8
+const SWING_FREE: u64 = 12
+fn swing_rope(w: Swing, t: f32, feet: f32) -> Vec<math.Vec3> {
+    let h: f32 = 1.0 / 240.0
+    let many = SWING_HELD + SWING_FREE
+    let a = w.from
+    let v: f32 = 0.0
+    let on = swing_at(w, a)
+    let foot = on.transform_point3(vec(0.0, 0.0 - feet, 0.0))
+    let hand = on.transform_point3(vec(0.0, 0.0, 0.0))
+    let p: Vec<math.Vec3> = []
+    for i in 0..many + 1 { p.push(if i <= SWING_HELD { hand.lerp(foot, i.to_f32() / SWING_HELD.to_f32()) } else { foot.sub(vec(0.0, w.tail * (i - SWING_HELD).to_f32() / SWING_FREE.to_f32(), 0.0)) }) }
+    let old = p.clone()
+    let long = w.long + 0.65
+    let go = std.f32.max(t - w.at, 0.0) / h
+    // First it comes to rest, then the swing begins. The last step is only gone part of the way.
+    let calm: u32 = 120
+    let whole = go.to_u32()
+    let before = p.clone()
+    for step in 0..calm + whole + 1 {
+        if step == calm + whole { before = p.clone() }
+        if step >= calm { v -= (9.81 / long * std.f32.sin(a) + 0.02 * v) * h; a += v * h }
+        let here = swing_at(w, a)
+        let top = here.transform_point3(vec(0.0, 0.0, 0.0))
+        old[0] = p[0]
+        p[0] = top
+        for i in 1..many + 1 {
+            let was = p[i]
+            // A rope rubs against itself: each link goes a little with the one above it.
+            let own = was.sub(old[i])
+            p[i] = was.add(own.lerp(p[i - 1].sub(old[i - 1]), 0.045).scale(0.9985)).sub(vec(0.0, 9.81 * h * h, 0.0))
+            old[i] = was
+        }
+        let held = here.transform_point3(vec(0.0, 0.0 - feet, 0.0))
+        for _ in 0..6u32 {
+            p[SWING_HELD] = held
+            for i in 0..many {
+                let l = if i < SWING_HELD { feet * 1.006 / SWING_HELD.to_f32() } else { w.tail / SWING_FREE.to_f32() }
+                let d = p[i + 1].sub(p[i])
+                let off = d.scale(0.5 * (1.0 - l / std.f32.max(d.length(), 0.0001)))
+                if i == 0 || i == SWING_HELD { p[i + 1] = p[i + 1].sub(off.scale(2.0)) } else if i + 1 == SWING_HELD { p[i] = p[i].add(off.scale(2.0)) } else { p[i] = p[i].add(off); p[i + 1] = p[i + 1].sub(off) }
+            }
+        }
+        p[SWING_HELD] = held
+    }
+    let k = go - whole.to_f32()
+    let out: Vec<math.Vec3> = []
+    for i in 0..many + 1 { out.push(before[i].lerp(p[i], k)) }
+    out
 }
 
 /// Hangs a person on it: one hand above the other over their head, knees drawn up, the rope between their feet.
@@ -54,12 +109,10 @@ fn swing_on(mut m: SavTake, mut p: SavPerson, w: Swing, t: f32) {
     p.doing = "swinging"
     let rope = vec(0.36, 0.27, 0.15)
     cord(mut m, w.top, on.transform_point3(vec(0.0, 0.0, 0.0)), 0.0165, rope)
-    // Below the hands it hangs down before them, and its loose end comes after.
-    let last = on.transform_point3(vec(0.0, 0.0, 0.0))
-    for i in 1..9u32 {
-        let u = i.to_f32() / 8.0
-        let next = on.transform_point3(vec(0.0, 0.0 - u * (hands + 0.12), 0.0 - v * 0.42 * u * u))
-        cord(mut m, last, next, 0.0165, rope)
-        last = next
-    }
+    let down = swing_rope(w, t, hands - 0.06 * s)
+    for i in 0..down.len() - 1 { cord(mut m, down[i], down[i + 1], 0.0165, rope) }
+    // Its end is tied in a knot.
+    let end = down[down.len() - 1]
+    let back = down[down.len() - 2].sub(end).normalize_or_zero()
+    cord(mut m, end.add(back.scale(0.055)), end, 0.032, rope)
 }

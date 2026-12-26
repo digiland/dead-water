@@ -49,7 +49,7 @@ fn loose_grow(g: Vec<f32>, root: math.Vec3, layer: f32, low: f32, wild: f32) -> 
     let n = vec(out.x, out.y, out.z)
     let h: f32 = 0.045
     let p = root
-    let go = n.scale(0.75).add(vec(side * 0.8, 0.1, 0.0 - 0.5 * front)).normalize_or_zero()
+    let go = n.scale(0.30).add(vec(side * 0.95, 0.0, 0.0 - 0.55 * front)).normalize_or_zero()
     let way: Vec<math.Vec3> = [p]
     for i in 0..150u32 {
         let s = i.to_f32() * h
@@ -59,7 +59,7 @@ fn loose_grow(g: Vec<f32>, root: math.Vec3, layer: f32, low: f32, wild: f32) -> 
         want = want.normalize_or_zero().add(vec(wild * 0.10 * std.f32.sin(p.y * 5.0 + wild * 9.0), 0.0, wild * 0.10 * std.f32.cos(p.y * 4.3 + wild * 5.0)))
         go = go.lerp(want.normalize_or_zero(), 0.16).normalize_or_zero()
         p = p.add(go.scale(h))
-        let gap = (0.045 + 0.150 * layer) * smooth(0.0, 0.30, s + 0.05) + 0.07 * layer * smooth(0.2, -0.9, p.y)
+        let gap = (0.045 + 0.150 * layer) * (0.25 * smooth(0.0, 0.20, s + 0.05) + 0.75 * smooth(0.0, 1.0, s)) + 0.07 * layer * smooth(0.2, -0.9, p.y)
         let q = loose_off(g, p)
         if q.w < gap { p = p.add(vec(q.x, q.y, q.z).scale(gap - q.w)) } else {
             // Over the skull its own weight keeps it down on what is under it.
@@ -75,6 +75,8 @@ fn loose_grow(g: Vec<f32>, root: math.Vec3, layer: f32, low: f32, wild: f32) -> 
         way.push(p)
         if p.y < low { break }
     }
+    // Hair does not bend in corners.
+    for _ in 0..16u32 { for i in 1..way.len() - 1 { way[i] = way[i].scale(0.5).add(way[i - 1].add(way[i + 1]).scale(0.25)) } }
     // The same number of points for all of them, evenly along.
     let list: Vec<math.Vec3> = []
     let last = way.len() - 1
@@ -84,6 +86,20 @@ fn loose_grow(g: Vec<f32>, root: math.Vec3, layer: f32, low: f32, wild: f32) -> 
         list.push(way[a].lerp(way[a + 1], u - a.to_f32()))
     }
     list
+}
+
+/// A point along a lock, on a soft curve through its nodes.
+fn loose_along(g: Vec<math.Vec3>, x: f32) -> math.Vec3 {
+    let last = g.len() - 1
+    let k = if x.to_u64() >= last { last - 1 } else { x.to_u64() }
+    let t = x - k.to_f32()
+    let a = if k == 0 { g[0] } else { g[k - 1] }
+    let d = if k + 2 > last { g[last] } else { g[k + 2] }
+    let b = g[k]
+    let c = g[k + 1]
+    let two = a.scale(2.0).sub(b.scale(5.0)).add(c.scale(4.0)).sub(d)
+    let three = b.scale(3.0).sub(a).sub(c.scale(3.0)).add(d)
+    b.scale(2.0).add(c.sub(a).scale(t)).add(two.scale(t * t)).add(three.scale(t * t * t)).scale(0.5)
 }
 
 /// Somewhere on the scalp, or nothing if that is not where hair grows.
@@ -124,11 +140,13 @@ fn loose_table(g: Vec<f32>, who: u64) -> Vec<f32> {
             let r = std.f32.sqrt(rand(q + 1)) * (if rand(q + 4) > 0.94 { 0.15 } else { 0.085 })
             let long = 1.0 - 0.10 * rand(q + 2) * rand(q + 2)
             let own = rand(q + 3)
+            // Not all at one line: a lock's hairs begin one before the other, or the hairline turns into a row of teeth.
+            let early = (rand(q + 5) - 0.5) * 0.22
             for j in 0..LOOSE_NODES {
                 let u = j.to_f32() / (LOOSE_NODES - 1).to_f32() * long
                 let x = u * (LOOSE_NODES - 1).to_f32()
                 let c = if x.to_u64() >= LOOSE_NODES - 1 { LOOSE_NODES - 2 } else { x.to_u64() }
-                let p = guide[c].lerp(guide[c + 1], x - c.to_f32())
+                let p = loose_along(guide, x)
                 let along = guide[c + 1].sub(guide[c]).normalize_or_zero()
                 let f = loose_off(g, p)
                 let n = vec(f.x, f.y, f.z)
@@ -136,6 +154,7 @@ fn loose_table(g: Vec<f32>, who: u64) -> Vec<f32> {
                 let wide = r * mix(1.0, 0.52, smooth(0.0, 0.6, u)) * (1.0 + 0.9 * smooth(0.75, 1.0, u))
                 let wave = (0.022 + 0.020 * rand(s + 4)) * smooth(0.15, 0.7, u) * std.f32.sin(u * 13.0 + wild * 7.0 + own * 1.2)
                 p = p.add(e.scale(std.f32.cos(a) * wide + wave)).add(n.scale((std.f32.sin(a) * 0.45 + 0.20) * wide + 0.6 * wave))
+                p = p.add(along.scale(early * smooth(0.22, 0.0, u)))
                 if j == 0 { p = p.sub(n.scale(0.02)) }
                 for v in [p.x, p.y, p.z, if j == 0 { std.f32.fract(tint * 0.55 + own * 0.45) } else { 0.0 }] { out.push(v) }
             }
