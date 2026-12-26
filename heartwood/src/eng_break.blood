@@ -1,0 +1,164 @@
+namespace wood
+
+// Things that break. What is brittle is cut into pieces by planes and its pieces thrown, knocked together and laid to rest by bloodshot's code (bloodshot/src: cleave3d, tumble3d);
+// where each piece is at every moment is kept with the other falls (falls.blood), and drawn from there.
+
+/// How many ways of breaking there are, after the falls that weight alone moves: a headlamp's glass, a street lamp's glass from high up, a plate that slips off a table.
+pub const BREAK_FIRST: u64 = 7
+pub const BREAKS: u64 = 3
+pub const BREAK_LAMP: u64 = 7
+pub const BREAK_GLOBE: u64 = 8
+pub const BREAK_PLATE: u64 = 9
+/// Shapes of the pieces: flat glass, then china.
+pub const BREAK_SHARDS: u64 = 24
+pub const BREAK_SHERDS: u64 = 16
+/// Small ones that fly with the glass, each a shard made little.
+const BREAK_CRUMBS: u64 = 66
+const BREAK_RATE: f32 = 60.0
+/// How far a plate falls before it breaks, and how thick things are.
+const PLATE_DROP: f32 = 0.78
+const PLATE_R: f32 = 0.130
+const GLASS_THICK: f32 = 0.0042
+
+/// One piece: its shape about its own middle, where that middle was in the whole, and half its size each way.
+struct Shard { shape: bloodshot.Cleave3D, at: math.Vec3, half: math.Vec3 }
+
+fn shard_v(p: math.Vec3) -> bloodshot.V3 { bloodshot.v3(p.x, p.y, p.z) }
+
+/// Cuts a sheet that lies across z (glass) or across y (china) about points that crowd where it was struck.
+fn shards(china: bool) -> Vec<Shard> {
+    let n = if china { BREAK_SHERDS } else { BREAK_SHARDS }
+    let hit = if china { vec(0.095, 0.0, 0.03) } else { vec(-0.05, 0.02, 0.0) }
+    let seeds: Vec<math.Vec3> = []
+    for i in 0..n {
+        let k = i.to_u32() * 5 + (if china { 7100 } else { 7300 })
+        // Outwards in a sunflower, shaken; the first ones close to the blow.
+        let a = 2.39996 * i.to_f32() + 0.9 * (rand(k) - 0.5)
+        let r = std.f32.pow((i.to_f32() + 0.4) / n.to_f32(), if china { 1.25 } else { 1.0 }) * (0.88 + 0.24 * rand(k + 1))
+        let wide = if china { vec(0.150, 0.0, 0.150) } else { vec(0.165, 0.110, 0.0) }
+        let p = if china { vec(std.f32.cos(a) * r * wide.x, 0.0, std.f32.sin(a) * r * wide.z) } else { vec(std.f32.cos(a) * r * wide.x, std.f32.sin(a) * r * wide.y, 0.0) }
+        // The blow draws them to itself.
+        let near = p.add(hit.scale(1.0 - r))
+        seeds.push(if china && near.length() > PLATE_R * 0.92 { near.normalize_or_zero().scale(PLATE_R * 0.92) } else { near })
+    }
+    let all: Vec<Shard> = []
+    for i in 0..n {
+        let c = if china { bloodshot.Cleave3D.prism(PLATE_R, 0.0075, 40) } else { bloodshot.Cleave3D.box(bloodshot.v3(0.34, 0.23, GLASS_THICK)) }
+        for j in 0..n {
+            if j == i { continue }
+            let d = seeds[j].sub(seeds[i])
+            let l = d.length()
+            if l < 0.0005 { continue }
+            // Broken edges are not square to the sheet.
+            let slope = 0.25 * (rand((i * 31 + j).to_u32() + 40) - 0.5)
+            let cut = d.scale(1.0 / l).add(if china { vec(0.0, slope, 0.0) } else { vec(0.0, 0.0, slope) })
+            let mid = seeds[i].add(seeds[j]).scale(0.5)
+            c.clip(shard_v(cut), cut.dot(mid) / cut.length())
+        }
+        let mesh = bloodshot.Mesh3D {}
+        c.append_to(bloodshot.Transform3D {}, mut mesh, 1.0)
+        if mesh.positions.len() == 0 { continue }
+        let low = vec(9.0, 9.0, 9.0)
+        let high = vec(-9.0, -9.0, -9.0)
+        for p in mesh.positions { low = vec(std.f32.min(low.x, p.x), std.f32.min(low.y, p.y), std.f32.min(low.z, p.z)); high = vec(std.f32.max(high.x, p.x), std.f32.max(high.y, p.y), std.f32.max(high.z, p.z)) }
+        all.push(Shard { shape: move c, at: low.add(high).scale(0.5), half: high.sub(low).scale(0.5) })
+    }
+    all
+}
+/// The meshes of the pieces, from mesh `first` on: the glass, then the china.
+fn break_make(first: u64) needs { Gl } {
+    let n = first
+    for china in [false, true] {
+        for s in shards(china) {
+            let mesh = bloodshot.Mesh3D {}
+            s.shape.append_to(bloodshot.Transform3D.at(shard_v(s.at.scale(-1.0))), mut mesh, 1.0)
+            let k = sav_kit()
+            for i in 0..mesh.positions.len() {
+                let p = mesh.positions[i]
+                let m = mesh.normals[i]
+                // China is glazed above and below, bare and rough where it broke.
+                let bare = china && m.y.abs() < 0.8 && vec(p.x + s.at.x, 0.0, p.z + s.at.z).length() < PLATE_R * 0.985
+                let _ = sav_dot(mut k, vec(p.x, p.y, p.z), vec(m.x, m.y, m.z), if !china { SM_SHARD } else if bare { SM_PAINT } else { SM_GLOSS }, if china { SC_WHITE } else if m.z.abs() < 0.8 { 1.0 } else { 0.0 })
+            }
+            for i in mesh.indices { k.t.push(i) }
+            sav_keep(n, k)
+            n += 1
+        }
+    }
+}
+
+/// How large piece `i` of breaking `which` is drawn, and which mesh it is, counted from the first.
+pub fn break_piece(which: u64, i: u64) -> (u64, f32) {
+    if which == BREAK_PLATE { return (BREAK_SHARDS + i, 1.0) }
+    if i < BREAK_SHARDS { (i, 1.0) } else { (i * 7 % BREAK_SHARDS, 0.12 + 0.20 * rand(i.to_u32() + 7600)) }
+}
+pub fn break_many(which: u64) -> u64 { if which == BREAK_PLATE { BREAK_SHERDS } else { BREAK_SHARDS + BREAK_CRUMBS } }
+
+/// Works out breaking `which` and writes it like any other fall: the pieces at every moment, then the knocks.
+fn break_run(which: u64, mut out: [f32]) {
+    let china = which == BREAK_PLATE
+    let all = shards(china)
+    let n = break_many(which)
+    let long: f32 = if china { 4.0 } else { 5.0 }
+    let high: f32 = if which == BREAK_LAMP { 1.12 } else if which == BREAK_GLOBE { 7.6 } else { 0.008 }
+    let start: Vec<bloodshot.Tumble3D> = []
+    let hulls: Vec<bloodshot.Support3D> = []
+    for i in 0..n {
+        let (mesh, size) = break_piece(which, i)
+        let s = if china { mesh - BREAK_SHARDS } else { mesh }
+        if s >= all.len() { continue }
+        let k = i.to_u32() * 9 + 7800 + which.to_u32() * 1000
+        let crumb = i >= BREAK_SHARDS
+        let at = if crumb { vec(0.30 * (rand(k) - 0.5), 0.20 * (rand(k + 1) - 0.5), 0.004 + 0.03 * rand(k + 2)) } else { all[s].at }
+        let out_ = if china { vec(at.x - 0.05, 0.0, at.z - 0.015) } else { vec(at.x + 0.05, at.y - 0.02, 0.0) }
+        // The nearer to the blow, the faster; crumbs fastest of all.
+        let near = 1.0 - smooth(0.02, 0.20, out_.length())
+        let shake = vec(rand(k + 3) - 0.5, rand(k + 4) - 0.5, rand(k + 5) - 0.5)
+        let go = if china { out_.scale(7.0 + 4.0 * near).add(vec(0.0, 0.55 + 0.9 * near + 0.5 * rand(k + 6), 0.0)).add(shake.scale(0.5)) }
+            else if which == BREAK_LAMP { out_.scale(9.0).add(vec(0.0, 0.7 + 0.8 * near, 1.2 + 2.0 * near)).add(shake.scale(if crumb { 3.0 } else { 0.9 })) }
+            else { out_.scale(4.0).add(vec(0.0, 0.2, 0.7)).add(shake.scale(if crumb { 1.8 } else { 0.7 })) }
+        let turn = vec(rand(k + 6) - 0.5, rand(k + 7) - 0.5, rand(k + 8) - 0.5).scale(if crumb { 40.0 } else if china { 11.0 } else { 17.0 })
+        let h = all[s].half.scale(size)
+        start.push(bloodshot.Tumble3D { center: shard_v(at.add(vec(0.0, high, 0.0))), half: shard_v(h), velocity: shard_v(go), spin: shard_v(turn) })
+        // Its own outline, so that a splinter lies flat and does not stand on a ball.
+        let mesh_ = bloodshot.Mesh3D {}
+        all[s].shape.append_to(bloodshot.Transform3D.at(shard_v(all[s].at.scale(-1.0))), mut mesh_, 1.0)
+        let hull = bloodshot.Support3D {}
+        for x in [-1.0f32, 0.0, 1.0] { for y in [-1.0f32, 0.0, 1.0] { for z in [-1.0f32, 0.0, 1.0] {
+            if x == 0.0 && y == 0.0 && z == 0.0 { continue }
+            let best = mesh_.positions[0]
+            for p in mesh_.positions { if p.x * x + p.y * y + p.z * z > best.x * x + best.y * y + best.z * z { best = p } }
+            hull.points.push(best.mul(size))
+        } } }
+        hulls.push(move hull)
+    }
+    let room = bloodshot.Bin3D { low: bloodshot.v3(-9.0, 0.0, -9.0), high: bloodshot.v3(9.0, 12.0, 9.0), gravity: 9.81, restitution: if china { 0.24 } else { 0.32 }, friction: 0.42 }
+    let many = (long * BREAK_RATE).to_u64()
+    let o: u64 = 4
+    // A plate is whole until it is down: it turns a little as it goes.
+    let down = if china { std.f32.sqrt(2.0 * PLATE_DROP / 9.81) } else { 0.0 }
+    let count: u64 = 0
+    try {
+        let f = room.toss(start, hulls, long)?
+        for m in 0..many {
+            let t = m.to_f32() / BREAK_RATE - down
+            let k = std.num.min<u64>((std.f32.max(t, 0.0) / f.step + 0.5).to_u64(), f.frames - 1)
+            for i in 0..f.pieces {
+                let p = f.poses[k * f.pieces + i]
+                let at = vec(p.center.x, p.center.y, p.center.z)
+                if t < 0.0 {
+                    let u = t + down
+                    let whole = math.Mat4.from_rotation_x(1.10 * (0.0 - t) / down)
+                    let q = 0.55 * (0.0 - t) / down
+                    let a = whole.transform_point3(at.sub(vec(0.0, high, 0.0))).add(vec(0.0, high + PLATE_DROP - 4.905 * u * u, 0.0))
+                    for x in [a.x, a.y, a.z, std.f32.sin(q), 0.0, 0.0, std.f32.cos(q)] { out[o] = x; o += 1 }
+                } else { for x in [at.x, at.y, at.z, p.v.x, p.v.y, p.v.z, p.w] { out[o] = x; o += 1 } }
+            }
+        }
+        for h in f.impacts { if o + 5 > out.len() || count > 4000 { break }; for x in [h.time_s + down, h.piece.to_f32(), h.point.x, h.point.z, h.speed] { out[o] = x; o += 1 }; count += 1 }
+    } catch { _ => {} }
+    out[0] = n.to_f32()
+    out[1] = many.to_f32()
+    out[2] = BREAK_RATE
+    out[3] = count.to_f32()
+}

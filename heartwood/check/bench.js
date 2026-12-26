@@ -9,6 +9,7 @@ for (let i = 0; i < 5; i++) add(863, i + 0.5);
 for (const s of [865, 867]) for (let i = 0; i < 12; i++) add(s, i + 0.3);
 for (const s of [868, 869]) for (const i of [3, 5, 6, 11]) add(s, i + 0.5);
 for (const s of [871, 872, 873, 874, 875, 876, 877]) add(s, 0.7, 1.7, 3.3);
+add(592, 2.5); add(1120, 0.5, 1.7, 3.6); add(1121, 1.2, 1.8);
 add(878, 0.6, 1.7); add(879, 0.3, 1.2, 2.5); add(884, 1); add(885, 1); add(886, 1);
 const list = all.filter(([s]) => !only.length || only.includes(s)), name = ([s, t]) => `${s}_${t}.jpg`, type = { '.js': 'text/javascript', '.html': 'text/html', '.wasm': 'application/wasm' };
 fs.mkdirSync(GOOD, { recursive: true }); const now = root + '/out/bench'; fs.rmSync(now, { recursive: true, force: true }); fs.mkdirSync(now, { recursive: true });

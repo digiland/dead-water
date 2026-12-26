@@ -51,6 +51,7 @@ Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a 
 | --- | --- |
 | `fall NAME t x z yaw trip` with `spill t x z yaw` | runs, trips over a crate of mangoes at `t`, goes down. `spill ... from=T`: the mangoes are not there before `T` |
 | `rolls NAME t x z KIND which=skid body= dents= from=` | a car from a crash, dents and all; `leans` is the lamp post it hit; `head=-8` leaves its lamps dead until second 8, when the engine catches |
+| `breaks t WHAT x y z yaw= from=` | something brittle bursts there: `lamp` a headlamp's glass, forward and down; `globe` a street lamp's glass, from 7.6 m up; `plate` a plate that slips off a table 0.78 m high at `t` and breaks below. x y z is the ground under it. The pieces knock together and stay where they come to rest; `from=` goes on from a later moment |
 | `pour t x z yaw from=` | a cupboard full of balls, out of a door and down its steps |
 | `sparks t x,y,z vx,vy,vz`, `steam t x,y,z` | |
 | `ball t x y z roll/fly/still/match` | the ball: rolled, thrown, lying, or as in the recorded attack |

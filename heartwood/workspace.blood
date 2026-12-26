@@ -1,0 +1,5 @@
+/// Our engine (`wood`), and beside it the parts of bloodshot that it uses.
+Workspace {
+    toolchain: "0.0.23"
+    members: [".", "bloodshot", "bloodshot/ui"]
+}

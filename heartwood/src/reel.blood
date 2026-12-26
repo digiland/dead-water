@@ -40,6 +40,7 @@ const RK_SPARKS: u32 = 27
 const RK_STEAM: u32 = 28
 const RK_POUR: u32 = 29
 const RK_TYPES: u32 = 30
+const RK_BREAKS: u32 = 31
 /// The things only films have come after the savannah's.
 const RM_FIRST: u64 = 71
 
@@ -516,6 +517,17 @@ fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
         let f = std.f32.max(t - k[2], 0.0)
         sav_put(mut m, MG_CRATE, home.mul(fall_at(q.falls, FALL_TRIP, TRIP_CRATE, f)).mul(sav_at(0.0, 0.0 - SPILL_MID, 0.0)), 0.0, 0.0, 0.3)
         for i in 0..TRIP_MANY { sav_mango(mut m, home.mul(fall_at(q.falls, FALL_TRIP, TRIP_CRATE + 1 + i.to_u64(), f)), spill_size(i), sav_heap_ripe(i), 0.0, rand(i + 350)) }
+    }
+    // What breaks: the pieces its glass or china was cut into, wherever their flight has brought them.
+    for k in reel_rows(q.leaps, r, RK_BREAKS, -1) {
+        let u = t - k[2] + k[7]
+        if u < 0.0 { continue }
+        let home = sav_turn(vec(k[3], k[4], k[5]), k[6])
+        let which = BREAK_FIRST + (k[8] + 0.5).to_u64()
+        for i in 0..break_many(which) {
+            let (mesh, size) = break_piece(which, i)
+            sav_put(mut m, RM_FIRST + 26 + mesh, home.mul(fall_at(q.falls, which, i, u)).mul(math.Mat4.from_scale(math.Vec3.splat(size))), 0.0, 0.0, rand(i.to_u32() + 81))
+        }
     }
     // Balls by the dozen, out of a door and down its steps.
     for k in reel_rows(q.leaps, r, RK_POUR, -1) {
@@ -1431,6 +1443,7 @@ fn reel_make() needs { Gl } {
     sav_make_cart()
     sav_make_life()
     umbrella_make()
+    break_make(RM_FIRST + 26)
     // 0 a tin funnel, its mouth towards +y, the hand's place at nought.
     let k = sav_kit()
     sav_lathe(mut k, sav_id(), [(0.016, -0.13), (0.018, -0.13), (0.021, -0.02), (0.030, 0.05), (0.085, 0.24), (0.094, 0.262), (0.098, 0.262), (0.098, 0.258), (0.088, 0.236), (0.026, 0.05), (0.016, -0.13)], 36, SM_TIN, 0.5)

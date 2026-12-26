@@ -9,7 +9,8 @@ pub const FALL_MATCH: u64 = 3
 pub const FALL_KEEPER: u64 = 4
 pub const FALL_SKID: u64 = 5
 pub const FALL_POUR: u64 = 6
-pub const FALLS: u64 = 7
+/// These and the breakings after them (eng_break.blood).
+pub const FALLS: u64 = 7 + BREAKS
 const FALL_RATE: f32 = 60.0
 
 /// Where a body of a crate has its middle above the crate's own foot, and how many mangoes go with it.
@@ -241,6 +242,7 @@ fn pour() -> Weights {
 /// Runs fall `which` and writes it: how many bodies, moments and moments a second, how many knocks; then every body at every moment; then the knocks, five numbers each.
 @export("wood_fall")
 pub fn fall_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    if which.to_u64() >= BREAK_FIRST { break_run(which.to_u64(), mut out); return }
     let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
     let men: Vec<Man> = []
     let w = if which.to_u64() == FALL_TRIP { trip(q, mut men) } else if which.to_u64() == FALL_CRASH { crash() } else if which.to_u64() == FALL_SKID { skid() } else if which.to_u64() == FALL_POUR { pour() } else if which.to_u64() == FALL_MATCH { match_ball(q) } else if which.to_u64() == FALL_KEEPER { match_keeper(q, mut men) } else { spill() }

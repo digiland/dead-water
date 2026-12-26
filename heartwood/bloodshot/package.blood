@@ -1,0 +1,6 @@
+/// Parts of bloodshot (https://github.com/anomalyco/bloodshot, commit 05275e29, MIT, see LICENSE), used by our engine as they are.
+Package {
+    name: "bloodshot"
+    src: "src"
+    deps: [Dep { name: "ui", source: .Path { path: "ui" } }]
+}

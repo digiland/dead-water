@@ -1,0 +1,8 @@
+namespace ui
+
+pub fn clamp01(x: f32) -> f32 { if !(x > 0.0) { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+/// A step of eight-bit sRGB as an amount of light.
+pub fn srgb_u8_to_linear(c: u8) -> f32 {
+    let x = c.to_f32() / 255.0
+    if x <= 0.04045 { x / 12.92 } else { std.f32.pow((x + 0.055) / 1.055, 2.4) }
+}

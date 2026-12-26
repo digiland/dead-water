@@ -2,7 +2,7 @@
 Package {
     name: "wood"
     src: "src"
-    deps: [Dep { name: "math", source: .Blood }]
+    deps: [Dep { name: "math", source: .Blood }, Dep { name: "bloodshot", source: .Path { path: "bloodshot" } }]
     // `wood_*` are called by the page; the page answers `gl_*`.
     ffi: Ffi {
         symbols: ["wood_*", "gl_*"]

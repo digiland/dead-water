@@ -50,6 +50,8 @@ const SM_SATIN: f32 = 43.0
 const SM_FLOWER: f32 = 44.0
 const SM_DROP: f32 = 45.0
 const SM_LACQUER: f32 = 46.0
+/// Clear glass in pieces: tag nought its faces, one its broken edges.
+const SM_SHARD: f32 = 60.0
 
 // Colours of paint and cloth, by number. A corner that names colour 100 takes its thing's own first colour, 101 its second.
 const SC_TURQUOISE: f32 = 0.0
@@ -108,6 +110,8 @@ float glyph(int g,vec2 p){
   if(g==4) return ring(p-vec2(.5,.70),vec2(.48,.70));
   return min(min(seg(p,vec2(.18,1.05),vec2(.52,1.42)),seg(p,vec2(.52,1.42),vec2(.52,0.))),seg(p,vec2(.14,0.),vec2(.92,.02)));
 }
+// Broken glass flashes while it turns through the light of a lamp above.
+float glint(){ vec3 r=reflect(normalize(vW-uEye),normalize(vN)); return 2.6*smoothstep(.40,.16,length(r.xz-vec2(.30,-.22))*step(0.,r.y)+step(r.y,0.))+2.2*smoothstep(.34,.14,length(r.xz-vec2(-.55,.35))+step(r.y,0.)); }
 Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
   Mat m=plainMat(vec3(.5)); g=vec3(0.); vec3 s=p+vX*.0; 
   if(k==1){ int ax=int(floor(vV+.004)); float wear=fract(vV+.004); vec3 q=ax==0?p.yzx:ax==1?p.xzy:p; q+=vec3(vX.z*3.7,vX.z*1.3,vX.z*9.1); vec4 a=nz(q*vec3(2.2,2.2,.16),lodOf(2.2)),b=nz(q*vec3(9.,9.,.42),lodOf(9.)); float gr=a.r*.55+b.r*.45; vec3 c=mix(vec3(.20,.105,.050),vec3(.56,.36,.19),smoothstep(.25,.75,gr)); c=mix(c,c*vec3(.45,.40,.36),smoothstep(.56,.70,b.g)*.7); float w=smoothstep(.35,.8,a.g+wear*.6-.2); c=mix(c,vec3(dot(c,vec3(.35)))*vec3(1.08,1.,.90)+.02,w*wear); c*=.70+.6*nr(q,.8); m.alb=c; m.rough=.78; vec3 e=grd(q,vec3(9.,9.,.42),0)*.0020; g=ax==0?e.zxy:ax==1?e.xzy:e; }
@@ -186,6 +190,7 @@ Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
   else if(k==42){ float a=nr(p+vX.z*5.,2.2),b=nr(p+vX.z*9.,9.),c2=nr(p+vX.z,28.); vec3 c=mix(vec3(.17,.17,.165),vec3(.36,.355,.335),a*.5+b*.35+c2*.15); float mo=smoothstep(.50,.68,nr(p+vX.z*3.,3.4)*.6+b*.4-.10*vNo.z+.18*smoothstep(.35,.0,p.y)); c=mix(c,vec3(.055,.085,.030),mo*.7); float run=smoothstep(.52,.75,nz(vec3(p.x*16.,p.y*.9,p.z*16.),lodOf(16.)).r); c*=1.-.35*run; m.alb=c; m.rough=.62; g=grd(p,vec3(9.),0)*.008+grd(p,vec3(38.),1)*.0022; }
   else if(k==43){ vec3 c=vec3(.66,.62,.56); m.alb=c*(.75+.35*nr(p,5.)); m.rough=.42; m.spec=.05; m.wrap=.35; vec2 q=vec2(p.z,p.y)*9.; float t1=abs(fract(q.x+q.y)-.5),t2=abs(fract(q.x-q.y)-.5); m.ao=.55+.45*smoothstep(.0,.18,min(t1,t2)); g=grd(p,vec3(9.),0)*.012; }
   else if(k==44){ vec3 c=vV<.5?vec3(.80,.78,.72):vV<1.5?vec3(.58,.03,.04):vV<2.5?vec3(.05,.13,.035):vec3(.78,.60,.16); float a=atan(p.z,p.x); m.alb=c*(.70+.45*nr(p,30.)); m.rough=.6; m.wrap=.5; m.thin=.6; m.thinC=c; g=grd(p,vec3(48.),0)*.006; }
+  else if(k==60){ if(vV>.5){ m.alb=vec3(.44,.56,.52); m.rough=.12; m.spec=.08; m.coat=1.; m.thin=.8; m.thinC=vec3(.62,.80,.74); } else { m.alb=vec3(.035,.045,.042); m.rough=.03; m.spec=.08; m.coat=1.; } m.em=vec3(1.,.78,.50)*glint(); }
   else if(k==45){ m.alb=vec3(.02); m.rough=.03; m.spec=.06; m.coat=1.; m.thin=1.; m.thinC=vec3(.55,.58,.62); m.em=vec3(1.,.8,.55)*vX.x; }
   else { vec3 c=mix(vec3(.15,.095,.065),vec3(.36,.25,.18),nr(p,1.3)*.6+nr(p,5.)*.4); m.alb=c; m.rough=.95; g=grd(p,vec3(2.6),0)*.03+grd(p,vec3(9.),1)*.010; }
   return m;
@@ -193,6 +198,8 @@ Mat stuff(int k,vec3 p,vec3 N,out vec3 g){
 void main(){
   float t=distance(vW,uEye); vec3 V=(uEye-vW)/max(t,1e-4),N0=unit(vN); foot=t*uPix.x/clamp(abs(dot(N0,V)),.25,1.); 
   // The bitten side of the mango she tastes.
+  // Seen straight through, but for a part of it that grows towards its rim; another part every exposure.
+  if(vM==60&&vV<.5&&glint()<.05){ float g=1.-abs(dot(normalize(vN),normalize(uEye-vW))); vec3 q=fract(vec3(gl_FragCoord.xyx+fract(uTime*37.)*61.)*.1031); q+=dot(q,q.yzx+33.33); if(fract((q.x+q.y)*q.z)>.20+.80*g*g*g) discard; }
   int k=vM; if(uBite.w>0.&&k==7){ if(distance(vW,uBite.xyz)<uBite.w) discard; }
   vec3 g; Mat m=stuff(k,vO,N0,g); 
   // People get the light that comes back off the ground and the sky's edge, and a warm line where they stand against the sun.

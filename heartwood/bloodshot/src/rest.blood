@@ -1,0 +1,97 @@
+/// What the files beside this one need from the rest of bloodshot, cut out of it unchanged: `core/time.blood`, `geometry/mesh/mesh3d.blood`,
+/// `scene/scene3d.blood`, `scene/camera/viewfinder.blood`, `shading/materials/paint3d.blood`, `sim/fracture/{fracture3d,splinter3d}.blood`.
+namespace bloodshot
+
+@derive(Copy)
+pub struct MeshId { pub index: u32 }
+
+pub struct Error {
+    pub kind: ErrorKind
+    pub detail: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErrorKind {
+    Timeline
+    Verify
+    Audio
+    Encode
+    Host
+    Io
+    Cli
+}
+
+pub fn err(kind: ErrorKind, detail: str) -> Error {
+    Error { kind, detail: detail.clone() }
+}
+
+@inline pub fn V3.dot(a: V3, b: V3) -> f32 { a.x*b.x + a.y*b.y + a.z*b.z }
+
+priv const SPAN_GROOM: u32 = 0x2000_0000u32
+priv const SPAN_COUNT_MASK: u32 = 0x1fff_ffffu32
+priv const MESH_INVALID_ID: u32 = 0xFFFF_FFFFu32
+
+@derive(Copy)
+pub struct UV3D { pub u: f32, pub v: f32 }
+pub struct Mesh3D {
+    pub positions: Vec<V3> = []
+    pub normals: Vec<V3> = []
+    pub uvs: Vec<UV3D> = []
+    pub indices: Vec<u32> = []
+}
+pub struct Geometry3D {
+    pub vertices: Vec<f32> = []
+    pub indices: Vec<u32> = []
+    pub spans: Vec<u32> = []
+    pub maps: Vec<u32> = []
+    pub map_count: u32 = 0u32
+    /// Incremented whenever `Geometry3D.rewind` shrinks at least one stream.
+    pub generation: u64 = 0u64
+}
+pub fn Mesh3D.vertex(mut m: Mesh3D, p: V3, n: V3, u: f32, v: f32) {
+    m.positions.push(p)
+    m.normals.push(n)
+    m.uvs.push(UV3D { u, v })
+}
+pub fn Mesh3D.triangle(mut m: Mesh3D, a: u64, b: u64, c: u64) {
+    m.indices.push(a.to_u32())
+    m.indices.push(b.to_u32())
+    m.indices.push(c.to_u32())
+}
+
+@derive(Copy)
+pub struct Paint3D {
+    pub tint: V3 = V3 { x:1.0,y:1.0,z:1.0 }
+    pub source: V3
+}
+
+@derive(Copy)
+pub struct FractureKey3D { pub center: V3, pub v: V3, pub w: f32 }
+
+// Lerp translation independently of rotation. Correct the quaternion hemisphere
+// before spherical interpolation. For coincident keys normalize the linear limit.
+pub fn FractureKey3D.between(a: FractureKey3D, b: FractureKey3D, u: f32) -> Transform3D {
+    let d = a.v.dot(b.v)+a.w*b.w
+    let c = std.f32.abs(d)
+    let l = 1.0f32-u
+    let r = u
+    if c < 0.9999999 && u > 0.0 && u < 1.0 {
+        let s = std.f32.sqrt(1.0-c*c)
+        let angle = std.f32.atan2(s,c)
+        l = std.f32.sin((1.0-u)*angle)/s
+        r = std.f32.sin(u*angle)/s
+    }
+    if d < 0.0 { r = -r }
+    let v = a.v.mul(l).add(b.v.mul(r))
+    let w = a.w*l+b.w*r
+    Transform3D { origin: a.center.mul(1.0-u).add(b.center.mul(u)), ..Transform3D.quaternion(v,w) }
+}
+
+pub fn FractureKey3D.transform(a:FractureKey3D) -> Transform3D { a.between(a,0.0) }
+
+priv fn shard_min(p:V3,q:V3) -> V3 {
+    v3(std.num.min<f32>(p.x,q.x),std.num.min<f32>(p.y,q.y),std.num.min<f32>(p.z,q.z))
+}
+priv fn shard_max(p:V3,q:V3) -> V3 {
+    v3(std.num.max<f32>(p.x,q.x),std.num.max<f32>(p.y,q.y),std.num.max<f32>(p.z,q.z))
+}

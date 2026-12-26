@@ -1,7 +1,7 @@
 // node cast/film.js : reads the films written in films/*.txt and packs them into web/films.bin, where src/reel.blood finds them. Run it after changing a film; the program itself need not be built again.
 // How a film is written is told at the head of films/README.md. Every row becomes sixteen numbers: kind, whose, when, and thirteen of its own.
 const fs = require('fs'), path = require('path'), dir = __dirname + '/../films/', MAGIC = 777001;
-const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, sparks: 27, steam: 28, pour: 29, types: 30 };
+const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, sparks: 27, steam: 28, pour: 29, types: 30, breaks: 31 };
 const words = {
   face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13, player: 14, playerher: 15 },
   hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4, combed: 6 },
@@ -67,6 +67,7 @@ function read(file) {
       case 'leans': return row('leans', 0, A(0), A(1), A(2), v('yaw'), words.which[opt.which] ?? 5, v('body', 3), v('out', 999), v('from'));   // a street lamp somebody has driven into
       case 'spill': return row('spill', 0, A(0), A(1), A(2), v('yaw'), v('from', -99));      // the crate somebody trips over at t; from= not there before
       case 'sparks': return row('sparks', 0, A(0), A(1), A(2), A(3), A(4), A(5), A(6), v('many', 70));
+      case 'breaks': return row('breaks', 0, A(0), A(2), A(3), A(4), v('yaw'), v('from'), ({ lamp: 0, globe: 1, plate: 2 })[a[1]]);      // glass or china, cut into pieces and thrown; from= seconds that have gone already
       case 'pour': return row('pour', 0, A(0), A(1), A(2), v('yaw'), v('from'));             // a cupboard full of balls, out of a door at x z
       case 'steam': return row('steam', 0, A(0), A(1), A(2), A(3), v('much', 1));
       case 'text': return row('text', 0, A(0), A(1));

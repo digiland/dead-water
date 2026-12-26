@@ -1,0 +1,5 @@
+/// The three small things bloodshot's files ask of its `ui` package.
+Package {
+    name: "ui"
+    src: "src"
+}

@@ -17,6 +17,7 @@ people come from motion capture (below).
 - **Bodies**: MakeHuman's base mesh, shape targets, skeleton and weights (CC0; see `data/LICENSE.ASSETS.md`).
 - **Strides and moves**: 73 recordings from the Carnegie Mellon University Motion Capture Database, in Bruce Hahne's BVH conversion (`data/cmu`). `trailers/bout` cuts the fights of Nine Bells, the football match and everybody's walking from them.
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- **How things break**: the cutting into pieces and the flight of the pieces are from [bloodshot](https://github.com/anomalyco/bloodshot) (MIT; `bloodshot/LICENSE`, and `bloodshot/README.md` says which files). It is a package of its own beside ours, in one workspace.
 - **Title**: set in Anton (SIL Open Font Licence).
 
 Everything after that is this project's own: acting, skin, eyes, hair, sweat, rain, forest, light and sound.
@@ -109,6 +110,7 @@ Parts that any film here can use, in `src/eng_*.blood`:
 - **Weight** (`eng_fall`): things that fall, slide, roll, pile up and knock each other over. `src/falls.blood` says what stands where and what sets it off; `node cast/falls.js` works it out once into `web/falls.bin`, so every machine draws the same fall.
 - **A city by day and by night** (`streets.blood`, `cityshade.blood`): a scene sets `day` and a sun, and houses, balconies, trees, cars and people throw true shadows, sharp near by and soft far off. With `round` above 0, what lights a place is what the street round it sends back: sunlit walls by day, shop fronts and windows by night. Shots 391 and 392 (late sun) and 393 (the lamps have just come on).
 - **Weight** goes further than crates: people fall as bodies do, from whatever pose they are in (`eng_body.blood`); cars roll on springs and tyres and their metal gives way (`eng_car.blood`); nets and ropes hang, catch and swing (`eng_net.blood`); a ball flies with spin and air, and `ball_sent` finds the kick that takes it to a place (`match.blood`).
+- **Things that break** (`eng_break.blood`, with `bloodshot/`): glass and china are cut into real pieces, thrown, knocked together and laid to rest, once, with the other falls. In a film: `breaks 1.2 plate x y z`.
 - **Recorded parts**: anybody in any world can play a recording. `trailers/bout` cuts and joins them, keeps feet where they stand, and writes them to `web/leaps.bin`; a person takes one with `part: Acted { .. }`.
 - **People who stand and talk** (`eng_life.blood`): nobody stands still. `life` lays the recorded sway, turning and shifting of weight of a listener over any pose; `talk` gives somebody the arms of the one who explains, and `tells` says where in the recording they are. Hands that hold something stay where they are.
 - **Hands that hold**: a fist turns round the bar it holds, and the elbow finds its place, before a wrist bends past what it bears; a hand on its way swings round the shoulder instead of going through it. This holds for everybody, without being asked for; `worked: true` leaves hands alone that something else has worked out.

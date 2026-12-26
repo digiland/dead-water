@@ -1,0 +1,19 @@
+# Things that break, one after the other, to look at: a plate off a cafe table, a headlamp's glass, a street lamp's glass from high up. Short and slow.
+let north 0
+
+shot 1120 4 street evening slow=.45 exposure=1.4
+cam 0 -9.4,.95,89.6 -10.1,.36,90.9 40 lens=.006 focus=1.5
+cam 4 -9.4,.80,89.7 -10.1,.10,90.9 40 lens=.006 focus=1.5
+thing tab ctable
+place tab 0 -10.55 .14 91.0
+breaks .15 plate -10.10 .14 90.95 yaw=.4
+
+shot 1121 4 street evening slow=.25
+cam 0 -7.3,.95,91.4 -8.6,.75,90.3 38 lens=.006 focus=1.7
+cam 4 -7.3,.60,91.6 -8.5,.30,90.5 38 lens=.006 focus=1.7
+breaks .10 lamp -8.8 .14 90.0 yaw=1.2
+
+shot 1122 5 street dark slow=.5
+cam 0 -5.0,.40,153.0 -7.0,.9,156.0 38 lens=.006 focus=3.6
+cam 5 -5.0,.35,153.2 -7.0,.2,156.0 38 lens=.006 focus=3.6
+breaks 0 globe -7.0 0 156.0 yaw=2.6 from=.4
