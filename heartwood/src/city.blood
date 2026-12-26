@@ -1415,6 +1415,7 @@ fn city_world(s: CityScene, v: CityView) needs { Gl } {
     city_shine(s, v, -1.0, true, 0.0)
     set_mat("uInv", v.proj.try_inverse() ?? v.proj)
     set("uCloud", s.cloud)
+    set1("uBare", if s.bare { 1.0 } else { 0.0 })
     Gl.fill()
     Gl.state(1, OPAQUE)
     if s.houses.len() > 0 {
@@ -1572,17 +1573,17 @@ fn city_shadow(s: CityScene, v: CityView, crowd: Crowd, with: SavTake) needs { G
         Gl.bind(CITY_R_OPEN)
         Gl.clear(1.0, 1.0, 1.0, 1.0)
         city_casters(s, v.open, CITY_OPEN_WIDE, false)
-        alive_shade(with)
+        alive_shade(with, v.open)
         folk_shadow(crowd, v.open)
     }
     if s.day {
         Gl.bind(CITY_R_FAR)
         Gl.clear(1.0, 1.0, 1.0, 1.0)
         city_casters(s, v.far, CITY_FAR_WIDE, true)
-        alive_shade(with)
+        alive_shade(with, v.far)
         Gl.bind(CITY_R_SHADE)
         city_casters(s, v.light, s.key_wide, true)
-        alive_shade(with)
+        alive_shade(with, v.light)
         folk_shadow(crowd, v.light)
         Gl.state(1, OPAQUE)
         return
@@ -1593,7 +1594,7 @@ fn city_shadow(s: CityScene, v: CityView, crowd: Crowd, with: SavTake) needs { G
             Gl.bind(r)
             Gl.clear(1.0, 1.0, 1.0, 1.0)
             city_casters(s, v.light, s.key_wide + 30.0, true)
-            alive_shade(with)
+            alive_shade(with, v.light)
             if r == CITY_R_SHADE { folk_shadow(crowd, v.light) }
         }
         Gl.state(1, OPAQUE)
@@ -1653,6 +1654,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         if own[REEL_ON] < 0.5 { own[REEL_ON] = 1.0; reel_make() }
         reel_lamp(mut s, x)
         with = alive_light(s, s.time)
+        reel_wild(q, r_, s.time, mut with, mut own)
         for f in reel_people(q, r_, s, mut with, s.time) { guests.push(f.clone()) }
         for f in reel_drivers(q, r_, s, s.time) { guests.push(f.clone()) }
         s.who = []
@@ -1788,6 +1790,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
         tex("uDepth", 5, CITY_R_MAIN + DEPTH)
         Gl.draw(CITY_M_QUAD, city_far_first(s.puffs, v.eye, v.dir))
     }
+    if film { wild_fires(with, v, x) }
     if s.rain > 0.0 {
         // Each streak covers the whole open shutter, so every exposure draws the same ones.
         let first = t0

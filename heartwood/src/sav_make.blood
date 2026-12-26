@@ -949,7 +949,10 @@ fn sav_make_grass() needs { Gl } {
         }
         Gl.mesh(SAV_BLADES + n, v, t)
     }
-    // The ground: rings that widen with distance, round whoever is looking.
+    sav_make_ground()
+}
+/// The ground: rings that widen with distance, round whoever is looking.
+fn sav_make_ground() needs { Gl } {
     let v: Vec<f32> = []
     let t: Vec<u32> = []
     let rings: u32 = 190

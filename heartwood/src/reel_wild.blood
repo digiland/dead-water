@@ -1,0 +1,164 @@
+namespace wood
+
+// What a film can have besides people, cars and things: animals that walk, run and make faces, somebody riding on one or swinging on a
+// rope, fires with their smoke, swarms, and a river of lava. Each is a line in films/*.txt; this is where the lines become what the other files draw.
+
+const RK_BEAST: u32 = 32
+const RK_PACE: u32 = 33
+const RK_MOOD: u32 = 34
+const RK_FIRE: u32 = 35
+const RK_SWARM: u32 = 36
+const RK_SWING: u32 = 37
+const RK_LAVA: u32 = 38
+/// Marks in the scene's own numbers: what has been made already.
+const WILD_ON: u64 = 2702096
+const WILD_FIRES: u64 = 2702097
+const WILD_SWARMS: u64 = 2702098
+
+fn reel_beast_plan(w: [f32; 16]) -> BeastPlan {
+    let s = beast_plan(w[3].to_u32())
+    // A strider somebody rides is a young one, unless the film says otherwise.
+    if w[7] > 0.0 { s.big = w[7] } else if w[3] == 1.0 && w[9] > 0.5 { s.big = MOUNT_BIG }
+    s
+}
+
+/// Where an animal is, how it stands or goes, and what its face does.
+fn reel_beast(lp: [f32], r: Reel, w: [f32; 16], t: f32) -> BeastMood {
+    let s = reel_beast_plan(w)
+    let two = s.two
+    let slow = 1.0 / std.f32.sqrt(std.f32.max(s.big, 1.0))
+    let own = w[8] * 2.7
+    let m = BeastMood { time: t, breath: 0.8 * std.f32.sin(t * 3.4 * slow + own), tail: [0.05, 0.0], curl: [0.10, 0.0], wave: [if two { 0.05 } else { 0.12 }, t * 2.4 * slow + own], land: false, pupil: if two { 0.30 } else { 0.55 }, jaw: if two { -0.13 } else { 0.0 } }
+    let y = reel_floor(r, w[4], w[5])
+    m.at = vec(w[4], y, w[5])
+    m.yaw = w[6]
+    m.wet = if w[11] >= 0.0 { w[11] } else if r.hour == 3 { 0.75 } else { 0.0 }
+    m.mud = w[12]
+    let v = reel_rows(lp, r, RK_PACE, w[1].to_i64())
+    if v.len() > 0 {
+        let speeds: Vec<[f32; 2]> = []
+        for k in v { speeds.push([k[2], k[3]]) }
+        if speeds.len() == 1 { speeds.push([speeds[0][0] + 60.0, speeds[0][1]]) }
+        let road = beast_road(w[4], w[5], w[6], speeds, s)
+        let steps = beast_strides(s, road, -1.0, r.long + 1.0)
+        beast_go(s, mut m, road, steps, t)
+        m.at.y = reel_floor(r, m.at.x, m.at.z)
+    }
+    let f = reel_rows(lp, r, RK_MOOD, w[1].to_i64())
+    if f.len() > 0 {
+        let k = reel_between(f, t, true)
+        for i in 0..7u64 { if k[3 + i] > 0.001 { wild_face(mut m, i.to_u32() + 1, k[3 + i]) } }
+        // Half of a turn is the neck's.
+        m.neck[0] += 0.5 * k[10]
+        m.head[0] += 0.5 * k[10]
+        m.head[1] += k[11]
+        m.head[2] += k[12]
+        m.puff = std.f32.max(m.puff, k[13])
+        m.jaw += k[14]
+    }
+    let every = 3.1 + 1.7 * rand(w[1].to_u32() * 31 + 7)
+    wild_blink(mut m, std.f32.fract((t + own) / every) * every, 1.0)
+    m
+}
+
+/// Where its feet are and which way it goes; for the camera, and for whoever looks at it.
+fn reel_beast_at(lp: [f32], r: Reel, w: [f32; 16], t: f32) -> math.Mat4 { let m = reel_beast(lp, r, w, t); sav_turn(m.at, m.yaw) }
+
+/// The animal somebody rides, if they do.
+fn reel_mount(lp: [f32], r: Reel, id: u32) -> i64 {
+    let v = reel_rows(lp, r, RK_BEAST, -1)
+    for i in 0..v.len() { if v[i][9] == id.to_f32() { return i.to_i64() } }
+    -1
+}
+
+/// The fires that burn at a moment: each has its row's number for a character of its own, and is lit and goes out within a second.
+fn reel_fires(lp: [f32], r: Reel, t: f32) -> Vec<Fire> {
+    let out: Vec<Fire> = []
+    let v = reel_rows(lp, r, RK_FIRE, -1)
+    for i in 0..v.len() {
+        let w = v[i]
+        let much = smooth(w[2] - 0.05, w[2] + 0.9, t) * smooth(w[10] + 0.05, w[10] - 0.9, t)
+        if much > 0.01 && out.len() < FIRE_MOST { out.push(Fire { at: vec(w[3], w[4], w[5]), wide: w[6], high: w[7], smoke: w[8], dark: w[9], much, seed: 0.7 + i.to_f32() * 1.31 }) }
+    }
+    out
+}
+/// Their light on the street, the walls and the people; and that of the lava.
+fn reel_fire_lamps(lp: [f32], r: Reel, mut s: CityScene, t: f32) {
+    for q in reel_fires(lp, r, t) {
+        let k = 38.0 * q.wide * q.high * q.much * fire_flicker(q.seed, t)
+        city_point(mut s, q.at.add(vec(0.0, 0.42 * q.high, 0.0)), vec(1.0, 0.40, 0.095).scale(k), 9.0 + 9.0 * q.high, 0.5 * q.wide + 0.1)
+    }
+    let q = reel_lava(lp, r)
+    if q.on { for i in 0..5u32 {
+        let z = std.f32.floor(s.key_at.z / 5.0) * 5.0 + (i.to_f32() - 2.0) * 5.0
+        city_point(mut s, vec(lava_middle(q, z), 0.5, z), vec(1.0, 0.30, 0.05).scale(9.0 * q.wide * (0.5 + q.open)), 16.0, 1.6)
+    } }
+}
+fn reel_lava(lp: [f32], r: Reel) -> Lava {
+    for w in reel_rows(lp, r, RK_LAVA, -1) { return Lava { on: true, x: w[3], wide: w[4], fast: w[5], open: w[6], bank: w[7], swing: w[8], shelf: w[9] } }
+    Lava {}
+}
+
+/// Brings what the shot has of all this into its scene; before the people, who may sit on it.
+fn reel_wild(q: Files, r: Reel, t: f32, mut m: SavTake, mut own: [f32]) needs { Gl, Skin } {
+    m.lava = reel_lava(q.leaps, r)
+    // A street has no hills and no wheel tracks.
+    m.land = [0.0, 0.0, 0.0, 0.0]
+    m.fires = reel_fires(q.leaps, r, t)
+    if own[WILD_FIRES] < 0.5 && (reel_rows(q.leaps, r, RK_FIRE, -1).len() > 0 || m.lava.on) { own[WILD_FIRES] = 1.0; fire_make(); sav_make_ground() }
+    for w in reel_rows(q.leaps, r, RK_SWARM, -1) {
+        if own[WILD_SWARMS] < 0.5 { own[WILD_SWARMS] = 1.0; swarm_make() }
+        m.swarms.push(Swarm { at: vec(w[3], reel_floor(r, w[3], w[4]), w[4]), yaw: w[5], wide: w[6], deep: w[7], many: w[8].to_u32(), long: w[9], fast: w[10], seed: w[11].to_u32(), clock: m.time - t + w[2] })
+    }
+    for w in reel_rows(q.leaps, r, RK_BEAST, -1) {
+        let kind = w[3].to_u32()
+        beast_ready(kind, 1, mut own)
+        let here = beast_here(kind, reel_beast_plan(w), reel_beast(q.leaps, r, w, t), own)
+        here.saddle = w[9] > 0.5 || w[10] > 0.5
+        m.beasts.push(here)
+    }
+}
+
+/// Puts somebody on what carries them: an animal, or a rope.
+fn reel_carried(lp: [f32], r: Reel, id: u32, mut m: SavTake, mut p: SavPerson, t: f32) {
+    let i = reel_mount(lp, r, id)
+    if i >= 0 && i.to_u64() < m.beasts.len() { let b = m.beasts[i.to_u64()].clone(); mount_rider(mut m, mut p, b) }
+    for w in reel_rows(lp, r, RK_SWING, id.to_i64()) { swing_on(mut m, mut p, reel_rope(w), t) }
+}
+fn reel_rope(w: [f32; 16]) -> Swing { Swing { top: vec(w[3], w[4], w[5]), long: w[6], yaw: w[7], from: w[8], at: w[2] } }
+
+/// Animals, swarms and lava, into the picture their people are drawn into. Whoever calls gives the light.
+fn wild_things(m: SavTake, v: CityView, x: Expose) needs { Gl, Skin } {
+    if m.lava.on {
+        let q = m.lava
+        Gl.use_program(LAVA_P)
+        alive_shine(m, v, x)
+        set("uLavaA", [q.x, q.wide, q.fast, 0.0])
+        set("uLavaB", [q.bank, q.swing, q.shelf, q.open])
+        Gl.draw(SAV_BLADES + 4, floats(sav_id()))
+    }
+    if m.swarms.len() > 0 { Gl.use_program(SWARM_P); alive_shine(m, v, x); swarm_draw(m, v.eye, false) }
+    if m.beasts.len() > 0 {
+        for p in BEAST_LIT { Gl.use_program(p + BEAST_OTHER); alive_shine(m, v, x); set("uClip", v.clip) }
+        for b in m.beasts { beast_draw(b, 1, x, v.eye, v.px) }
+        Gl.state(1, OPAQUE)
+    }
+}
+/// And what of them keeps the light off.
+fn wild_shade(m: SavTake, light: math.Mat4) needs { Gl, Skin } {
+    for b in m.beasts { beast_shade(b, light) }
+    swarm_shade(m, light)
+}
+/// Flames, smoke and sparks, over everything that is behind them.
+fn wild_fires(m: SavTake, v: CityView, x: Expose) needs { Gl, Skin } {
+    if m.fires.len() == 0 { return }
+    for spark in [false, true] {
+        Gl.state(0, if spark { ADD } else { OVER })
+        Gl.use_program(if spark { FIRE_P_SPARK } else { FIRE_P })
+        alive_shine(m, v, x)
+        set("uZed", [CITY_NEAR, CITY_FAR, 0.45, 0.0])
+        tex("uDepth", 6, CITY_R_MAIN + DEPTH)
+        if spark { fire_sparks(m, 1.0 / 48.0) } else { fire_draw(m) }
+    }
+    Gl.state(0, OPAQUE)
+}

@@ -42,6 +42,8 @@ pub struct CityWho {
 }
 
 pub struct CityScene {
+    /// No town on the horizon.
+    bare: bool = false
     things: Vec<Vec<f32>>
     houses: Vec<f32>
     roads: Vec<f32>

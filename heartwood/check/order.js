@@ -2,7 +2,7 @@
 // Draws one shot of every world, all in one page, forwards and then backwards, and compares the two.
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const web = path.resolve(process.env.WEB || __dirname + '/../web'), type = { '.js': 'text/javascript', '.html': 'text/html', '.wasm': 'application/wasm' };
-const list = (process.argv.length > 2 ? process.argv.slice(2) : ['0:1', '31:1', '11:2', '341:1.2', '308:2', '410:2', '505:.9', '606:.9', '612:1', '700:2', '595:2', '1086:3', '1064:1.75']).map(s => s.split(':').map(Number));
+const list = (process.argv.length > 2 ? process.argv.slice(2) : ['0:1', '31:1', '11:2', '341:1.2', '308:2', '410:2', '505:.9', '606:.9', '612:1', '700:2', '595:2', '1086:3', '1064:1.75', '865:.3', '1134:.5', '1132:1.5', '2048:.9', '2021:.8']).map(s => s.split(':').map(Number));
 const s = http.createServer((q, r) => { const f = path.join(web, q.url.slice(1).split('?')[0] || 'lab.html'); if (!f.startsWith(web) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(0, async () => {
   const mac = process.platform === 'darwin', gl = process.env.GPU ? (mac ? ['--use-gl=angle', '--use-angle=metal'] : ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--enable-gpu']) : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   // Two pages at once: the one goes forwards, the other backwards; so nobody has the same shots before it twice.

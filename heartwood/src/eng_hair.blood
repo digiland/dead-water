@@ -1,0 +1,224 @@
+namespace wood
+
+// Hair worn loose, to the collar: parted a little to one side, combed over the skull and hanging from there. Chosen like a hat,
+// `hat=loose`. Four hundred locks are grown once for a head, every one stepping down from its root round whatever is in its way; twenty-four hairs
+// lie in each. What the head does afterwards they follow on the graphics card: roots go with the skull, tips hang straight down
+// again. Under them lies a plain shell of the same shape, so that nobody sees through to the neck, and far away the shell is all there is.
+
+pub const LOOSE: u32 = 7
+const LOOSE_P: u32 = 2016
+const LOOSE_P_DEPTH: u32 = 2017
+const LOOSE_P_SHADE: u32 = 2018
+const LOOSE_T: u32 = 3060000
+const LOOSE_LOCKS: u32 = 420
+const LOOSE_EACH: u32 = 24
+const LOOSE_NODES: u64 = 12
+const LOOSE_ROW: u32 = 16
+
+fn loose_programs() needs { Gl } {
+    program(LOOSE_P, "$FINER$VS_LOOSE", "#define DEEP_HAIR\n$FOLK_LIGHT$HAIRLIGHT$OPENED$FS_FUR$CLOSED")
+    program(LOOSE_P_DEPTH, "$FINER$VS_LOOSE", FS_FURDEPTH)
+    program(LOOSE_P_SHADE, "$FINER$VS_LOOSE", FS_FURSHADE)
+}
+
+/// Where it is parted, front to back.
+fn loose_part(z: f32) -> f32 { 0.13 + 0.018 * std.f32.sin(z * 9.0) }
+
+/// How far a point is from the head and neck, and which way is out.
+fn loose_off(g: Vec<f32>, p: math.Vec3) -> math.Vec4 {
+    let v = p.sub(skull_mid())
+    let l = std.f32.max(v.length(), 0.001)
+    let d = v.scale(1.0 / l)
+    let neck = vec(p.x, 0.0, (p.z + 0.80) * 0.92)
+    let r = std.f32.max(neck.length(), 0.001)
+    let under = r - 0.60
+    let n = neck.scale(1.0 / r)
+    if d.y < -0.72 { return n.extend(under) }
+    let over = l - skull_at(g, d)
+    if d.y > -0.40 { return d.extend(over) }
+    // Between the jaw and the neck the two run into each other.
+    let k = smooth(-0.40, -0.72, d.y)
+    d.lerp(n, k).normalize_or_zero().extend(mix(over, under, k))
+}
+
+/// One lock from its root to its tip. `layer` is 0 for what lies next to the head and 1 for the outermost.
+fn loose_grow(g: Vec<f32>, root: math.Vec3, layer: f32, low: f32, wild: f32) -> Vec<math.Vec3> {
+    let side: f32 = if root.x >= loose_part(root.z) { 1.0 } else { -1.0 }
+    let front = smooth(-0.35, 0.22, root.z)
+    let out = loose_off(g, root)
+    let n = vec(out.x, out.y, out.z)
+    let h: f32 = 0.045
+    let p = root
+    let go = n.scale(0.75).add(vec(side * 0.8, 0.1, 0.0 - 0.5 * front)).normalize_or_zero()
+    let way: Vec<math.Vec3> = [p]
+    for i in 0..150u32 {
+        let s = i.to_f32() * h
+        // Over the crown it is combed to the side and back; past the temple it only falls.
+        let fall = smooth(0.95, 0.15, p.y)
+        let want = vec(side * (1.0 - fall) * mix(1.0, 0.35, smooth(-0.9, -1.5, root.z)), mix(-0.12, -1.0, fall), 0.0 - (0.62 * front + 0.10) * (1.0 - 0.75 * fall) - 0.55 * smooth(-0.75, -1.35, root.z) * (1.0 - fall))
+        want = want.normalize_or_zero().add(vec(wild * 0.10 * std.f32.sin(p.y * 5.0 + wild * 9.0), 0.0, wild * 0.10 * std.f32.cos(p.y * 4.3 + wild * 5.0)))
+        go = go.lerp(want.normalize_or_zero(), 0.16).normalize_or_zero()
+        p = p.add(go.scale(h))
+        let gap = (0.045 + 0.150 * layer) * smooth(0.0, 0.30, s + 0.05) + 0.07 * layer * smooth(0.2, -0.9, p.y)
+        let q = loose_off(g, p)
+        if q.w < gap { p = p.add(vec(q.x, q.y, q.z).scale(gap - q.w)) } else {
+            // Over the skull its own weight keeps it down on what is under it.
+            p = p.sub(vec(q.x, q.y, q.z).scale((q.w - gap) * 0.85 * smooth(-0.25, 0.30, p.y)))
+        }
+        // It frames the face and does not cross it.
+        if p.y < 0.66 && p.z > -0.55 {
+            let open = smooth(0.66, 0.25, p.y)
+            let edge = mix(0.36, -0.16 - 0.10 * layer, open)
+            if p.z > edge { p = vec(p.x, p.y, mix(p.z, edge, 0.35)) }
+            p = vec(side * std.f32.max(p.x * side, 0.735 * open), p.y, p.z)
+        }
+        way.push(p)
+        if p.y < low { break }
+    }
+    // The same number of points for all of them, evenly along.
+    let list: Vec<math.Vec3> = []
+    let last = way.len() - 1
+    for i in 0..LOOSE_NODES {
+        let u = i.to_f32() / (LOOSE_NODES - 1).to_f32() * last.to_f32()
+        let a = if u.to_u64() >= last { last - 1 } else { u.to_u64() }
+        list.push(way[a].lerp(way[a + 1], u - a.to_f32()))
+    }
+    list
+}
+
+/// Somewhere on the scalp, or nothing if that is not where hair grows.
+fn loose_root(g: Vec<f32>, k: Look, s: u32) -> math.Vec3 {
+    let y = mix(-0.55, 1.0, rand(s))
+    let a = rand(s + 1) * TAU
+    let r = std.f32.sqrt(std.f32.max(1.0 - y * y, 0.0))
+    let d = vec(r * std.f32.sin(a), y, r * std.f32.cos(a))
+    let p = skull_mid().add(d.scale(skull_at(g, d)))
+    let up = above_line(p, k) + 0.02 * std.f32.sin(p.x * 37.0) + 0.05 * (rand(s + 2) - 0.5)
+    let ear = std.f32.sqrt((p.y + 0.22) * (p.y + 0.22) + (p.z + 0.70) * (p.z + 0.70))
+    if up < 0.02 || (ear < 0.32 && p.x.abs() > 0.5) { return vec(0.0, -9.0, 0.0) }
+    p
+}
+
+/// The hair of one head, four numbers a point.
+fn loose_table(g: Vec<f32>, who: u64) -> Vec<f32> {
+    let k = look_of(who)
+    let out: Vec<f32> = []
+    let seed = who.to_u32() * 7919
+    let tried: u32 = 0
+    for lock in 0..LOOSE_LOCKS {
+        let root = vec(0.0, -9.0, 0.0)
+        for _ in 0..40u32 { if root.y < -8.0 { tried += 1; root = loose_root(g, k, seed + tried * 5) } }
+        if root.y < -8.0 { root = skull_mid().add(vec(0.0, 1.0, 0.0)) }
+        let s = seed + 50000 + lock * 13
+        // Roots high on the head lie over those from lower down.
+        let layer = clamp01(smooth(0.10, 0.98, root.y) * 0.75 + 0.35 * (rand(s) - 0.3))
+        let back = smooth(-0.2, -1.2, root.z)
+        let low = -1.52 - 0.20 * back - 0.13 * (rand(s + 1) - 0.5) - 0.10 * (1.0 - layer)
+        let wild = rand(s + 2) * 2.0 - 1.0
+        let guide = loose_grow(g, root, layer, low, wild)
+        let tint = rand(s + 3)
+        for i in 0..LOOSE_EACH {
+            let q = s + 900000 + i * 7
+            // Beside its lock's middle at the root, nearly with it lower down, and loose again at the very tip.
+            let a = rand(q) * TAU
+            let r = std.f32.sqrt(rand(q + 1)) * (if rand(q + 4) > 0.94 { 0.15 } else { 0.085 })
+            let long = 1.0 - 0.10 * rand(q + 2) * rand(q + 2)
+            let own = rand(q + 3)
+            for j in 0..LOOSE_NODES {
+                let u = j.to_f32() / (LOOSE_NODES - 1).to_f32() * long
+                let x = u * (LOOSE_NODES - 1).to_f32()
+                let c = if x.to_u64() >= LOOSE_NODES - 1 { LOOSE_NODES - 2 } else { x.to_u64() }
+                let p = guide[c].lerp(guide[c + 1], x - c.to_f32())
+                let along = guide[c + 1].sub(guide[c]).normalize_or_zero()
+                let f = loose_off(g, p)
+                let n = vec(f.x, f.y, f.z)
+                let e = along.cross(n).normalize_or_zero()
+                let wide = r * mix(1.0, 0.52, smooth(0.0, 0.6, u)) * (1.0 + 0.9 * smooth(0.75, 1.0, u))
+                let wave = (0.022 + 0.020 * rand(s + 4)) * smooth(0.15, 0.7, u) * std.f32.sin(u * 13.0 + wild * 7.0 + own * 1.2)
+                p = p.add(e.scale(std.f32.cos(a) * wide + wave)).add(n.scale((std.f32.sin(a) * 0.45 + 0.20) * wide + 0.6 * wave))
+                if j == 0 { p = p.sub(n.scale(0.02)) }
+                for v in [p.x, p.y, p.z, if j == 0 { std.f32.fract(tint * 0.55 + own * 0.45) } else { 0.0 }] { out.push(v) }
+            }
+        }
+    }
+    out
+}
+
+/// The shell under it: a curtain of guides from the parting, over each side of the head and round the back.
+fn loose_shell(mut v: Vec<f32>, mut t: Vec<u32>, g: Vec<f32>, who: u64) {
+    let _ = who
+    let many: u32 = 44
+    for half in 0..2u32 {
+        let side: f32 = if half == 0 { 1.0 } else { -1.0 }
+        let first = (v.len() / 8).to_u32()
+        let at: Vec<math.Vec3> = []
+        for i in 0..many + 1 {
+            // Along the parting from the brow over the crown and down to the nape.
+            let u = i.to_f32() / many.to_f32()
+            let a = mix(0.62, -2.05, u)
+            let d = vec(0.0, std.f32.cos(a), std.f32.sin(a))
+            let q = skull_mid().add(d.scale(skull_at(g, d)))
+            let e = vec(loose_part(q.z) * smooth(-1.2, -0.7, q.z) + side * 0.004, 0.0, 0.0)
+            let w = q.add(e).sub(skull_mid()).normalize_or_zero()
+            let root = skull_mid().add(w.scale(skull_at(g, w)))
+            let wayside = loose_grow(g, root, 0.16, -1.40 - 0.18 * smooth(-0.2, -1.2, root.z) - 0.07 * (rand(i * 7 + half * 131) - 0.5), 0.0)
+            for p in wayside { at.push(p) }
+        }
+        let n: Vec<math.Vec3> = Vec.filled(at.len(), vec(0.0, 0.0, 0.0))
+        let wide = LOOSE_NODES.to_u32()
+        for i in 0..many { for j in 0..wide - 1 {
+            let a = i * wide + j
+            let q: [u32; 4] = [a, a + wide, a + wide + 1, a + 1]
+            for s in [q[0], q[1], q[2], q[0], q[2], q[3]] { t.push(first + s) }
+            let m = at[q[2].to_u64()].sub(at[q[0].to_u64()]).cross(at[q[3].to_u64()].sub(at[q[1].to_u64()])).scale(side)
+            for s in q { n[s.to_u64()] = n[s.to_u64()].add(m) }
+        } }
+        let mid = at.len() / 2
+        let turn: f32 = if n[mid].dot(at[mid].sub(skull_mid())) < 0.0 { -1.0 } else { 1.0 }
+        for i in 0..at.len() { let m = n[i].normalize_or_zero().scale(turn); let p = at[i]; for q in [p.x, p.y, p.z, m.x, m.y, m.z, (i % LOOSE_NODES).to_f32() * 0.5, (i / LOOSE_NODES).to_f32() * 0.06] { v.push(q) } }
+    }
+}
+
+/// Made the first time somebody wears it.
+fn loose_ready(bin: [f32], b: Book, topo: [u32], who: u64, mut mem: [f32]) needs { Gl, Skin } {
+    if mem[note(who, 5) + 1] > 0.0 { return }
+    mem[note(who, 5) + 1] = 1.0
+    if mem[LOOSE_ON] == 0.0 { mem[LOOSE_ON] = 1.0; loose_programs() }
+    let g = skull_of(bin, b, topo, who)
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    loose_shell(mut v, mut t, g, who)
+    Gl.mesh(FOLK_M_HAT + who.to_u32() * 8 + LOOSE, v, t)
+    Skin.table(LOOSE_T + who.to_u32(), LOOSE_ROW * LOOSE_NODES.to_u32(), LOOSE_LOCKS * LOOSE_EACH / LOOSE_ROW, loose_table(g, who))
+}
+
+/// Draws the hairs with the program that is in use; `kids` finer ones go with each when it is seen close.
+fn loose_strands(a: Act, kids: u32, few: bool) needs { Gl, Skin } {
+    set_mat("uTilt", folk_tilt(a))
+    // Turned with the head, but upright.
+    let up = a.clone()
+    up.pitch = 0.0
+    up.roll = 0.0
+    set_mat("uPlumb", folk_tilt(up))
+    tex("uFur", 3, LOOSE_T + a.who.to_u32())
+    let steps: u32 = if few { 11 } else { 22 }
+    let each: u32 = if few { 4 } else { 1 }
+    set("uFurA", [steps.to_f32(), LOOSE_NODES.to_f32(), if few { 0.030 } else { 0.0070 }, each.to_f32()])
+    set1("uKids", kids.to_f32())
+    Skin.strands(LOOSE_LOCKS * LOOSE_EACH / each * kids, (steps + 1) * 2)
+}
+
+const VS_LOOSE: str = r#"
+invariant gl_Position; uniform mat4 uProj,uTilt,uPlumb; uniform vec3 uEye; uniform sampler2D uFur; uniform vec4 uFurA; uniform float uPx,uKids; out vec3 wp,tn; out float thin,along,rnd,sd; out vec3 nn;
+vec3 rest(ivec2 at,int k,int n){ return texelFetch(uFur,at+ivec2(clamp(k,0,n-1),0),0).xyz; }
+void main(){ nn=vec3(0.);
+  int kids=max(int(uKids),1),kid=gl_InstanceID%kids; int n=int(uFurA.y),per=textureSize(uFur,0).x/n,i=gl_InstanceID/kids*int(uFurA.w); float wide=uFurA.z*(kids>1?.56:1.); ivec2 at=ivec2(i%per*n,i/per); int j=gl_VertexID/2; float s=float(j)/uFurA.x,side=float(gl_VertexID&1)*2.-1.;
+  float x=s*float(n-1); int k=min(int(x),n-2); float t=x-float(k); vec3 a=rest(at,k-1,n),b=rest(at,k,n),c=rest(at,k+1,n),d=rest(at,k+2,n),root=rest(at,0,n);
+  vec3 p=.5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t),tg=.5*((c-a)+2.*(2.*a-5.*b+4.*c-d)*t+3.*(3.*b-a-3.*c+d)*t*t); float e=texelFetch(uFur,at,0).a;
+  if(kid>0){ vec2 f=fract(vec2(e*37.3+float(kid)*.618,e*91.7+float(kid)*.414)); float th=f.x*6.283+s*(f.y-.5)*5.; vec3 up=normalize(tg+1e-6),q=normalize(cross(up,vec3(.3,.2,1.))),r=cross(up,q); p+=(q*cos(th)+r*sin(th))*.017*(.4+.6*f.y)*(1.-.30*s); e=fract(e+f.x*.22); }
+  // Roots go with the skull; from there on it hangs, the more the further down.
+  float loose=smoothstep(.12,.85,s)*.85; vec3 o=p-root; mat3 H=mat3(uTilt),Y=mat3(uPlumb); p=(uTilt*vec4(root,1.)).xyz+mix(H*o,Y*o,loose); vec3 T=normalize(mix(H*tg,Y*tg,loose)+1e-6);
+  vec3 V=normalize(uEye-p),w=normalize(cross(T,V)+vec3(1e-6)); float many=fewer(distance(uEye,(uTilt*vec4(root,1.)).xyz)*uPx,wide,i*kids+kid,thin),ww=wide*(1.-.75*smoothstep(.70,1.,s))*(.30+.70*smoothstep(0.,.05,s))*many; along=.25+.75*s; rnd=e; wp=p; tn=T; sd=side;
+  gl_Position=many<=0.?vec4(2.,2.,2.,1.):uProj*vec4(p+w*side*ww*.5,1.);
+}
+"#

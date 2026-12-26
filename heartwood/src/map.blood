@@ -15,6 +15,8 @@ pub const STRANDS: u64 = 4300000
 /// The people of the other trailers keep the notes and seeds of their short hair past everything else.
 pub const FOLK_NOTE: u64 = 7000000
 pub const FOLK_SEEDS: u64 = 7001000
+/// Whether the programs for loose hair are there. The first two persons keep their notes elsewhere, so this place is nobody's.
+pub const LOOSE_ON: u64 = 7000000
 
 /// How many fibres one person's short hair may use, and how many numbers describe each.
 pub const FUR_MAX: u64 = 40000

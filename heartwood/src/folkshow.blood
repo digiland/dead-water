@@ -32,8 +32,8 @@ fn folk_show(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut o
         }
     }
     if x.shot >= 910 && x.shot < 930 {
-        // One face, close.
-        let who = (x.shot - 910).to_u64()
+        // One face, close; 927 to 929 are three of them with their hair down.
+        let who = if x.shot >= 927 { [DOCTOR, RIVAL, EXPLORER][(x.shot - 927).to_u64()] } else { (x.shot - 910).to_u64() }
         let m = RunTake { steps: run_steady(0.0, 0.0, 0, 3), time: x.t, man: false, eye: vec(0.0, 0.0, 1.4), aim: vec(0.0, -0.008, 0.0), fov: 12.6, lens: 0.0, focus: 1.4 }
         let c = run_camera(m, x, 0.0)
         folk_ready(bin, topo, mut mem, who)
@@ -44,7 +44,7 @@ fn folk_show(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut o
     let _ = n
 }
 
-fn folk_show_hat(who: u64, shot: u32) -> u32 { if who == CUSTOMER { WRAP } else { if who == OFFICER { PEAKED } else { if who == CAPTAIN && shot > 950 { HELMET } else { BARE } } } }
+fn folk_show_hat(who: u64, shot: u32) -> u32 { if shot >= 927 && shot < 930 { LOOSE } else if who == CUSTOMER { WRAP } else { if who == OFFICER { PEAKED } else { if who == CAPTAIN && shot > 950 { HELMET } else { BARE } } } }
 
 fn folk_show_light(shot: u32) -> FolkLight {
     let _ = shot

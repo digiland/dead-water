@@ -60,7 +60,7 @@ fn look_of(who: u64) -> Look {
     match who {
         2 => Look { tone: [0.405, 0.225, 0.150, 0.75], lip: [0.330, 0.128, 0.110, 0.45], age: [0.22, 0.95, 0.0, 0.30], root: [0.040, 0.030, 0.025], hair: [0.017, 0.011, 0.008, 0.40], cut: CUT_SHORT, line: [0.735, 0.06, -0.06, -0.74], long: [0.46, 0.15], beard: [0.62, 0.030, 0.46, 0.0], brow: [6000.0, 0.112], iris: [0.075, 0.042, 0.018, 0.57], iris2: [0.150, 0.090, 0.038, 0.0] },
         3 => Look { tone: [0.390, 0.205, 0.135, 0.85], lip: [0.300, 0.120, 0.100, 0.35], age: [0.78, 0.80, 0.0, 0.26], root: [0.120, 0.090, 0.070], hair: [0.060, 0.050, 0.044, 0.50], grey: 0.52, cut: CUT_SHORT, line: [0.80, 0.09, -0.06, -0.74], long: [0.22, 0.10], beard: [0.40, 0.022, 0.24, 0.0], brow: [5600.0, 0.115], iris: [0.040, 0.056, 0.064, 0.55], iris2: [0.095, 0.100, 0.085, 0.0] },
-        4 => Look { tone: [0.480, 0.275, 0.200, 0.95], lip: [0.400, 0.150, 0.130, 0.55], age: [0.03, 0.70, 0.55, 0.34], root: [0.150, 0.100, 0.065], hair: [0.055, 0.032, 0.018, 0.48], cut: CUT_BUZZ, line: [0.72, 0.08, -0.06, -0.74], long: [0.075, 0.055], beard: [0.0, 0.0, 0.06, 0.0], brow: [5600.0, 0.100], iris: [0.048, 0.050, 0.026, 0.58], iris2: [0.110, 0.085, 0.040, 0.0] },
+        4 => Look { tone: [0.480, 0.275, 0.200, 0.95], lip: [0.400, 0.150, 0.130, 0.55], age: [0.03, 0.70, 0.55, 0.34], root: [0.112, 0.070, 0.044], hair: [0.060, 0.035, 0.020, 0.48], cut: CUT_BUZZ, line: [0.72, 0.08, -0.06, -0.74], long: [0.075, 0.055], beard: [0.0, 0.0, 0.06, 0.0], brow: [5600.0, 0.100], iris: [0.048, 0.050, 0.026, 0.58], iris2: [0.110, 0.085, 0.040, 0.0] },
         5 => Look { tone: [0.375, 0.215, 0.145, 0.60], lip: [0.330, 0.130, 0.115, 0.55], age: [0.42, 0.22, 0.10, 0.28], root: [0.030, 0.021, 0.016], hair: [0.026, 0.015, 0.010, 0.42], grey: 0.10, cut: CUT_TIED, line: [0.705, 0.04, 0.03, -0.74], long: [0.52, 0.42], brow: [6200.0, 0.100], iris: [0.050, 0.026, 0.012, 0.60], iris2: [0.110, 0.058, 0.025, 0.0] },
         6 => Look { tone: [0.150, 0.072, 0.040, 0.42], lip: [0.176, 0.076, 0.056, 0.62], age: [0.34, 0.95, 0.0, 0.62], root: [0.018, 0.011, 0.008], hair: [0.011, 0.0085, 0.0075, 0.46], cut: CUT_COIL, line: [0.71, 0.10, -0.05, -0.72], long: [0.115, 0.085], beard: [0.80, 0.024, 0.86, 0.55], brow: [5800.0, 0.090], iris: [0.030, 0.014, 0.007, 0.60], iris2: [0.062, 0.030, 0.014, 0.0] },
         7 => Look { tone: [0.172, 0.083, 0.045, 0.48], lip: [0.182, 0.084, 0.056, 0.22], age: [0.0, 0.95, 0.0, 0.34], root: [0.018, 0.011, 0.008], hair: [0.011, 0.0085, 0.0075, 0.46], cut: CUT_COIL, line: [0.70, 0.05, -0.02, -0.68], long: [0.085, 0.065], brow: [6600.0, 0.080], iris: [0.032, 0.015, 0.007, 0.66], iris2: [0.070, 0.033, 0.015, 0.0], size: 0.925 },
@@ -107,7 +107,7 @@ fn folk_growth(kind: u64, k: Look, p: math.Vec3, lips: f32, ears: f32) -> f32 {
         if u < 0.0 || u > 1.0 || p.z < -0.15 { return 0.0 }
         // Fullest over the middle and thinning out above, below and towards the ends, so that it never reads as a line drawn on.
         let half = mix(0.034, 0.064, k.age[1]) * smooth(-0.10, 0.20, u) * (1.0 - 0.50 * smooth(0.50, 1.0, u))
-        return k.brow[0] * smooth(half * 1.25, half * 0.10, (p.y - arch(u) - 0.004).abs()) * (1.0 - 0.45 * smooth(0.55, 0.80, u)) * smooth(1.0, 0.78, u)
+        return k.brow[0] * smooth(half * 1.45, half * 0.05, (p.y - arch(u) - 0.004).abs()) * (0.72 + 0.28 * std.f32.sin(p.x * 97.0 + p.y * 61.0) + 0.16 * std.f32.sin(p.x * 211.0 - p.y * 83.0)) * (1.0 - 0.45 * smooth(0.55, 0.80, u)) * smooth(1.0, 0.78, u)
     }
     if kind == BEARD {
         if k.beard[0] <= 0.0 { return 0.0 }
@@ -119,8 +119,9 @@ fn folk_growth(kind: u64, k: Look, p: math.Vec3, lips: f32, ears: f32) -> f32 {
     }
     if kind == CROP {
         let tied = k.cut == CUT_TIED
-        let ragged = (if tied { 0.45 } else { 1.0 }) * 0.020 * std.f32.sin(p.x * 31.0 + p.z * 23.0) + 0.014 * std.f32.sin(p.x * 67.0 + p.y * 41.0)
-        let edge = smooth(if k.cut == CUT_COIL { -0.05 } else { -0.03 }, if k.cut == CUT_COIL { 0.15 } else if tied { 0.34 } else { 0.20 }, above_line(p, k) + ragged)
+        let ragged = (if tied || k.cut == CUT_COIL { 0.45 } else { 1.0 }) * (0.022 * std.f32.sin(p.x * 31.0 + p.z * 23.0) + 0.020 * std.f32.sin(p.x * 13.0 - p.y * 17.0 + p.z * 9.0)) + 0.016 * std.f32.sin(p.x * 67.0 + p.y * 41.0)
+        // It begins as a few fine short hairs and is not full before a finger's breadth further in.
+        let edge = smooth(if k.cut == CUT_COIL { -0.05 } else { -0.07 }, if k.cut == CUT_COIL { 0.17 } else if tied { 0.34 } else { 0.24 }, above_line(p, k) + ragged)
         return edge * smooth(k.crown + 0.22, k.crown - 0.22, p.y + 0.7 * ragged + 0.10 * p.z) * (1.0 - smooth(0.25, 0.4, ears))
     }
     0.0
@@ -172,7 +173,11 @@ fn folk_plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                     let u = clamp01(along_brow(root.x.abs()))
                     len = k.brow[1] * (0.55 + 0.6 * r[3]) * (1.0 - 0.35 * u) * smooth(-0.15, 0.25, u)
                     lift = 0.16 + 0.18 * r[4]
-                    width = mix(0.0034, 0.0058, k.age[1])
+                    // Up at the nose, then outwards; the upper ones lean down and the lower ones up, so that they meet along the middle.
+                    let over = std.f32.clamp((root.y - arch(u)) / 0.05, -1.0, 1.0)
+                    let out: f32 = if root.x < 0.0 { -1.0 } else { 1.0 }
+                    way = vec(out * mix(0.25, 1.0, smooth(0.0, 0.30, u)), mix(1.0, 0.10, smooth(0.0, 0.35, u)) - 0.55 * over * smooth(0.10, 0.40, u) - 0.35 * smooth(0.6, 1.0, u), -0.35 * u).add(vec(r[2] - 0.5, r[0] - 0.5, 0.0).scale(0.35))
+                    width = mix(0.0032, 0.0052, k.age[1])
                     bend = -0.35
                 }
                 if kind == BEARD {
@@ -189,7 +194,7 @@ fn folk_plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                         lift = 0.22 + 0.20 * r[4] * r[4]
                         way = vec(0.0 - root.x * (0.25 + 0.75 * low), -1.0, 0.10 + 0.18 * low)
                     }
-                    width = if k.beard[1] > 0.2 { mix(0.0016, 0.0034, edge) } else { mix(0.0024, 0.0046, edge) }
+                    width = if k.beard[1] > 0.2 { mix(0.0020, 0.0046, edge) } else { mix(0.0024, 0.0046, edge) }
                     bend = -0.55
                     if k.beard[1] > 0.2 { let l = lock_of(root, 0.085); way = way.add(vec((l.w - 0.5) * 0.12, 0.0, 0.10 * chin)) }
                     if k.cut == CUT_COIL { way = way.add(vec(r[2] - 0.5, r[0] - 0.5, r[1] - 0.5).scale(1.4)); lift = 0.7 + 0.6 * r[4]; bend = 0.0 }
@@ -207,9 +212,10 @@ fn folk_plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                         bend = 0.0
                     } else if k.cut == CUT_BUZZ {
                         way = vec(root.x * 0.5 + (r[2] - 0.5) * 0.5, -0.4, 0.8 * top)
-                        len = mix(k.long[1], k.long[0], top) * (0.65 + 0.5 * r[3])
-                        lift = 1.3 + 0.8 * r[4]
-                        width = 0.0040
+                        let edge = smooth(-0.06, 0.18, e)
+                        len = mix(k.long[1], k.long[0], top) * (0.65 + 0.5 * r[3]) * mix(0.42, 1.0, edge)
+                        lift = mix(0.55, 1.3, edge) + 0.8 * r[4]
+                        width = mix(0.0022, 0.0044, edge)
                     } else if k.cut == CUT_TIED {
                         // Drawn tight over the skull to the knot.
                         let to = knot.sub(root)
@@ -227,11 +233,11 @@ fn folk_plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                     } else {
                         let l = lock_of(root, mix(0.060, 0.115, top))
                         let own = std.f32.fract(l.w * 13.7) - 0.5
-                        let edge = smooth(-0.02, 0.26, e)
+                        let edge = smooth(-0.06, 0.26, e)
                         let front = smooth(-0.35, 0.25, root.z) * top
-                        len = mix(k.long[1], k.long[0] * (1.0 + 0.20 * front), top) * mix(0.45, 1.0, edge) * (0.78 + 0.30 * r[3]) * (0.82 + 0.40 * l.w)
-                        lift = mix(0.40, 0.95 + 0.6 * front, top) * (0.80 + 0.35 * r[4])
-                        width = mix(0.0024, 0.0052, smooth(0.0, 0.8, edge + 0.3 * (r[4] - 0.5)))
+                        len = mix(k.long[1], k.long[0] * (1.0 + 0.20 * front), top) * mix(0.26, 1.0, edge) * (0.78 + 0.30 * r[3]) * (0.82 + 0.40 * l.w)
+                        lift = mix(0.40, 0.95 + 0.6 * front, top) * (0.80 + 0.35 * r[4]) * mix(0.55, 1.0, edge)
+                        width = mix(0.0017, 0.0052, smooth(0.0, 0.8, edge + 0.3 * (r[4] - 0.5)))
                         bend = mix(-0.55, -0.60, top)
                         way = way.add(vec(own * 0.8 * top, own * 0.30 * (1.0 - top), 0.0))
                         let to = vec(l.x, l.y, l.z).sub(root)
@@ -309,10 +315,10 @@ vec3 skinColor(vec3 p,out float rough,out float spec){
   vec2 e=vec2(ax-uTone2.x,p.y+.01); float er=length(e*vec2(.85,1.)); c*=mix(vec3(1.),vec3(.88,.78,.76),(1.-smoothstep(.13,.30,er))*uTone2.y); c*=mix(vec3(1.),vec3(.86,.76,.78),uTone2.z*(1.-smoothstep(-.12,-.07,p.y))*(1.-smoothstep(-.20,-.13,p.y+.10*abs(ax-.30)))*smoothstep(.12,.20,ax)*(1.-smoothstep(.40,.50,ax)));
   // Lips: the lower one lighter; on deep skin a dark edge runs round both.
   float bl=smoothstep(.42,.60,tg.x),up=smoothstep(-.665,-.625,p.y); vec3 lp=mix(uLip.rgb,mix(t,uLip.rgb,.45)*vec3(.80,.70,.74),up*mix(.75,1.,deep)); lp=mix(t*vec3(1.02,.86,.84),lp,uLip.a); c=mix(c,lp,bl); c*=1.-.30*deep*smoothstep(.20,.42,tg.x)*(1.-smoothstep(.45,.66,tg.x)); rough=mix(rough,mix(.47,.56,deep),bl);
-  float chin=mix(1.,1.-smoothstep(.26,.40,ax+.10*smoothstep(-.9,-.5,p.y)),uCut2.z); float bd=bearded(p)*(1.-bl)*uCut2.y*chin*(.86+.28*n3.g); c=mix(c,uRoot.rgb,clamp(bd,0.,.92)); rough=mix(rough,.66,bd);
+  float chin=mix(1.,1.-smoothstep(.26,.40,ax+.10*smoothstep(-.9,-.5,p.y)),uCut2.z); float full_=bearded(p); full_=mix(full_,smoothstep(.02,.50,full_),uCut2.w); float bd=full_*(1.-bl)*uCut2.y*mix(chin,1.,uCut2.w)*(.86+.28*n3.g); c=mix(c,uRoot.rgb,clamp(bd,0.,.92)); rough=mix(rough,.66,bd);
   // Under the brow the skin is shaded a good way beyond the hairs, softly.
-  float bw=brow(p); { float u=(abs(p.x)-.085)/.50,mid_=.200+.060*sin(clamp(u*1.05,0.,1.)*2.7)-.070*u*u,d=(p.y-mid_-.004)/(.030+.030*uAge.y); bw=.55*bw+.55*exp(-d*d)*smoothstep(-.10,.18,u)*(1.-smoothstep(.70,1.12,u))*smoothstep(-.25,-.10,p.z); } c=mix(c,mix(uRoot.rgb*1.4,uRoot.rgb,deep),clamp(bw*.62*uLook.w,0.,1.)); rough=mix(rough,.7,bw);
-  float rag=.030*(n2.r-.5)+.012*sin(p.x*47.+p.z*31.); float sc=smoothstep(-.05,.15,hairline(p)+rag)*(1.-smoothstep(uCut2.x-.22,uCut2.x+.24,p.y+rag+.10*p.z))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*uMud.x); rough=mix(rough,.78,sc);
+  float bw=brow(p); { float u=(abs(p.x)-.085)/.50,mid_=.200+.060*sin(clamp(u*1.05,0.,1.)*2.7)-.070*u*u,d=(p.y-mid_-.004)/(.030+.030*uAge.y); bw=.55*bw+.55*exp(-d*d)*smoothstep(-.10,.18,u)*(1.-smoothstep(.70,1.12,u))*smoothstep(-.25,-.10,p.z); } c=mix(c,mix(uRoot.rgb*1.4,uRoot.rgb,deep),clamp(bw*.46*(.62+.76*n3.b)*uLook.w,0.,1.)); rough=mix(rough,.7,bw);
+  float rag=.030*(n2.r-.5)+.012*sin(p.x*47.+p.z*31.); float sc=smoothstep(-.06,.21,hairline(p)+rag+.030*(n1.b-.5))*(1.-smoothstep(uCut2.x-.22,uCut2.x+.24,p.y+rag+.10*p.z))*(1.-smoothstep(.3,.5,tg.z)); c=mix(c,uRoot.rgb,sc*uMud.x); rough=mix(rough,.78,sc);
   if(part>.5&&part<1.5){ c=vec3(.56,.51,.43)*(.9+.2*n2.r)*mix(.30,1.,uFaceB.w)*mix(1.,.30,smoothstep(.07,.17,abs(p.x))); rough=.24; spec=.035*uFaceB.w; } else if(part>=1.5){ c=mix(vec3(.21,.080,.072),vec3(.15,.060,.058),deep); rough=.30; }
   return c;
 }
@@ -344,6 +350,8 @@ void main(){
   vec3 n=bump(N,wp,h); float nv=clamp(dot(n,V),.05,1.),a=ro*ro; vec3 r=vec3(0.);
   for(int i=0;i<2;i++){ vec3 L=i==0?uKey:uRim,Lc=i==0?uKeyCol:uRimCol; float s=lit(i,wp,.012,.05),nl=max(dot(n,L),0.); if(s*nl<=0.) continue; vec3 H=normalize(L+V); float sp=ggx(max(dot(n,H),0.),a)*smithv(nl,nv,a)*fres(f0,max(dot(V,H),0.)); r+=Lc*s*nl*(c/PI+sp*(k>.5&&k<1.5?.9:1.)); }
   vec3 E=vec3(0.); for(int i=0;i<8;i++) E+=envM(uSkyD[i].xyz,5.)*max(dot(n,uSkyD[i].xyz),0.)*lit(i+2,wp,.02,.06); r+=c/PI*E*uSkyD[0].w; r+=envM(vec3(0.,-1.,0.),7.)*c*(.5-.5*n.y)*.5; r+=c*uKeyCol*.02*pow(1.-nv,3.);
+  // Loose hair is not a wall: some of the light on its outside comes through to the inside.
+  if(k>.5&&k<1.5&&uHat.w>.5) r+=c*(uKeyCol*.045+envM(vec3(0.,.4,0.)+n,6.)*.22)*(.35+1.3*relief(vec3(u*vec2(.3,9.),.7)));
   o=vec4(r,1.);
 }
 "#

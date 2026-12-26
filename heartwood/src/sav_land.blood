@@ -498,10 +498,11 @@ fn sav_mow(m: SavTake, c: SavCam) needs { Gl } {
     }
 }
 
-/// Whose shot it is: of those in focus the one nearest to the middle of the picture. As many as there are if nobody is.
-fn sav_main(m: SavTake, cast: Vec<SavPerson>) -> u64 {
+/// Whose shot it is: of those in focus the one nearest to the middle of the picture. As many as there are if nobody is. And how much it
+/// is theirs: that fades as they leave the picture, so that no light goes off when a head bobs over its edge.
+fn sav_main(m: SavTake, cast: Vec<SavPerson>) -> (u64, f32) {
     let d = m.aim.sub(m.eye).normalize_or_zero()
-    let best: f32 = 0.45
+    let best: f32 = 0.70
     let who = cast.len()
     for i in 0..cast.len() {
         let to = cast[i].spot(0.0, 0.92 * cast[i].tall, 0.0).sub(m.eye)
@@ -513,12 +514,12 @@ fn sav_main(m: SavTake, cast: Vec<SavPerson>) -> u64 {
         let c = off + 0.5 * std.f32.max(blur - 0.15, 0.0) + (if cast[i].who < WHO_CROWD { 0.0 } else { 0.25 }) + (if cast[i].at.z_axis.truncate().dot(d) > 0.5 { 0.10 } else { 0.0 })
         if c < best { best = c; who = i }
     }
-    who
+    (who, smooth(0.70, 0.45, best))
 }
 /// A face against the light is lit from the front, by as much as is missing, as with a white board beside the camera: so that every face comes out as bright as the exposure
 /// needs, whatever the hour. Where a shot has no soft light of its own this gives it one; it never takes any away.
 const FACE_LIT: f32 = 4.2
-fn sav_faces(mut m: SavTake, p: SavPerson, exposure: f32) {
+fn sav_faces(mut m: SavTake, p: SavPerson, exposure: f32, theirs: f32) {
     if m.lamp_col[3] > 0.5 { return }
     let lum = vec(0.25, 0.65, 0.10)
     let head = p.spot(0.0, 0.92 * p.tall, 0.0)
@@ -527,7 +528,7 @@ fn sav_faces(mut m: SavTake, p: SavPerson, exposure: f32) {
     let eye = m.eye.sub(head)
     let far = eye.length()
     // From behind there is no face to light, and far off nobody sees it.
-    let seen = smooth(-0.15, 0.35, n.dot(eye.scale(1.0 / far))) * smooth(16.0, 6.0, far * (m.fov / 40.0))
+    let seen = smooth(-0.15, 0.35, n.dot(eye.scale(1.0 / far))) * smooth(16.0, 6.0, far * (m.fov / 40.0)) * theirs
     if seen <= 0.0 { return }
     if m.lamp_col[0] <= 0.0 { sav_fill(mut m, m.eye.add(vec(0.0, 0.7, 0.0)), 0.5, 0.01) }
     let to = vec(m.lamp[0], m.lamp[1], m.lamp[2]).sub(head)
@@ -544,8 +545,8 @@ fn sav_faces(mut m: SavTake, p: SavPerson, exposure: f32) {
 /// Draws one exposure of a take into `R_SCENE`.
 fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32]) needs { Gl, Skin } {
     let m = m_.clone()
-    let main = sav_main(m, cast)
-    if main < cast.len() { sav_faces(mut m, cast[main], savannah_take(x.shot, x.t).exposure) }
+    let (main, theirs) = sav_main(m, cast)
+    if main < cast.len() { sav_faces(mut m, cast[main], savannah_take(x.shot, x.t).exposure, theirs) }
     let c = sav_camera(m, x)
     let s = sav_suns(m)
     let people: Vec<Folk> = []

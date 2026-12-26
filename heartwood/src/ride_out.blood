@@ -210,7 +210,7 @@ fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> 
     m.lens = 0.006
     match shot {
         2040 => { m.eye = vec(x + 4.6, 1.15, z + 6.4); m.aim = vec(x, 1.75, z + 0.3); m.fov = 36.0 },
-        2041 => { m.eye = vec(x - 1.0, 2.95, z + 1.9); m.aim = vec(x, 2.20, z + 0.65); m.fov = 30.0 },
+        2041 => { m.eye = vec(x - 1.55, 2.95, z + 2.75); m.aim = vec(x, 2.42, z + 0.50); m.fov = 31.0 },
         2044 => { m.eye = vec(x + 4.4, 1.5, z + 5.6); m.aim = vec(x + 0.7, 1.55, z + 0.8); m.fov = 40.0 },
         2047 => { m.eye = vec(x - 2.6, 1.9, z + 6.2); m.aim = vec(x - 0.5, 1.75, z); m.fov = 40.0 },
         2049 => { m.eye = vec(x + 2.3, 2.05, z + 1.7); m.aim = vec(x, 1.75, z + 0.55); m.fov = 36.0 },
@@ -218,6 +218,8 @@ fn mount_scene(shot: u32, t: f32, own: [f32], mut m: SavTake) -> Vec<SavPerson> 
         _ => { m.eye = vec(x + 2.0, 2.5, z + 2.3); m.aim = vec(x, 2.15, z + 0.55); m.fov = 34.0 },
     }
     m.focus = m.eye.distance(vec(x, 2.0, z + 0.4))
+    // No blade right before the lens.
+    if shot == 2040 { m.clear = [m.eye.x, m.eye.z, 1.7, 0.0] }
     m.beasts.push(here)
     [p]
 }

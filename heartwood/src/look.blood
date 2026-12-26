@@ -265,7 +265,7 @@ void main(){ nn=vec3(0.);
   int j=gl_VertexID/2; float s=float(j)/uFurA.x,side=float(gl_VertexID&1)*2.-1.; float L=a.w;
   // Finer hairs fan out round each one that is stored: beside it on the skin, a little shorter or longer, and at their own angle.
   if(kid>0&&L>0.){ vec3 f=fract(vec3(c.w*37.3+float(kid)*.618,c.w*91.7+float(kid)*.414,c.w*53.1+float(kid)*.732)); vec3 n=normalize(a.xyz-vec3(0.,-.1,-.6)),d=normalize(b.xyz),x=normalize(cross(n,d)); float g=min(.020,L*.16); a.xyz+=x*(f.x-.5)*2.*g+cross(x,n)*(f.y-.5)*1.6*g-n*.003; L*=.72+.42*f.z; b.xyz=normalize(b.xyz+x*(f.y-.5)*.34+n*(f.x-.5)*.16)*length(b.xyz); c.w=fract(c.w+f.z*.31-.15+1.); }
-  b.w*=uKids>4.?.46:uKids>1.?.62:1.;
+  b.w*=uKids<0.?-uKids:uKids>4.?.46:uKids>1.?.62:1.;
   vec3 p=a.xyz+b.xyz*L*s+c.xyz*L*s*s,t=normalize(b.xyz+2.*c.xyz*s+1e-5);
   if(uFurA.y>0.){ vec3 u=normalize(cross(t,vec3(.31,.7,.2))),v=cross(t,u); float th=s*uFurA.z*(.7+.6*fract(c.w*7.1))+c.w*6.283; float r=uFurA.y*smoothstep(0.,.35,s); p+=(u*cos(th)+v*sin(th))*r; t=normalize(t*L+(-u*sin(th)+v*cos(th))*r*uFurA.z); }
   vec3 V=normalize(uEye-p); vec3 x=normalize(cross(t,V)); float ww=b.w*(1.-.85*s*s)*fewer(distance(uEye,a.xyz)*uPx,b.w,i*kids+kid,thin); along=s; if(ww<=0.) L=0.; rnd=c.w; wp=p; tn=t; sd=side; gl_Position=L<=0.?vec4(2.,2.,2.,1.):uProj*vec4(p+x*side*ww*.5,1.);

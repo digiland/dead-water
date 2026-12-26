@@ -18,6 +18,8 @@ pub struct Swarm {
     long: f32 = 0.22
     fast: f32 = 0.45
     seed: u32 = 0
+    /// What the scene's clock shows at time nought.
+    clock: f32 = 300.0
     over: Vec<[f32; 4]> = []
 }
 
@@ -29,7 +31,7 @@ const SWARM_OVER: u64 = 8
 
 fn swarm_make() needs { Gl } {
     program(SWARM_P, "$SAV_BASE$LAVA_LIE$SWARM_VS", "$SAV_BASE$SAV_LIGHT$SWARM_FS")
-    program(SWARM_P_DEPTH, "$SAV_BASE$LAVA_LIE$SWARM_VS", SAV_FS_DEPTH)
+    program(SWARM_P_DEPTH, "$SAV_BASE$LAVA_LIE$SWARM_VS", FS_SHADE)
     swarm_mesh(SWARM_M, 10, 6, 7, 5)
     swarm_mesh(SWARM_M + 1, 6, 3, 4, 3)
 }
@@ -75,7 +77,7 @@ fn swarm_list(q: Swarm, time: f32, eye: math.Vec3, fine: bool, all: bool) -> Vec
         let gone = fast * time
         let near = at.add(ahead.scale(gone)).distance(eye) < q.long * 14.0
         if !all && near != fine { continue }
-        for x in [at.x, at.z, q.yaw + 0.30 * (rand(s + 8) - 0.5), long, gone, mix(0.10, 0.30, rand(s + 9)) * q.long * 1.6, mix(1.2, 2.4, rand(s + 10)) / q.long * 0.9, rand(s + 12) * TAU, rand(s + 13), rand(s + 14), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { list.push(x) }
+        for x in [at.x, at.z, q.yaw + 0.30 * (rand(s + 8) - 0.5), long, gone, mix(0.10, 0.30, rand(s + 9)) * q.long * 1.6, mix(1.2, 2.4, rand(s + 10)) / q.long * 0.9, rand(s + 12) * TAU, rand(s + 13), rand(s + 14), q.at.y, 0.0, 0.0, 0.0, 0.0, 0.0] { list.push(x) }
     }
     list
 }
@@ -91,7 +93,7 @@ fn swarm_draw(m: SavTake, eye: math.Vec3, plain: bool) needs { Gl } {
         set("uOverV", over)
         for fine in [true, false] {
             if plain && fine { continue }
-            let list = swarm_list(q, m.time - 300.0, eye, fine, plain)
+            let list = swarm_list(q, m.time - q.clock, eye, fine, plain)
             if list.len() > 0 { Gl.draw(SWARM_M + (if fine { 0 } else { 1 }), list) }
         }
     }
@@ -112,7 +114,7 @@ fn swarm_shade(m: SavTake, light: math.Mat4) needs { Gl } {
 const SWARM_VS: str = r#"
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aT; layout(location=4) in vec4 i0; layout(location=5) in vec4 i1; layout(location=6) in vec4 i2;
 uniform mat4 uProj; uniform vec4 uOverV[8]; out vec3 vW,vN,vL; flat out vec4 vI; out float vJ;
-float ground(vec2 p){ float h=uLavaA.w>.5?rockH(p,lavaD(p),0.):land(p);
+float ground(vec2 p){ float h=uLavaA.w>.5?rockH(p,lavaD(p),0.):land(p)+i2.z;
   // Up one side of a stone and down the other; its foot is rounded off, as nobody walks up a sheer wall.
   for(int i=0;i<8;i++){ vec4 s=uOverV[i]; if(s.w<=0.) continue; float d=distance(p,s.xz)/s.w,top=s.y+s.w*(d<.8?sqrt(1.-d*d):.6*max(1.-(d-.8)*3.2,0.)-9.*step(1.12,d)); float k=clamp(.5+.5*(top-h)/(.18*s.w),0.,1.); h=mix(h,top,k)+k*(1.-k)*.18*s.w*.5; } return h; }
 vec2 A,L;

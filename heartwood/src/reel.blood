@@ -46,7 +46,7 @@ const RM_FIRST: u64 = 71
 
 /// One shot: where its rows are, how long it lasts, the place, the hour, and `opt`: wet, rain, lamps lit up to here, width of the shadows, seed, exposure, slowness, -, shake, lens, fade, title, and
 /// how much of the people is drawn: 0 all, 1 only their bones, 2 bodies of plain clay.
-pub struct Reel { on: bool = false, leans: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 13] = [0.0; 13] }
+pub struct Reel { on: bool = false, leans: bool = false, shot: u32 = 0, at: u64 = 0, n: u64 = 0, long: f32 = 0.0, set: u32 = 0, hour: u32 = 0, opt: [f32; 13] = [0.0; 13], lava: Lava = Lava {} }
 
 fn reel_base(lp: [f32]) -> u64 {
     let n = lp.len()
@@ -59,6 +59,7 @@ fn reel_nth(lp: [f32], i: u64) -> Reel {
     let h = b + 1 + i * REEL_HEAD
     let r = Reel { on: true, shot: lp[h].to_u32(), at: b + lp[h + 1].to_u64(), n: lp[h + 2].to_u64(), long: lp[h + 3], set: lp[h + 4].to_u32(), hour: lp[h + 5].to_u32() }
     for k in 0..13u64 { r.opt[k] = lp[h + 6 + k] }
+    if r.set == 7 { r.lava = reel_lava(lp, r) }
     r
 }
 pub fn reel_of(lp: [f32], shot: u32) -> Reel {
@@ -230,9 +231,14 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
     let who = reel_rows(q.leaps, r, RK_WHO, id.to_i64())
     if who.len() == 0 {
         for c in reel_rows(q.leaps, r, RK_CAR, id.to_i64()) { let (_, m) = city_frames(reel_car(q, r, c, t)); return m }
+        for c in reel_rows(q.leaps, r, RK_BEAST, id.to_i64()) { return reel_beast_at(q.leaps, r, c, t) }
         return sav_at(0.0, 0.0, 0.0)
     }
     let w = who[0]
+    // Whoever is carried is where that is.
+    let on = reel_mount(q.leaps, r, id)
+    if on >= 0 { return reel_beast_at(q.leaps, r, reel_rows(q.leaps, r, RK_BEAST, -1)[on.to_u64()], t) }
+    for c in reel_rows(q.leaps, r, RK_SWING, id.to_i64()) { let g = swing_space(reel_rope(c), t); return sav_turn(g.transform_point3(vec(0.0, -1.115 * w[10], 0.0)), c[7]) }
     for p in reel_rows(q.leaps, r, RK_PART, id.to_i64()) { if t >= p[2] && t < p[10] {
         let m = sav_turn(vec(p[5], reel_floor(r, p[5], p[6]) + w[11], p[6]), p[7])
         let a = Acted { on: true, shot: p[3].to_u32(), who: p[4].to_u32(), t: p[9] + (t - p[2]) * p[8] }
@@ -253,7 +259,7 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
     if w[15] > 0.5 { return reel_place(q, r, (w[15] - 1.0).to_u32(), t).mul(sav_turn(vec(w[3], w[11], w[4]), w[5])) }
     sav_turn(vec(w[3], reel_floor(r, w[3], w[4]) + w[11], w[4]), w[5])
 }
-fn reel_floor(r: Reel, x: f32, z: f32) -> f32 { if r.set == 6 { 0.0 } else if x > -47.5 && x < -16.5 && z > 26.5 && z < 77.5 { 0.15 } else if x > -8.62 && x < 8.62 { alive_floor(x) } else { 0.14 } }
+fn reel_floor(r: Reel, x: f32, z: f32) -> f32 { if r.lava.on { lava_high(r.lava, x, z) } else if r.set == 6 || r.set == 7 { 0.0 } else if x > -47.5 && x < -16.5 && z > 26.5 && z < 77.5 { 0.15 } else if x > -8.62 && x < 8.62 { alive_floor(x) } else { 0.14 } }
 /// Something to look at: the ball, the lens, a person's face, or a point.
 fn reel_seen(q: Files, r: Reel, k: [f32; 16], eye: math.Vec3, t: f32) -> math.Vec3 {
     if k[3] < -1.5 { return eye }
@@ -876,6 +882,7 @@ fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
         }
         if l[14] < -1.5 { city_point(mut s, vec(l[3], l[4], l[5]), on, l[9], l[10]) } else { city_beam(mut s, vec(l[3], l[4], l[5]), vec(l[11], l[12], l[13]).normalize_or_zero(), on, l[9], l[10], l[14]) }
     }
+    reel_fire_lamps(q.leaps, r, mut s, t)
     for l in reel_rows(q.leaps, r, RK_KEY, -1) {
         if t > l[2] || t < l[1] { continue }
         let at = vec(l[3], l[4], l[5])
@@ -883,6 +890,7 @@ fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
     }
     match r.set {
         6 => {},
+        7 => { s.bare = true },
         1 | 2 => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 330.0, 2, true) },
         _ => { if r.hour == 4 { alley_set(mut s) }; pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 620.0, 2, true) },
     }
@@ -1144,6 +1152,7 @@ fn reel_people(q: Files, r: Reel, s: CityScene, mut m: SavTake, t: f32) -> Vec<F
     for w in reel_rows(q.leaps, r, RK_WHO, -1) {
         let id = w[1].to_u32()
         let p = reel_person(q, r, w, s.eye, t)
+        reel_carried(q.leaps, r, id, mut m, mut p, t)
         let f = sav_folk(q, m, p, t)
         f.ease = w[12]
         all.push(reel_held(q, r, id, f, t))

@@ -402,6 +402,9 @@ struct BeastMood {
     face: [[f32; 2]; 16] = [[0.0, 0.0]; 16]
     /// Hair standing on end.
     puff: f32 = 0.0
+    /// How wet its coat is, and how muddy its legs and belly are.
+    wet: f32 = 0.0
+    mud: f32 = 0.0
     breath: f32 = 0.0
     /// How the air pushes at its coat, across the ground: 1 lays every hair right over.
     blow: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0)

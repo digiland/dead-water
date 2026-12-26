@@ -39,11 +39,12 @@ void main(){ vec3 p=lungs(aPos),n=aN,d=vec3(0.); pulled(p,n,d); wp=carried(vec4(
 
 /// What lies under the coat, and the bare places: a wet nose, the inside of the mouth, ears and pads.
 const BEAST_FS_SKIN: str = r#"
-in vec3 wp,wn,rp,kd,tc; in float cut; out vec4 o; uniform vec4 uMouth,uScaly; uniform float uLump;
+in vec3 wp,wn,rp,kd,tc; in float cut; out vec4 o; uniform vec4 uMouth,uScaly,uDamp; uniform float uLump;
 // Cells round scattered points: how far to the nearest, how much further to the next, and a number of its own.
 vec3 cells(vec3 p){ vec3 i=floor(p),f=p-i; float a=9.,b=9.,id=0.; for(int k=0;k<27;k++){ vec3 g=vec3(k%3-1,(k/3)%3-1,k/9-1),q=fract((i+g)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yxz+33.33); q=fract((q.xxy+q.yxx)*q.zyx); vec3 e=g+.04+.92*q-f; float d=dot(e,e); if(d<a){ b=a; a=d; id=q.x+q.y; } else if(d<b) b=d; } a=sqrt(a); return vec3(a,sqrt(b)-a,fract(id*7.31)); }
 void main(){
   vec3 N=normalize(wn+vec3(0.,1e-6,0.)),V=normalize(uEye-wp); float l=lodof(rp*30.); vec4 b=nz(rp*20.,l); vec3 c=tc*pow(tc,vec3(.25))*(.75+.35*b.r),thru=vec3(0.); float ro=.80,h=0.,ao=.62,f0=.02;
+  c*=1.-.45*uDamp.x; c=mix(c,vec3(.10,.062,.036),uDamp.y*smoothstep(.62,.25,rp.y/.20)*.8);
   float nose=smoothstep(.3,.6,kd.x),mouth=smoothstep(.35,.65,kd.y),thin=kd.z,near=length(fwidth(rp));
   if(uScaly.w>.5){
     // Pebbles everywhere and plates where it needs them, domed, dark in the lines between, worn paler on top; too far off to be told apart, they are only a colour.
@@ -66,22 +67,27 @@ void main(){
 /// One hair: a strip along a curve that leaves the skin at a slant and lies down again toward its tip. When it stands on
 /// end it does neither.
 const BEAST_VS_FUR: str = r#"
-invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; uniform vec3 uBlow; out vec3 wp,tn,nn; out vec4 col; out vec2 deepness; out vec2 q; out float cut; out float fine;
+invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA,uCoat; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; uniform vec3 uBlow; out vec3 wp,tn,nn; out vec4 col; out vec2 deepness; out vec2 q; out float cut; out float fine;
+float h1(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)+.17); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+// The middle of the lock a hair belongs to once its coat is wet: from its root, in the animal's own space.
+vec3 lock(vec3 p,float size){ vec3 g=p/size,b=floor(g),best=vec3(0.); float far=9.; for(int i=0;i<8;i++){ vec3 c=b+floor(g-b+.5)-1.+vec3(i&1,(i>>1)&1,i>>2),m=c+.2+.6*vec3(h1(c),h1(c+7.),h1(c+19.)); float d=distance(m,g); if(d<far){ far=d; best=m; } } return best*size-p; }
 void main(){
   int id=(gl_InstanceID+int(uFurA.x))%int(uBeast.y)+int(uFurA.w); ivec2 at=ivec2((id%512)*4,id/512); vec4 a=texelFetch(uFur,at,0),b=texelFetch(uFur,at+ivec2(1,0),0),c=texelFetch(uFur,at+ivec2(2,0),0),d=texelFetch(uFur,at+ivec2(3,0),0);
   vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.); float under=step(1.5,c.w); c.w-=2.*under;
   float s=float(gl_VertexID/2)/uFurA.y,side=float(gl_VertexID&1)*2.-1.,own=step(3.9,d.w),free=d.w<1.?d.w:d.w>5.5?.22:0.;
   vec3 rest=lungs(a.xyz),n0=c.xyz,d0=b.xyz; pulled(rest,n0,d0); vec3 root=carried(vec4(rest,1.),bo,we),N=carried(vec4(n0,0.),bo,we),D=carried(vec4(d0,0.),bo,we); float big=length(N); N/=max(big,1e-6);
   float L=a.w,rise=max(dot(D,N),0.),puff=uBeast.z*(1.-own)*mix(.15,1.,smoothstep(.0055,.0120,a.w)*(1.-.92*smoothstep(.016,.030,a.w))); vec3 up=N*mix(rise,big*(.80+.25*c.w),puff),flat_=(D-N*rise)*(1.-.72*puff); L*=1.+.55*puff;
+  // Wet, it lies closer and draws together into points; mud does the same to the legs and the belly.
+  float mud=uCoat.w>0.?uCoat.w*smoothstep(.62,.25,a.y/.20+.45*(h1(floor(a.xyz/.013))-.5)+.25*sin(a.z*61.+a.x*47.)):0.,wet=(1.-own)*max(uCoat.z,mud*.7); vec3 to=vec3(0.); if(wet>.01){ to=carried(vec4(lock(a.xyz,.011+.35*min(a.w,.02)),0.),bo,we); to-=N*dot(to,N); up*=1.-.62*wet; }
   // Hairs on the far side, and those this exposure leaves out, go no further.
   float thick=b.w*big*uFurA.z,least=distance(uEye,root)*uPx*.45; if((dot(N,normalize(uEye-root))<-.40-.45*puff&&d.w<4.9)||(own<.5&&fract(c.w*37.7+uJitter)*uBeast.w>thick/least+.04)){ gl_Position=vec4(2.,2.,2.,1.); wp=root; tn=D; nn=N; q=vec2(0.); col=vec4(0.); deepness=vec2(0.); fine=0.; cut=1.; return; }
-  vec3 pull=vec3(0.,-1.,0.)*big*.35*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*2.3+a.z*40.+a.y*21.),.0,cos(uTime*1.9+a.x*43.))*big*.06*(.2+free)*(1.-own)*(.3+c.w); float gust=max(sin(uTime*2.2+a.z*8.-a.y*4.)+.35*sin(uTime*3.7+a.x*11.+a.z*5.),0.); stir+=vec3(.35,0.,-1.)*big*.16*gust*gust*(1.-own)*(1.-.6*puff); stir+=(uBlow-N*dot(uBlow,N))*big*(1.-own)*(.75+.5*c.w)*(1.+.25*sin(uTime*31.+a.z*60.+a.y*35.));
-  float k=d.w>5.5?.38:.70*(1.-puff)*(1.-step(4.9,d.w)); vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir);
+  vec3 pull=vec3(0.,-1.,0.)*big*.35*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*2.3+a.z*40.+a.y*21.),.0,cos(uTime*1.9+a.x*43.))*big*.06*(.2+free)*(1.-own)*(.3+c.w); float gust=max(sin(uTime*2.2+a.z*8.-a.y*4.)+.35*sin(uTime*3.7+a.x*11.+a.z*5.),0.); stir+=vec3(.35,0.,-1.)*big*.16*gust*gust*(1.-own)*(1.-.6*puff); stir*=1.-.75*wet; stir+=(uBlow-N*dot(uBlow,N))*big*(1.-own)*(.75+.5*c.w)*(1.+.25*sin(uTime*31.+a.z*60.+a.y*35.));
+  float k=d.w>5.5?.38:.70*(1.-puff)*(1.-step(4.9,d.w)); vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s)+to*wet*.92*s*(2.-s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir)+to*wet*1.84*(1.-s)/max(L,1e-4);
   float dist=distance(uEye,p),px=dist*uPx; vec3 V=(uEye-p)/max(dist,1e-4); t=normalize(t+1e-6); vec3 x=cross(t,V); float xl=length(x); x/=max(xl,1e-4);
   // Lashes and whiskers are laid over everything as threads are: a little wider than they are, and let through in proportion.
   float w=max(thick*(1.-.85*s*s),least*(1.-.55*s*s)); fine=0.; if(own>.5){ fine=max(thick*(1.-.8*s*s)*.5/px,.08); w=(2.*fine+1.5)*px; } wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; cc*=cc;
   // No two hairs quite alike; where each stands for many, less so.
-  cc*=1.+(1.-own)*.26*(fract(c.w*91.7)-.5)*sqrt(min(thick/least,1.)); col=vec4(cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec2(tall*s*(1.-k*s),own>.5?0.:tall*(k>.5?.25/k:1.-k)*1.05*mix(1.,1.7,under)); cut=dot(vec4(p,1.),uClip);
+  cc*=1.+(1.-own)*.26*(fract(c.w*91.7)-.5)*sqrt(min(thick/least,1.)); if(wet>0.) cc=mix(cc,cc*sqrt(cc+.02)*.95,uCoat.z*.85); cc=mix(cc,vec3(.130,.082,.046)*(.8+.4*c.w),mud*.86); col=vec4(cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec2(tall*s*(1.-k*s),own>.5?0.:tall*(k>.5?.25/k:1.-k)*1.05*mix(1.,1.7,under)); cut=dot(vec4(p,1.),uClip);
   gl_Position=uProj*vec4(p+x*side*w*.5,1.);
 }
 "#
@@ -101,6 +107,7 @@ void main(){
   float tv=dot(T,V),m1=(tl+tv)*.5+.064,m2=(tl+tv)*.5-.095; float g1=exp(-m1*m1/(2.*.0125)),g2=exp(-m2*m2/(2.*.045)); float az=sqrt(max(.5+.5*dot(normalize(uKey-T*tl+1e-5),normalize(V-T*tv+1e-5)),0.));
   r+=L*wrap*Tk*(.030*uCoat.x*g1*az+c*.120*g2*az);
   // Light from behind comes through the tips: a bright edge all round.
+  if(uCoat.z>0.) r+=L*wrap*Tk*.055*uCoat.z*exp(-m1*m1/(2.*.0035))*az*smoothstep(.15,.6,s);
   float back=max(dot(-V,uKey),0.),edge=1.-abs(dot(N,V)); r+=L*(c*.90+.012)*Tk*pow(back,2.5)*smoothstep(.10,.9,s)*(.25+.90*edge*edge);
   vec3 up=normalize(N+cross(T,cross(vec3(0.,1.,0.),T))*.25+vec3(0.,1e-4,0.)); vec3 ao=Ta*mix(.50,1.,clamp(.5+.55*N.y,0.,1.)); r+=c*(around(up,1.)*1.30+uNear.y*vec3(1.,1.,.96)*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.))*ao; r+=lampOn(wp,N)*c*Tk*.34;
   float tr=dot(T,uRim),rl=max(dot(N,uRim)+.30,0.); r+=uRimCol*rl*smoothstep(.10,1.,edge)*mix(vec3(.4),vec3(1.),Tk)*(c*.85*sqrt(max(1.-tr*tr,0.))+.010);
@@ -481,6 +488,7 @@ fn beast_draw(q: BeastHere, world: u32, x: Expose, eye: math.Vec3, px: f32) need
     set("uMouth", [s.poll.z + s.throat, 0.0, 0.0, 0.0])
     set("uScaly", s.scaly)
     set1("uLump", s.big)
+    set("uDamp", [d.wet, d.mud, 0.0, 0.0])
     Skin.show(BEAST_S_BODY + kind)
     // Hairs finer than a dot are drawn a dot wide and that much more seldom, so most would be sent for nothing. Each exposure
     // takes its own share of them, as many as the nearest part of the animal needs; together the exposures show them all.
@@ -549,7 +557,7 @@ fn beast_hairs(kind: u32, s: BeastPlan, px: f32, x: Expose, d: BeastMood, b: Vec
     set1("uPx", px)
     // Steps of the golden ratio: whichever hairs are finer than a dot, each is in its fair share of the exposures.
     set1("uJitter", std.f32.fract(x.sub.to_f32() * 0.6180340 + 0.31))
-    set("uCoat", [k.gloss, k.thick, 0.0, 0.0])
+    set("uCoat", [k.gloss, k.thick, d.wet, d.mud])
     set3("uBlow", d.blow)
     tex("uFur", 9, BEAST_T_FUR + kind)
 }

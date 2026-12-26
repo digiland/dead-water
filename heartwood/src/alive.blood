@@ -278,11 +278,12 @@ fn alive_make(mut own: [f32]) needs { Gl } {
     bike_make()
 }
 /// The things, into the picture their people are drawn into.
-fn alive_things(m: SavTake, v: CityView, x: Expose) needs { Gl } {
+fn alive_things(m: SavTake, v: CityView, x: Expose) needs { Gl, Skin } {
     Gl.state(1, OPAQUE)
     Gl.use_program(SAV_P_THING)
     alive_shine(m, v, x)
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    wild_things(m, v, x)
 }
 /// Threads and nets, into the picture that already has everything else in it.
 fn alive_cords(m: SavTake, v: CityView, x: Expose) needs { Gl } {
@@ -300,4 +301,7 @@ fn alive_shine(m: SavTake, v: CityView, x: Expose) needs { Gl } {
     tex("uShC", 4, CITY_R_SHADE + DEPTH)
 }
 /// And into whatever the light is kept from.
-fn alive_shade(m: SavTake) needs { Gl } { for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } } }
+fn alive_shade(m: SavTake, light: math.Mat4) needs { Gl, Skin } {
+    for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    wild_shade(m, light)
+}

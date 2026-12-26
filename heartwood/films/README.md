@@ -12,10 +12,10 @@ West is -x, north is +z, metres and seconds. `#` begins a remark. Every line act
 
 | line | what it does |
 | --- | --- |
-| `cast NAME face= body= dye= hat= tall= build= detail=` | somebody of the film: a face, whose body, which colours; `build=.9` makes that body fuller, `hat=combed` is full hair combed back into a bun; `body=player` and `body=playerher` are football kit: `dye=1000007` is number 7 of the reds, `10001..` the blues, `10002..` a keeper with gloves |
+| `cast NAME face= body= dye= hat= tall= build= detail=` | somebody of the film: a face, whose body, which colours; `build=.9` makes that body fuller, `hat=combed` is full hair combed back into a bun, `hat=loose` hair to the collar that hangs and swings with the head; `body=player` and `body=playerher` are football kit: `dye=1000007` is number 7 of the reds, `10001..` the blues, `10002..` a keeper with gloves |
 | `let NAME number` | a name for a number |
 | `do NAME` ... `done`, `use NAME a b key=v` | lines used again and again; `$1` and `$key` are filled in |
-| `shot N seconds SET HOUR wet= rain= lit= exposure= slow= shake= fade= title=` | begins a shot. Sets: street pitch van blank. Hours: gold dusk evening rain dark wet dawn |
+| `shot N seconds SET HOUR wet= rain= lit= exposure= slow= shake= fade= title=` | begins a shot. Sets: street pitch van blank lava. Hours: gold dusk evening rain dark wet dawn |
 | `who NAME x z yaw y=` | they are in the shot, standing there |
 | `thing NAME MESH a= b= size=` and `place NAME t x y z yaw= pitch= roll= own=WHO` | a thing and its keys; `own=` is measured from that person, so it goes where they go |
 | `place NAME t ear own=WHO` | the same, where such a thing is usually held: `typing` `reading` `ear` for a phone, `sip` for a mug, `cradle` for a ball, `carried` for a crate; `tall=.76` for a child |
@@ -55,6 +55,22 @@ Falls are worked out beforehand (`node cast/falls.js`) and laid down wherever a 
 | `pour t x z yaw from=` | a cupboard full of balls, out of a door and down its steps |
 | `sparks t x,y,z vx,vy,vz`, `steam t x,y,z` | |
 | `ball t x y z roll/fly/still/match` | the ball: rolled, thrown, lying, or as in the recorded attack |
+
+## Animals, fire, swarms, ropes and lava
+
+`films/wild.txt` shows each of them once.
+
+| line | what it does |
+| --- | --- |
+| `beast NAME KIND x z yaw= size= seed= rider=WHO saddle=1 wet= mud=` | an animal: `leopard` (a cub) or `strider` (a tall one on two legs, with scales and feathers). `rider=` seats somebody of the film on it, hands on the bar and feet in the stirrups; they go where it goes and need no place of their own. `wet=` 0 to 1 draws its coat together into dark points (by itself when the hour is rain); `mud=` dirties its legs and belly |
+| `pace NAME t speed` | how fast it goes at `t`, in metres a second, along the way it looks; between two of these it changes evenly. At the first one it is at `x z`. Its strides follow from the speed, from a walk to a gallop, and no foot slides. Without any it stands and breathes |
+| `mood NAME t glad= afraid= cross= sad= asleep= yawn= doubt= turn= up= tilt= puff= jaw=` | its face, 0 to 1 each; `turn up tilt` of the head in radians, `puff` hair on end, `jaw` open |
+| `fire t x,y,z wide= high= smoke= dark= until=` | lit at `t`, goes out at `until`; `wide` at the foot, `high` the flames, `smoke` how far up the smoke is seen, in metres. It lights the street, the people and the animals by itself. Eight at once at most |
+| `swarm t x z yaw= wide= deep= many= long= fast= seed=` | centipedes: their front is at `x z` at `t`; `long` is one of them, `fast` metres a second |
+| `swing WHO t x,y,z long= yaw= from=` | on a rope tied at `x,y,z`: lets go at `t` from `from` radians off the upright, and the weight does the rest. `long` is the rope down to the hands |
+| `lava x wide= fast= open= bank= swing= shelf=` | with the set `lava`: black rock instead of a street, and a river of lava along z in it, its middle at `x` |
+
+`cam ... on=` can ride with an animal or with whoever sits on it, and `look` can follow one.
 
 ## Camera and light
 
