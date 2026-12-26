@@ -171,13 +171,13 @@ in vec2 q; in float br; out vec4 o; uniform vec3 uRainCol; void main(){ float r=
 
 /// Leaves the wind has brought: some lie on the stone, the rest turn in the air. `uLeafB`: the space they fill about the lens and how large they are, `uLeafW`: the wind, and the share that lies still.
 const BELL_VS_LEAF: str = r#"
-uniform mat4 uProj; uniform vec3 uLeafC; uniform vec4 uLeafB,uLeafW,uPuffV[4],uPuffD[4]; uniform float uTime; out vec3 wp,wn; out vec2 q; flat out float sd;
+uniform mat4 uProj; uniform vec3 uLeafC; uniform vec4 uLeafB,uLeafW,uPuffV[4],uPushV[4]; uniform float uTime; out vec3 wp,wn; out vec2 q; flat out float sd;
 float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
 void main(){ int i=gl_VertexID/6,k=gl_VertexID%6; float n=float(i)+.5; vec3 b=uLeafB.xyz; bool lies=h1(n+.9)<uLeafW.w; float t=lies?0.:uTime; float ph=h1(n+.2)*6.2832,sp=2.2+3.*h1(n+.4);
   vec3 r=vec3(h1(n),h1(n+.3),h1(n+.6))*b+uLeafW.xyz*(.7+.6*h1(n+.55))*t+vec3(sin(t*sp*.6+ph),.5*sin(t*sp+ph*2.),cos(t*sp*.5+ph))*.10; vec3 a=mod(r-uLeafC,b)+uLeafC-b*.5; if(lies) a.y=.010+.012*h1(n+.7); else a.y=mod(r.y,b.y)+.05;
   float s=uLeafB.w*(.6+.8*h1(n+.8)),yaw=ph+t*sp*.4,tip=lies?.25*h1(n+.35):t*sp+ph;
   // Whatever strikes the ground near them throws them up, and they come down as slowly as leaves do.
-  for(int j=0;j<4;j++){ if(uPuffD[j].w<=0.) continue; vec3 e=a-uPuffV[j].xyz; e.y*=.6; float w_=exp(-dot(e,e)/.95)*min(uPuffD[j].w/55.,1.6),g=uPuffV[j].w,dr=(1.-exp(-2.6*g))/2.6; vec3 f_=vec3(e.x,0.,e.z)/max(length(e.xz),.12); a+=(uPuffD[j].xyz*.020+f_*1.2+vec3(0.,1.7+1.4*h1(n+.44),0.))*w_*dr; a.y=max(a.y-.75*w_*(g-dr),.012); float on=step(.013,a.y)*w_; tip+=on*g*(5.+4.*h1(n+.66)); yaw+=on*g*3.; }
+  for(int j=0;j<4;j++){ if(uPushV[j].w<=0.) continue; vec3 e=a-uPuffV[j].xyz; e.y*=.6; float w_=exp(-dot(e,e)/.95)*min(uPushV[j].w/55.,1.6),g=uPuffV[j].w,dr=(1.-exp(-2.6*g))/2.6; vec3 f_=vec3(e.x,0.,e.z)/max(length(e.xz),.12); a+=(uPushV[j].xyz*.020+f_*1.2+vec3(0.,1.7+1.4*h1(n+.44),0.))*w_*dr; a.y=max(a.y-.75*w_*(g-dr),.012); float on=step(.013,a.y)*w_; tip+=on*g*(5.+4.*h1(n+.66)); yaw+=on*g*3.; }
   vec3 u=vec3(cos(yaw),0.,sin(yaw)),v=vec3(-sin(yaw),0.,cos(yaw)); vec3 f=v*cos(tip)+vec3(0.,1.,0.)*sin(tip),m=cross(f,u);
   vec2 c=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.); q=c; sd=h1(n+.15); wp=a+(u*c.x*.62+f*c.y)*s; wn=m; gl_Position=uProj*vec4(wp,1.); }
 "#

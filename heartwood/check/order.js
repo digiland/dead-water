@@ -7,9 +7,9 @@ const s = http.createServer((q, r) => { const f = path.join(web, q.url.slice(1).
   const mac = process.platform === 'darwin', gl = process.env.GPU ? (mac ? ['--use-gl=angle', '--use-angle=metal'] : ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--enable-gpu']) : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   // Two pages at once: the one goes forwards, the other backwards; so nobody has the same shots before it twice.
   const run = async order => {
-    const b = await chromium.launch({ args: [...gl, '--ignore-gpu-blocklist'] }), p = await b.newPage(), out = {}; p.on('pageerror', e => { console.log(e.message); process.exitCode = 1; }); p.on('console', m => { if (/two different things/.test(m.text())) { console.log(m.text()); process.exitCode = 1; } });
+    const b = await chromium.launch({ args: [...gl, '--ignore-gpu-blocklist'] }), p = await b.newPage(), out = {}; p.on('pageerror', e => { console.log(e.message); process.exitCode = 1; }); p.on('console', m => { if (/two different things|refused a call/.test(m.text())) { console.log(m.text()); process.exitCode = 1; } });
     await p.goto(`http://localhost:${s.address().port}/lab.html`); await p.evaluate(() => window.boot); await p.evaluate(() => film.resize(320, 134));
-    for (const g of order) out[g] = await p.evaluate(g => { film.frame(...g, 1); const c = document.createElement('canvas'); c.width = 320; c.height = 134; const x = c.getContext('2d'); x.drawImage(film.gl.canvas, 0, 0); return [...x.getImageData(0, 0, 320, 134).data]; }, g);
+    for (const g of order) out[g] = await p.evaluate(g => { film.frame(...g, 1); const bad = film.gl.getError(); if (bad) console.error(`shot ${g}: the graphics card refused a call (${bad})`); const c = document.createElement('canvas'); c.width = 320; c.height = 134; const x = c.getContext('2d'); x.drawImage(film.gl.canvas, 0, 0); return [...x.getImageData(0, 0, 320, 134).data]; }, g);
     await b.close(); return out;
   };
   const [a, b] = await Promise.all([run(list), run([...list].reverse())]); let bad = 0;

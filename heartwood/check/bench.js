@@ -16,11 +16,11 @@ const s = http.createServer((q, r) => { const f = path.join(web, q.url.slice(1).
   const mac = process.platform === 'darwin', gl = process.env.GPU ? (mac ? ['--use-gl=angle', '--use-angle=metal'] : ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--enable-gpu']) : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const bad = []; let next = 0, seen = 0;
   const work = async () => {
-    const b = await chromium.launch({ args: [...gl, '--ignore-gpu-blocklist'] }), p = await b.newPage(); p.on('pageerror', e => { console.log(e.message); process.exitCode = 1; }); p.on('console', m => { if (/two different things/.test(m.text())) { console.log(m.text()); process.exitCode = 1; } });
+    const b = await chromium.launch({ args: [...gl, '--ignore-gpu-blocklist'] }), p = await b.newPage(); p.on('pageerror', e => { console.log(e.message); process.exitCode = 1; }); p.on('console', m => { if (/two different things|refused a call/.test(m.text())) { console.log(m.text()); process.exitCode = 1; } });
     await p.goto(`http://localhost:${s.address().port}/lab.html`); await p.evaluate(() => window.boot); await p.evaluate(([w, h]) => film.resize(w, h), [W, H]);
     while (next < list.length) {
       const [g, t] = list[next++], n = name([g, t]), good = `${GOOD}/${n}`;
-      const url = await p.evaluate(([g, t]) => { film.frame(g, t, 2); return film.gl.canvas.toDataURL('image/jpeg', .92); }, [g, t]); fs.writeFileSync(`${now}/${n}`, Buffer.from(url.split(',')[1], 'base64'));
+      const url = await p.evaluate(([g, t]) => { film.frame(g, t, 2); const bad = film.gl.getError(); if (bad) console.error(`shot ${g} at ${t}: the graphics card refused a call (${bad})`); return film.gl.canvas.toDataURL('image/jpeg', .92); }, [g, t]); fs.writeFileSync(`${now}/${n}`, Buffer.from(url.split(',')[1], 'base64'));
       if (approve) { fs.copyFileSync(`${now}/${n}`, good); continue; }
       if (!fs.existsSync(good)) { bad.push([n, 'no approved picture']); continue; }
       seen++;

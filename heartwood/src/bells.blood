@@ -503,7 +503,7 @@ fn bell_leaves(lp: [f32], shot: u32, s: Bells, c: RunCam, light: math.Mat4, jit:
     let push: Vec<f32> = []
     for i in 0..4u64 { for k in 0..4u64 { where.push(near[i * 8 + k]); push.push(near[i * 8 + 4 + k]) } }
     set("uPuffV", where)
-    set("uPuffD", push)
+    set("uPushV", push)
     Gl.points(s.leaves)
 }
 
