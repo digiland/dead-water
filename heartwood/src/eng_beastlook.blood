@@ -52,25 +52,29 @@ void main(){
 /// One hair: a strip along a curve that leaves the skin at a slant and lies down again toward its tip. When it stands on
 /// end it does neither.
 const BEAST_VS_FUR: str = r#"
-invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; out vec3 wp,tn,nn; out vec4 col; out vec2 deepness; out vec2 q; out float cut;
+invariant gl_Position; uniform mat4 uProj; uniform vec4 uClip,uFurA; uniform sampler2D uFur; uniform vec3 uEye; uniform float uPx,uTime,uJitter; uniform vec3 uBlow; out vec3 wp,tn,nn; out vec4 col; out vec2 deepness; out vec2 q; out float cut; out float fine;
 void main(){
   int id=(gl_InstanceID+int(uFurA.x))%int(uBeast.y)+int(uFurA.w); ivec2 at=ivec2((id%512)*4,id/512); vec4 a=texelFetch(uFur,at,0),b=texelFetch(uFur,at+ivec2(1,0),0),c=texelFetch(uFur,at+ivec2(2,0),0),d=texelFetch(uFur,at+ivec2(3,0),0);
-  vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.);
+  vec4 bo=vec4(mod(d.x,64.),mod(floor(d.x/64.),64.),floor(d.x/4096.),0.),we=vec4(mod(d.y,256.),floor(d.y/256.),0.,0.)/255.; we.z=max(1.-we.x-we.y,0.); float under=step(1.5,c.w); c.w-=2.*under;
   float s=float(gl_VertexID/2)/uFurA.y,side=float(gl_VertexID&1)*2.-1.,own=step(3.9,d.w),free=d.w<1.?d.w:d.w>5.5?.22:0.;
   vec3 rest=lungs(a.xyz),n0=c.xyz,d0=b.xyz; pulled(rest,n0,d0); vec3 root=carried(vec4(rest,1.),bo,we),N=carried(vec4(n0,0.),bo,we),D=carried(vec4(d0,0.),bo,we); float big=length(N); N/=max(big,1e-6);
   float L=a.w,rise=max(dot(D,N),0.),puff=uBeast.z*(1.-own)*mix(.15,1.,smoothstep(.0055,.0120,a.w)*(1.-.92*smoothstep(.016,.030,a.w))); vec3 up=N*mix(rise,big*(.80+.25*c.w),puff),flat_=(D-N*rise)*(1.-.72*puff); L*=1.+.55*puff;
   // Hairs on the far side, and those this exposure leaves out, go no further.
-  float thick=b.w*big*uFurA.z,least=distance(uEye,root)*uPx*mix(.45,.60,step(3.9,d.w)); if((dot(N,normalize(uEye-root))<-.40-.45*puff&&d.w<4.9)||fract(c.w*37.7+uJitter)*uBeast.w>thick/least+.04){ gl_Position=vec4(2.,2.,2.,1.); wp=root; tn=D; nn=N; q=vec2(0.); col=vec4(0.); deepness=vec2(0.); cut=1.; return; }
-  vec3 pull=vec3(0.,-1.,0.)*big*.35*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*2.3+a.z*40.+a.y*21.),.0,cos(uTime*1.9+a.x*43.))*big*.06*(.2+free)*(1.-own)*(.3+c.w); float gust=max(sin(uTime*2.2+a.z*8.-a.y*4.)+.35*sin(uTime*3.7+a.x*11.+a.z*5.),0.); stir+=vec3(.35,0.,-1.)*big*.16*gust*gust*(1.-own)*(1.-.6*puff);
+  float thick=b.w*big*uFurA.z,least=distance(uEye,root)*uPx*.45; if((dot(N,normalize(uEye-root))<-.40-.45*puff&&d.w<4.9)||(own<.5&&fract(c.w*37.7+uJitter)*uBeast.w>thick/least+.04)){ gl_Position=vec4(2.,2.,2.,1.); wp=root; tn=D; nn=N; q=vec2(0.); col=vec4(0.); deepness=vec2(0.); fine=0.; cut=1.; return; }
+  vec3 pull=vec3(0.,-1.,0.)*big*.35*free; pull-=N*min(dot(pull,N),0.); vec3 stir=vec3(sin(uTime*2.3+a.z*40.+a.y*21.),.0,cos(uTime*1.9+a.x*43.))*big*.06*(.2+free)*(1.-own)*(.3+c.w); float gust=max(sin(uTime*2.2+a.z*8.-a.y*4.)+.35*sin(uTime*3.7+a.x*11.+a.z*5.),0.); stir+=vec3(.35,0.,-1.)*big*.16*gust*gust*(1.-own)*(1.-.6*puff); stir+=(uBlow-N*dot(uBlow,N))*big*(1.-own)*(.75+.5*c.w)*(1.+.25*sin(uTime*31.+a.z*60.+a.y*35.));
   float k=d.w>5.5?.38:.70*(1.-puff)*(1.-step(4.9,d.w)); vec3 p=root+L*(flat_*s+up*s*(1.-k*s)+(pull+stir)*s*s),t=flat_+up*(1.-2.*k*s)+2.*s*(pull+stir);
   float dist=distance(uEye,p),px=dist*uPx; vec3 V=(uEye-p)/max(dist,1e-4); t=normalize(t+1e-6); vec3 x=cross(t,V); float xl=length(x); x/=max(xl,1e-4);
-  float w=max(thick*(1.-.85*s*s),least*(1.-.55*s*s)); wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; col=vec4(cc*cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec2(tall*s*(1.-k*s),own>.5?0.:tall*1.15); cut=dot(vec4(p,1.),uClip);
+  // Lashes and whiskers are laid over everything as threads are: a little wider than they are, and let through in proportion.
+  float w=max(thick*(1.-.85*s*s),least*(1.-.55*s*s)); fine=0.; if(own>.5){ fine=max(thick*(1.-.8*s*s)*.5/px,.08); w=(2.*fine+1.5)*px; } wp=p; tn=t; nn=N; q=vec2(side,s); vec3 cc=vec3(mod(d.z,256.),mod(floor(d.z/256.),256.),floor(d.z/65536.))/255.; cc*=cc;
+  // No two hairs quite alike; where each stands for many, less so.
+  cc*=1.+(1.-own)*.26*(fract(c.w*91.7)-.5)*sqrt(min(thick/least,1.)); col=vec4(cc,own); float tall=a.w*big*(rise/big+.05)*(1.+2.*puff); deepness=vec2(tall*s*(1.-k*s),own>.5?0.:tall*(k>.5?.25/k:1.-k)*1.05*mix(1.,1.7,under)); cut=dot(vec4(p,1.),uClip);
   gl_Position=uProj*vec4(p+x*side*w*.5,1.);
 }
 "#
 const BEAST_FS_FUR: str = r#"
-in vec3 wp,tn,nn; in vec4 col; in vec2 q,deepness; in float cut; out vec4 o; uniform vec4 uCoat;
+in vec3 wp,tn,nn; in vec4 col; in vec2 q,deepness; in float cut,fine; out vec4 o; uniform vec4 uCoat;
 void main(){
+  float much=1.; if(col.a>.5){ float at=q.x*(fine+.75); much=clamp(min(at+.5,fine)-max(at-.5,-fine),0.,1.); if(much<=0.) discard; }
   vec3 T=normalize(tn),N=normalize(nn),V=normalize(uEye-wp); float s=q.y,own=col.a; vec3 c=col.rgb*mix(.80,1.06,s);
   // How many hairs light has gone past before it gets here, and what is left of each colour. A pale or golden hair lets most of
   // its own colour on, so deep places are warmer, not grey (after Zinke and others' dual scattering: a share of .7, then the
@@ -86,7 +90,7 @@ void main(){
   float back=max(dot(-V,uKey),0.),edge=1.-abs(dot(N,V)); r+=L*(c*.90+.012)*Tk*pow(back,2.5)*smoothstep(.10,.9,s)*(.25+.90*edge*edge);
   vec3 up=normalize(N+cross(T,cross(vec3(0.,1.,0.),T))*.25+vec3(0.,1e-4,0.)); vec3 ao=Ta*mix(.50,1.,clamp(.5+.55*N.y,0.,1.)); r+=c*(around(up,1.)*1.30+uNear.y*vec3(1.,1.,.96)*max(dot(N,normalize(V+vec3(0.,.5,0.))),0.))*ao;
   float tr=dot(T,uRim),rl=max(dot(N,uRim)+.30,0.); r+=uRimCol*rl*smoothstep(.10,1.,edge)*mix(vec3(.4),vec3(1.),Tk)*(c*.85*sqrt(max(1.-tr*tr,0.))+.010);
-  o=vec4(air(r,wp),1.); if(cut<0.) discard;
+  o=col.a>.5?vec4(air(r,wp)*much,1.-much):vec4(air(r,wp),1.); if(cut<0.) discard;
 }
 "#
 
@@ -267,9 +271,9 @@ fn beast_soles(s: BeastPlan, b: Vec<math.Mat4>, mut own: [f32]) {
 }
 
 /// How it is drawn: what share of its coat, how wide each hair, and the colours of its eyes.
-struct BeastLook { share: f32 = 1.0, wide: f32 = 1.0, gloss: f32 = 1.0, thick: f32 = 2.2, inner: [f32; 3] = [0.66, 0.36, 0.045], outer: [f32; 3] = [0.115, 0.215, 0.060] }
+struct BeastLook { share: f32 = 1.0, wide: f32 = 1.0, gloss: f32 = 1.0, thick: f32 = 3.0, inner: [f32; 3] = [0.66, 0.36, 0.045], outer: [f32; 3] = [0.115, 0.215, 0.060] }
 
-fn beast_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, s: BeastPlan, d: BeastMood, b: Vec<math.Mat4>, k: BeastLook, own: [f32]) needs { Gl, Skin } {
+fn beast_draw(m: RunTake, x: Expose, c: RunCam, light: math.Mat4, jit: f32, s: BeastPlan, d: BeastMood, b: Vec<math.Mat4>, k: BeastLook, own: [f32]) needs { Gl, Skin } {
     let open: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     let head0 = beast_head0(s)
     let skull = b[BE_HEAD].mul(head0)
@@ -289,18 +293,15 @@ fn beast_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, s: BeastPlan, d
         Gl.state(if pass == 0 { 1 } else { 3 }, OPAQUE)
         Gl.use_program(if pass == 0 { BEAST_P_FURDEPTH } else { BEAST_P_FUR })
         run_shine(m, c, light, jit, open)
-        beast_stand(b, pulls, d)
-        set1("uPx", c.px)
-        set1("uJitter", std.f32.fract(jit * 7.0 + 0.31))
-        set("uCoat", [k.gloss, k.thick, 0.0, 0.0])
-        tex("uFur", 3, BEAST_T_FUR)
-        for lot in 0..3u64 {
+        beast_hairs(c, x, d, b, pulls, k)
+        for lot in 0..2u64 {
             let far = if lot == 1 { near } else { std.f32.min(near, body) }
-            let keep = if lot == 2 { 1.0 } else { std.f32.min(0.04 + 0.00032 * k.wide * s.big / (far * c.px * 0.45), 1.0) * k.share }
+            let keep = std.f32.min(0.04 + 0.00032 * k.wide * s.big / (far * c.px * 0.45), 1.0) * k.share
             let count = ends[lot + 1] - ends[lot]
             set("uBeast", [d.breath, count, d.puff, keep])
-            set("uFurA", [std.f32.floor(std.f32.fract(jit * 5.0 + 0.17) * count), if lot == 2 { 5.0 } else { 3.0 }, k.wide / std.f32.sqrt(if lot == 2 { 1.0 } else { k.share }), ends[lot]])
-            Skin.strands((count * keep).to_u32(), if lot == 2 { 12 } else { 8 })
+            // The shares of the exposures lie evenly round the whole coat.
+            set("uFurA", [std.f32.floor((x.sub.to_f32() + 0.5) / x.subs.to_f32() * count), 3.0, k.wide / std.f32.sqrt(k.share), ends[lot]])
+            Skin.strands((count * keep).to_u32(), 8)
         }
     }
     Gl.state(1, OPAQUE)
@@ -314,11 +315,11 @@ fn beast_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, s: BeastPlan, d
     for i in 0..2u64 {
         let sg: f32 = if i == 0 { 1.0 } else { -1.0 }
         beast_tooth(mut teeth, skull, vec(sg * 0.0205, -0.0545, 0.1490), 0.0205, 0.0046, true)
-        beast_tooth(mut teeth, jaw, vec(sg * 0.0165, -0.0735, 0.1360), 0.0165, 0.0040, false)
+        beast_tooth(mut teeth, jaw, vec(sg * 0.0165, -0.0735, 0.1345), 0.0100, 0.0034, false)
         for j in 0..3u64 {
             let x = sg * (0.0028 + 0.0050 * j.to_f32())
             beast_tooth(mut teeth, skull, vec(x, -0.0570, 0.1580 - 0.0012 * (j * j).to_f32()), 0.0075, 0.0026, true)
-            beast_tooth(mut teeth, jaw, vec(x * 0.85, -0.0730, 0.1410 - 0.0010 * (j * j).to_f32()), 0.0065, 0.0024, false)
+            beast_tooth(mut teeth, jaw, vec(x * 0.85, -0.0755, 0.1385 - 0.0010 * (j * j).to_f32()), 0.0045, 0.0022, false)
             beast_tooth(mut teeth, skull, vec(sg * (0.0285 + 0.0028 * j.to_f32()), -0.0560, 0.1300 - 0.0130 * j.to_f32()), 0.0095, 0.0042, true)
             beast_tooth(mut teeth, jaw, vec(sg * (0.0235 + 0.0030 * j.to_f32()), -0.0730, 0.1210 - 0.0130 * j.to_f32()), 0.0090, 0.0040, false)
         }
@@ -342,6 +343,26 @@ fn beast_draw(m: RunTake, c: RunCam, light: math.Mat4, jit: f32, s: BeastPlan, d
         let r = s.ball * (1.0 + 0.16 * d.face[BM_POP][i])
         Gl.draw(BEAST_M_BALL, floats(skull.mul(math.Mat4.from_translation(vec(sg * s.eye.x, s.eye.y, s.eye.z))).mul(math.Mat4.from_scale(math.Vec3.splat(r)))))
     }
+    // Lashes and whiskers over everything, each let through as far as it is finer than a dot.
+    Gl.state(2, OVER)
+    Gl.use_program(BEAST_P_FUR)
+    run_shine(m, c, light, jit, open)
+    beast_hairs(c, x, d, b, pulls, k)
+    set("uBeast", [d.breath, ends[3] - ends[2], d.puff, 1.0])
+    set("uFurA", [0.0, 5.0, k.wide, ends[2]])
+    Skin.strands((ends[3] - ends[2]).to_u32(), 12)
+    Gl.state(1, OPAQUE)
+}
+
+/// What the programs of the hair want to know, whichever hairs are drawn.
+fn beast_hairs(c: RunCam, x: Expose, d: BeastMood, b: Vec<math.Mat4>, pulls: Vec<f32>, k: BeastLook) needs { Gl } {
+    beast_stand(b, pulls, d)
+    set1("uPx", c.px)
+    // Steps of the golden ratio: whichever hairs are finer than a dot, each is in its fair share of the exposures.
+    set1("uJitter", std.f32.fract(x.sub.to_f32() * 0.6180340 + 0.31))
+    set("uCoat", [k.gloss, k.thick, 0.0, 0.0])
+    set3("uBlow", d.blow)
+    tex("uFur", 3, BEAST_T_FUR)
 }
 
 /// A tooth hung from the skull or set in the jaw.
