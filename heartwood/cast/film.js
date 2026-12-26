@@ -16,17 +16,19 @@ const words = {
   car: { saloon: 0, hatch: 1, estate: 2, van: 3, bus: 4 }, sits: { up: 0, slack: 1, back: 2, on: 3, astride: 4 }, which: { spill: 0, trip: 1, crash: 2, match: 3, keeper: 4, skid: 5 }, how: { roll: 0, fly: 1, still: 2, match: 3 }, face_: {},
 };
 const N = Object.assign({}, ...Object.values(words)); // any of these words is its number
+// A word that means one thing for an arm and another for a table is only taken where it is clear which is meant; anywhere else it is refused.
+const twice = new Set(Object.keys(N).filter(k => new Set(Object.values(words).filter(o => k in o).map(o => o[k])).size > 1));
 // Where things are, in their holder's own space, while they are held the usual way: x y z, yaw pitch roll.
 const poses = { typing: [0, 1.20, .30, 0, .55, 0], ear: [-.094, 1.500, .066, -1.346, -.212, .349], reading: [-.10, 1.22, .29, 0, .55, 0], sip: [-.007, 1.486, .177, 3.3, -.28, -.58], cradle: [0, 1.12, .34, 0, 0, 0], carried: [0, .98, .33, 0, 0, 0] };
 const T = 16, films = [];
-function num(x, names, line) { if (x in names) return names[x]; if (x in N) return N[x]; const v = Number(x); if (!Number.isFinite(v)) throw new Error(`${line}: what is "${x}"?`); return v; }
+function num(x, names, line) { if (x in names) return names[x]; if (twice.has(x)) throw new Error(`${line}: "${x}" means more than one thing here`); if (x in N) return N[x]; const v = Number(x); if (!Number.isFinite(v)) throw new Error(`${line}: what is "${x}"?`); return v; }
 function read(file) {
   const names = {}, casts = {}, macros = {}; let shots = [], now = null, n = 0, id = 0, recording = null;
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const one = (raw, where) => {
     const s = raw.replace(/#.*/, '').trim(); if (!s) return; const [head, ...rest] = s.split(/\s+/), opt = {}, a = [];
     for (const r of rest) { const m = /^([a-z_0-9]+)=(.+)$/.exec(r); if (m) opt[m[1]] = m[2]; else a.push(...r.split(',')); }
-    const v = (k, d = 0) => k in opt ? num(opt[k], names, where) : d, A = (i, d = 0) => i < a.length ? num(a[i], names, where) : d;
+    const v = (k, d = 0) => k in opt ? words[k] && opt[k] in words[k] ? words[k][opt[k]] : num(opt[k], names, where) : d, A = (i, d = 0) => i < a.length ? num(a[i], names, where) : d;
     if (head === 'cast') { casts[a[0]] = opt; return; }                       // cast NAME face= body= dye= hat= tall=
     if (head === 'let') { names[a[0]] = num(a[1], names, where); return; }
     if (head === 'shot') { now = { n: A(0), long: A(1), from: v('from'), set: A(2), hour: A(3), rows: [], opt: ['wet', 'rain', 'lit', 'wide', 'seed', 'exposure', 'slow', 'litgo', 'shake', 'open', 'fade', 'title', 'layer'].map((k, i) => v(k, [-1, -1, 99999, 0, 0, 1, 1, 0, .35, .004, 0, 0, 0][i])) }; shots.push(now); return; }

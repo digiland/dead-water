@@ -798,6 +798,7 @@ fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
     let t = t0 * r.opt[6]
     let s = city_blank(t)
     s.open = open * r.opt[6]
+    s.film = reel_exposure(r)
     reel_hour(mut s, r)
     s.clock = t
     let v = reel_rows(q.leaps, r, RK_CAM, -1)
@@ -1170,10 +1171,11 @@ fn reel_people(q: Files, r: Reel, s: CityScene, mut m: SavTake, t: f32) -> Vec<F
     all
 }
 
+fn reel_exposure(r: Reel) -> f32 { r.opt[5] * (match r.hour { 0 => 1.05, 1 => 1.45, 2 => 1.35, 3 => 1.25, 4 | 5 => 1.7, _ => 1.05 }) }
 pub fn reel_take(lp: [f32], shot: u32, t: f32) -> Take {
     let r = reel_of(lp, shot)
     let m = Take {}
-    m.exposure = r.opt[5] * (match r.hour { 0 => 1.05, 1 => 1.45, 2 => 1.35, 3 => 1.25, 4 | 5 => 1.7, _ => 1.05 })
+    m.exposure = reel_exposure(r)
     if r.opt[10] == 1.0 || r.opt[10] == 3.0 { m.fade = smooth(0.0, 0.9, t) }
     if r.opt[10] >= 2.0 { m.fade = 1.0 - smooth(r.long - 1.0, r.long - 0.1, t) }
     if r.opt[11] > 0.0 { m.card = smooth(r.opt[11], r.opt[11] + 0.8, t); m.plate = 1.0 }
@@ -1613,7 +1615,8 @@ fn reel_lamp(mut s: CityScene, x: Expose) {
     let times: f32 = 0.0
     for i in 0..x.subs.to_u64() { if i % many == mine { times += 1.0 } }
     s.lamp = s.keys[order[mine]].clone()
-    s.lamp.col = s.lamp.col.scale(x.subs.to_f32() / times)
+    s.lamp_share = x.subs.to_f32() / times
+    s.lamp.col = s.lamp.col.scale(s.lamp_share)
     // The lamp is a disc: every exposure sees by another point of it.
     let a = x.sub.to_f32() * 2.399963
     let q = s.lamp.size * std.f32.sqrt((x.sub.to_f32() + 0.5) / x.subs.to_f32())
@@ -1629,6 +1632,8 @@ fn reel_from_lamp(s: CityScene) -> math.Mat4 {
     let half = std.f32.clamp(std.f32.atan2(s.key_wide, l), 0.10, 1.05)
     math.Mat4.perspective_rh_no(2.0 * half, 1.0, near, l + s.key_wide * 3.0).mul(math.Mat4.look_to_rh(s.lamp.at, d.normalize_or_zero(), if d.normalize_or_zero().y.abs() > 0.97 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }))
 }
+/// So much light on somebody, times how the frame is developed, is enough.
+const LAMP_KNEE: f32 = 3.4
 fn reel_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
     let was = CityScene { lamp_on: false, ..s.clone() }
     let l = city_folk_light(was, v, at)
@@ -1638,6 +1643,11 @@ fn reel_folk_light(s: CityScene, v: CityView, at: math.Vec3) -> FolkLight {
     let e = d.normalize_or_zero()
     let c = s.lamp.col.scale(w * w / (r2 + 0.06) * (if s.lamp.cone > -1.5 { smooth(s.lamp.cone, mix(s.lamp.cone, 1.0, 0.55), 0.0 - e.dot(s.lamp.dir)) } else { 1.0 }))
     if c.x + c.y + c.z < 0.02 { return l }
+    // Under a floodlight a face would burn out to paper: what is far more than the frame needs is held back, as with a net before the lamp.
+    if s.film > 0.0 {
+        let much = c.dot(vec(0.25, 0.65, 0.10)) / s.lamp_share * s.film
+        if much > LAMP_KNEE { c = c.scale((LAMP_KNEE + (much - LAMP_KNEE) * 0.15) / much) }
+    }
     // The lamp leads; what the others bring comes from the side they are on, softer.
     let z = std.f32.sqrt(r2)
     let near = std.f32.clamp(z - s.key_wide * 1.7, 0.25, 60.0)

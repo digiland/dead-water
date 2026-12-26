@@ -149,7 +149,7 @@ do typist
 who nine -17.9 30.7 east y=4.04
 does nine 0 sit amount=.46
 thing tw typewriter
-thing desk table size=.8
+thing desk table size=.8 sy=1.25
 place desk 0 0,-.04,.57 own=nine
 place tw 0 0,.70,.54 own=nine
 types nine tw 0 99 text=0
@@ -536,9 +536,9 @@ cam 8 -25.0,1.55,48.6 -18.9,4.9,33 32 lens=.006 focus=16
 who nine -18.05 30.9 east y=4.30
 does nine 0 sit amount=.46
 thing tw typewriter
-thing desk table size=.8
+thing desk table size=.8 sy=1.25
 place desk 0 0,-.04,.57 own=nine   # stands before nine
-place tw 0 0,.70,.54 own=nine   # stands before nine
+place tw 0 0,.70,.54 own=nine   # stands on desk
 types nine tw 0 99 text=0
 look nine 0 -17.3,5.2,30.9
 who red -24.2 47.4 south
@@ -801,7 +801,7 @@ cam 0 -11.35,2.02,30.2 -13.95,1.74,30.78 27 lens=.008 focus=2.7
 cam 6 -11.55,2.00,30.3 -13.95,1.72,30.78 27 lens=.008 focus=2.5
 who nine -14.52 30.75 east y=.62
 does nine 0 sit amount=.46
-thing desk table size=.8
+thing desk table size=.8 sy=1.25
 place desk 0 -13.95,.76,30.75 yaw=1.571
 thing tw typewriter
 place tw 0 -13.98,1.50,30.75 yaw=east
@@ -1315,7 +1315,7 @@ cam 5 -13.42,1.78,31.58 -14.42,1.80,30.80 36 lens=.010 focus=1.2
 use ninefront
 who nine -14.52 30.75 east y=.62
 does nine 0 sit amount=.46
-thing desk table size=.8
+thing desk table size=.8 sy=1.25
 place desk 0 -13.95,.76,30.75 yaw=1.571
 thing tw typewriter
 place tw 0 -13.98,1.50,30.75 yaw=east
@@ -2026,18 +2026,20 @@ cam 1.63 -24.6,1.15,46.4 -19.4,3.7,36.0 36 lens=.006 focus=9
 cam 3.2 -24.6,1.10,46.6 -21.0,2.0,38.0 36 lens=.006 focus=7
 cam 3.21 -20.0,4.2,38.0 -17.86,5.35,32.6 18 lens=.006
 cam 7 -19.8,4.3,37.6 -17.86,5.38,32.6 16 lens=.006
+# Her own lamp, in the room before her: face and arms by the same light.
+lamp 0 -18.35,5.75,33.35 r=5 g=3.6 b=2.2 reach=3.2 size=.3
 use carlights 0 0 0
 who nine -17.80 32.22 north y=4.04
 hand nine left 0 .13,1.20,.36 curl=.2 ax=-.15 ay=.55 az=.8 px=-.4 py=.6 pz=-.5
 hand nine left .9 .13,1.18,.34 curl=.2 ax=-.15 ay=.55 az=.8 px=-.4 py=.6 pz=-.5
 hand nine left 1.35 .13,1.62,.24 curl=.2 ax=-.10 ay=.80 az=.5 px=-.4 py=.2 pz=-.7
 hand nine left 1.60 .15,1.46,.62 curl=.1 ax=-.05 ay=.30 az=.95 px=-.4 py=.8 pz=0
-hand nine left 2.6 .27,.93,.36 curl=.2 ay=-.2 az=1
+hand nine left 2.6 .25,.89,.34 curl=.10 ax=-.25 ay=-.06 az=1 px=-1 py=-.05 pz=-.2
 hand nine right 0 -.13,1.20,.36 curl=.2 ax=.15 ay=.55 az=.8 px=.4 py=.6 pz=-.5
 hand nine right .9 -.13,1.18,.34 curl=.2 ax=.15 ay=.55 az=.8 px=.4 py=.6 pz=-.5
 hand nine right 1.35 -.13,1.62,.24 curl=.2 ax=.10 ay=.80 az=.5 px=.4 py=.2 pz=-.7
 hand nine right 1.60 -.15,1.46,.62 curl=.1 ax=.05 ay=.30 az=.95 px=.4 py=.8 pz=0
-hand nine right 2.6 -.27,.93,.36 curl=.2 ay=-.2 az=1
+hand nine right 2.6 -.25,.89,.34 curl=.10 ax=.25 ay=-.06 az=1 px=1 py=-.05 pz=-.2
 says nine 2.4 55 talk=.2
 look nine 0 -22,1,42
 feel nine 0 smile=.6 brows=.4
