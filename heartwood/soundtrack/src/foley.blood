@@ -41,7 +41,7 @@ fn heart(mut b: Layer, t: f32, v: f32) {
 
 /// A dry twig giving way under a foot.
 fn twig(mut b: Layer, t: f32, v: f32, pan: f32) {
-    let h = Hiss.seed(313)
+    let h = Hiss.seed((std.f32.max(t, 0.0) * 1000.0).to_u32() ^ 313u32)
     let gaps: [f32; 6] = [0.0, 0.011, 0.019, 0.034, 0.060, 0.075]
     let loud: [f32; 6] = [0.55, 1.0, 0.45, 0.6, 0.22, 0.14]
     for k in 0..6u64 {

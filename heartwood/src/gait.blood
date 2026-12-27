@@ -160,13 +160,8 @@ fn leg_set(d: [f32], mv: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64)
     let walk = gait_at(if w.him { 0 } else { 2 }) + 2 + side * 2
     let run = gait_at(if w.him { 1 } else { 3 }) + 2 + side * 2
     let rest = run_joint(d, 15 + side * 9).y
-    // Never through the ground, toes or heel.
-    let ground = run_ground(l.ball.x, l.ball.z)
-    let heel = l.ankle.add(l.foot.mul_vec3(vec(0.0, 0.0 - run_joint(d, 14 + side * 9).y, -0.055)))
-    let low = std.f32.min(l.ball.y - rest * 0.9, heel.y) - ground + 0.012
-    if low < 0.0 { l.ball.y -= low; l.ankle.y -= low }
+    let a0 = mix(mv[walk], mv[run], way_look(v.run, t))
     for n in 0..2u64 {
-        let a0 = mv[walk]
         let turn = std.f32.floor(phase - a0) + n.to_f32()
         let landed = way_when(v, turn + a0)
         let k = way_look(v.run, landed)
@@ -187,6 +182,11 @@ fn leg_set(d: [f32], mv: [f32], w: Walker, v: Way, s: Stride, t: f32, side: u64)
         let ahead = l.foot.z_axis
         l.toe = turn_mix(l.toe, run_euler(0.0, std.f32.atan2(ahead.x, ahead.z), 0.0), 0.75 * hold)
     }
+    // Never through the ground, toes or heel, even after locking the foot plant.
+    let ground = run_ground(l.ball.x, l.ball.z)
+    let heel = l.ankle.add(l.foot.mul_vec3(vec(0.0, 0.0 - run_joint(d, 14 + side * 9).y, -0.055)))
+    let low = std.f32.min(l.ball.y - rest * 0.9, heel.y) - ground + 0.012
+    if low < 0.0 { l.ball.y -= low; l.ankle.y -= low }
     l
 }
 
@@ -249,24 +249,47 @@ fn bow_clear(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> math
     spin.scale(std.f32.atan2(s, r.x_axis.x + r.y_axis.y + r.z_axis.z - 1.0) / s)
 }
 
+/// Ring cache of recent `bow_clear` beat evaluations in `own`, 16 beats per person (130 floats).
+const BOW_CACHE: u64 = 5550000
+
 /// Every bone at one instant, with the bow kept out of the body: posed first to see where it would
 /// go, then again with the wrist turned to suit. The turn is eased over a fifth of a second either
 /// way, so the bow drifts aside before a leg comes by instead of being knocked.
-fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Posed {
+fn pair_pose(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, shot: u32, t: f32, mut own: [f32]) -> Posed {
     if !deed.bow { return pair_pose_(d, mv, w, v, deed, t) }
     // Worked out on a fixed beat and blended between, so nearby moments share the work's answer.
     let beat: f32 = 0.05
     let at = std.f32.floor(t / beat)
     let f = t / beat - at
+    let base: u64 = BOW_CACHE + (if w.him { 128u64 } else { 0u64 })
+    let tag = shot.to_f32() + 1.0
+    if own[base] != tag {
+        own[base] = tag
+        for s in 0..16u64 { own[base + 1 + s * 4] = -1.0e9 }
+    }
     let sum = vec(0.0, 0.0, 0.0)
     let all: f32 = 0.0
     for i in 0..9u32 {
         let o = i.to_f32() - 4.0 + (1.0 - f)
         let g = std.f32.max(1.0 - o.abs() / 4.0, 0.0)
         if g <= 0.0 { continue }
-        sum = sum.add(bow_clear(d, mv, w, v, deed, (at + 1.0 + i.to_f32() - 4.0) * beat).scale(g))
+        let bi = (at + 1.0 + i.to_f32() - 4.0).to_i64()
+        let key = bi.to_f32()
+        let slot = (((bi % 16) + 16) % 16).to_u64()
+        let off = base + 1 + slot * 4
+        let bc = if own[off] == key {
+            get3(own, off + 1)
+        } else {
+            let bt = key * beat
+            let v_ = bow_clear(d, mv, w, v, pair_deed(shot, w.him, bt), bt)
+            own[off] = key
+            set3at(mut own, off + 1, v_)
+            v_
+        }
+        sum = sum.add(bc.scale(g))
         all += g
     }
+    if all <= 0.0 { return pair_pose_(d, mv, w, v, deed, t) }
     let a = sum.scale(1.0 / all)
     let l = a.length()
     if l < 0.0001 { return pair_pose_(d, mv, w, v, deed, t) }
@@ -354,7 +377,7 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
             let to = free.lerp(m[5].transform_point3(q.wrist).sub(ps), reach).add(chest.mul_vec3(vec(sg * -0.07, 0.0, 0.25)).scale(arc))
             let l1 = js.distance(je)
             let l2 = je.distance(jw)
-            let len = std.f32.min(to.length(), (l1 + l2) * 0.995)
+            let len = std.f32.max(std.f32.min(to.length(), (l1 + l2) * 0.995), 1.0e-4)
             let axis = to.normalize_or_zero()
             let hang = r_up.mul_vec3(d0).normalize_or_zero().sub(free.normalize_or_zero()).normalize_or_zero()
             let lift = smooth(0.15, 1.0, reach)
@@ -419,7 +442,7 @@ fn pair_pose_(d: [f32], mv: [f32], w: Walker, v: Way, deed: Deed, t: f32) -> Pos
         let to = l.ankle.sub(l.hip)
         let l1 = jh.distance(jk)
         let l2 = jk.distance(ja)
-        let len = std.f32.min(to.length(), (l1 + l2) * 0.9990)
+        let len = std.f32.max(std.f32.min(to.length(), (l1 + l2) * 0.9990), 1.0e-4)
         let axis = to.normalize_or_zero()
         // The knee points where the recording's did, or forward when that leg is straight.
         let ahead = s.turn[9 + side * 8].mul_vec3(vec(0.0, 0.0, 1.0))

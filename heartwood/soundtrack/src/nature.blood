@@ -120,7 +120,7 @@ fn songbird(mut b: Layer, t: f32, kind: u32, v: f32, pan: f32) {
 
 /// The great bird: a long falling scream with a rasp in it.
 fn eagle(mut b: Layer, t: f32, long: f32, v: f32, pan: f32, pitch: f32) {
-    let h = Hiss.seed(61)
+    let h = Hiss.seed((std.f32.max(t, 0.0) * 1000.0).to_u32() ^ 61u32)
     let s = spot(v, pan, 0.15, 0.85)
     let rough = Band {}
     rough.tune(150.0, 0.8)

@@ -1,0 +1,22 @@
+{
+  "name": "dead-water",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DEAD WATER and HEARTWOOD: Blood-to-WebAssembly WebGL2 films, procedural soundtracks, and headless Playwright render farm.",
+  "scripts": {
+    "verify": "bash scripts/verify.sh",
+    "check:js": "node --check web/shell.js tools/farm.js tools/still.js heartwood/web/shell.js heartwood/web/edit.js heartwood/farm.js",
+    "check:sh": "bash -n make.sh heartwood/make.sh heartwood/build.sh heartwood/cast.sh heartwood/movecast.sh heartwood/runcast.sh scripts/verify.sh"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

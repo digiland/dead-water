@@ -47,33 +47,36 @@ fn hits() -> Vec<Hit> {
 /// An explosion: a crack, a chest-hitting drop, a long roar and falling debris.
 fn explode(mut mix: Vec<f32>, h: Hit, seed: u32) {
     let hiss = Hiss { state: seed * 7919 + 12345 }
+    let rate = std.f32.clamp(h.rate, 0.25, 1.5)
     let big = std.f32.sqrt(h.size / 25.0)
     let roar_l = Soft {}
     let roar_r = Soft {}
     let body = Soft {}
     let grit = Soft {}
     let phase: f32 = 0.0
-    let len = (RATE * (2.6 + 2.2 * big)).to_u64()
+    let len = (RATE * (2.6 + 2.2 * big) / rate).to_u64()
     let at = (h.at * RATE).to_u64()
     let crackle: f32 = 0.0
+    let decay = std.f32.pow(0.995, rate)
     for i in 0..len {
-        let t = i.to_f32() / RATE
+        let t = i.to_f32() / RATE * rate
         let j = (at + i) * 2
         if j + 1 >= mix.len() { return }
         let attack = std.f32.min(t * 900.0, 1.0)
-        phase += TAU * (24.0 + 58.0 * std.f32.exp(-t * 7.0)) / RATE
+        phase += TAU * (24.0 + 58.0 * std.f32.exp(-t * 7.0)) * rate / RATE
         let drop = std.f32.sin(phase) * std.f32.exp(-t * 2.1 / big)
-        let cut = 170.0 + 6500.0 * std.f32.exp(-t * 5.5) + 700.0 * std.f32.exp(-t * 0.9)
+        let cut = (170.0 + 6500.0 * std.f32.exp(-t * 5.5) + 700.0 * std.f32.exp(-t * 0.9)) * rate
         let a = hiss.next()
         let b = hiss.next()
         let env = std.f32.exp(-t * 1.25 / big) * attack
         let l = roar_l.pass(a, cut) * env
         let r = roar_r.pass(b, cut * 0.93) * env
-        let mid = body.pass((a + b) * 0.5, 95.0) * std.f32.exp(-t * 0.8 / big) * 4.5
+        let mid = body.pass((a + b) * 0.5, 95.0 * rate) * std.f32.exp(-t * 0.8 / big) * 4.5
         // Debris: sparse clicks that ring a little.
-        if hiss.next() > 0.9993 - 0.0012 * std.f32.exp(-t * 0.7) && t > 0.12 { crackle = 1.0 }
-        crackle = crackle * 0.995
-        let bits = (hiss.next() - grit.pass(hiss.next(), 1400.0)) * crackle * 0.10 * std.f32.exp(-t * 0.6)
+        if hiss.next() > 1.0 - (0.0007 + 0.0012 * std.f32.exp(-t * 0.7)) * rate && t > 0.12 { crackle = 1.0 }
+        crackle = crackle * decay
+        let n = hiss.next()
+        let bits = (n - grit.pass(n, 1400.0 * rate)) * crackle * 0.10 * std.f32.exp(-t * 0.6)
         let crack = if t < 0.012 { a * 0.9 } else { 0.0 }
         let g = 0.40 * std.f32.min(0.75 + 0.35 * big, 1.6)
         mix[j] += std.f32.tanh((drop * 1.15 + l * 1.9 + mid + crack + bits) * 1.5) * g
@@ -96,15 +99,13 @@ fn world(mut mix: Vec<f32>) {
     let chop: f32 = 0.0
     let turbine: f32 = 0.0
     let rev: f32 = 0.0
-    let want: [f32; 5] = [0.0, 0.0, 0.0, 1.0, 0.0]
-    let shot: u64 = 999
+    let want: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
     let near: f32 = 0.0
     for i in 0..mix.len() / 2 {
         let t = i.to_f32() / RATE
         if i % 480 == 0 {
             let m = direct(t)
             let n = shot_at(t)
-            if n != shot { shot = n }
             let live = m.exposure > 0.0
             let close: f32 = 400.0
             for h in m.helis { close = std.f32.min(close, h.p.distance(m.eye)) }
@@ -113,8 +114,15 @@ fn world(mut mix: Vec<f32>) {
             want[1] = near
             want[2] = if live && m.boat is .Some(_) { 1.0 } else { 0.0 }
             // Slow motion drops everything in pitch.
-            let ahead = direct(std.f32.min(t + 0.01, CUTS[n + 1] - 0.0005))
-            let r = (ahead.now - m.now) / 0.01
+            let t2 = std.f32.min(t + 0.01, CUTS[n + 1] - 0.0005)
+            let dt = t2 - t
+            let r = if dt > 0.0005 {
+                (direct(t2).now - m.now) / dt
+            } else {
+                let t0 = std.f32.max(t - 0.01, CUTS[n] + 0.0005)
+                let dt0 = t - t0
+                if dt0 > 0.0005 { (m.now - direct(t0).now) / dt0 } else { want[3] }
+            }
             if live && r > 0.05 && r < 2.0 { want[3] = r }
         }
         let glide: f32 = 0.0004
@@ -168,8 +176,12 @@ fn horns(length: f32) -> audio.Buffer {
         for b in HORNS {
             if t >= b.0 - 0.01 {
                 let s = std.f32.max(t - b.0, 0.0)
-                let tail = std.f32.max(b.1 - s, 0.0) / 0.9
-                want = b.3 * std.f32.exp(-s * 1.6 / b.1) * std.f32.min(tail, 1.0)
+                let env = if s <= b.1 {
+                    b.3 * std.f32.exp(-s * 1.6 / b.1)
+                } else {
+                    b.3 * std.f32.exp(-1.6) * std.f32.exp(-(s - b.1) / 1.4)
+                }
+                want = std.f32.max(want, env)
             }
         }
         gain += (want - gain) * 0.0015
@@ -209,7 +221,7 @@ fn music(length: f32) -> audio.Buffer {
         // A driving string figure over the drums.
         if !slow {
             let line: [f32; 8] = [50.0, 50.0, 53.0, 50.0, 57.0, 50.0, 53.0, 52.0]
-            let shift: f32 = if t < 14.6 { 0.0 } else { if t < 27.8 { 0.0 } else { if (t * 0.27).to_u32() % 2 == 0 { 0.0 } else { -4.0 } } }
+            let shift: f32 = if t < 27.8 { 0.0 } else { if (t * 0.27).to_u32() % 2 == 0 { 0.0 } else { -4.0 } }
             for o in [0.0f32, 12.0f32] {
                 sc.string_pluck(audio.PluckSpec { at_ns: ns(t), midi: line[step.to_u64()] + shift + o, vel: 0.62 + 0.25 * v, pan: if o > 0.0 { 0.35 } else { -0.35 }, damping: 0.55, bright: 0.75, pick_pos: 0.12, room: 0.45 })
                 if hard { sc.string_pluck(audio.PluckSpec { at_ns: ns(t + 60.0 / 132.0 / 4.0), midi: line[step.to_u64()] + shift + o, vel: 0.5, pan: if o > 0.0 { 0.5 } else { -0.5 }, damping: 0.6, bright: 0.7, pick_pos: 0.12, room: 0.45 }) }
@@ -246,8 +258,9 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { audio.Error, std.sys.I
     }
     // Music ducks a little under each blast so both stay clear.
     let duck: f32 = 1.0
-    let out = audio.Buffer.silent(48000, score.frames())
-    for i in 0..score.frames() {
+    let frames = if brass.frames() < score.frames() { brass.frames() } else { score.frames() }
+    let out = audio.Buffer.silent(48000, frames)
+    for i in 0..frames {
         let t = i.to_f32() / RATE
         let want: f32 = 1.0
         for h in list { if t >= h.at && t < h.at + 0.5 { want = 0.5 } }

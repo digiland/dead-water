@@ -13,12 +13,18 @@ fn cloth_count(d: [f32]) -> u64 { d[7].to_u64() }
 fn cloth_notes(d: [f32]) -> u64 { d.len() - cloth_count(d) * 2 }
 
 /// Remembers a pair of points in a table; says whether it was new.
-fn cloth_new(mut seen: Vec<u32>, a: u64, b: u64) -> bool {
-    let key = (if a < b { a * 32768 + b } else { b * 32768 + a }).to_u32()
-    let i = (key.wrapping_mul(2654435761u32) >> 13u32).to_u64()
-    while seen[i] != 0u32 { if seen[i] == key { return false }; i = (i + 1) % 524288 }
-    seen[i] = key
-    true
+fn cloth_new(mut seen: Vec<u64>, a: u64, b: u64) -> bool {
+    let lo = if a < b { a } else { b }
+    let hi = if a < b { b } else { a }
+    let key: u64 = ((lo + 1) << 32) | (hi + 1)
+    let h = lo.to_u32().wrapping_mul(2654435761u32) ^ hi.to_u32().wrapping_mul(2246822519u32)
+    let i = ((h ^ (h >> 13u32)) & 524287u32).to_u64()
+    for _ in 0..524288u64 {
+        if seen[i] == 0 { seen[i] = key; return true }
+        if seen[i] == key { return false }
+        i = (i + 1) & 524287
+    }
+    false
 }
 
 /// Finds the threads once: along each edge, across each square, and over every two squares, where
@@ -29,7 +35,8 @@ fn cloth_cut(d: [f32], c: u64, mut own: [f32]) {
     let r = c + 16 + n * 12
     let at = c + 16 + n * 15
     let first = at
-    let seen: Vec<u32> = Vec.filled(524288, 0u32)
+    let limit = cloth_straps(c)
+    let seen: Vec<u64> = Vec.filled(524288, 0)
     // For each edge of each square, the square's next point: found again from the other side.
     let beside: Vec<u32> = Vec.filled(n * 16, 0u32)
     for i in 0..n * 3 { own[r + i] = 0.0 }
@@ -41,7 +48,7 @@ fn cloth_cut(d: [f32], c: u64, mut own: [f32]) {
         for k in 0..6u64 {
             let a = v[if k < 4 { k } else { k - 4 }]
             let b = v[if k < 4 { (k + 1) % 4 } else { k - 2 }]
-            if a != b && cloth_new(mut seen, a, b) {
+            if a != b && at + 4 <= limit && cloth_new(mut seen, a, b) {
                 own[at] = a.to_f32()
                 own[at + 1] = b.to_f32()
                 own[at + 2] = get3(d, RUN_POINTS + a * RUN_WIDE).distance(get3(d, RUN_POINTS + b * RUN_WIDE)) * 1.01
@@ -59,11 +66,11 @@ fn cloth_cut(d: [f32], c: u64, mut own: [f32]) {
             let a = d[q + f * 4 + k].to_u64()
             let b = d[q + f * 4 + (k + 1) % 4].to_u64()
             let e = d[q + f * 4 + (k + 2) % 4].to_u64()
-            if a >= n || b >= n || e >= n || a > b { continue }
+            if a >= n || b >= n || e >= n { continue }
             // Round `b`, the square that leaves toward `a` arrives from the point opposite `e`.
             let c2: u64 = 0
             for j in 0..8u64 { if beside[b * 16 + j * 2] == (a + 1).to_u32() { c2 = beside[b * 16 + j * 2 + 1].to_u64() } }
-            if c2 == 0 || c2 - 1 == e || !cloth_new(mut seen, e, c2 - 1) { continue }
+            if c2 == 0 || c2 - 1 == e || at + 4 > limit || !cloth_new(mut seen, e, c2 - 1) { continue }
             own[at] = e.to_f32()
             own[at + 1] = (c2 - 1).to_f32()
             own[at + 2] = get3(d, RUN_POINTS + e * RUN_WIDE).distance(get3(d, RUN_POINTS + (c2 - 1) * RUN_WIDE))
@@ -98,8 +105,13 @@ fn cloth_carry(d: [f32], bones: Vec<math.Mat4>, c: u64, mut own: [f32]) {
             sum += x
             m = m.add(bones[b].transform_vector3(r).scale(x))
         }
-        set3at(mut own, s + v * 3, q.scale(1.0 / sum))
-        set3at(mut own, s + n * 3 + v * 3, m.normalize_or_zero())
+        if sum > 1.0e-6 {
+            set3at(mut own, s + v * 3, q.scale(1.0 / sum))
+            set3at(mut own, s + n * 3 + v * 3, m.normalize_or_zero())
+        } else {
+            set3at(mut own, s + v * 3, bones[0].transform_point3(p))
+            set3at(mut own, s + n * 3 + v * 3, bones[0].transform_vector3(r).normalize_or_zero())
+        }
     }
 }
 
@@ -154,10 +166,16 @@ fn leg_measure(d: [f32], bones: Vec<math.Mat4>, c: u64, from: u64, mut own: [f32
             own[k] = std.f32.max(own[k], std.f32.sqrt(q.x * q.x + q.z * q.z))
         }
         // A gap takes the larger of its neighbours.
-        for h in 0..LEG_HIGH { for _ in 0..2u64 { for a in 0..LEG_ROUND {
+        for h in 0..LEG_HIGH {
             let row = table + (side * LEG_HIGH + h) * LEG_ROUND
-            if own[row + a] == 0.0 { own[row + a] = std.f32.max(own[row + (a + 1) % LEG_ROUND], own[row + (a + LEG_ROUND - 1) % LEG_ROUND]) }
-        } } }
+            for _ in 0..2u64 {
+                let prev: [f32; 32] = [0.0; 32]
+                for a in 0..LEG_ROUND { prev[a] = own[row + a] }
+                for a in 0..LEG_ROUND {
+                    if prev[a] == 0.0 { own[row + a] = std.f32.max(prev[(a + 1) % LEG_ROUND], prev[(a + LEG_ROUND - 1) % LEG_ROUND]) }
+                }
+            }
+        }
     }
 }
 
@@ -232,7 +250,7 @@ fn leg_carry(d: [f32], bones: Vec<math.Mat4>, c: u64, mut own: [f32]) {
             q = q.add(bones[(who >> (j * 6)) & 63].transform_point3(p).scale(x))
             sum += x
         }
-        set3at(mut own, to + i * 3, q.scale(1.0 / sum))
+        set3at(mut own, to + i * 3, if sum > 1.0e-6 { q.scale(1.0 / sum) } else { bones[0].transform_point3(p) })
     }
     leg_measure(d, bones, c, to, mut own)
 }
@@ -256,7 +274,7 @@ fn leg_settle(d: [f32], bones: Vec<math.Mat4>, c: u64, flow: u64, mut own: [f32]
         for f in 0..d[1].to_u64() { for k in 0..4u64 {
             let a = d[q + f * 4 + k].to_u64()
             let b = d[q + f * 4 + (k + 1) % 4].to_u64()
-            if a >= n || b >= n || !is_tail(d, a) { continue }
+            if a >= n || b >= n || !is_tail(d, a) || !is_tail(d, b) { continue }
             for j in 0..3u64 { sum[a * 4 + j] += push[b * 3 + j]; sum[b * 4 + j] += push[a * 3 + j] }
             sum[a * 4 + 3] += 1.0
             sum[b * 4 + 3] += 1.0
@@ -312,10 +330,13 @@ fn cloth_move(d: [f32], bones: Vec<math.Mat4>, c: u64, rest: bool, mut own: [f32
     let back = leg_backs(bones)
     let count = own[c + 3].to_u64()
     for turn in 0..7u64 {
-        for j in 0..count {
+        for step in 0..count {
+            let j = if turn % 2 == 0 { step } else { count - 1 - step }
             let t = ties + j * 4
-            let a = p + own[t].to_u64() * 3
-            let b = p + own[t + 1].to_u64() * 3
+            let ia = own[t].to_u64()
+            let ib = own[t + 1].to_u64()
+            let a = p + ia * 3
+            let b = p + ib * 3
             let long = own[t + 2]
             let k = own[t + 3]
             let dx = own[b] - own[a]
@@ -323,13 +344,19 @@ fn cloth_move(d: [f32], bones: Vec<math.Mat4>, c: u64, rest: bool, mut own: [f32
             let dz = own[b + 2] - own[a + 2]
             let l = std.f32.sqrt(dx * dx + dy * dy + dz * dz) + 1.0e-6
             if k < 0.0 && l > long { continue }
+            let wa = 1.0 - d[note + ia * 2 + 1]
+            let wb = 1.0 - d[note + ib * 2 + 1]
+            let wsum = wa + wb
+            if wsum <= 1.0e-6 { continue }
             let e = (l - long) / l * (if k < 0.0 { 0.0 - k } else { if l < long { k * 0.45 } else { k } })
-            own[a] += dx * e
-            own[a + 1] += dy * e
-            own[a + 2] += dz * e
-            own[b] -= dx * e
-            own[b + 1] -= dy * e
-            own[b + 2] -= dz * e
+            let ea = e * (2.0 * wa / wsum)
+            let eb = e * (2.0 * wb / wsum)
+            own[a] += dx * ea
+            own[a + 1] += dy * ea
+            own[a + 2] += dz * ea
+            own[b] -= dx * eb
+            own[b + 1] -= dy * eb
+            own[b + 2] -= dz * eb
         }
         for i in 0..n {
             let k = i * 3
@@ -342,12 +369,11 @@ fn cloth_move(d: [f32], bones: Vec<math.Mat4>, c: u64, rest: bool, mut own: [f32
             let l = off.length()
             if l > far { off = off.scale(far / l) }
             let h = off.dot(out) + cloth_depth(d, i, d[note + i * 2])
-            if h < 0.0 {
-                off = off.sub(out.scale(h))
-                // Resting on the body, it is dragged along.
-                if turn == 6 { set3at(mut own, v + k, get3(own, v + k).lerp(get3(own, p + k), 0.25)) }
-            }
+            let hit = h < 0.0
+            if hit { off = off.sub(out.scale(h)) }
             let end = to.add(off)
+            // Resting on the body, it is dragged along.
+            if hit && turn == 6 { set3at(mut own, v + k, get3(own, v + k).lerp(end, 0.25)) }
             if turn % 2 == 0 && is_tail(d, i) {
                 let clear = leg_clear(d, bones, back, c, end, own[cloth_thighs(c) + 60000 + i] + 0.002, own)
                 if turn == 6 && clear.distance_sq(end) > 0.0 { set3at(mut own, v + k, get3(own, v + k).lerp(clear, 0.35)) }
@@ -388,12 +414,18 @@ const STRAP_RINGS: u64 = 120
 const STRAP_NEAR: u64 = 20
 fn cloth_straps(c: u64) -> u64 { c + 1000000 }
 
-fn strap_first(d: [f32]) -> u64 { let i: u64 = 0; while std.f32.floor(d[RUN_POINTS + i * RUN_WIDE + 5]) != 6.0 { i += 1 }; i }
+fn strap_first(d: [f32]) -> u64 {
+    let n = d[0].to_u64()
+    let i: u64 = 0
+    while i < n && std.f32.floor(d[RUN_POINTS + i * RUN_WIDE + 5]) != 6.0 { i += 1 }
+    i
+}
 
 /// Finds the points of the shirt under each ring, once.
 fn strap_find(d: [f32], c: u64, mut own: [f32]) {
     let first = strap_first(d)
     let at = cloth_straps(c)
+    if first + STRAP_RINGS * 2 * 6 > d[0].to_u64() { own[at] = -1.0; return }
     own[at] = first.to_f32()
     for r in 0..STRAP_RINGS * 2 {
         let mid = get3(d, RUN_POINTS + (first + r * 6) * RUN_WIDE).lerp(get3(d, RUN_POINTS + (first + r * 6 + 5) * RUN_WIDE), 0.5)
@@ -415,6 +447,7 @@ fn strap_find(d: [f32], c: u64, mut own: [f32]) {
 fn strap_lay(d: [f32], c: u64, flow: u64, mut own: [f32]) {
     let at = cloth_straps(c)
     if own[at] == 0.0 { strap_find(d, c, mut own) }
+    if own[at] < 0.0 { return }
     let first = own[at].to_u64()
     for loop_ in 0..2u64 {
         let mids: Vec<math.Vec3> = []

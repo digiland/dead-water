@@ -59,11 +59,13 @@ const CUTS = [0,2.4,7.4,11,14.6,18.8,20.6,25.6,27.8,31.2,33,37.2,41.6,45.6,51.8,
 const sound = new Audio('soundtrack.mp3'); sound.preload = 'auto';
 // From a phone to a big graphics card: picture width, exposures blended per frame, fire detail, sky width.
 const LEVELS = [[640,1,14,1024],[854,1,18,2048],[1280,1,20,2048],[1280,2,22,2048],[1600,3,24,4096],[1920,4,28,4096],[1920,8,32,4096]];
-let film, level = 1, want = 1, mode = 'live', started = false, shown = -1, shot = -1, late = 0, seen = 0, calm = 0, ceiling = LEVELS.length - 1;
+let film, level = 1, want = 1, mode = 'live', started = false, inFlight = false, raf = 0, shown = -1, shot = -1, late = 0, seen = 0, calm = 0, ceiling = LEVELS.length - 1;
 const say = t => { $('say').textContent = t; };
 const player = () => mode === 'live' ? sound : video;
 const setLevel = n => { level = want = n; const [w,,,sky] = LEVELS[n]; film.resize(w, Math.round(w / 2.39 / 2) * 2, sky); };
 const settle = () => film.gl.readPixels(0, 0, 1, 1, film.gl.RGBA, film.gl.UNSIGNED_BYTE, new Uint8Array(4));
+const startLoop = () => { if (!raf) raf = requestAnimationFrame(loop); };
+const stopLoop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
 
 async function ready() {
   if (film) return;
@@ -73,7 +75,12 @@ async function ready() {
   const t0 = performance.now(); for (let i = 0; i < 3; i++) { film.frame(43.6 + i / 24, 1, 18); settle(); }
   const ms = (performance.now() - t0) / 3;
   if (ms > 60) throw new Error('This device draws the live version too slowly, so here is the recorded one.');
-  let n = 0; LEVELS.forEach(([w, subs], i) => { if (ms * (w / 854) ** 2 * subs < 22) n = i; }); setLevel(n);
+  let n = 0;
+  LEVELS.forEach(([w, subs, steps, sky], i) => {
+    const est = ms * (w / 854) ** 2 * subs * (0.45 + 0.55 * (steps / 18)) * (0.9 + 0.1 * (sky / 2048) ** 2);
+    if (est < 22) n = i;
+  });
+  setLevel(n);
 }
 function sync() {
   const p = player(), t = Math.min(p.currentTime, END);
@@ -95,30 +102,78 @@ function draw() {
     seen = late = 0;
   }
 }
-function loop() { requestAnimationFrame(loop); if (!started) return; if (mode === 'live' && film) { try { draw(); } catch (e) { fall(e); } } sync(); }
-function fall(e) { console.error(e); say(e.message.length < 120 ? e.message : 'The live version could not run here, so here is the recorded one.'); $('live').disabled = true; choose('tape', true); }
+function loop() {
+  raf = 0;
+  if (!started) return;
+  if (mode === 'live' && film) { try { draw(); } catch (e) { fall(e); } }
+  sync();
+  const p = player();
+  if (!p.paused && !p.ended) startLoop();
+}
+function fall(e) {
+  console.error(e);
+  if (film) { film.destroy?.(); film = null; }
+  const permanent = e?.permanent === true;
+  say(e?.message && e.message.length < 120 ? e.message : 'The live version could not run here, so here is the recorded one.');
+  if (permanent) $('live').disabled = true;
+  choose('tape', true);
+}
 function choose(m, keep) {
-  const from = player(), at = from.currentTime, on = started && !from.paused; from.pause(); mode = m;
+  if (inFlight && !keep) return;
+  const from = player(), at = from.currentTime, on = started && !from.paused; from.pause(); stopLoop(); mode = m;
   $('live').setAttribute('aria-pressed', m === 'live'); $('tape').setAttribute('aria-pressed', m === 'tape');
   if (!keep) say(m === 'live' ? 'Live: every frame is drawn on your graphics chip.' : 'Recorded: the same film, rendered slowly with more detail.');
-  if (started) { canvas.hidden = m !== 'live'; video.hidden = m !== 'tape'; player().currentTime = at; if (on) go(); }
+  if (started) {
+    canvas.hidden = m !== 'live'; video.hidden = m !== 'tape';
+    player().currentTime = at;
+    shown = shot = -1;
+    if (on) go();
+    else {
+      if (m === 'live' && film) { try { draw(); } catch (e) { fall(e); } }
+      sync();
+    }
+  }
 }
 async function go() {
+  if (inFlight) return;
+  inFlight = true;
   const b = $('play'); b.disabled = true;
-  if (mode === 'live' && !film) { b.textContent = 'Building the ocean…'; await new Promise(r => setTimeout(r, 60)); try { await ready(); } catch (e) { film = null; fall(e); } }
-  const p = player(); if (p.currentTime >= END - .05) p.currentTime = 0;
-  shown = shot = -1; started = true; canvas.hidden = mode !== 'live'; video.hidden = mode !== 'tape';
-  b.disabled = false; b.textContent = 'Play';
-  try { await p.play(); b.hidden = true; $('poster').hidden = true; $('pause').disabled = false; } catch { say('Press Play once more to start the sound.'); }
+  try {
+    if (mode === 'live' && !film) {
+      b.textContent = 'Building the ocean…';
+      await new Promise(r => setTimeout(r, 60));
+      try { await ready(); } catch (e) { fall(e); }
+    }
+    const p = player(); if (p.currentTime >= END - .05) p.currentTime = 0;
+    shown = shot = -1; started = true; canvas.hidden = mode !== 'live'; video.hidden = mode !== 'tape';
+    b.disabled = false; b.textContent = 'Play';
+    try { await p.play(); b.hidden = true; $('poster').hidden = true; $('pause').disabled = false; startLoop(); }
+    catch { say('Press Play once more to start the sound.'); }
+  } finally {
+    b.disabled = false;
+    inFlight = false;
+  }
 }
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  if (mode === 'live') fall(new Error('Graphics context was lost — switched to recorded. Click Live to retry.'));
+});
 $('play').onclick = go;
-$('pause').onclick = () => { const p = player(); if (p.paused) go(); else p.pause(); };
+$('pause').onclick = () => { const p = player(); if (p.paused) go(); else { p.pause(); stopLoop(); sync(); } };
 $('live').onclick = () => choose('live'); $('tape').onclick = () => choose('tape');
-$('seek').oninput = e => { player().currentTime = +e.target.value; };
+$('seek').oninput = e => {
+  const p = player();
+  p.currentTime = +e.target.value;
+  shown = -1;
+  if (started && mode === 'live' && film && p.paused) { try { draw(); } catch (err) { fall(err); } }
+  sync();
+};
 $('full').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.() ?? Promise.reject()).catch(() => say('Full screen is not available here.')); };
 stage.onclick = e => { if (e.target.id !== 'play' && started) $('pause').click(); };
 addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); started ? $('pause').click() : go(); } if (e.key === 'f') $('full').click(); });
-for (const p of [sound, video]) p.onended = () => { $('play').textContent = 'Play again'; $('play').hidden = false; $('pause').textContent = 'Play'; };
+for (const p of [sound, video]) {
+  p.onpause = () => { stopLoop(); sync(); };
+  p.onended = () => { stopLoop(); $('play').textContent = 'Play again'; $('play').hidden = false; $('pause').textContent = 'Play'; sync(); };
+}
 window.dead = { get film() { return film; }, get level() { return level; }, sound };
-loop();
 </script></body></html>

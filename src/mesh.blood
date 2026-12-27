@@ -40,8 +40,22 @@ fn Mesh.tri(mut m: Mesh, a: u32, b: u32, c: u32) {
     m.i.push(c)
 }
 
+/// A flat three-cornered face.
+pub fn Mesh.tri_face(mut m: Mesh, a: math.Vec3, b: math.Vec3, c: math.Vec3) {
+    let n = b.sub(a).cross(c.sub(a)).normalize_or_zero()
+    let k = m.count()
+    m.vertex(a, n)
+    m.vertex(b, n)
+    m.vertex(c, n)
+    m.tri(k, k + 1, k + 2)
+}
+
 /// A flat four-cornered face, corners in order round its edge.
 pub fn Mesh.quad(mut m: Mesh, a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3) {
+    if d.sub(a).length() < 0.00001 {
+        m.tri_face(a, b, c)
+        return
+    }
     let n = b.sub(a).cross(d.sub(a)).normalize_or_zero()
     let k = m.count()
     m.vertex(a, n)

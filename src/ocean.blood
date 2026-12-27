@@ -144,11 +144,11 @@ pub fn sea_surface(c: u64, t: f32, h0: [f32], tw: [f32], mut p: [f32], mut q: [f
             let hr = h0[at] * co + h0[at + 1] * si + h0[m] * co + h0[m + 1] * si
             let hi = h0[at + 1] * co - h0[at] * si + h0[m] * si - h0[m + 1] * co
             // Two real fields per transform: height + i * shift_x, and shift_z alone.
-            let a = 1.0 + kx / k
+            let a = 1.0 - kx / k
             p[i * 2] = hr * a
             p[i * 2 + 1] = hi * a
-            q[i * 2] = hi * kz / k
-            q[i * 2 + 1] = -hr * kz / k
+            q[i * 2] = -hi * kz / k
+            q[i * 2 + 1] = hr * kz / k
         }
     }
     fft_2d(mut p, tw)

@@ -63,7 +63,7 @@ float shadeAt(vec3 p,vec3 n){
   vec3 a=(uNearM*vec4(p+n*.35,1.)).xyz*.5+.5; vec2 e=abs(a.xy-.5); float v;
   if(max(e.x,e.y)<.495){ float px=1.3/4096.; v=.25*(texture(uNear,vec3(a.xy+vec2(px,.4*px),a.z-.0006))+texture(uNear,vec3(a.xy+vec2(-.4*px,px),a.z-.0006))+texture(uNear,vec3(a.xy+vec2(-px,-.4*px),a.z-.0006))+texture(uNear,vec3(a.xy+vec2(.4*px,-px),a.z-.0006))); }
   else { a=(uWideM*vec4(p+n*1.5,1.)).xyz*.5+.5; e=abs(a.xy-.5); v=max(e.x,e.y)<.495?texture(uWide,vec3(a.xy,a.z-.0009)):1.; }
-  vec3 b=(uBirdM*vec4(p,1.)).xyz*.5+.5; b.xy=(b.xy-.5)*.34+.5; e=abs(b.xy-.5); if(max(e.x,e.y)<.48){ float s=.028; float w=0.; for(int i=0;i<5;i++){ float t=float(i)*2.4; w+=texture(uBirdS,vec3(b.xy+vec2(cos(t),sin(t))*s*sqrt(float(i)*.25),b.z-.002)); } birdF=w*.2; v*=mix(1.,birdF,.97); }
+  vec3 b=(uBirdM*vec4(p,1.)).xyz*.5+.5; b.xy=(b.xy-.5)*.34+.5; e=abs(b.xy-.5); if(max(e.x,e.y)<.48){ float s=.020; float w=0.; for(int i=0;i<5;i++){ float t=float(i)*2.4; w+=texture(uBirdS,vec3(b.xy+vec2(cos(t),sin(t))*s*sqrt(float(i)*.25),b.z-.002)); } birdF=w*.2; v*=mix(1.,birdF,.97); }
   return v;
 }
 // Lays the air, and any cloud hanging in front of the ground, over a colour.
@@ -211,7 +211,7 @@ vec4 stormy(vec3 d,bool front){
   return vec4(acc,T);
 }
 // A broken deck, for after the rain: torn holes with the sun behind them.
-float torn(vec3 p,bool fine){ float h=(p.y-900.)/1500.; if(h<0.||h>1.) return -1.; vec3 q=p; q.x-=uTime*22.; float c=nz(vec3(q.xz/9500.,.27)).r*.62+nz(vec3(q.xz/3600.,.53)).r*.38; vec2 g=p.xz-uEye.xz-uSun.xz/uSun.y*(1500.-uEye.y); float hole=exp(-dot(g,g)/3.4e6); float d=c-.445-.13*hole-.16*h*h-.10*smoothstep(.12,0.,h); if(fine&&d>-.16){ d+=(nz(q/1500.).g-.45)*.36+(nz(q/480.+.4).g-.45)*.14; } return d*5.; }
+float torn(vec3 p,bool fine){ float h=(p.y-900.)/1500.; if(h<0.||h>1.) return -1.; vec3 q=p; q.x-=uTime*22.; float c=nz(vec3(q.xz/9500.,.27)).r*.62+nz(vec3(q.xz/3600.,.53)).r*.38; vec2 g=p.xz-uEye.xz-uSun.xz/max(uSun.y,.05)*(1500.-uEye.y); float hole=exp(-dot(g,g)/3.4e6); float d=c-.445-.13*hole-.16*h*h-.10*smoothstep(.12,0.,h); if(fine&&d>-.16){ d+=(nz(q/1500.).g-.45)*.36+(nz(q/480.+.4).g-.45)*.14; } return d*5.; }
 vec4 broken(vec3 d){
   if(d.y<.012) return vec4(0.,0.,0.,1.); float a=(900.-uEye.y)/d.y,b=min((2400.-uEye.y)/d.y,26000.); if(a>24000.) return vec4(0.,0.,0.,1.); float m=dot(d,uSun),ph=hg(m,.78)*.55+hg(m,.15)*.8; float j=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584)))); float st=(b-a)/44.; float t=a+j*st; vec3 acc=vec3(0.); float T=1.;
   for(int i=0;i<44;i++){ vec3 p=uEye+d*t; float k=torn(p,true); if(k>0.){ k=min(k,1.); float od=0.,l=90.; vec3 r=p; for(int n=0;n<4;n++){ r+=uSun*l; od+=clamp(torn(r,n<1),0.,1.)*l; l*=1.8; } float h=clamp((p.y-900.)/1500.,0.,1.); vec3 L=uSunC*(exp(-od*.0070)+.18*exp(-od*.0014))*ph*2.6+mix(vec3(.095,.135,.18),uZen*1.1+uHor*.3,h); float tr=exp(-k*.0065*st); acc+=T*(1.-tr)*L; T*=tr; if(T<.02) break; } t+=st; }
@@ -254,12 +254,10 @@ fn sky_bank(shot: u32, x: f32, z: f32) -> f32 {
     let off: f32 = if shot == 20 { 82.0 } else { if shot == 21 { 520.0 } else { 0.0 - 30.0 } }
     let half: f32 = if shot == 21 { 16.0 } else { if shot == 20 { 36.0 } else { 27.0 } }
     let s = x * std.f32.sin(az) - z * std.f32.cos(az)
-    let u = x * std.f32.cos(az) + z * std.f32.sin(az)
-    let across = if shot == 20 { 0.0 - u } else { u }
-    let across_ = if shot == 20 { x * std.f32.cos(az) + z * std.f32.sin(az) } else { across }
+    let across = x * std.f32.cos(az) + z * std.f32.sin(az)
     let bend = off + 85.0 * std.f32.sin(s / 210.0 + 0.6) + 34.0 * std.f32.sin(s / 83.0 + 1.0)
     let slope = 85.0 / 210.0 * std.f32.cos(s / 210.0 + 0.6) + 34.0 / 83.0 * std.f32.cos(s / 83.0 + 1.0)
-    (across_ - bend).abs() / std.f32.sqrt(1.0 + slope * slope) - half * (1.0 + 0.25 * std.f32.sin(s / 61.0))
+    (across - bend).abs() / std.f32.sqrt(1.0 + slope * slope) - half * (1.0 + 0.25 * std.f32.sin(s / 61.0))
 }
 
 fn sky_hill(shot: u32, x: f32, z: f32) -> f32 {
@@ -981,7 +979,7 @@ fn sky_bird(h: SkyPose, mut own: [f32], mut tags: Vec<f32>, mut t: Vec<u32>, rec
             let a = j.to_f32() / (round - 1).to_f32() * TAU
             let (p, n) = sky_skin(z, a)
             let q = sky_neck(p, h, true)
-            let m = sky_neck(p.add(n), h, true).sub(q).normalize_or_zero()
+            let m = sky_neck(p.add(n.scale(0.005)), h, true).sub(q).normalize_or_zero()
             sky_dot(mut own, mut at, mut tags, record, q, m, [0.5, 0.0, 0.0, 0.5, 0.0, 0.1, 0.1, 1.0])
             if record { let l = tags.len() - 11; tags[l] = p.x; tags[l + 1] = p.y; tags[l + 2] = p.z }
         }
@@ -1041,9 +1039,10 @@ fn sky_bird(h: SkyPose, mut own: [f32], mut tags: Vec<f32>, mut t: Vec<u32>, rec
         let (p1, _) = sky_skin(z - 0.02, a)
         let back = p1.sub(p).normalize_or_zero()
         let small = 1.0 - 0.45 * smooth(0.08, 0.18, z)
+        let p0 = sky_neck(p, h, true)
         let root = sky_neck(p.add(n.scale(0.0010)), h, true)
-        let up = sky_neck(p.add(n), h, true).sub(sky_neck(p, h, true)).normalize_or_zero()
-        let dir = sky_neck(p.add(back), h, true).sub(sky_neck(p, h, true)).add(up.scale(0.10 + 0.05 * rand(i + 77u32))).normalize_or_zero()
+        let up = sky_neck(p.add(n.scale(0.005)), h, true).sub(p0).normalize_or_zero()
+        let dir = sky_neck(p.add(back.scale(0.005)), h, true).sub(p0).normalize_or_zero().add(up.scale(0.10 + 0.05 * rand(i + 77u32))).normalize_or_zero()
         let before = at
         sky_feather(mut own, mut at, mut tags, mut t, record, SkyFeather { root, dir, up, long: 0.036 * small, wide: 0.022 * small, bend: -0.10, group: 9.0, seed: rand(i + 333u32), rows: 4 })
         if record { let l = tags.len() - (at - before) * 11; for q in 0..(at - before) { tags[l + q * 11] = p.x; tags[l + q * 11 + 1] = p.y; tags[l + q * 11 + 2] = p.z } }
@@ -1160,7 +1159,7 @@ fn sky_line(keys: [f32], t: f32) -> math.Vec3 {
         let m1 = (keys[b + c] - keys[k + c]) / (keys[b] - keys[k]) * h
         let u2 = u * u
         let u3 = u2 * u
-        out[c - 1] = if u > 1.0 { keys[k + 4 + c] + m1 * (u - 1.0) } else { (2.0 * u3 - 3.0 * u2 + 1.0) * keys[k + c] + (u3 - 2.0 * u2 + u) * m0 + (3.0 * u2 - 2.0 * u3) * keys[k + 4 + c] + (u3 - u2) * m1 }
+        out[c - 1] = if u < 0.0 { keys[k + c] + m0 * u } else if u > 1.0 { keys[k + 4 + c] + m1 * (u - 1.0) } else { (2.0 * u3 - 3.0 * u2 + 1.0) * keys[k + c] + (u3 - 2.0 * u2 + u) * m0 + (3.0 * u2 - 2.0 * u3) * keys[k + 4 + c] + (u3 - u2) * m1 }
     }
     vec(out[0], out[1], out[2])
 }
@@ -1172,7 +1171,7 @@ fn sky_heading(t: f32) -> f32 { 0.55 - 1.34 * smooth(1.7, 7.9, t) }
 fn sky_ride(shot: u32, t: f32) -> math.Vec3 {
     if shot == 20 {
         let p = vec(-14.0, 87.0 - 0.6 * t + 0.19 * t * t, 0.0)
-        let n = (t / 0.1).to_u32() + 1
+        let n = (t.abs() / 0.1).to_u32() + 1
         let h = t / n.to_f32()
         for i in 0..n { let a = sky_heading((i.to_f32() + 0.5) * h); p = p.add(vec(std.f32.sin(a), 0.0, 0.0 - std.f32.cos(a)).scale(8.5 * h)) }
         return p
@@ -1265,7 +1264,7 @@ fn sky_fly(shot: u32, t: f32, sun: math.Vec3, mut own: [f32]) -> math.Mat4 needs
         set3at(mut own, k + 3, fl.r.scale(b.x).add(fl.u.scale(b.y)).add(fl.f.scale(b.z)))
     }
     Skin.flow(SKY_S_BIRD, own[SKY_BIRD..SKY_BIRD + n * 6])
-    math.Mat4.orthographic_rh_no(-1.0, 1.0, -1.0, 1.0, 0.0, 300.0).mul(math.Mat4.look_to_rh(fl.p.add(sun.scale(10.0)), sun.neg(), vec(0.0, 1.0, 0.0)))
+    math.Mat4.orthographic_rh_no(-1.4, 1.4, -1.4, 1.4, 0.0, 300.0).mul(math.Mat4.look_to_rh(fl.p.add(sun.scale(10.0)), sun.neg(), vec(0.0, 1.0, 0.0)))
 }
 
 /// Everything that stays put for the length of a shot.
@@ -1347,10 +1346,10 @@ fn sky_light(m: SkyMood, c: SkyCam, x: Expose, shot: u32, bird: math.Mat4) needs
     set("uFogA", m.fog)
     set("uWind", [0.35, 0.937, m.wind, x.t])
     // The storm's front, its underside, and how much sun still finds it; and lightning deep inside.
-    let t = x.t - x.sub.to_f32() / x.subs.to_f32() * 0.5 / 24.0
-    let front = -3350.0 + 255.0 * t + 7.0 * t * t
-    set("uFront", [front, 335.0 - 95.0 * smooth(3.0, 8.0, t), 1.0 - 0.35 * smooth(1.0, 6.5, t), if t > 4.6 && t < 6.0 { sky_bolt(t, front)[3] } else { 0.0 }])
-    set("uBolt", sky_bolt(t, front))
+    let front = -3350.0 + 255.0 * x.t + 7.0 * x.t * x.t
+    let bolt = sky_bolt(x.t, front)
+    set("uFront", [front, 335.0 - 95.0 * smooth(3.0, 8.0, x.t), 1.0 - 0.35 * smooth(1.0, 6.5, x.t), if x.t > 4.6 && x.t < 6.0 { bolt[3] } else { 0.0 }])
+    set("uBolt", bolt)
     set("uSize", [x.w.to_f32(), x.h.to_f32()])
     set1("uTime", x.t)
     set1("uWet", m.wet)

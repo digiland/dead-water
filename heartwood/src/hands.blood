@@ -124,7 +124,8 @@ fn held_clear(caps: Vec<Cap>, hold: math.Vec3, pts: Vec<math.Vec3>, room: f32) -
                 let deep = c.r + room - l
                 if deep <= 0.0 { continue }
                 worst = std.f32.max(worst, deep)
-                sum = sum.add(arm.cross(away.scale(deep / l)).scale(1.0 / arm.dot(arm)))
+                let aa = arm.dot(arm)
+                if aa > 1.0e-8 { sum = sum.add(arm.cross(away.scale(deep / l)).scale(1.0 / aa)) }
             }
         }
         let a = sum.length()

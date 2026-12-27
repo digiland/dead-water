@@ -1,5 +1,9 @@
 namespace film
 
+fn mirrored_quad(mut m: Mesh, flip: bool, a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3) {
+    if flip { m.quad(d, c, b, a) } else { m.quad(a, b, c, d) }
+}
+
 /// A transport helicopter, nose along +x, rotors left off. About 16 m long.
 pub fn helicopter() -> Mesh {
     let m = Mesh { mat: OLIVE }
@@ -30,10 +34,10 @@ pub fn helicopter() -> Mesh {
         m.bar(vec(-1.5, 1.62, 0.80 * s), vec(-2.3, 1.62, 1.12 * s), 0.27, 0.23, 16)
         // Cockpit and cabin glass, set just proud of the skin.
         m.mat = GLASS
-        m.quad(vec(3.02, 0.12, 1.13 * s), vec(2.05, 0.12, 1.19 * s), vec(2.05, 0.92, 1.13 * s), vec(2.72, 0.92, 1.06 * s))
-        m.quad(vec(1.35, 0.10, 1.20 * s), vec(0.55, 0.10, 1.20 * s), vec(0.55, 0.85, 1.17 * s), vec(1.35, 0.85, 1.17 * s))
-        m.quad(vec(0.35, 0.10, 1.20 * s), vec(-0.45, 0.10, 1.20 * s), vec(-0.45, 0.85, 1.17 * s), vec(0.35, 0.85, 1.17 * s))
-        m.quad(vec(4.02, 0.06, 0.08 * s), vec(3.86, 0.06, 0.80 * s), vec(3.02, 0.98, 0.78 * s), vec(3.10, 1.05, 0.08 * s))
+        mirrored_quad(mut m, s > 0.0, vec(3.02, 0.12, 1.13 * s), vec(2.05, 0.12, 1.19 * s), vec(2.05, 0.92, 1.13 * s), vec(2.72, 0.92, 1.06 * s))
+        mirrored_quad(mut m, s > 0.0, vec(1.35, 0.10, 1.20 * s), vec(0.55, 0.10, 1.20 * s), vec(0.55, 0.85, 1.17 * s), vec(1.35, 0.85, 1.17 * s))
+        mirrored_quad(mut m, s > 0.0, vec(0.35, 0.10, 1.20 * s), vec(-0.45, 0.10, 1.20 * s), vec(-0.45, 0.85, 1.17 * s), vec(0.35, 0.85, 1.17 * s))
+        mirrored_quad(mut m, s > 0.0, vec(4.02, 0.06, 0.08 * s), vec(3.86, 0.06, 0.80 * s), vec(3.02, 0.98, 0.78 * s), vec(3.10, 1.05, 0.08 * s))
         // Wheels, struts and stub wings with fuel tanks.
         m.mat = STEEL
         m.bar(vec(2.2, -0.7, 0.9 * s), vec(2.0, -1.65, 1.42 * s), 0.07, 0.06, 8)
@@ -108,7 +112,7 @@ pub fn speedboat() -> Mesh {
         m.quad(l, l2, r2, r)
     }
     m.mat = HULL_PAINT
-    for i in 0..n - 2 { m.quad(ring[0], ring[i + 1], ring[i + 2], ring[0]) }
+    for i in 0..n - 2 { m.tri_face(ring[0], ring[i + 1], ring[i + 2]) }
     // Cabin.
     m.skin([
         Rib { x: 2.6, y: 1.22, half_w: 0.55, half_h: 0.06, squareness: 3.2, mat: HULL_PAINT }
@@ -120,7 +124,7 @@ pub fn speedboat() -> Mesh {
     ])
     m.mat = GLASS
     for s in [1.0f32, -1.0f32] {
-        m.quad(vec(0.7, 1.75, 1.11 * s), vec(-1.0, 1.75, 1.11 * s), vec(-1.0, 2.25, 1.08 * s), vec(0.45, 2.25, 1.08 * s))
+        mirrored_quad(mut m, s > 0.0, vec(0.7, 1.75, 1.11 * s), vec(-1.0, 1.75, 1.11 * s), vec(-1.0, 2.25, 1.08 * s), vec(0.45, 2.25, 1.08 * s))
     }
     m.mat = STEEL
     // Radar arch, mast and rails.

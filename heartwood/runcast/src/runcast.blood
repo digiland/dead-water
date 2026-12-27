@@ -222,15 +222,20 @@ fn bar(mut s: Suit, path: Vec<math.Vec3>, radius: Vec<f32>, n: u64, w: Vec<Vec<f
 /// Every pair of points two squares apart in a straight line, with the point between them.
 fn across(quad: Vec<u64>) -> Vec<(u64, u64, u64)> {
     let side: Map<u64, u64> = Map.new()
+    let seen: Map<u64, bool> = Map.new()
     let out: Vec<(u64, u64, u64)> = []
     for f in 0..quad.len() / 4 { for k in 0..4u64 { side.insert(quad[f * 4 + k] * 1000000 + quad[f * 4 + (k + 1) % 4], quad[f * 4 + (k + 3) % 4]) } }
     for f in 0..quad.len() / 4 { for k in 0..4u64 {
         // The next square round this corner keeps the same edge the other way about.
         let a = quad[f * 4 + k]
         let b = quad[f * 4 + (k + 1) % 4]
-        if a > b { continue }
+        let e = quad[f * 4 + (k + 2) % 4]
         let c = side.get(b * 1000000 + a) ?? 99999999
-        if c != 99999999 { out.push((quad[f * 4 + (k + 2) % 4], c, b)) }
+        if c == 99999999 || e == c { continue }
+        let key = if e < c { e * 1000000 + c } else { c * 1000000 + e }
+        if seen.get(key) ?? false { continue }
+        seen.insert(key, true)
+        out.push((e, c, b))
     } }
     out
 }
@@ -766,7 +771,7 @@ fn make(his: bool, masked: bool, to: str) -> () needs { std.sys.Fs, std.sys.Stdi
                 off = mix(off, 0.0, tuck)
                 if p.y > -0.2 + fit.hip { off = mix(off, 0.03, smooth(-0.2, 0.8, p.y - fit.hip)) }
                 let q = p.add(n.scale(off * fit.ease))
-                if tuck > 0.0 { let ax = ankle[side].x + 0.02; let r = vec(q.x - ax, 0.0, q.z - (ankle[side].z + 0.03)); let len = r.length(); let want = std.f32.min(len, 0.44 * fit.boot); q = q.lerp(vec(ax + r.x / len * want, q.y, ankle[side].z + 0.03 + r.z / len * want * 1.3), tuck) }
+                if tuck > 0.0 { let ax = ankle[side].x + 0.02; let r = vec(q.x - ax, 0.0, q.z - (ankle[side].z + 0.03)); let len = r.length(); if len > 1.0e-6 { let want = std.f32.min(len, 0.44 * fit.boot); q = q.lerp(vec(ax + r.x / len * want, q.y, ankle[side].z + 0.03 + r.z / len * want * 1.3), tuck) } }
                 p2[i] = q
                 tags.push([TROUSER, 0.04 + 0.05 * bump(-1.2, 0.8, u), u, phi])
             }

@@ -1,21 +1,37 @@
 namespace wood
 
-// The page lends one long run of numbers; this is where everything sits in it.
-pub const COARSE: u64 = 0
-pub const NOTE: u64 = 80000
-pub const FLOW: u64 = 100000
-pub const SEEDS: u64 = 1000000
-pub const FUR: u64 = 2300000
-pub const FIELD: u64 = 2900000
-pub const ROOTS: u64 = 3300000
-pub const GUIDE: u64 = 3400000
-pub const LOCKS: u64 = 3600000
-pub const HAIRS: u64 = 3900000
-pub const STRANDS: u64 = 4300000
-
 /// How many fibres one person's short hair may use, and how many numbers describe each.
 pub const FUR_MAX: u64 = 40000
 pub const SEED: u64 = 16
+
+// Explicit region sizes inside the page's 7,000,000-float work slab.
+pub const COARSE_SIZE: u64 = 80000
+pub const NOTE_SIZE: u64 = 20000
+pub const FLOW_SIZE: u64 = 900000
+pub const SEEDS_SIZE: u64 = 2 * FUR_MAX * SEED
+pub const FUR_SIZE: u64 = 500000
+pub const FIELD_SIZE: u64 = 72 * 88 * 72
+pub const ROOTS_SIZE: u64 = 20000
+pub const GUIDE_SIZE: u64 = 460 * 20 * 12
+pub const LOCKS_SIZE: u64 = 16000
+pub const HAIRS_SIZE: u64 = 15000 * 12
+pub const STRANDS_SIZE: u64 = 15000 * 20 * 4
+pub const CARVE_BROW_SIZE: u64 = 16000
+
+// The page lends one long run of numbers; offsets are cumulative so regions can never overlap.
+pub const COARSE: u64 = 0
+pub const NOTE: u64 = COARSE + COARSE_SIZE
+pub const FLOW: u64 = NOTE + NOTE_SIZE
+pub const SEEDS: u64 = FLOW + FLOW_SIZE
+pub const FUR: u64 = SEEDS + SEEDS_SIZE
+pub const FIELD: u64 = FUR + FUR_SIZE
+pub const ROOTS: u64 = FIELD + FIELD_SIZE
+pub const GUIDE: u64 = ROOTS + ROOTS_SIZE
+pub const LOCKS: u64 = GUIDE + GUIDE_SIZE
+pub const HAIRS: u64 = LOCKS + LOCKS_SIZE
+pub const STRANDS: u64 = HAIRS + HAIRS_SIZE
+pub const CARVE_BROW: u64 = STRANDS + STRANDS_SIZE
+pub const WORK_END: u64 = CARVE_BROW + CARVE_BROW_SIZE
 
 /// Kinds of short hair, in the order they are planted.
 pub const BROW: u64 = 0

@@ -1,2 +1,14 @@
-cd "$(dirname "${BASH_SOURCE[0]}")"; export PATH=/opt/bloodtc:$PATH BLOOD_CC=clang-20
-(cd runcast; [ -f package.lock ] || blood pkg lock | tail -1; blood build --release runcast.main -o ../out/runcast 2>&1 | head -${1:-40}); ./out/runcast
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+mkdir -p out
+
+if [ -z "${BLOOD_CC:-}" ]; then
+  if command -v clang-20 >/dev/null 2>&1; then export BLOOD_CC="$(command -v clang-20)"
+  elif [ -x /opt/homebrew/opt/llvm/bin/clang ]; then export BLOOD_CC=/opt/homebrew/opt/llvm/bin/clang
+  elif command -v clang >/dev/null 2>&1; then export BLOOD_CC="$(command -v clang)"
+  fi
+fi
+
+(cd runcast && { [ -f package.lock ] || blood pkg lock; } && blood build --release runcast.main -o ../out/runcast)
+./out/runcast

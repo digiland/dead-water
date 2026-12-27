@@ -20,10 +20,12 @@ const FZ: f32 = -2.75
 fn cell_at(x: u64, y: u64, z: u64) -> math.Vec3 { vec(FX + x.to_f32() * CELL, FY + y.to_f32() * CELL, FZ + z.to_f32() * CELL) }
 
 /// Fills the field with the distance from each cell to the resting body, negative inside.
-pub fn measure(count: u64, mut mem: [f32]) {
+pub fn measure(count: u64, fixed: [f32], mut mem: [f32]) {
     let who: Vec<u32> = Vec.filled(NX * NY * NZ, NONE)
     let far: Vec<f32> = Vec.filled(NX * NY * NZ, 1.0e9)
     for v in 0..count {
+        // Only exterior skin and body (exclude teeth, gums, and mouth/nostril interior).
+        if fixed[v * 11 + 8] >= 0.5 || fixed[v * 11 + 9] >= 0.5 { continue }
         let p = get3(mem, FLOW + v * 6)
         let x = ((p.x - FX) / CELL + 0.5).to_i64()
         let y = ((p.y - FY) / CELL + 0.5).to_i64()
@@ -33,31 +35,40 @@ pub fn measure(count: u64, mut mem: [f32]) {
         let d = cell_at(x.to_u64(), y.to_u64(), z.to_u64()).distance(p)
         if d < far[k] { far[k] = d; who[k] = v.to_u32() }
     }
-    // Pass the nearest point on from neighbour to neighbour, forward then back, twice.
+    // Pass the nearest point on from all 26 neighbours, forward then back, twice.
+    let stride_z = NX * NY
     for round in 0..4u64 {
         for n in 0..NX * NY * NZ {
             let k = if round % 2 == 0 { n } else { NX * NY * NZ - 1 - n }
             let x = k % NX
             let y = k / NX % NY
-            let z = k / (NX * NY)
+            let z = k / stride_z
             let here = cell_at(x, y, z)
-            let steps: [u64; 3] = [1, NX, NX * NY]
-            let at: [u64; 3] = [x, y, z]
-            let size: [u64; 3] = [NX, NY, NZ]
-            for a in 0..3u64 {
-                if at[a] > 0 { closer(mem, here, k, k - steps[a], mut who, mut far) }
-                if at[a] + 1 < size[a] { closer(mem, here, k, k + steps[a], mut who, mut far) }
+            let z0: u64 = if z > 0 { z - 1 } else { 0 }
+            let z1: u64 = if z + 1 < NZ { z + 1 } else { NZ - 1 }
+            let y0: u64 = if y > 0 { y - 1 } else { 0 }
+            let y1: u64 = if y + 1 < NY { y + 1 } else { NY - 1 }
+            let x0: u64 = if x > 0 { x - 1 } else { 0 }
+            let x1: u64 = if x + 1 < NX { x + 1 } else { NX - 1 }
+            for nz in z0..z1 + 1 {
+                for ny in y0..y1 + 1 {
+                    let row = (nz * NY + ny) * NX
+                    for nx in x0..x1 + 1 {
+                        let nb = row + nx
+                        if nb != k { closer(mem, here, k, nb, mut who, mut far) }
+                    }
+                }
             }
-            if x > 0 && y > 0 && z > 0 { closer(mem, here, k, k - 1 - NX - NX * NY, mut who, mut far) }
-            if x + 1 < NX && y + 1 < NY && z + 1 < NZ { closer(mem, here, k, k + 1 + NX + NX * NY, mut who, mut far) }
         }
     }
     for k in 0..NX * NY * NZ {
+        if who[k] == NONE { mem[FIELD + k] = 9.0; continue }
         let v = who[k].to_u64()
-        let d = cell_at(k % NX, k / NX % NY, k / (NX * NY)).sub(get3(mem, FLOW + v * 6))
+        let d = cell_at(k % NX, k / NX % NY, k / stride_z).sub(get3(mem, FLOW + v * 6))
         let side = d.dot(get3(mem, FLOW + v * 6 + 3))
-        // Close by, distance along the normal is smoother than distance to a point.
-        mem[FIELD + k] = if far[k] < 0.08 { side } else { if side < 0.0 { 0.0 - far[k] } else { far[k] } }
+        let signed = if side < 0.0 { 0.0 - far[k] } else { far[k] }
+        // Close by, blend smoothly from distance along the normal to Euclidean signed distance.
+        mem[FIELD + k] = mix(side, signed, smooth(0.04, 0.12, far[k]))
     }
 }
 
@@ -314,25 +325,45 @@ pub fn sway(a: Act, dt: f32, wind: math.Vec3, mut mem: [f32]) {
                 let up = get3(mem, k - 3)
                 let p = get3(mem, k)
                 let d = p.sub(up)
-                let e = d.scale((d.length() - long) / std.f32.max(d.length(), 0.0001))
+                let len = d.length()
+                let e = d.scale((len - long) / std.f32.max(len, 0.0001))
                 if i > 2 { set3at(mut mem, k - 3, up.add(e.scale(0.35))); set3at(mut mem, k, p.sub(e.scale(0.65))) } else { set3at(mut mem, k, p.sub(e)) }
             }
+            for i in 2..NODES {
+                let off = (base + i) * 3
+                let p = get3(mem, NOW + off)
+                let q = clear_of(mem, a, p, layer)
+                if q.sub(p).dot(q.sub(p)) > 1.0e-10 {
+                    set3at(mut mem, NOW + off, q)
+                    // Damp previous position gently toward contact so projection does not inject bounce velocity.
+                    set3at(mut mem, WAS + off, get3(mem, WAS + off).lerp(q, 0.35))
+                }
+            }
         }
-        for i in 2..NODES { let k = NOW + (base + i) * 3; set3at(mut mem, k, clear_of(mem, a, get3(mem, k), layer)) }
     }
 }
 
-/// Lays every drawn hair along its lock and writes them all for the shader: four numbers a node.
-pub fn comb(topo: [u32], a: Act, mut mem: [f32]) {
+/// Lays every drawn hair along its lock at the latest guide step.
+pub fn comb(topo: [u32], a: Act, mut mem: [f32]) { comb_at(topo, a, 1.0, mut mem) }
+
+/// Lays every drawn hair along its lock, interpolating guides between `WAS` and `NOW` by `frac`,
+/// and writes them all for the shader: four numbers a node.
+pub fn comb_at(topo: [u32], a: Act, frac: f32, mut mem: [f32]) {
     let n = net(topo, FINE)
     let wet = clamp01(a.wet)
+    let blend = clamp01(frac)
     let lock: Vec<f32> = Vec.filled(CLUMPS * NODES * 3, 0.0)
     for c in 0..CLUMPS {
         let o = LOCKS + c * 8
         let r = root_at(topo, n, mem, ROOTS + (GUIDES + c) * 8)
         for i in 0..NODES {
             let p = r.p
-            for k in 0..3u64 { let g = NOW + mem[o + k].to_u64() * NODES * 3; p = p.add(get3(mem, g + i * 3).sub(get3(mem, g)).scale(mem[o + 3 + k])) }
+            for k in 0..3u64 {
+                let off = mem[o + k].to_u64() * NODES * 3
+                let g0 = get3(mem, WAS + off).lerp(get3(mem, NOW + off), blend)
+                let gi = get3(mem, WAS + off + i * 3).lerp(get3(mem, NOW + off + i * 3), blend)
+                p = p.add(gi.sub(g0).scale(mem[o + 3 + k]))
+            }
             set3at(mut lock, (c * NODES + i) * 3, p)
         }
     }

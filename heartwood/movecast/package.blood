@@ -1,4 +1,4 @@
-/// `movecast`: dresses and rigs the running hunter for `web/runner.bin`.
+/// `movecast`: turns CMU motion capture BVH recordings into `web/moves.bin` and `web/leaps.bin`.
 Package {
     name: "movecast"
     src: "src"

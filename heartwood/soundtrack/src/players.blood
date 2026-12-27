@@ -16,6 +16,7 @@ fn corner(p: f32, d: f32) -> f32 {
 /// Plays one line of notes with a section of strings. Each player has their own tuning, timing, vibrato and hand.
 fn bowed(mut out: Vec<f32>, notes: [f32], b: Bow, seed: u32) {
     let count = notes.len() / 4
+    if count == 0 { return }
     let last = (count - 1) * 4
     let end = notes[last] + notes[last + 1] + b.release * 5.0
     for p in 0..b.players {
@@ -34,6 +35,7 @@ fn bowed(mut out: Vec<f32>, notes: [f32], b: Bow, seed: u32) {
         let swell: f32 = 0.0
         let slow1: f32 = 0.0
         let amp: f32 = 0.0
+        let prev_amp: f32 = 0.0
         let pitch: f32 = notes[2]
         let k: u64 = 0
         let filter = Band {}
@@ -55,7 +57,6 @@ fn bowed(mut out: Vec<f32>, notes: [f32], b: Bow, seed: u32) {
             if amp < 0.003 && slow1 < 0.003 { pitch = notes[k * 4 + 2] }
             let g = if aim > amp { up } else { down }
             slow1 += (aim - slow1) * g
-            let before = amp
             amp += (slow1 - amp) * g
             pitch += (notes[k * 4 + 2] - pitch) * slide
             drift += h.next() * 0.022 - drift * 0.0025
@@ -66,7 +67,8 @@ fn bowed(mut out: Vec<f32>, notes: [f32], b: Bow, seed: u32) {
             filter.tune(std.f32.min(400.0 + hz * 1.7 + 4300.0 * b.bright * std.f32.pow(std.f32.max(amp, 0.0001), 0.75), 11000.0), 0.62)
             let shiver = if b.shiver > 0.0 { shake += b.shiver * STEP.to_f32() / RATE * (1.0 + 0.25 * h.next()); 0.35 + 0.65 * std.f32.abs(std.f32.sin(shake * 3.14159)) } else { 1.0 }
             let to = amp * (1.0 + swell) * shiver
-            let from = before * (1.0 + swell) * shiver
+            let from = prev_amp
+            prev_amp = to
             let i0 = start + m * STEP
             for i in 0..STEP {
                 phase += d
@@ -110,6 +112,7 @@ fn body(size: f32, seed: u32) -> Vec<f32> {
 /// A wooden flute playing one line: a nearly pure tone, breath around it, a slide into notes.
 fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
     let count = notes.len() / 4
+    if count == 0 { return }
     let last = (count - 1) * 4
     let blocks = at(notes[last] + notes[last + 1] - notes[0] + 0.8) / STEP
     let h = Hiss.seed(seed)
@@ -118,6 +121,7 @@ fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
     let phase: f32 = 0.0
     let k: u64 = 0
     let amp: f32 = 0.0
+    let prev_amp: f32 = 0.0
     let slow1: f32 = 0.0
     let chiff: f32 = 0.0
     let pitch = notes[2] - 0.7
@@ -135,7 +139,6 @@ fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
         let aim = if into < long { notes[k * 4 + 3] * (0.86 + 0.14 * std.f32.sin(3.14159 * clamp01(into / long))) * (1.0 - 0.30 * std.f32.exp(-into * 30.0)) } else { 0.0 }
         let g = if aim > amp { 0.026 } else { 0.011 }
         slow1 += (aim - slow1) * g
-        let before = amp
         amp += (slow1 - amp) * g
         // Each note is reached from a touch below.
         pitch += (notes[k * 4 + 2] - 0.25 * std.f32.exp(-into * 18.0) - pitch) * 0.046
@@ -149,7 +152,8 @@ fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
         tube2.tune(hz * 2.0, 9.0)
         let lift = 1.0 + 0.13 * deep * wave + wander * 0.4
         let a = amp * lift
-        let from = before * lift
+        let from = prev_amp
+        prev_amp = a
         let h2 = 0.10 + 0.22 * a
         let h3 = 0.05 + 0.14 * a
         let puff = (0.10 + 0.55 * chiff) * std.f32.sqrt(std.f32.max(a, 0.0))
@@ -168,6 +172,7 @@ fn flute(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
 /// Low horns: they grow brighter as they grow louder.
 fn horns(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32, seed: u32) {
     let count = notes.len() / 4
+    if count == 0 { return }
     let last = (count - 1) * 4
     let blocks = at(notes[last] + notes[last + 1] - notes[0] + 1.2) / STEP
     for p in 0..3u32 {
@@ -240,8 +245,10 @@ fn harp(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32) {
 
 /// Marimba: a struck wooden bar over a tube.
 fn marimba(mut b: Layer, notes: [f32], gain: f32, pan: f32, far: f32) {
-    let h = Hiss.seed(4242)
-    for q in 0..notes.len() / 4 {
+    let count = notes.len() / 4
+    if count == 0 { return }
+    let h = Hiss.seed((std.f32.max(notes[0], 0.0) * 1000.0).to_u32() ^ 4242u32)
+    for q in 0..count {
         let midi = notes[q * 4 + 2]
         let hz = hertz(midi)
         let v = notes[q * 4 + 3]

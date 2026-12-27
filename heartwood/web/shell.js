@@ -17,12 +17,20 @@ export async function open(canvas, wasm, people, extra = []) {
   let now = 0, lastCard = ''; const skip = new Set();
   const env = {
     gl_program(id, vp, vn, fp, fn) {
+      if (programs[id]) gl.deleteProgram(programs[id].p);
       const p = gl.createProgram(), v = compile(gl.VERTEX_SHADER, str(vp, vn)), f = compile(gl.FRAGMENT_SHADER, str(fp, fn));
-      gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); programs[id] = { p, v, f, at: {} };
+      gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+      gl.deleteShader(v); gl.deleteShader(f);
+      programs[id] = { p, v, f, at: {} };
     },
     gl_use(id) { now = id;
       prog = programs[id];
-      if (!prog.ok) { if (!gl.getProgramParameter(prog.p, gl.LINK_STATUS)) { const m = `program ${id}: ` + gl.getShaderInfoLog(prog.v) + gl.getShaderInfoLog(prog.f) + gl.getProgramInfoLog(prog.p); errors.push(m); throw new Error(m); } prog.ok = true; }
+      if (!prog.ok) {
+        if (!gl.getProgramParameter(prog.p, gl.LINK_STATUS)) { const m = `program ${id}: ` + gl.getShaderInfoLog(prog.v) + gl.getShaderInfoLog(prog.f) + gl.getProgramInfoLog(prog.p); errors.push(m); throw new Error(m); }
+        gl.detachShader(prog.p, prog.v); gl.detachShader(prog.p, prog.f);
+        prog.v = prog.f = null;
+        prog.ok = true;
+      }
       gl.useProgram(prog.p);
     },
     gl_uniform(np, nn, p, n) {
@@ -34,13 +42,20 @@ export async function open(canvas, wasm, people, extra = []) {
       gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kinds[id], textures[id]); gl.uniform1i(l.l, unit);
     },
     gl_target(id, w, h, kind) {
-      const fb = targets[id]?.fb ?? gl.createFramebuffer(); targets[id] = { fb, w, h }; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); const T = gl.TEXTURE_2D;
+      const prev = targets[id];
+      const fb = prev?.fb ?? gl.createFramebuffer();
+      if (prev?.rb) gl.deleteRenderbuffer(prev.rb);
+      targets[id] = { fb, w, h }; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); const T = gl.TEXTURE_2D;
       if (kind !== 3 && kind !== 5) {
         const mips = kind === 2 || kind === 4; make(id); gl.texStorage2D(T, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl.RGBA16F, w, h);
         filter(T, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.LINEAR, kind === 4 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
         if (kind === 2 && id === 1) gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.REPEAT);
         if (kind === 4 && aniso) gl.texParameterf(T, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, textures[id], 0);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      } else {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, null, 0);
+        gl.drawBuffers([gl.NONE]);
       }
       if (kind === 1 || kind === 3 || kind === 5) {
         make(id + 100); gl.texStorage2D(T, 1, gl.DEPTH_COMPONENT32F, w, h);
@@ -48,6 +63,8 @@ export async function open(canvas, wasm, people, extra = []) {
         else filter(T, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, T, textures[id + 100], 0);
       } else if (id === 6) { const rb = targets[id].rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+      const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (st !== gl.FRAMEBUFFER_COMPLETE) { const m = `framebuffer ${id} (kind ${kind}, ${w}x${h}) incomplete: 0x${st.toString(16)}`; errors.push(m); throw new Error(m); }
     },
     gl_bind(id) { const t = targets[id]; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height); },
     gl_card(p, n) {
@@ -69,11 +86,13 @@ export async function open(canvas, wasm, people, extra = []) {
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(T, textures[id]); gl.texSubImage2D(T, 0, 0, 0, s, s, gl.RGBA, gl.FLOAT, f32(p, n)); gl.generateMipmap(T);
     },
     gl_mesh(id, vp, vn, ip, n) {
+      const prev = meshes[id];
+      if (prev) { gl.deleteVertexArray(prev.vao); gl.deleteBuffer(prev.vb); gl.deleteBuffer(prev.ib); }
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(), ib = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, f32(vp, vn), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW);
       [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); });
       gl.bindBuffer(gl.ARRAY_BUFFER, places); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(4 + i); gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(4 + i, 1); }
-      gl.bindVertexArray(null); meshes[id] = { vao, n };
+      gl.bindVertexArray(null); meshes[id] = { vao, vb, ib, n };
     },
     gl_draw(id, p, n) { const m = meshes[id]; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, places); gl.bufferData(gl.ARRAY_BUFFER, f32(p, n), gl.STREAM_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0, n / 16); },
     gl_points(n) { gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, n * 6); },
@@ -85,15 +104,17 @@ export async function open(canvas, wasm, people, extra = []) {
       if (blend) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, blend === 1 ? gl.ONE : gl.SRC_ALPHA, gl.ZERO, gl.ONE); } else gl.disable(gl.BLEND);
     },
     gl_body(id, vp, vn, ip, n) {
-      const vao = gl.createVertexArray(), flow = gl.createBuffer(), fixed = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao);
+      const prev = bodies[id];
+      if (prev) { gl.deleteVertexArray(prev.vao); gl.deleteBuffer(prev.flow); gl.deleteBuffer(prev.fixed); gl.deleteBuffer(prev.fullIb); if (prev.ib) gl.deleteBuffer(prev.ib); }
+      const vao = gl.createVertexArray(), flow = gl.createBuffer(), fixed = gl.createBuffer(), fullIb = gl.createBuffer(); gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, flow); gl.bufferData(gl.ARRAY_BUFFER, vn / 11 * 24, gl.DYNAMIC_DRAW); [0, 1].forEach(l => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, l * 12); });
       gl.bindBuffer(gl.ARRAY_BUFFER, fixed); gl.bufferData(gl.ARRAY_BUFFER, f32(vp, vn), gl.STATIC_DRAW); [[2, 3, 0], [3, 4, 12], [4, 4, 28]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 44, o); });
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); gl.bindVertexArray(null); bodies[id] = { vao, flow, n };
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, fullIb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); gl.bindVertexArray(null); bodies[id] = { vao, flow, fixed, fullIb, n };
     },
     gl_flow(id, p, n) { gl.bindBuffer(gl.ARRAY_BUFFER, bodies[id].flow); gl.bufferSubData(gl.ARRAY_BUFFER, 0, f32(p, n)); },
     gl_show(id) { if (skip.has(now)) return; const m = bodies[id]; gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); },
-    gl_lean(id, ip, n) { const ib = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); Object.assign(bodies[id], { ib, few: n }); },
-    gl_show_lean(id) { const m = bodies[id]; gl.bindVertexArray(m.vao); const full = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.few, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, full); },
+    gl_lean(id, ip, n) { const prev = bodies[id]; if (prev?.ib) gl.deleteBuffer(prev.ib); const ib = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u32(ip, n), gl.STATIC_DRAW); Object.assign(bodies[id], { ib, few: n }); },
+    gl_show_lean(id) { const m = bodies[id]; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.few, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.fullIb); },
     // A table of numbers for shaders to look up, four to a cell.
     gl_table(id, w, h, p, n) {
       const T = gl.TEXTURE_2D; if (!textures[id]) { make(id); gl.texStorage2D(T, 1, gl.RGBA32F, w, h); filter(T, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE); }
@@ -108,17 +129,24 @@ export async function open(canvas, wasm, people, extra = []) {
   ex.wood_start(...all);
   // Each outdoor scene has its own data file, if it needs one, and six million numbers to work in.
   const scenes = [0, 1, 2].map(k => { let got; return () => { if (!got) { const d = extra[k], data = room(d ? d.byteLength / 4 : 4); if (d) f32(...data).set(new Float32Array(d)); got = [...data, ...room(5700000)]; } return got; }; });
+  const need = (k, label) => {
+    const b = extra[k];
+    if (!b) throw new Error(`Missing required asset for ${label} (extra[${k}]).`);
+    const data = room(b.byteLength / 4);
+    f32(...data).set(new Float32Array(b));
+    return data;
+  };
   // The shots with both people also need her body and the strides.
-  let both; const pair = () => both ??= [3, 4].flatMap(k => { const data = room(extra[k].byteLength / 4); f32(...data).set(new Float32Array(extra[k])); return data; });
+  let both; const pair = () => both ??= [...need(3, 'huntress.bin'), ...need(4, 'moves.bin')];
   // The ninja has his own six million numbers, his suit and his moves.
-  let nin; const ninja = () => nin ??= [extra[2], null, extra[5], extra[6]].flatMap(b => { if (!b) return room(5700000); const data = room(b.byteLength / 4); f32(...data).set(new Float32Array(b)); return data; });
+  let nin; const ninja = () => nin ??= [...need(2, 'runner.bin'), ...room(5700000), ...need(5, 'ninja.bin'), ...need(6, 'leaps.bin')];
   const film = {
     gl, errors, ex, all, skip, scenes, f32,
-    resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; ex.wood_resize(w, h, sky); },
+    resize(w, h, sky = 1024) { canvas.width = w; canvas.height = h; lastCard = ''; ex.wood_resize(w, h, sky); },
     length, pick,
     sub(shot, t, frame, i, n) { if (shot >= 50 && shot < 60) ex.wood_ninja(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...ninja()); else if (shot >= 40 && shot < 50) ex.wood_pair(shot, t, frame, i, n, canvas.width, canvas.height, ...all, ...scenes[2](), ...pair()); else if (shot >= 10 && shot < 40) { const k = (shot / 10 | 0) - 1; ex.wood_scene(shot, t, frame, i, n, canvas.width, canvas.height, ...scenes[k](), ...all); } else { const back = shot >= 310 && shot < 320 ? 0 : shot % 300; if (i === 0 && back < 7) ex.wood_plate(back, back === shot % 300 ? t : 1.9, frame, canvas.width, canvas.height, ...scenes[2]()); ex.wood_sub(shot, t, frame, i, n, canvas.width, canvas.height, ...all); } },
     develop(shot, t, frame) { ex.wood_develop(shot, t, frame, canvas.width, canvas.height); },
-    time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 1, 2); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
+    time(shot, t) { const a = performance.now(); film.sub(shot, t, 0, 0, 1); film.develop(shot, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Math.round(performance.now() - a); },
     frame(shot, t, n) { const f = Math.round(t * 24); for (let i = 0; i < n; i++) film.sub(shot, t, f, i, n); film.develop(shot, t, f); },
   };
   return film;

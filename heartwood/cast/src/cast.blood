@@ -140,6 +140,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         } else if line.starts_with("g ") { group = line == "g body" } else if group && line.starts_with("f ") {
             let q: Vec<u64> = []
             for c in std.text.split_whitespace(line[2..].clone()) { q.push(std.text.parse_u64(c.split("/")[0])? - 1) }
+            if q.len() == 3 { q.push(q[2]) }
             let keep = true
             for i in q { let v = flesh[i]; if v.y < 3.2 || v.y > 6.12 { keep = false } }
             if keep { for i in q { parts[3].push(HEAD_VERTS + i) } }

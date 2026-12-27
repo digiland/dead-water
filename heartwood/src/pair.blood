@@ -133,7 +133,7 @@ fn pair_set(shot: u32, t: f32) -> RunTake {
 }
 
 fn pair_way(shot: u32, him: bool, t: f32) -> Way { way_of(pair_walker(shot, him), t + 0.8) }
-fn pair_stand(d: [f32], mv: [f32], shot: u32, him: bool, v: Way, t: f32) -> Posed { pair_pose(d, mv, pair_walker(shot, him), v, pair_deed(shot, him, t), t) }
+fn pair_stand(d: [f32], mv: [f32], shot: u32, him: bool, v: Way, t: f32, mut own: [f32]) -> Posed { pair_pose(d, mv, pair_walker(shot, him), v, pair_deed(shot, him, t), shot, t, mut own) }
 
 /// Takes the head's own space, ten centimetres to a unit and the eyes at the middle, to the world.
 fn pair_neck(p: Posed, him: bool) -> math.Mat4 {
@@ -152,24 +152,27 @@ fn pair_shirt(q: PairData, shot: u32, him: bool, v: Way, t: f32, mut own: [f32])
     let x = std.f32.max((t - CLOTH_FROM) / CLOTH_STEP, 1.0)
     let want = std.f32.ceil(x)
     if own[c + 1] != shot.to_f32() + 1.0 || own[c + 2] > want {
-        cloth_move(d, pair_stand(d, q.moves, shot, him, v, CLOTH_FROM).bones, c, true, mut own)
+        let bones = pair_stand(d, q.moves, shot, him, v, CLOTH_FROM, mut own).bones
+        cloth_move(d, bones, c, true, mut own)
         own[c + 1] = shot.to_f32() + 1.0
         own[c + 2] = 0.0
     }
     while own[c + 2] < want {
         own[c + 2] += 1.0
-        cloth_move(d, pair_stand(d, q.moves, shot, him, v, CLOTH_FROM + own[c + 2] * CLOTH_STEP).bones, c, false, mut own)
+        let bones = pair_stand(d, q.moves, shot, him, v, CLOTH_FROM + own[c + 2] * CLOTH_STEP, mut own).bones
+        cloth_move(d, bones, c, false, mut own)
     }
     x - (want - 1.0)
 }
 
 /// Her long hair, carried along: it lags when she speeds up, lifts as she drops, and streams behind.
-fn pair_keep_up(q: PairData, shot: u32, v: Way, t: f32, mut mem: [f32]) {
+fn pair_keep_up(q: PairData, shot: u32, v: Way, t: f32, mut mem: [f32], mut own: [f32]) {
     let step: f32 = 1.0 / 96.0
     let want = ((t - pair_tick(0)) / step + 0.5).to_u32()
     let done = mem[PAIR_CLOCK + 1].to_u32()
     if mem[PAIR_CLOCK] != shot.to_f32() + 1.0 || done > want {
-        settle(pair_act(shot, false, pair_tick(0), pair_stand(q.her, q.moves, shot, false, v, pair_tick(0))), mut mem)
+        let p = pair_stand(q.her, q.moves, shot, false, v, pair_tick(0), mut own)
+        settle(pair_act(shot, false, pair_tick(0), p), mut mem)
         mem[PAIR_CLOCK] = shot.to_f32() + 1.0
         done = 0
         // The close shots' own clock has to start again after this.
@@ -177,11 +180,11 @@ fn pair_keep_up(q: PairData, shot: u32, v: Way, t: f32, mut mem: [f32]) {
     }
     if done >= want { return }
     let skull = vec(0.0, 0.0, -1.0)
-    let p0 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done) - step), false).transform_point3(skull)
-    let p1 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done)), false).transform_point3(skull)
+    let p0 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done) - step, mut own), false).transform_point3(skull)
+    let p1 = pair_neck(pair_stand(q.her, q.moves, shot, false, v, pair_tick(done), mut own), false).transform_point3(skull)
     while done < want {
         done += 1
-        let now = pair_stand(q.her, q.moves, shot, false, v, pair_tick(done))
+        let now = pair_stand(q.her, q.moves, shot, false, v, pair_tick(done), mut own)
         let neck = pair_neck(now, false)
         let p2 = neck.transform_point3(skull)
         let speed = p2.sub(p1).scale(1.0 / step)
@@ -291,7 +294,8 @@ fn pair_forest(m: RunTake) needs { Gl } {
     Gl.use_program(P_ENV)
     tex("uNoise", 2, T_NOISE)
     set3("uKey", m.key)
-    set("uWood", [0.42, 0.9, 0.0, 0.0])
+    // `FS_ENV` reads `uWood.x` as noise seed and `uWood.y` as sky/leaf brightness, matching `m.wood[0]`.
+    set("uWood", [0.42, m.wood[0], 0.0, 0.0])
     Gl.fill()
     Gl.mips(R_ENV)
 }
@@ -351,17 +355,18 @@ fn pair_draw(x: Expose, q: PairData, bin: [f32], topo: [u32], mut mem: [f32], mu
         let him = i == 1
         let d = if him { q.him } else { q.her }
         let v = pair_way(x.shot, him, x.t)
-        let now = pair_stand(d, q.moves, x.shot, him, v, x.t)
+        let now = pair_stand(d, q.moves, x.shot, him, v, x.t, mut own)
         let lag: f32 = 0.050
-        let late = pair_stand(d, q.moves, x.shot, him, v, x.t - lag).bones
+        let late = pair_stand(d, q.moves, x.shot, him, v, x.t - lag, mut own).bones
         let carry = math.Mat4.from_translation(vec(0.0, 0.0, way_look(v.z, x.t) - way_look(v.z, x.t - lag)))
         for b in 0..RUN_BONES { late[b] = carry.mul(late[b]) }
         let part = pair_shirt(q, x.shot, him, v, x.t, mut own)
         run_dress(d, now.bones, late, run_bends(d, now.bones), x.t, PAIR_FLOW[i], CLOTH[i], part, mut own)
         let step = 0.5 / 24.0 / x.subs.to_f32()
-        run_smear(d, now.bones, pair_stand(d, q.moves, x.shot, him, v, x.t + step).bones, pair_set(x.shot, x.t + step).eye.sub(m.eye), m.eye, c.px, PAIR_FLOW[i], mut own)
+        let soon = pair_stand(d, q.moves, x.shot, him, v, x.t + step, mut own).bones
+        run_smear(d, now.bones, soon, pair_set(x.shot, x.t + step).eye.sub(m.eye), m.eye, c.px, PAIR_FLOW[i], mut own)
         Skin.flow(PAIR_S[i], own[PAIR_FLOW[i]..PAIR_FLOW[i] + d[0].to_u64() * 6])
-        if !him { pair_keep_up(q, x.shot, v, x.t, mut mem) }
+        if !him { pair_keep_up(q, x.shot, v, x.t, mut mem, mut own) }
         posed.push(now)
     }
 
@@ -449,10 +454,16 @@ pub fn wood_pair(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: 
     provide { Gl, Skin } {
         let q = PairData { her, him, moves }
         let x = Expose { shot, t: t + sub.to_f32() / subs.to_f32() * 0.5 / 24.0, frame, sub, subs, w, h }
-        if own[0] == 0.0 { own[0] = 1.0; runner_ready(him, mut own) }
+        if own[0] == 0.0 {
+            own[0] = 1.0
+            if mem[RUN_GL_READY] == 0.0 { mem[RUN_GL_READY] = 1.0; runner_ready(him, mut own) } else { run_plant_all(mut own) }
+        }
         if own[2] == 0.0 { own[2] = 1.0; pair_ready(q) }
-        let size = (w * 8192 + h).to_f32()
-        if own[1] != size { own[1] = size; runner_size(w, h) }
+        if own[1] != w.to_f32() || own[4] != h.to_f32() {
+            own[1] = w.to_f32()
+            own[4] = h.to_f32()
+            runner_size(w, h)
+        }
         Gl.bind(R_SCENE)
         Gl.clear(0.0, 0.0, 0.0, 1.0)
         Gl.state(1, OPAQUE)

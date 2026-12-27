@@ -148,16 +148,22 @@ fn muscles(a: Act) -> [f32; 64] {
     let easy = clamp01(1.0 - 0.8 * std.f32.max(f[WIDE_L], f[WIDE_R]))
     let idle: [(u64, f32); 4] = [(SHUT_L, 0.13), (SHUT_R, 0.13), (SLIT_L, 0.22), (SLIT_R, 0.22)]
     for (m, k) in idle { f[m] = f[m] + k * easy }
-    let open = 1.0 - std.f32.max(f[SHUT_L], f[SHUT_R])
+    let shut_l = clamp01(f[SHUT_L])
+    let shut_r = clamp01(f[SHUT_R])
+    let open = 1.0 - std.f32.max(shut_l, shut_r)
     let down = std.f32.max(0.0 - a.look_y, 0.0) / 0.50
     let up = std.f32.max(a.look_y, 0.0) / 0.45
     let left = std.f32.max(a.look_x, 0.0) / 0.55
     let right = std.f32.max(0.0 - a.look_x, 0.0) / 0.55
     let eyes: [(u64, f32); 8] = [(GAZE_DOWN_L, down), (GAZE_DOWN_R, down), (GAZE_UP_L, up), (GAZE_UP_R, up), (GAZE_OUT_L, left), (GAZE_IN_R, left), (GAZE_IN_L, right), (GAZE_OUT_R, right)]
     for (m, k) in eyes { f[m] = f[m] + k * open }
+    // Attenuate each eye's squint by its own clamped lid closure before scaling for eye size.
+    f[SLIT_L] = f[SLIT_L] * (1.0 - shut_l)
+    f[SLIT_R] = f[SLIT_R] * (1.0 - shut_r)
     // The movement was measured on average eyes. Larger ones have further to close.
-    for m in [SHUT_L, SHUT_R] { f[m] = std.f32.min(f[m], 1.0) * (if a.who == 0 { 1.30 } else { 1.06 }) }
-    for m in [SLIT_L, SLIT_R] { f[m] = f[m] * (1.0 - std.f32.min(f[SHUT_L], 1.0)) }
+    let scale: f32 = if a.who == 0 { 1.30 } else { 1.06 }
+    f[SHUT_L] = shut_l * scale
+    f[SHUT_R] = shut_r * scale
     f
 }
 

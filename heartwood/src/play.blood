@@ -103,11 +103,14 @@ fn hold(mut m: Take, t: f32, seed: f32, much: f32) {
 pub fn play(shot: u32, t: f32) -> Take {
     // From 300 on: the same shots with the carved face; 310 to 317, one feeling each.
     if shot >= 300 {
-        let m = if shot >= 310 && shot < 320 { mood(shot - 310, t) } else { play(shot - 300, t) }
+        let is_mood = shot >= 310 && shot < 320
+        let m = if is_mood { mood(shot - 310, t) } else { play(shot % 300, t) }
         m.act.carve = 1.0
         // A carved face says more with less, so what it does say is larger, and its lids are heavy.
         for i in 0..64u64 { m.act.face[i] = m.act.face[i] * 1.22 }
-        blink(mut m.act, std.f32.max(0.24 * (1.0 - clamp01(m.act.face[WIDE_L] * 1.6)), blinked(t, 0.10)))
+        let heavy = 0.24 * (1.0 - clamp01(m.act.face[WIDE_L] * 1.6))
+        m.act.face[SHUT_L] = std.f32.max(m.act.face[SHUT_L], heavy)
+        m.act.face[SHUT_R] = std.f32.max(m.act.face[SHUT_R], heavy * 0.985)
         m.act.sweat = m.act.sweat * 0.35
         return m
     }
@@ -409,6 +412,7 @@ fn mood(which: u32, t: f32) -> Take {
         3 => (0.10, 0.20, 0.11, -0.06, -0.26, 0.0),
         4 => (-0.02, 0.13, 0.0, 0.05, 0.12, 0.0),
         5 => (0.18, -0.07, 0.12, 0.10, 0.06, 0.10),
+        6 => (-0.08, 0.15, -0.09, -0.04, 0.08, 0.0),
         7 => (0.02, 0.02, 0.0, 0.10, 0.02, 0.0),
         _ => (0.04, 0.0, 0.02, 0.06, 0.0, 0.0),
     }
@@ -428,6 +432,7 @@ fn mood(which: u32, t: f32) -> Take {
         _ => [],
     }
     for (i, x) in more { m.act.face[i] = m.act.face[i] + x * k }
+    blink(mut m.act, std.f32.max(0.20 * (1.0 - clamp01(m.act.face[WIDE_L] * 1.6)), blinked(t, 0.10)))
     m.act.pupil = mix(0.28, if which == 2 || which == 7 { 0.42 } else { 0.28 }, k)
     m.fade = 1.0
     m

@@ -4,7 +4,6 @@ Package {
     src: "src"
     deps: [
         Dep { name: "math", source: .Blood }
-        Dep { name: "audio", source: .Blood, caps: [.Fs] }
     ]
     // `film_*` are called by the page; the page answers `gl_*`.
     ffi: Ffi {

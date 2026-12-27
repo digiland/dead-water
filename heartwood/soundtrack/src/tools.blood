@@ -9,7 +9,12 @@ const STEP: u64 = 32
 
 fn at(t: f32) -> u64 { (std.f32.max(t, 0.0) * RATE + 0.5).to_u64() }
 fn clamp01(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
-fn ramp(a: f32, b: f32, t: f32) -> f32 { let x = clamp01((t - a) / (b - a)); x * x * (3.0 - 2.0 * x) }
+fn ramp(a: f32, b: f32, t: f32) -> f32 {
+    let d = b - a
+    if d.abs() < 1.0e-6 { return if t >= b { 1.0 } else { 0.0 } }
+    let x = clamp01((t - a) / d)
+    x * x * (3.0 - 2.0 * x)
+}
 fn blend(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 fn hertz(midi: f32) -> f32 { 440.0 * std.f32.pow(2.0, (midi - 69.0) / 12.0) }
 /// How much a value keeps of itself per sample when it settles in `seconds`.

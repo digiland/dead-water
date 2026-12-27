@@ -44,7 +44,7 @@ fn lock_of(p: math.Vec3, size: f32) -> math.Vec4 {
 }
 
 /// How thickly hair of one kind grows at a resting point, in fibres per square unit.
-fn growth(kind: u64, who: u64, p: math.Vec3, lips: f32, lids: f32, ears: f32) -> f32 {
+fn growth(kind: u64, who: u64, p: math.Vec3, lips: f32, ears: f32) -> f32 {
     let ax = p.x.abs()
     if kind == BROW {
         let u = along_brow(ax)
@@ -80,16 +80,13 @@ fn lie(kind: u64, p: math.Vec3, r: f32) -> math.Vec3 {
         let lip = smooth(-0.72, -0.58, p.y) * smooth(0.36, 0.22, ax)
         return vec(side * mix(0.10 + 0.10 * ax, 1.1, lip) + (r - 0.5) * 0.40, -1.0, mix(0.18, -0.45, smooth(0.35, 0.70, ax)))
     }
-    if kind == CROP {
-        // Pushed back off the brow from a side parting, down round the ears and nape.
-        let part = p.x - 0.30
-        let up = smooth(0.35, 0.72, p.y + 0.15 * p.z)
-        let nape = smooth(-0.95, -1.45, p.z) * (1.0 - up)
-        let low = vec(side * 0.10, mix(-0.62, -1.0, nape), mix(-0.85, -0.15, nape))
-        let high = vec(mix(-0.50, 0.70, smooth(-0.10, 0.10, part + (r - 0.5) * 0.10)) * mix(1.0, 0.35, smooth(-0.2, -0.9, p.z)), -0.05, -1.0)
-        return low.lerp(high, up).add(vec((r - 0.5) * 0.35, (r * 7.0 - std.f32.floor(r * 7.0) - 0.5) * 0.30, 0.0))
-    }
-    vec(side * 0.8 + (r - 0.5) * 0.4, -0.8, -0.3)
+    // CROP: pushed back off the brow from a side parting, down round the ears and nape.
+    let part = p.x - 0.30
+    let up = smooth(0.35, 0.72, p.y + 0.15 * p.z)
+    let nape = smooth(-0.95, -1.45, p.z) * (1.0 - up)
+    let low = vec(side * 0.10, mix(-0.62, -1.0, nape), mix(-0.85, -0.15, nape))
+    let high = vec(mix(-0.50, 0.70, smooth(-0.10, 0.10, part + (r - 0.5) * 0.10)) * mix(1.0, 0.35, smooth(-0.2, -0.9, p.z)), -0.05, -1.0)
+    low.lerp(high, up).add(vec((r - 0.5) * 0.35, (r * 7.0 - std.f32.floor(r * 7.0) - 0.5) * 0.30, 0.0))
 }
 
 /// Plants short hair over one person's resting face. Each fibre remembers the patch it grows from.
@@ -97,16 +94,22 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
     let n = net(topo, FINE)
     let at: u64 = 0
     let body = b.counts[0] * 4
-    for kind in 0..4u64 {
+    for kind in 0..3u64 {
         let first = at
         for f in 0..body {
             let c = vec(0.0, 0.0, 0.0)
             let q: [u64; 4] = [topo[n.q + f * 4].to_u64() * 11, topo[n.q + f * 4 + 1].to_u64() * 11, topo[n.q + f * 4 + 2].to_u64() * 11, topo[n.q + f * 4 + 3].to_u64() * 11]
-            for k in q { c = c.add(get3(fixed, k).scale(0.25)) }
+            let lips: f32 = 0.0
+            let ears: f32 = 0.0
+            for k in q {
+                c = c.add(get3(fixed, k).scale(0.25))
+                lips += fixed[k + 3] * 0.25
+                ears += fixed[k + 5] * 0.25
+            }
             if c.y < -1.6 { continue }
             // Skip the inside of the mouth, nose and sockets.
             let d = get3(fixed, q[2]).sub(get3(fixed, q[0])).cross(get3(fixed, q[3]).sub(get3(fixed, q[1])))
-            let rate = growth(kind, who, c, fixed[q[0] + 3], fixed[q[0] + 4], fixed[q[0] + 5])
+            let rate = growth(kind, who, c, lips, ears)
             if rate <= 0.0 { continue }
             let want = rate * d.length() * 0.5
             let seed = (f * 53 + kind * 7919 + who * 104729).to_u32()
@@ -167,7 +170,6 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
                     way = vec(side * (0.35 + 0.5 * c.x.abs()) + (r[2] - 0.5) * 0.9, 1.0 * smooth(0.25, 0.60, c.y) - 0.6 * smooth(0.45, 0.80, c.x.abs()), -0.7)
                     pull = vec(0.0, 0.0, 0.0)
                 }
-                if kind == DOWN { len = 0.018 + 0.022 * r[3]; lift = 0.35; width = 0.00045; bend = -0.3 }
                 set3at(mut mem, o + 3, way)
                 set3at(mut mem, o + 12, pull)
                 mem[o + 6] = len
@@ -185,6 +187,9 @@ pub fn plant(topo: [u32], b: Book, who: u64, fixed: [f32], mut mem: [f32]) {
         mem[note(who, kind)] = first.to_f32()
         mem[note(who, kind) + 1] = (at - first).to_f32()
     }
+    // `DOWN` is intentionally disabled (0 fibres).
+    mem[note(who, DOWN)] = at.to_f32()
+    mem[note(who, DOWN) + 1] = 0.0
 }
 
 fn write_fibre(mut mem: [f32], o: u64, root: math.Vec3, len: f32, dir: math.Vec3, width: f32, bend: math.Vec3, r: f32) {
@@ -237,8 +242,9 @@ pub fn groom(bin: [f32], topo: [u32], b: Book, a: Act, mut mem: [f32]) -> u64 {
             let v1 = bin[ring + 1 + (i + 1) % count].to_u64()
             let r0 = get3(bin, b.rest + v0 * 3)
             let r1 = get3(bin, b.rest + v1 * 3)
-            let p0 = get3(mem, COARSE + v0 * 3)
-            let p1 = get3(mem, COARSE + v1 * 3)
+            // Root on the subdivided, cornea-clamped lid mesh rather than the coarse pre-subdivision mesh.
+            let p0 = get3(mem, FLOW + v0 * 6)
+            let p1 = get3(mem, FLOW + v1 * 6)
             let mid = r0.lerp(r1, 0.5)
             // How far along the lid, from the nose (-1) to the outer corner (1), and above or below.
             let out = (if side == 0 { mid.x } else { 0.0 - mid.x }) - 0.325

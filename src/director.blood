@@ -161,7 +161,7 @@ pub fn direct(t: f32) -> Moment {
     if shot == 4 {
         // The rig, revealed from water level as the helicopters go over.
         let s = e
-        let up = ramp(0.0, 4.6, e)
+        let up = ramp(0.0, 4.2, e)
         return Moment {
             now: s + 40.0
             eye: vec(mix(-172.0, -140.0, f), mix(2.6, 31.0, up), mix(118.0, 92.0, f))
@@ -226,25 +226,27 @@ pub fn direct(t: f32) -> Moment {
     if shot == 8 {
         // First blood: a leg goes, then the deck above it.
         let s = e * 0.85
+        let off: f32 = 17.0
+        let now = s + off
         let b: Vec<Blast> = [
-            Blast { c: vec(-79.0, 60.0, -44.5), r: 7.0, born: -9.0, kind: FLARE }
-            Blast { c: vec(-30.0, 13.0, 30.0), r: 25.0, born: 0.45, debris: 70, sparks: true, splash: true }
-            Blast { c: vec(-12.0, 36.0, 24.0), r: 21.0, born: 1.75, debris: 60, sparks: true }
+            Blast { c: vec(-79.0, 60.0, -44.5), r: 7.0, born: off - 9.0, kind: FLARE }
+            Blast { c: vec(-30.0, 13.0, 30.0), r: 25.0, born: off + 0.45, debris: 70, sparks: true, splash: true }
+            Blast { c: vec(-12.0, 36.0, 24.0), r: 21.0, born: off + 1.75, debris: 60, sparks: true }
         ]
         return Moment {
-            now: s
+            now: now
             eye: vec(-176.0, 7.5, 122.0)
             look: vec(-14.0, 40.0, 8.0)
             fov: 34.0
             roll: 0.05
-            shake: 0.3 + rumble(b, s) * 2.6
+            shake: 0.3 + rumble(b, now) * 2.6
             sun_az: -0.42
             sun_el: 6.5
             clouds: 0.60
             cloud_seed: 0.12
             rig: true
             scorch: ramp(0.6, 2.0, s) * 0.8
-            flash: flash_of(b, s, 0.30)
+            flash: flash_of(b, now, 0.30)
             blasts: b
             exposure: 0.090
         }
@@ -252,27 +254,29 @@ pub fn direct(t: f32) -> Moment {
     if shot == 10 {
         // The chain runs along the deck.
         let s = e * 0.8
+        let off: f32 = 37.0
+        let now = s + off
         let b: Vec<Blast> = [
-            Blast { c: vec(-30.0, 27.0, 26.0), r: 9.0, born: -6.0, kind: SMOKE }
-            Blast { c: vec(-24.0, 33.0, 28.0), r: 17.0, born: 0.10, debris: 50, sparks: true }
-            Blast { c: vec(-4.0, 40.0, 22.0), r: 21.0, born: 0.75, debris: 60, sparks: true }
-            Blast { c: vec(14.0, 30.0, 30.0), r: 19.0, born: 1.35, debris: 50, sparks: true }
-            Blast { c: vec(27.0, 45.0, 18.0), r: 25.0, born: 2.05, debris: 80, sparks: true }
+            Blast { c: vec(-30.0, 27.0, 26.0), r: 9.0, born: off - 6.0, kind: SMOKE }
+            Blast { c: vec(-24.0, 33.0, 28.0), r: 17.0, born: off + 0.10, debris: 50, sparks: true }
+            Blast { c: vec(-4.0, 40.0, 22.0), r: 21.0, born: off + 0.75, debris: 60, sparks: true }
+            Blast { c: vec(14.0, 30.0, 30.0), r: 19.0, born: off + 1.35, debris: 50, sparks: true }
+            Blast { c: vec(27.0, 45.0, 18.0), r: 25.0, born: off + 2.05, debris: 80, sparks: true }
         ]
         return Moment {
-            now: s
+            now: now
             eye: vec(mix(-84.0, -66.0, f), mix(23.0, 29.0, f), mix(168.0, 152.0, f))
             look: vec(mix(-10.0, 6.0, f), 43.0, 10.0)
             fov: 31.0
             roll: -0.06 + 0.05 * f
-            shake: 0.35 + rumble(b, s) * 2.8
+            shake: 0.35 + rumble(b, now) * 2.8
             sun_az: -1.02
             sun_el: 6.5
             clouds: 0.60
             cloud_seed: 0.12
             rig: true
             scorch: 0.8
-            flash: flash_of(b, s, 0.25)
+            flash: flash_of(b, now, 0.25)
             blasts: b
             embers: true
             exposure: 0.085
@@ -281,18 +285,20 @@ pub fn direct(t: f32) -> Moment {
     if shot == 11 {
         // Outrunning it.
         let s = e * 0.42
+        let off: f32 = 53.0
+        let now = s + off
         let b: Vec<Blast> = [
-            Blast { c: vec(-4.0, 34.0, 10.0), r: 46.0, born: -0.35, heat: 1.15, debris: 90, sparks: true }
-            Blast { c: vec(30.0, 46.0, 26.0), r: 33.0, born: 0.50, debris: 90, sparks: true }
+            Blast { c: vec(-4.0, 34.0, 10.0), r: 46.0, born: off - 0.35, heat: 1.15, debris: 90, sparks: true }
+            Blast { c: vec(30.0, 46.0, 26.0), r: 33.0, born: off + 0.50, debris: 90, sparks: true }
         ]
         let hx = 64.0 + s * 36.0
         return Moment {
-            now: s
+            now: now
             eye: vec(hx + mix(27.0, 19.0, f), 47.5 + 2.0 * f, 43.0 + 5.0 * f)
             look: vec(hx - 4.0, 52.5, 33.0)
             fov: 36.0
             roll: 0.10 - 0.16 * f
-            shake: 0.4 + rumble(b, s) * 0.8
+            shake: 0.4 + rumble(b, now) * 0.8
             sun_az: 2.55
             sun_el: 7.0
             clouds: 0.60
@@ -300,7 +306,7 @@ pub fn direct(t: f32) -> Moment {
             rig: true
             scorch: 0.9
             helis: [Pose { p: vec(hx, 52.0 + s * 1.5, 35.0), yaw: 0.16, pitch: -0.24, roll: 0.30 - 0.42 * f }]
-            flash: flash_of(b, s, 0.2)
+            flash: flash_of(b, now, 0.2)
             blasts: b
             embers: true
             exposure: 0.080
@@ -309,19 +315,21 @@ pub fn direct(t: f32) -> Moment {
     if shot == 12 {
         // The boat clears the blast with nothing to spare.
         let s = e * 0.6
+        let off: f32 = 71.0
+        let now = s + off
         let x = 118.0 + s * 27.0
         let b: Vec<Blast> = [
-            Blast { c: vec(-26.0, 26.0, 20.0), r: 10.0, born: -7.0, kind: SMOKE }
-            Blast { c: vec(6.0, 34.0, 6.0), r: 44.0, born: 0.30, heat: 1.1, debris: 110, sparks: true }
-            Blast { c: vec(24.0, 14.0, 22.0), r: 34.0, born: 1.15, debris: 90, sparks: true, splash: true }
+            Blast { c: vec(-26.0, 26.0, 20.0), r: 10.0, born: off - 7.0, kind: SMOKE }
+            Blast { c: vec(6.0, 34.0, 6.0), r: 44.0, born: off + 0.30, heat: 1.1, debris: 110, sparks: true }
+            Blast { c: vec(24.0, 14.0, 22.0), r: 34.0, born: off + 1.15, debris: 90, sparks: true, splash: true }
         ]
         return Moment {
-            now: s
+            now: now
             eye: vec(x + mix(19.0, 14.0, f), 1.9, 16.5 + 2.5 * f)
             look: vec(x - 14.0, 7.6, 8.6)
             fov: 45.0
             roll: 0.07 - 0.04 * f
-            shake: 0.45 + rumble(b, s) * 1.3
+            shake: 0.45 + rumble(b, now) * 1.3
             sun_az: 2.52
             sun_el: 6.0
             clouds: 0.60
@@ -330,7 +338,7 @@ pub fn direct(t: f32) -> Moment {
             scorch: 1.0
             boat: .Some(Pose { p: vec(x, 0.0, 9.0) })
             boat_speed: 27.0
-            flash: flash_of(b, s, 0.25)
+            flash: flash_of(b, now, 0.25)
             blasts: b
             embers: true
             exposure: 0.082
@@ -338,15 +346,17 @@ pub fn direct(t: f32) -> Moment {
     }
     // The end of the rig.
     let s = e * 0.75
+    let off: f32 = 89.0
+    let now = s + off
     let b: Vec<Blast> = [
-        Blast { c: vec(-20.0, 26.0, 18.0), r: 12.0, born: -8.0, kind: SMOKE }
-        Blast { c: vec(0.0, 40.0, 0.0), r: 122.0, born: 0.55, heat: 1.35, debris: 200, sparks: true, splash: true }
-        Blast { c: vec(-44.0, 22.0, 34.0), r: 46.0, born: 0.95, debris: 60, sparks: true, splash: true }
-        Blast { c: vec(46.0, 26.0, -10.0), r: 52.0, born: 1.30, debris: 60, sparks: true, splash: true }
+        Blast { c: vec(-20.0, 26.0, 18.0), r: 12.0, born: off - 8.0, kind: SMOKE }
+        Blast { c: vec(0.0, 40.0, 0.0), r: 122.0, born: off + 0.55, heat: 1.35, debris: 200, sparks: true, splash: true }
+        Blast { c: vec(-44.0, 22.0, 34.0), r: 46.0, born: off + 0.95, debris: 60, sparks: true, splash: true }
+        Blast { c: vec(46.0, 26.0, -10.0), r: 52.0, born: off + 1.30, debris: 60, sparks: true, splash: true }
     ]
     let q = std.f32.max(s - 0.60, 0.0)
     Moment {
-        now: s
+        now: now
         eye: vec(mix(-330.0, -312.0, f), mix(24.0, 30.0, f), mix(242.0, 230.0, f))
         look: vec(mix(-10.0, 0.0, f), mix(62.0, 76.0, f), 0.0)
         fov: 33.0
@@ -362,8 +372,8 @@ pub fn direct(t: f32) -> Moment {
             Pose { p: vec(-196.0 - s * 30.0, 58.0 + s * 2.0, 128.0 + s * 18.0), yaw: 2.6, pitch: -0.18, roll: -0.12 }
             Pose { p: vec(-150.0 - s * 30.0, 82.0 + s * 2.0, 138.0 + s * 18.0), yaw: 2.6, pitch: -0.18, roll: 0.05 }
         ]
-        ring: [0.0, 0.0, 30.0 + q * 118.0, if q > 0.0 { std.f32.exp(-q * 0.42) } else { 0.0 }]
-        flash: flash_of(b, s, 0.35)
+        ring: [0.0, 0.0, 30.0 + q * 118.0, if q > 0.0 { ramp(0.0, 0.12, q) * std.f32.exp(-q * 0.42) } else { 0.0 }]
+        flash: flash_of(b, now, 0.35)
         blasts: b
         exposure: 0.085
         fade: 1.0 - ramp(5.7, 6.2, e)
