@@ -1,0 +1,627 @@
+namespace wood
+
+// The portrait: a woman against a grey wall, taken with the flash on the camera. Her head is one of the cast (`SITTER`), her shoulders the bust that
+// lies behind the cast in people.bin; `sit_hair.blood` grows her hair, `sit_look.blood` says what everything is made of.
+
+/// Her number in the cast.
+pub const SITTER: u64 = 14
+
+const SIT_P_SHADE: u32 = 5200
+const SIT_P_SOAK: u32 = 5201
+const SIT_P_SKIN: u32 = 5202
+const SIT_P_EYE: u32 = 5203
+const SIT_P_HAIR: u32 = 5204
+const SIT_P_HAIRSHADE: u32 = 5205
+const SIT_P_CLOTH: u32 = 5206
+const SIT_P_PLAIN: u32 = 5207
+const SIT_P_PLAINSHADE: u32 = 5208
+const SIT_P_FILM: u32 = 5209
+const SIT_P_CLOTHSHADE: u32 = 5210
+const SIT_R_LAMP: u32 = 5220
+const SIT_R_DIM: u32 = 5221
+const SIT_R_SOAK: u32 = 5222
+const SIT_T_HAIR: u32 = 5230
+const SIT_T_FINE: u32 = 5231
+const SIT_B_HEAD: u32 = 5240
+const SIT_B_BUST: u32 = 5241
+const SIT_B_SHIRT: u32 = 5242
+const SIT_B_HEM: u32 = 5243
+const SIT_M_EYE: u32 = 5244
+const SIT_M_STAR: u32 = 5245
+const SIT_M_WALL: u32 = 5246
+const SIT_LAMP_SIZE: u32 = 4096
+const SIT_DIM_SIZE: u32 = 2048
+
+/// What `own` keeps: first a few notes, then how the head's lower edge is laid onto the shoulders, then the hairs.
+const SIT_WELD: u64 = 100
+const SIT_NOTE_LONG: u64 = 4
+const SIT_NOTE_FINE: u64 = 5
+const SIT_NOTE_CLIP: u64 = 8
+
+/// A plain surface: points three numbers each, faces four points each.
+struct Shell { at: Vec<f32>, quads: Vec<u32> }
+
+/// Divides every face into four and rounds the whole.
+fn finer_shell(s: Shell) -> Shell {
+    let nv = s.at.len() / 3
+    let nq = s.quads.len() / 4
+    let topo: Vec<u32> = Vec.filled(nq * 4 + nq * 16 + 16, 0)
+    for i in 0..nq * 4 { topo[i] = s.quads[i] }
+    let side: Vec<u32> = []
+    let e = nq * 4
+    let ne = find_edges(mut topo, 0, nq, nv, e, mut side)
+    let to: Vec<f32> = Vec.filled((nv + ne + nq) * 3, 0.0)
+    let fans: Vec<f32> = Vec.filled(nv * 4, 0.0)
+    divide(topo, Net { nv, nq, ne, q: 0, e }, 3, s.at, mut to, mut fans)
+    let quads: Vec<u32> = []
+    for f in 0..nq { for k in 0..4u64 {
+        for x in [s.quads[f * 4 + k].to_u64(), nv + side[f * 4 + k].to_u64(), nv + ne + f, nv + side[f * 4 + (k + 3) % 4].to_u64()] { quads.push(x.to_u32()) }
+    } }
+    Shell { at: to, quads }
+}
+
+/// The direction each point of a surface faces.
+fn shell_faces(s: Shell) -> Vec<f32> {
+    let n: Vec<f32> = Vec.filled(s.at.len(), 0.0)
+    for f in 0..s.quads.len() / 4 {
+        let i: [u64; 4] = [s.quads[f * 4].to_u64(), s.quads[f * 4 + 1].to_u64(), s.quads[f * 4 + 2].to_u64(), s.quads[f * 4 + 3].to_u64()]
+        let d = get3(s.at, i[2] * 3).sub(get3(s.at, i[0] * 3)).cross(get3(s.at, i[3] * 3).sub(get3(s.at, i[1] * 3)))
+        for k in i { let was = get3(n, k * 3); set3at(mut n, k * 3, was.add(d)) }
+    }
+    for v in 0..n.len() / 3 { let was = get3(n, v * 3); set3at(mut n, v * 3, was.normalize_or_zero()) }
+    n
+}
+
+/// The nearest of a list of points: which, and how far.
+fn nearest_of(list: Vec<f32>, p: math.Vec3) -> (u64, f32) {
+    let best: f32 = 1.0e9
+    let who: u64 = 0
+    for i in 0..list.len() / 3 {
+        let dx = list[i * 3] - p.x
+        let dy = list[i * 3 + 1] - p.y
+        let dz = list[i * 3 + 2] - p.z
+        let d = dx * dx + dy * dy + dz * dz
+        if d < best { best = d; who = i }
+    }
+    (who, std.f32.sqrt(best))
+}
+
+/// The point itself, moved along the facing of a surface until it lies on it.
+fn onto(at: Vec<f32>, n: Vec<f32>, k: u64, p: math.Vec3) -> math.Vec3 { let d = get3(n, k * 3); p.sub(d.scale(p.sub(get3(at, k * 3)).dot(d))) }
+
+/// Hands a surface to the page: resting points with no marks, and its triangles.
+fn show_shell(id: u32, s: Shell, tags: Vec<f32>) needs { Skin } {
+    let fixed: Vec<f32> = []
+    for v in 0..s.at.len() / 3 {
+        for k in 0..3u64 { fixed.push(s.at[v * 3 + k]) }
+        for k in 0..8u64 { fixed.push(if tags.len() > 0 { tags[v * 8 + k] } else { 0.0 }) }
+    }
+    let tri: Vec<u32> = []
+    for f in 0..s.quads.len() / 4 { for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { tri.push(s.quads[f * 4 + k]) } }
+    Skin.body(id, fixed, tri)
+}
+fn lay_shell(id: u32, at: Vec<f32>, n: Vec<f32>, puff: f32) needs { Skin } {
+    let flow: Vec<f32> = []
+    for v in 0..at.len() / 3 { let d = get3(n, v * 3); let p = get3(at, v * 3).add(d.scale(puff)); for x in [p.x, p.y, p.z, d.x, d.y, d.z] { flow.push(x) } }
+    Skin.flow(id, flow)
+}
+
+/// Where the shirt's neck is cut, at `x` from the middle; and how far out the arm hole lies, at height `y`.
+fn neck_cut(x: f32) -> f32 { let u = std.f32.min(x.abs() / 0.80, 1.4); -2.36 + 0.86 * std.f32.pow(u, 3.4) }
+fn arm_cut(y: f32) -> f32 { 1.13 + 0.035 * smooth(-1.7, -2.1, y) + 0.62 * std.f32.pow(clamp01((-2.05 - y) / 1.1), 1.7) }
+
+/// How far from the middle the cut round the neck lies, at height `y`.
+fn neck_edge(y: f32) -> f32 { if y < -2.36 { 0.0 } else { 0.80 * std.f32.pow((y + 2.36) / 0.86, 1.0 / 3.4) } }
+
+/// The front of a surface at a place seen from the front: its depth there and its facing. Depth -9 where there is none.
+fn front_of(at: Vec<f32>, n: Vec<f32>, quads: Vec<u32>, x: f32, y: f32) -> (math.Vec3, math.Vec3) {
+    let best = vec(x, y, -9.0)
+    let face = vec(0.0, 0.0, 1.0)
+    for f in 0..quads.len() / 4 {
+        for h in 0..2u64 {
+            let i0 = quads[f * 4].to_u64()
+            let i1 = quads[f * 4 + 1 + h].to_u64()
+            let i2 = quads[f * 4 + 2 + h].to_u64()
+            let a = get3(at, i0 * 3)
+            let b = get3(at, i1 * 3)
+            let c = get3(at, i2 * 3)
+            let d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+            if d.abs() < 1.0e-9 { continue }
+            let u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d
+            let v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d
+            if u < -0.001 || v < -0.001 || u + v > 1.002 { continue }
+            let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v
+            if z > best.z { best = vec(x, y, z); face = get3(n, i0 * 3).scale(1.0 - u - v).add(get3(n, i1 * 3).scale(u)).add(get3(n, i2 * 3).scale(v)).normalize_or_zero() }
+        }
+    }
+    (best, face)
+}
+
+/// A knitted band laid along the edge of the shirt: `path` runs along its middle.
+fn hem(mut at: Vec<f32>, mut quads: Vec<u32>, mut tags: Vec<f32>, mut dirs: Vec<f32>, path: Vec<(math.Vec3, math.Vec3)>) {
+    let ring: u64 = 14
+    let first = at.len() / 3
+    let long: f32 = 0.0
+    for i in 0..path.len() {
+        let (p, n) = path[i]
+        let (a, _) = path[if i == 0 { 0 } else { i - 1 }]
+        let (b, _) = path[if i + 1 < path.len() { i + 1 } else { i }]
+        let t = b.sub(a).normalize_or_zero()
+        if i > 0 { long += p.distance(a) }
+        let s = t.cross(n).normalize_or_zero()
+        let m = s.cross(t).normalize_or_zero()
+        for j in 0..ring {
+            let g = j.to_f32() / ring.to_f32() * TAU
+            // A flat oval with full edges.
+            let c = std.f32.cos(g)
+            let k = std.f32.sin(g)
+            let u = (if c < 0.0 { -1.0 } else { 1.0 }) * std.f32.pow(c.abs(), 0.62)
+            let q = p.add(s.scale(u * 0.056)).add(m.scale(k * 0.014 + 0.012))
+            let d = s.scale(c * 0.45).add(m.scale(k)).normalize_or_zero()
+            set3push(mut at, q)
+            set3push(mut dirs, d)
+            for x in [1.0f32, long, u * 0.060, 0.0, 0.0, 0.0, 0.0, 0.0] { tags.push(x) }
+            if i > 0 { let r = (first + (i - 1) * ring).to_u32(); let j1 = ((j + 1) % ring).to_u32(); let j0 = j.to_u32(); let w = ring.to_u32(); for x in [r + j0, r + w + j0, r + w + j1, r + j1] { quads.push(x) } }
+        }
+    }
+}
+fn set3push(mut list: Vec<f32>, v: math.Vec3) { list.push(v.x); list.push(v.y); list.push(v.z) }
+
+/// A closer eye than the hunters': the clear front stands out over an iris of the size irises have.
+fn sit_eyeball() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let rings: u32 = 96
+    let round: u32 = 96
+    for i in 0..rings + 1 {
+        for j in 0..round + 1 {
+            let th = std.f32.pow(i.to_f32() / rings.to_f32(), 1.5) * 3.14159
+            let ph = j.to_f32() / round.to_f32() * TAU
+            let p = sit_bulge(th, ph)
+            let a = sit_bulge(th + 0.004, ph)
+            let r = vec(0.0 - std.f32.sin(ph), std.f32.cos(ph), 0.0)
+            let n = a.sub(p).cross(r).normalize_or_zero()
+            for x in [p.x, p.y, p.z, n.x, n.y, n.z, 0.0, 0.0] { v.push(x) }
+            if i < rings && j < round { let k = i * (round + 1) + j; for x in [k, k + round + 1, k + 1, k + 1, k + round + 1, k + round + 2] { t.push(x) } }
+        }
+    }
+    Gl.mesh(SIT_M_EYE, v, t)
+}
+fn sit_bulge(th: f32, ph: f32) -> math.Vec3 {
+    let r = std.f32.sin(th)
+    let z = std.f32.cos(th)
+    if z > 0.0 { z = mix(z, std.f32.max(z, 0.570 + std.f32.sqrt(std.f32.max(0.52 * 0.52 - r * r, 0.0))), smooth(0.46, 0.33, r)) }
+    vec(r * std.f32.cos(ph), r * std.f32.sin(ph), z)
+}
+
+/// The clip: a star with five rounded points, domed a little.
+fn sit_star() needs { Gl } {
+    let v: Vec<f32> = []
+    let t: Vec<u32> = []
+    let round: u32 = 120
+    let rings: u32 = 9
+    for i in 0..rings + 1 {
+        for j in 0..round + 1 {
+            let q: [math.Vec3; 3] = [vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0), vec(0.0, 0.0, 0.0)]
+            for k in 0..3u64 {
+                let a = (j.to_f32() + (if k == 1 { 0.5 } else { 0.0 })) / round.to_f32() * TAU
+                let s = i.to_f32() / rings.to_f32() + (if k == 2 { -0.02 } else { 0.0 })
+                // Out to the rim, then over a rounded edge and down.
+                let w = clamp01(s / 0.70)
+                let down = clamp01((s - 0.70) / 0.30)
+                let c = 0.5 + 0.5 * std.f32.cos(a * 5.0)
+                let edge = 0.50 + 0.50 * (0.62 * c + 0.38 * c * c * c * c)
+                let far = w * (1.0 - 0.12) + 0.12 * std.f32.sin(down * 1.5708)
+                q[k] = vec(std.f32.sin(a) * edge * far, std.f32.cos(a) * edge * far, 0.26 - 0.07 * w * w - 0.12 * (1.0 - std.f32.cos(down * 1.5708)) - 0.14 * smooth(0.6, 1.0, down))
+            }
+            let n = q[1].sub(q[0]).cross(q[0].sub(q[2])).normalize_or_zero()
+            if i == 0 || n.length() < 0.5 { n = vec(0.0, 0.0, 1.0) }
+            if n.z < 0.0 { n = n.neg() }
+            for x in [q[0].x, q[0].y, q[0].z, n.x, n.y, n.z, 0.0, 0.0] { v.push(x) }
+            if i < rings && j < round { let k = i * (round + 1) + j; for x in [k, k + 1, k + round + 1, k + 1, k + round + 2, k + round + 1] { t.push(x) } }
+        }
+    }
+    Gl.mesh(SIT_M_STAR, v, t)
+    let wall: [f32; 32] = [-9.0, -9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 9.0, -9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 9.0, 9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -9.0, 9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    Gl.mesh(SIT_M_WALL, wall, [0, 1, 2, 0, 2, 3])
+}
+
+/// Everything that is made once: programs, her shoulders and shirt, and all her hair.
+fn sit_ready(bin: [f32], b: Book, topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    program(SIT_P_SHADE, VS_BODY, "in vec4 tg2; out vec4 o; void main(){ if(tg2.w>.5) discard; o=vec4(1.); }")
+    program(SIT_P_SOAK, VS_BODY, "$SIT_LIGHT$SIT_SKIN$FS_SIT_SOAK")
+    program(SIT_P_SKIN, VS_BODY, "$SIT_LIGHT$SIT_SKIN$FS_SIT_SKIN")
+    program(SIT_P_EYE, VS_EYE, "$SIT_LIGHT$FS_SIT_EYE")
+    program(SIT_P_HAIR, "$FINER$VS_SIT_HAIR", "#define ONLY_STRAND\n$SIT_LIGHT$HAIRLIGHT$FS_SIT_HAIR")
+    program(SIT_P_HAIRSHADE, "$FINER$VS_SIT_HAIR", "out vec4 o; void main(){ o=vec4(1.); }")
+    program(SIT_P_CLOTH, VS_BODY, "$SIT_LIGHT$SIT_CUT$SIT_KNIT$FS_SIT_CLOTH")
+    program(SIT_P_CLOTHSHADE, VS_BODY, "$SIT_CUT$FS_SIT_CUTSHADE")
+    program(SIT_P_PLAIN, VS_SIT_PLAIN, "$SIT_LIGHT$FS_SIT_PLAIN")
+    program(SIT_P_PLAINSHADE, VS_SIT_PLAIN, "out vec4 o; void main(){ o=vec4(1.); }")
+    program(SIT_P_FILM, VS_FULL, FS_SIT_FILM)
+    Gl.target(SIT_R_LAMP, SIT_LAMP_SIZE, SIT_LAMP_SIZE, 5)
+    Gl.target(SIT_R_DIM, SIT_DIM_SIZE, SIT_DIM_SIZE, 5)
+    sit_eyeball()
+    sit_star()
+    let fixed = upload_as(SIT_B_HEAD, bin, b, topo, mut mem, SITTER)
+    let n0 = net(topo, LEAN)
+    let n1 = net(topo, FINE)
+
+    // The lower edge of her head: every side of a face that has no neighbour, below the chin.
+    let rim: Vec<f32> = []
+    for i in 0..n0.ne {
+        if topo[n0.e + i * 4 + 3] != NONE { continue }
+        let v0 = topo[n0.e + i * 4].to_u64()
+        let v1 = topo[n0.e + i * 4 + 1].to_u64()
+        if bin[b.maps + 6 * b.verts + v0] > 0.5 { continue }
+        let p = get3(mem, FLOW + v0 * 6)
+        let q = get3(mem, FLOW + v1 * 6)
+        if p.y > -1.2 { continue }
+        for k in 0..3u32 { set3push(mut rim, p.lerp(q, k.to_f32() / 3.0)) }
+    }
+    // The bust, behind the last of the facial movements.
+    let list = b.flex
+    for _ in 0..b.moves { list += 1 + bin[list].to_u64() * 4 }
+    let nv = bin[list].to_u64()
+    let nq = bin[list + 1].to_u64()
+    let at: Vec<f32> = []
+    let quads: Vec<u32> = []
+    for i in 0..nv * 3 { at.push(bin[list + 2 + i]) }
+    for i in 0..nq * 4 { quads.push(bin[list + 2 + nv * 3 + i].to_u32()) }
+    // Its arms were held away from it; let them hang.
+    for v in 0..nv {
+        let p = get3(at, v * 3)
+        let s: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+        // Turned about the shoulder joint, so the shoulder itself stays round and the arm goes straight down from it.
+        let w = smooth(1.30, 2.35, p.x.abs() - 0.35 * (p.y + 1.75)) * 0.62
+        let dx = p.x.abs() - 1.72
+        let dy = p.y + 1.78
+        let ax = 1.72 + dx * std.f32.cos(w) + dy * std.f32.sin(w)
+        let ay = dy * std.f32.cos(w) - dx * std.f32.sin(w) - 1.78 - 0.05 * smooth(0.70, 1.60, p.x.abs())
+        set3at(mut at, v * 3, vec(s * (if ax > 0.50 { 0.50 + (ax - 0.50) * 0.84 } else { ax }), ay, p.z))
+    }
+    let bust = finer_shell(finer_shell(Shell { at, quads }))
+    // Move it until it meets the edge of the head as well as it can.
+    for _ in 0..14 {
+        let face = shell_faces(bust)
+        let move_ = vec(0.0, 0.0, 0.0)
+        let count: f32 = 0.0
+        for i in 0..rim.len() / 9 { let p = get3(rim, i * 9); let (k, _) = nearest_of(bust.at, p); move_ = move_.add(p.sub(get3(bust.at, k * 3))); count += 1.0 }
+        move_ = move_.scale(1.0 / std.f32.max(count, 1.0))
+        let _ = face
+        for v in 0..bust.at.len() / 3 { let was = get3(bust.at, v * 3); set3at(mut bust.at, v * 3, was.add(vec(0.0, move_.y, move_.z))) }
+    }
+    // Shoulders that slope: beside the straps the bust's own are too square.
+    for v in 0..bust.at.len() / 3 { let was = get3(bust.at, v * 3); set3at(mut bust.at, v * 3, vec(was.x, was.y - 0.05 * smooth(0.80, 1.60, was.x.abs()), was.z)) }
+    let face = shell_faces(bust)
+    // Near its edge the head is laid onto the shoulders, place and facing both.
+    let count: u64 = 0
+    let skin: Vec<f32> = []
+    let skinn: Vec<f32> = []
+    let depth: Vec<f32> = []
+    for v in 0..n1.nv {
+        if fixed[v * 11 + 1] > -0.95 || fixed[v * 11 + 8] > 0.5 || fixed[v * 11 + 10] > 0.5 { continue }
+        let o = FLOW + v * 6
+        let p = get3(mem, o)
+        let n = get3(mem, o + 3)
+        let (_, far) = nearest_of(rim, p)
+        let w = smooth(0.50, 0.06, far)
+        if w > 0.0 {
+            let (k, _) = nearest_of(bust.at, p)
+            let q = onto(bust.at, face, k, p)
+            p = p.lerp(q, w)
+            n = n.lerp(get3(face, k * 3), w).normalize_or_zero()
+            let e = SIT_WELD + 1 + count * 7
+            own[e] = v.to_f32()
+            set3at(mut own, e + 1, p)
+            set3at(mut own, e + 4, n)
+            count += 1
+        }
+        set3push(mut skin, p)
+        set3push(mut skinn, n)
+        depth.push(far)
+    }
+    own[SIT_WELD] = count.to_f32()
+    // Under the head the bust sinks out of sight; the shirt keeps to whichever of the two is outermost.
+    let sunk = bust.at.clone()
+    let cover = bust.at.clone()
+    let covern = face.clone()
+    for v in 0..bust.at.len() / 3 {
+        let p = get3(bust.at, v * 3)
+        if p.y < -3.2 { continue }
+        let (k, far) = nearest_of(skin, p)
+        if far > 0.45 { continue }
+        let q = onto(skin, skinn, k, p)
+        let in_ = smooth(0.02, 0.26, depth[k])
+        if depth[k] < 0.03 { continue }
+        set3at(mut sunk, v * 3, q.sub(get3(skinn, k * 3).scale(0.004 + 0.13 * in_)))
+        set3at(mut cover, v * 3, q)
+        set3at(mut covern, v * 3, get3(face, v * 3).lerp(get3(skinn, k * 3), smooth(0.0, 0.2, depth[k])).normalize_or_zero())
+    }
+    let seen: Vec<u32> = []
+    for f in 0..bust.quads.len() / 4 {
+        let top: f32 = -9.0
+        for k in 0..4u64 { top = std.f32.max(top, bust.at[bust.quads[f * 4 + k].to_u64() * 3 + 1]) }
+        if top < -1.45 { for k in 0..4u64 { seen.push(bust.quads[f * 4 + k]) } }
+    }
+    show_shell(SIT_B_BUST, Shell { at: bust.at.clone(), quads: seen }, [])
+    lay_shell(SIT_B_BUST, sunk, face, 0.0)
+    // The shirt: the faces of the cover that lie inside the cut, a little off the skin.
+    let keep: Vec<u32> = []
+    for f in 0..bust.quads.len() / 4 {
+        let in_: u64 = 0
+        for k in 0..4u64 { let p = get3(bust.at, bust.quads[f * 4 + k].to_u64() * 3); let ax = p.x.abs(); if ax > neck_edge(p.y) - 0.10 && ax < arm_cut(p.y) + 0.10 { in_ += 1 } }
+        if in_ > 0 { for k in 0..4u64 { keep.push(bust.quads[f * 4 + k]) } }
+    }
+    let tags: Vec<f32> = []
+    show_shell(SIT_B_SHIRT, Shell { at: bust.at.clone(), quads: keep }, tags)
+    lay_shell(SIT_B_SHIRT, cover, covern, 0.030)
+    // Its bands: round the neck, and round both arms.
+    let h_at: Vec<f32> = []
+    let h_quads: Vec<u32> = []
+    let h_tags: Vec<f32> = []
+    let h_dirs: Vec<f32> = []
+    let path: Vec<(math.Vec3, math.Vec3)> = []
+    for i in 0..97u32 { let x = -1.00 + 2.0 * i.to_f32() / 96.0; let (p, n) = front_of(cover, covern, bust.quads, x, neck_cut(x)); if p.z > -1.2 { path.push((p.add(n.scale(0.022)), n)) } }
+    hem(mut h_at, mut h_quads, mut h_tags, mut h_dirs, path)
+    for s in [-1.0f32, 1.0] {
+        let round: Vec<(math.Vec3, math.Vec3)> = []
+        for i in 0..70u32 { let y = -1.42 - 1.75 * i.to_f32() / 69.0; let (p, n) = front_of(cover, covern, bust.quads, s * arm_cut(y), y); if p.z > -1.2 { round.push((p.add(n.scale(0.022)), n)) } }
+        hem(mut h_at, mut h_quads, mut h_tags, mut h_dirs, round)
+    }
+    show_shell(SIT_B_HEM, Shell { at: h_at.clone(), quads: h_quads }, h_tags)
+    lay_shell(SIT_B_HEM, h_at, h_dirs, 0.0)
+    sit_groom(bin, b, topo, fixed, mut mem, mut own)
+}
+
+/// Where the camera stands and what it sees. The portrait itself is 960; the others look closer, for checking.
+struct SitView { eye: math.Vec3, aim: math.Vec3, fov: f32 }
+fn sit_view(shot: u32) -> SitView {
+    match shot {
+        961 => SitView { eye: vec(0.0, 0.10, 11.4), aim: vec(0.0, -0.18, 0.0), fov: 12.6 },
+        962 => SitView { eye: vec(0.0, 0.10, 11.4), aim: vec(-0.31, 0.02, 0.0), fov: 4.2 },
+        963 => SitView { eye: vec(7.0, 0.35, 9.0), aim: vec(0.0, -0.15, -0.3), fov: 16.0 },
+        964 => SitView { eye: vec(0.0, 0.10, 11.4), aim: vec(0.05, -0.62, 0.0), fov: 5.0 },
+        965 => SitView { eye: vec(0.0, 0.10, 11.4), aim: vec(0.40, 0.60, 0.0), fov: 6.4 },
+        966 => SitView { eye: vec(0.0, 0.10, 11.4), aim: vec(0.0, -2.05, 0.0), fov: 10.0 },
+        // 85 mm on a small frame held upright.
+        _ => SitView { eye: vec(0.0, 0.05, 10.5), aim: vec(0.0, -0.50, 0.0), fov: 23.9 },
+    }
+}
+const SIT_LAMP_NEAR: f32 = 7.0
+const SIT_LAMP_FAR: f32 = 17.0
+const SIT_FLASH: f32 = 8.4
+const SIT_WALL: f32 = -3.05
+
+/// How she looks at this moment: nothing in her face but attention.
+fn sit_act() -> Act {
+    let a = Act { who: SITTER, sweat: 0.0, pupil: 0.30 }
+    a.face[BROW_L] = 0.10
+    a.face[BROW_R] = 0.08
+    a.face[SHUT_L] = 0.12
+    a.face[SHUT_R] = 0.14
+    a.face[SLIT_L] = 0.10
+    a.face[SLIT_R] = 0.13
+    a.face[SMILE_L] = 0.03
+    a.face[PRESS_L] = 0.09
+    a.face[PRESS_R] = 0.11
+    a.face[CHIN] = 0.04
+    a
+}
+
+fn sit_light(lamp: math.Vec3, sm: Vec<f32>, dim: Vec<f32>, eye: math.Vec3, jit: f32) needs { Gl } {
+    set3("uEye", eye)
+    set("uLamp", [lamp.x, lamp.y, lamp.z, SIT_FLASH])
+    set("uLampAt", [SIT_LAMP_NEAR, SIT_LAMP_FAR, 0.0, 0.0])
+    set1("uJit", jit)
+    set("uSM", sm)
+    set("uDimV", dim)
+    tex("uShade", 0, SIT_R_LAMP + DEPTH)
+    tex("uDim", 1, SIT_R_DIM + DEPTH)
+    tex("uNoise", 2, T_NOISE)
+}
+
+/// Every kind of hair with the program in use: the long, then brows, lashes and down. `skip`: only every so-many-th, drawn wider.
+fn sit_hairs(own: [f32], vp: math.Mat4, eye: math.Vec3, px: f32, jit: f32, skip: u32, lit: bool) needs { Gl, Skin } {
+    set_mat("uProj", vp)
+    set3("uEye", eye)
+    set1("uPx", px)
+    set1("uJit", jit)
+    let steps: u32 = if skip > 2 { 14 } else { 26 }
+    tex("uFur", 3, SIT_T_HAIR)
+    set("uCount", [SIT_NODES.to_f32(), steps.to_f32(), skip.to_f32(), 0.0])
+    if lit { set("uHair", [0.0026, 0.0020, 0.0019, 0.25]); set("uDye", [0.80, 0.050, 0.006, 0.30]); set1("uSoft", 0.0); set("uFurB", [0.0, 0.0, 1.0, 0.0]) }
+    Skin.strands(own[SIT_NOTE_LONG].to_u32() / skip, (steps + 1) * 2)
+    if skip > 2 { return }
+    tex("uFur", 3, SIT_T_FINE)
+    let brows = own[SIT_NOTE_FINE].to_u32()
+    let down = own[SIT_NOTE_FINE + 1].to_u32()
+    set("uCount", [SIT_FINE_NODES.to_f32(), 7.0, 1.0, 0.0])
+    if lit { set("uHair", [0.020, 0.0135, 0.0105, 0.42]) }
+    Skin.strands(brows, 16)
+    if px <= 0.0 { return }
+    set("uCount", [SIT_FINE_NODES.to_f32(), 5.0, 1.0, brows.to_f32()])
+    if lit { set("uHair", [0.78, 0.66, 0.54, 0.45]); set1("uSoft", 1.0) }
+    Skin.strands(down, 12)
+}
+
+/// Everything solid, for a view that only wants to know what is in front.
+fn sit_solids(vp: math.Mat4, clip: math.Mat4) needs { Gl, Skin } {
+    Gl.use_program(SIT_P_SHADE)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(SIT_B_HEAD)
+    Skin.show(SIT_B_BUST)
+    Skin.show(SIT_B_HEM)
+    Gl.use_program(SIT_P_CLOTHSHADE)
+    set_mat("uProj", vp)
+    set1("uPuff", 0.0)
+    Skin.show(SIT_B_SHIRT)
+    Gl.use_program(SIT_P_PLAINSHADE)
+    set_mat("uProj", vp)
+    Gl.draw(SIT_M_STAR, floats(clip))
+}
+
+/// Puts her head as it is now, its lower edge laid on her shoulders.
+fn sit_pose(bin: [f32], b: Book, topo: [u32], a: Act, mut mem: [f32], own: [f32]) needs { Skin } {
+    pose(bin, b, a, mut mem[COARSE..COARSE + b.verts * 3])
+    smooth_body(bin, b, topo, a, mut mem)
+    for i in 0..own[SIT_WELD].to_u64() {
+        let e = SIT_WELD + 1 + i * 7
+        let o = FLOW + own[e].to_u64() * 6
+        for k in 0..6u64 { mem[o + k] = own[e + 1 + k] }
+    }
+    Skin.flow(SIT_B_HEAD, mem[FLOW..FLOW + net(topo, FINE).nv * 6])
+}
+
+/// Exposes one instant of the portrait.
+@export("wood_sit")
+pub fn wood_sit(shot: u32, t: f32, frame: u32, sub: u32, subs: u32, w: u32, h: u32, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) {
+    provide { Gl, Skin } {
+        let b = read_book(bin)
+        if own[0] == 0.0 { own[0] = 1.0; sit_ready(bin, b, topo, mut mem, mut own) }
+        let size = (w * 8192 + h).to_f32()
+        if own[1] != size { own[1] = size; Gl.target(SIT_R_SOAK, w, h, 1) }
+        let _ = t
+        let _ = frame
+        let clip = math.Mat4.from_cols(math.Vec4.new(own[SIT_NOTE_CLIP], own[SIT_NOTE_CLIP + 1], own[SIT_NOTE_CLIP + 2], 0.0), math.Vec4.new(own[SIT_NOTE_CLIP + 3], own[SIT_NOTE_CLIP + 4], own[SIT_NOTE_CLIP + 5], 0.0), math.Vec4.new(own[SIT_NOTE_CLIP + 6], own[SIT_NOTE_CLIP + 7], own[SIT_NOTE_CLIP + 8], 0.0), math.Vec4.new(own[SIT_NOTE_CLIP + 9], own[SIT_NOTE_CLIP + 10], own[SIT_NOTE_CLIP + 11], 1.0))
+        let a = sit_act()
+        let v = sit_view(shot)
+        let s = sub.to_f32()
+        let jit = std.f32.fract(s * 0.754877 + 0.37)
+        let dir = v.aim.sub(v.eye).normalize_or_zero()
+        let right = dir.cross(vec(0.0, 1.0, 0.0)).normalize_or_zero()
+        let up = right.cross(dir)
+        let aspect = w.to_f32() / h.to_f32()
+        let jx = (std.f32.fract(0.5 + s * 0.754877) - 0.5) * 2.6 / w.to_f32()
+        let jy = (std.f32.fract(0.5 + s * 0.569840) - 0.5) * 2.6 / h.to_f32()
+        let vp = math.Mat4.from_translation(vec(jx, jy, 0.0)).mul(math.Mat4.perspective_rh_no(v.fov * DEG, aspect, 4.0, 40.0)).mul(math.Mat4.look_to_rh(v.eye, dir, up))
+        let px = 2.0 * std.f32.tan(v.fov * DEG * 0.5) / h.to_f32()
+
+        if sub == 0 { sit_pose(bin, b, topo, a, mut mem, own) }
+
+        // The flash is a bright bar a few centimetres wide: every exposure takes the light from another part of it.
+        let lamp = vec(-0.62 + 0.36 * (std.f32.fract(s * 0.618034 + 0.3) - 0.5), 1.28 + 0.14 * (std.f32.fract(s * 0.414214 + 0.6) - 0.5), 11.3)
+        let face = vec(0.0, -0.85, -0.6)
+        let lit_vp = math.Mat4.perspective_rh_no(27.0 * DEG, 1.0, SIT_LAMP_NEAR, SIT_LAMP_FAR).mul(math.Mat4.look_to_rh(lamp, face.sub(lamp).normalize_or_zero(), vec(0.0, 1.0, 0.0)))
+        let sm: Vec<f32> = []
+        for f in floats(lit_vp) { sm.push(f) }
+        let dim: Vec<f32> = []
+        Gl.bind(SIT_R_LAMP)
+        Gl.state(1, OPAQUE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        sit_solids(lit_vp, clip)
+        Gl.use_program(SIT_P_HAIRSHADE)
+        sit_hairs(own, lit_vp, lamp, 0.0, jit, 1, false)
+        Gl.bind(SIT_R_DIM)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        for i in 0..4u32 {
+            // Even spirals over the half of the room in front of the wall.
+            let k = (i.to_f32() + std.f32.fract(s * 0.618034 + 0.31)) / 4.0
+            let z = 1.0 - 1.15 * k
+            let g = i.to_f32() * 2.399963 + s * 1.23
+            let r = std.f32.sqrt(std.f32.max(1.0 - z * z, 0.0))
+            let d = vec(r * std.f32.cos(g), r * std.f32.sin(g), z)
+            for x in [d.x, d.y, d.z, TAU * 1.15 / 4.0 * 0.30] { dim.push(x) }
+            let m = math.Mat4.orthographic_rh_no(-2.9, 2.9, -2.9, 2.9, 0.0, 12.0).mul(math.Mat4.look_to_rh(vec(0.0, -0.8, -0.5).add(d.scale(6.0)), d.neg(), if d.y.abs() > 0.95 { vec(0.0, 0.0, 1.0) } else { vec(0.0, 1.0, 0.0) }))
+            for f in floats(m) { sm.push(f) }
+            let half = SIT_DIM_SIZE / 2
+            Skin.part(i % 2 * half, i / 2 * half, half, half)
+            sit_solids(m, clip)
+            Gl.use_program(SIT_P_HAIRSHADE)
+            sit_hairs(own, m, vec(0.0, -0.8, -0.5).add(d.scale(60.0)), 0.0, jit, 6, false)
+        }
+
+        // Light arriving at the skin.
+        Gl.bind(SIT_R_SOAK)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.use_program(SIT_P_SOAK)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        Skin.show(SIT_B_HEAD)
+        Skin.show(SIT_B_BUST)
+
+        // The picture: what is in front first, then its light.
+        Gl.bind(R_SCENE)
+        Gl.clear(0.0, 0.0, 0.0, 0.0)
+        Gl.state(1, OPAQUE)
+        sit_solids(vp, clip)
+        Gl.use_program(SIT_P_HAIRSHADE)
+        sit_hairs(own, vp, v.eye, px, jit, 1, false)
+        Gl.use_program(SIT_P_PLAIN)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        set_mat("uProj", vp)
+        set("uCloth", [0.60, 0.615, 0.640, 0.85])
+        set1("uWall", 1.0)
+        Gl.draw(SIT_M_WALL, floats(math.Mat4.from_translation(vec(0.0, 0.0, SIT_WALL))))
+        set("uCloth", [0.74, 0.150, 0.018, 0.55])
+        set1("uWall", 0.0)
+        Gl.draw(SIT_M_STAR, floats(clip))
+        Gl.use_program(SIT_P_SKIN)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        tex("uSoak", 4, SIT_R_SOAK)
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set1("uScale", 1.0 / px)
+        Skin.show(SIT_B_HEAD)
+        Skin.show(SIT_B_BUST)
+        Gl.use_program(SIT_P_CLOTH)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        set_mat("uProj", vp)
+        set1("uPuff", 0.0)
+        set("uCloth", [0.80, 0.80, 0.79, 0.0])
+        Skin.show(SIT_B_SHIRT)
+        Skin.show(SIT_B_HEM)
+        Gl.use_program(SIT_P_EYE)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        set_mat("uProj", vp)
+        set("uIris", [0.40, a.pupil, a.red, 0.0])
+        set3("uHeadUp", swing(a, vec(0.0, 1.0, 0.0), 1.0))
+        tex("uSoak", 4, SIT_R_SOAK)
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set1("uScale", 1.0 / px)
+        for side in 0..2u64 {
+            let g = globe(bin, b, SITTER, side)
+            let c = turn(a, g.c, 1.0)
+            // She looks into the lens.
+            let z = v.eye.sub(c).normalize_or_zero()
+            if shot == 963 { z = vec(0.0, 0.05, 11.4).sub(c).normalize_or_zero() }
+            let x = swing(a, vec(0.0, 1.0, 0.0), 1.0).cross(z).normalize_or_zero()
+            let y = z.cross(x)
+            set1("uNose", if side == 0 { -1.0 } else { 1.0 })
+            Gl.draw(SIT_M_EYE, floats(math.Mat4.from_cols(x.scale(g.r).extend(0.0), y.scale(g.r).extend(0.0), z.scale(g.r).extend(0.0), c.extend(1.0))))
+        }
+        Gl.state(3, OPAQUE)
+        Gl.use_program(SIT_P_HAIR)
+        sit_light(lamp, sm, dim, v.eye, jit)
+        sit_hairs(own, vp, v.eye, px, jit, 1, true)
+        expose_as(sub, subs, 12.0)
+    }
+}
+
+/// Develops it.
+@export("wood_sit_develop")
+pub fn wood_sit_develop(frame: u32, w: u32, h: u32) {
+    provide { Gl } {
+        Gl.state(0, OPAQUE)
+        Gl.bind(0)
+        Gl.use_program(SIT_P_FILM)
+        tex("uTex", 2, R_SUM)
+        set("uSize", [w.to_f32(), h.to_f32()])
+        set("uLook", [0.555, frame.to_f32() + 1.0, 0.0, 0.0])
+        Gl.fill()
+    }
+}
+
+test "a finer shell keeps its middle, and the shirt's edge is the same line read from the side" {
+    let s = finer_shell(Shell { at: [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0], quads: [0u32, 1, 2, 3] })
+    assert(s.quads.len() == 16 && s.at.len() == 27)
+    let mid = vec(0.0, 0.0, 0.0)
+    for v in 0..9u64 { mid = mid.add(get3(s.at, v * 3).scale(1.0 / 9.0)) }
+    assert((mid.x - 0.5).abs() < 0.001 && (mid.y - 0.5).abs() < 0.001)
+    for i in 1..9u64 { let x = 0.1 * i.to_f32(); assert((neck_edge(neck_cut(x)) - x).abs() < 0.002) }
+    // The strap over the shoulder has some width all the way down to the chest.
+    for i in 0..12u64 { let y = -1.45 - 0.1 * i.to_f32(); assert(arm_cut(y) > neck_edge(y) + 0.15) }
+}

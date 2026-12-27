@@ -78,5 +78,7 @@ trailers) # The five trailers one after another, frames and video. ONLY="city be
     if gate "$c" && CUT=$c bash ./make.sh frames "${2:-2}" && { eyes "$c" ${SHOTS:+${SHOTS//,/ }}; [ -n "${SHOTS:-}" ] || CUT=$c bash ./make.sh video; }; then echo "== $c done"; else failed="$failed $c"; fi
   done
   [ -z "$failed" ] || { echo "not finished:$failed (run the same command again, finished frames are kept)"; exit 1; } ;;
+portrait) # The portrait, one picture: out/portrait/00000.jpg. With a graphics card: GPU=1. WIDTH=2496 HEIGHT=3328 draws it twice as large.
+  node look.js 960 0 0.04 out/portrait "${WIDTH:-1248}" "${HEIGHT:-1664}" "${EXPOSURES:-24}" && echo out/portrait/00000.jpg ;;
 *) sed -n 2p "$0"; exit 2 ;;
 esac

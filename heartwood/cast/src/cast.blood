@@ -28,7 +28,7 @@ const HUNTER: [f32; 100] = [
 
 /// Everybody after the first two, each a hundred weights. They were found by asking for a width of nose, a
 /// fullness of lip, a breadth of jaw, and leaving the rest to chance.
-const OTHERS: [[f32; 100]; 12] = [
+const OTHERS: [[f32; 100]; 13] = [
     // The driver of the red car.
     [
         -0.78, -0.48, 0.07, 0.39, 0.35, -0.19, 0.23, -0.09, 0.76, -1.01, 1.33, 0.00, 0.54, 0.02, -0.45, 0.45, 0.71, -0.06, 0.28, 0.50,
@@ -119,11 +119,52 @@ const OTHERS: [[f32; 100]; 12] = [
     ],
     // The explorer has the young hunter's face.
     TRACKER,
+    // The woman of the portrait: a soft oval, high cheekbones, a small straight nose.
+    [
+        1.37, 0.27, 0.25, -0.58, -0.18, 1.57, 0.43, 0.28, -0.48, 0.48, 2.05, 0.67, 0.75, 0.00, -1.04, -0.03, 0.67, 0.30, 0.16, 0.94,
+        -0.04, 0.34, -0.06, -1.41, -0.02, -0.01, 0.28, -1.13, -0.10, -0.31, -0.38, 0.98, -0.10, 0.05, 0.27, 0.05, -1.06, 0.23, -2.20, -0.94,
+        0.05, -1.25, 0.88, -0.28, 0.81, -0.08, 0.72, -0.39, -0.31, -0.24, 0.17, -0.05, -0.57, 0.08, 0.34, -0.65, -0.01, -1.05, 0.00, 0.90,
+        -0.33, 0.53, 0.09, 0.68, -0.31, -0.10, 0.47, 0.39, 0.09, -0.59, -0.28, 0.04, 0.90, -0.16, 0.65, 0.10, 0.20, 0.14, 0.00, -0.18,
+        0.41, 0.26, 0.51, 0.19, 0.24, -0.29, -0.67, -0.08, 0.58, -0.30, -0.04, -0.08, 0.19, 0.30, -0.18, -0.27, 0.40, 0.13, 0.25, -0.11,
+    ],
 ]
 /// How far each of them is from the smooth age the model was measured at: jowls, bags under the eyes, a longer nose.
-const YEARS: [f32; 12] = [0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 1.0, 0.5, 0.0]
+const YEARS: [f32; 13] = [0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 1.0, 0.5, 0.0, 0.0]
 /// Which of them is a child.
 const CHILD: u64 = 5
+/// Which of them sits for the portrait.
+const SITTER: u64 = 12
+
+/// No face is even. Hers: one brow and one corner of the mouth a little higher, the nose and the chin a little to one side.
+fn uneven(p: math.Vec3, eyes: Vec<math.Vec3>) -> math.Vec3 {
+    let x = p.x
+    let y = p.y
+    let front = smooth(-0.35, 0.05, p.z)
+    // A soft oval: the corners of the jaw drawn in, the wings of the nose too, the mouth a little wider.
+    let jaw = smooth(-0.30, -0.80, p.y) * smooth(-1.55, -1.12, p.y) * smooth(-0.95, -0.45, p.z)
+    x = x * (1.0 - 0.105 * jaw * smooth(0.05, 0.55, x.abs()))
+    x = x * (1.0 - 0.15 * front * bell(x / 0.17, (p.y + 0.40) / 0.13, 0.0))
+    x = x * (1.0 + 0.055 * front * bell(x / 0.30, (p.y + 0.66) / 0.10, 0.0))
+    x += front * (0.014 * bell(x / 0.16, (p.y + 0.36) / 0.20, 0.0) - 0.012 * bell(x / 0.35, (p.y + 1.02) / 0.22, 0.0))
+    y += front * (0.016 * bell((x - 0.36) / 0.24, (p.y - 0.23) / 0.13, 0.0) + 0.012 * bell((x + 0.22) / 0.12, (p.y + 0.66) / 0.12, 0.0))
+    x += front * 0.012 * bell((x - 0.52) / 0.20, (p.y + 0.72) / 0.28, 0.0)
+    // The outer corners of the eyes a touch higher than the inner ones.
+    y += 0.026 * front * bell((x.abs() - 0.455) / 0.085, (p.y + 0.01) / 0.11, 0.0)
+    // A smaller chin, and a slim neck.
+    let chin = smooth(-0.35, -1.05, p.y) * smooth(-1.75, -1.20, p.y) * smooth(-0.90, -0.10, p.z)
+    x = x * (1.0 - 0.030 * chin)
+    y += 0.035 * chin
+    let neck = smooth(-0.80, -1.20, p.y - 0.25 * smooth(-0.3, 0.3, p.z)) * smooth(-2.0, -1.62, p.y)
+    x = x * (1.0 - 0.06 * neck)
+    let q = math.Vec3.new(x, y, p.z)
+    // Larger eyes than the average, lids and all.
+    for c in eyes {
+        let d = q.sub(c)
+        let l = std.f32.sqrt(d.x * d.x + d.y * d.y * 1.44 + d.z * d.z) / 0.29
+        q = q.add(d.scale(0.030 * std.f32.exp(0.0 - l * l * l * l)))
+    }
+    q
+}
 
 /// Facial movements, in the order `act.blood` numbers them.
 const MOVES: [str; 53] = [
@@ -284,6 +325,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
     }
     // The body: MakeHuman's torso without its head and neck, numbered after the head.
     let flesh: Vec<math.Vec3> = []
+    // The shoulders of the portrait, neck and all.
+    let bust: Vec<u64> = []
     let group = false
     for line in std.sys.Fs.read_text("data/base.obj")?.lines() {
         if line.starts_with("v ") {
@@ -295,6 +338,9 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
             let keep = true
             for i in q { let v = flesh[i]; if v.y < 3.2 || v.y > 6.12 { keep = false } }
             if keep { for i in q { parts[3].push(HEAD_VERTS + i) } }
+            keep = true
+            for i in q { let v = flesh[i]; if v.y < 3.6 || v.y > 6.55 { keep = false } }
+            if keep { for i in q { bust.push(i) } }
         }
     }
     let new_of: Vec<u64> = Vec.filled(HEAD_VERTS + flesh.len(), 999999)
@@ -418,10 +464,11 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         for i in old_of {
             if i >= HEAD_VERTS { put3(mut out, bodies[if who < 2 { who } else { 1 }][i - HEAD_VERTS]); continue }
             let p = heads[who][i].sub(mid)
-            if who >= 2 { if who == 2 + CHILD { p = young(p, own) } else if YEARS[who - 2] > 0.0 { p = aged(p, YEARS[who - 2]) } }
+            if who >= 2 { if who == 2 + CHILD { p = young(p, own) } else if who == 2 + SITTER { p = uneven(p, own) } else if YEARS[who - 2] > 0.0 { p = aged(p, YEARS[who - 2]) } }
             put3(mut out, p)
         }
         if who == 2 + CHILD { for s in 0..2u64 { sizes[s] = sizes[s] * 1.13 } }
+        if who == 2 + SITTER { for s in 0..2u64 { sizes[s] = sizes[s] * 1.03 } }
         for s in 0..2u64 { put3(mut out, eyes[s].sub(mid)); put(mut out, sizes[s]); std.sys.Stdio.eprintln("person $who eye ${eyes[s].x - mid.x} ${eyes[s].y - mid.y} ${eyes[s].z - mid.z} radius ${sizes[s]}") }
     }
     for name in MOVES {
@@ -431,6 +478,14 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.M
         put(mut out, moved.to_f32())
         for i in old_of { if i < HEAD_VERTS { let v = d[i].sub(rest[i]); if v.length() > 0.0006 { put(mut out, new_of[i].to_f32()); put3(mut out, v) } } }
     }
+    // Behind everything the bust of the portrait: how many points and faces, the points, the faces.
+    let at: Vec<u64> = Vec.filled(flesh.len(), 999999)
+    let from: Vec<u64> = []
+    for i in bust { if at[i] == 999999 { at[i] = from.len(); from.push(i) } }
+    put(mut out, from.len().to_f32())
+    put(mut out, (bust.len() / 4).to_f32())
+    for i in from { put3(mut out, bodies[0][i]) }
+    for i in bust { put(mut out, at[i].to_f32()) }
     std.sys.Fs.write("web/people.bin", out)?
     std.sys.Stdio.eprintln("${old_of.len()} vertices; polygons: ${parts[0].len() / 4} skin, ${parts[1].len() / 4} teeth, ${parts[2].len() / 4} gums, ${parts[3].len() / 4} body; ${out.len()} bytes")
 }

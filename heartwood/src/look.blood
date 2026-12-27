@@ -224,6 +224,7 @@ vec3 strand(vec3 T,vec3 V,vec3 L,vec3 C,float rough,float sh){
   f=fres(.047,cd*.5); s+=bell(b*2.,x-.14)*exp(17.*cp-16.78)*(1.-f)*(1.-f)*f*pow(abs(C),vec3(.8/cd));
   vec3 fn=normalize(V-T*sv); float w=clamp((dot(fn,L)+1.)/4.,0.,1.); float lu=max(dot(C,vec3(.3,.59,.11)),1e-3); s+=sqrt(C)*w/PI*pow(abs(C/lu),vec3(1.-sh))*mix(.34,.21,uFurB.z); return s;
 }
+#ifndef ONLY_STRAND
 // What light keeps of its colour on its way through other hairs: each one passed takes more of the blue than of the red.
 #ifdef DEEP_HAIR
 vec3 passed(vec3 C,float s){ vec3 a=-log(clamp(pow(C,vec3(.2)),.02,.98)); a/=dot(a,vec3(.3333)); return pow(vec3(max(s,1e-4)),mix(vec3(1.),a,.7)); }
@@ -241,6 +242,7 @@ vec3 hairShade(vec3 p,vec3 T,vec3 V,vec3 C,float rough,float wet,vec3 N){
   // Dark hair stays dark hair in the sun: the limit follows its own colour.
   float hi=max(max(c.r,max(c.g,c.b)),1e-4),top=min(.24,.055+1.1*max(C.r,max(C.g,C.b))); c=mix(c,C*hi/max(max(C.r,max(C.g,C.b)),1e-3),.35*(1.-wet)*smoothstep(top,top*3.,hi)); return c*(hi>top?(top+(hi-top)/(1.+(hi-top)*mix(5.,1.5,smoothstep(.10,.24,top))))/hi:1.);
 }
+#endif
 "#
 
 /// Far off, hairs are finer than a pixel. Rather than speckle, some are left out for good, always the

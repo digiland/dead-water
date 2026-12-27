@@ -1,0 +1,355 @@
+namespace wood
+
+// Her hair: a black bob that turns in under the jaw, bangs cut unevenly on one side, the forehead open on the other, one dyed lock across it. Some
+// two thousand locks are laid by hand, so to speak: each is marched off the skull, pulled down, kept clear of the head, and stopped where the scissors
+// were. The drawn hairs run along the locks, tighter at the ends, and a few go their own way. Brows, lashes and the down on her cheeks are here too.
+
+pub const SIT_NODES: u64 = 16
+pub const SIT_FINE_NODES: u64 = 6
+const SIT_LOCKS: u64 = 2600
+const SIT_LONG_MOST: u64 = 96000
+const SIT_FINE_MOST: u64 = 40960
+const SIT_LONG_ROW: u64 = 128
+const SIT_DYED: u64 = 3400
+const SIT_FINE_ROW: u64 = 256
+const SIT_LONG_AT: u64 = 200000
+const SIT_FINE_AT: u64 = 6400000
+
+/// Where the hair parts: over her left eye, running back to the crown.
+fn sit_part(z: f32) -> f32 { 0.235 - 0.10 * smooth(0.0, -1.0, z) + 0.012 * std.f32.sin(z * 17.0) }
+
+/// What kind of lock grows here: 0 plain, 1 the bangs.
+fn sit_kind(p: math.Vec3) -> u64 {
+    let az = std.f32.atan2(p.x, p.z + 0.65)
+    if p.x < sit_part(p.z) && az > -0.72 && p.z > -0.36 { return 1 }
+    0
+}
+
+struct Patch { f: u64, u: f32, v: f32, p: math.Vec3, n: math.Vec3 }
+
+/// Picks places spread evenly over part of the head: `rate` says how thickly, for the middle of each face.
+fn sit_sow(topo: [u32], fixed: [f32], mem: [f32], faces: u64, many: u64, salt: u32, rate: (math.Vec3, f32, f32, f32) -> f32) -> Vec<Patch> {
+    let n = net(topo, FINE)
+    let sum: Vec<f32> = Vec.filled(faces, 0.0)
+    let all: f32 = 0.0
+    for f in 0..faces {
+        let i: [u64; 4] = [topo[n.q + f * 4].to_u64(), topo[n.q + f * 4 + 1].to_u64(), topo[n.q + f * 4 + 2].to_u64(), topo[n.q + f * 4 + 3].to_u64()]
+        let c = get3(fixed, i[0] * 11).add(get3(fixed, i[2] * 11)).scale(0.5)
+        let k = if fixed[i[0] * 11 + 8] > 0.5 || fixed[i[0] * 11 + 9] > 0.3 { 0.0 } else { rate(c, fixed[i[0] * 11 + 3], fixed[i[0] * 11 + 4], fixed[i[0] * 11 + 5]) }
+        if k > 0.0 { let d = get3(mem, FLOW + i[2] * 6).sub(get3(mem, FLOW + i[0] * 6)).cross(get3(mem, FLOW + i[3] * 6).sub(get3(mem, FLOW + i[1] * 6))); all += d.length() * k }
+        sum[f] = all
+    }
+    let out: Vec<Patch> = []
+    for g in 0..many {
+        let want = (g.to_f32() + rand(salt + (g * 3).to_u32())) / many.to_f32() * all
+        let lo: u64 = 0
+        let hi = faces - 1
+        while lo < hi { let mid = (lo + hi) / 2; if sum[mid] < want { lo = mid + 1 } else { hi = mid } }
+        let u = rand(salt + (g * 3 + 1).to_u32())
+        let v = rand(salt + (g * 3 + 2).to_u32())
+        let w: [f32; 4] = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v]
+        let p = vec(0.0, 0.0, 0.0)
+        let d = p
+        for k in 0..4u64 { let at = FLOW + topo[n.q + lo * 4 + k].to_u64() * 6; p = p.add(get3(mem, at).scale(w[k])); d = d.add(get3(mem, at + 3).scale(w[k])) }
+        out.push(Patch { f: lo, u, v, p, n: d.normalize_or_zero() })
+    }
+    out
+}
+
+/// Lays one lock from its root to where it was cut.
+fn sit_lay(mem: [f32], a: Act, r: Patch, kind: u64, q: [f32; 4]) -> Vec<math.Vec3> {
+    let still = a
+    let side: f32 = if r.p.x < sit_part(r.p.z) { -1.0 } else { 1.0 }
+    let front = smooth(-0.55, 0.15, r.p.z)
+    let high = smooth(-0.1, 0.85, r.p.y)
+    let back = smooth(-0.9, -1.5, r.p.z)
+    // Combed away from the parting; at the back, down from the crown.
+    let comb = vec(side * mix(0.95, 0.35, back), -0.12, mix(-0.10, -0.55, back))
+    let stop = -1.27 + 0.07 * (q[0] - 0.5) + 0.05 * back
+    let near = smooth(0.12, 0.0, (r.p.x - sit_part(r.p.z)).abs())
+    let lift = (0.42 + 0.34 * high) * (1.0 - 0.45 * near) * (1.0 - 0.75 * smooth(0.90, 1.12, r.p.y))
+    let gap = 0.026 + 0.110 * high * (0.35 + 0.65 * q[1])
+    let heavy: f32 = 0.30
+    if kind == 1 {
+        // The bangs: forward and down, each cut at its own height.
+        let over = clamp01((sit_part(r.p.z) - r.p.x) / 0.85)
+        comb = vec(-0.34 - 0.30 * over + 0.22 * (q[2] - 0.5), -0.30, 0.95)
+        stop = 0.215 + 0.13 * (q[0] - 0.5) + 0.075 * std.f32.floor(q[3] * 2.99) - 0.26 * smooth(0.62, 1.0, over)
+        lift = 0.62
+        gap = 0.036 + 0.066 * (0.3 + 0.7 * q[1]) * smooth(0.0, -0.3, r.p.z - 0.25) + 0.02 * q[1]
+        heavy = 0.26
+    }
+    comb = comb.sub(r.n.scale(comb.dot(r.n))).normalize_or_zero()
+    let d = comb.add(r.n.scale(lift)).normalize_or_zero()
+    let p = r.p
+    let line: Vec<math.Vec3> = [p]
+    let step: f32 = 0.070
+    for i in 1..60u64 {
+        let s = i.to_f32() * step
+        let turn_in = smooth(-0.62, -1.15, p.y)
+        // Weight, and at the ends the turn inwards under the jaw.
+        let pull = vec(0.0 - p.x * 0.80 * turn_in, 0.0 - heavy * smooth(0.0, 0.35, s) - 0.05, (0.0 - (p.z + 0.62)) * 0.34 * turn_in)
+        d = d.scale(0.86).add(pull.scale(0.62)).normalize_or_zero()
+        let was = p
+        p = p.add(d.scale(step))
+        let g = gap * smooth(0.0, 0.22, s) + 0.010
+        // One smooth round shape over ears and jaw, for the outer hair to lie on.
+        if kind == 0 && p.y < 0.45 {
+            let low = smooth(-0.55, -1.22, p.y)
+            let wide = (mix(0.885, 0.610, low) * mix(0.84, 1.0, smooth(-0.2, 0.5, r.p.y)) + gap) * mix(0.90, 1.0, smooth(0.45, 0.10, p.y))
+            let deep = mix(1.02, 0.86, low) + gap
+            let e = std.f32.sqrt(p.x * p.x / (wide * wide) + (p.z + 0.62) * (p.z + 0.62) / (deep * deep))
+            if e > 1.05 && p.y < 0.25 { let k = mix(1.0, 1.05 / e, 0.6); p = vec(p.x * k, p.y, -0.62 + (p.z + 0.62) * k) }
+            if e < 1.0 && e > 0.3 && p.z < 0.05 { let k = mix(1.0, 1.0 / e, 0.6 * smooth(0.05, 0.60, s)); p = vec(p.x * k, p.y, -0.62 + (p.z + 0.62) * k) }
+        }
+        // Ears are left out of it: the hair goes over them in one sweep.
+        if !(p.x.abs() > 0.68 && p.y < 0.26 && p.y > -0.62 && p.z < -0.25 && p.z > -1.05) { for _ in 0..2 { p = clear_of(mem, still, p, g) } }
+        // Over the skull it lies down again, however it set off.
+        if p.y > -0.45 { let o = outward(mem, p); let loose = o.w - g - 0.035; if loose > 0.0 && o.w < 1.0 { p = p.sub(vec(o.x, o.y, o.z).scale(loose * 0.6)) } }
+        if kind == 0 && p.z > -0.18 && p.y < 0.60 {
+            // Beside the face, not over it: along the temple, over the outer cheek, back towards the corner of the jaw.
+            let clear = if side > 0.0 { mix(0.67, 0.61, smooth(-0.2, -0.9, p.y)) } else { mix(0.625, 0.575, smooth(-0.2, -0.9, p.y)) } + 0.05 * q[2]
+            if p.x * side < clear { p = vec(mix(p.x, side * clear, 0.35), p.y, p.z - 0.018) }
+        }
+        d = p.sub(was).normalize_or_zero()
+        p = was.add(d.scale(step))
+        line.push(p)
+        if p.y < stop { break }
+    }
+    // Hair does not turn corners.
+    for _ in 0..6 {
+        let was = line.clone()
+        for i in 1..line.len() - 1 { line[i] = was[i].scale(0.5).add(was[i - 1].add(was[i + 1]).scale(0.25)) }
+    }
+    line
+}
+
+/// The dyed lock lies where it was put: from the parting slantwise over the open forehead, past the temple, down beside the cheek.
+fn sit_streak(mem: [f32], a: Act, q: [f32; 4]) -> Vec<math.Vec3> {
+    let way: [(f32, f32, f32); 8] = [(0.255, 0.830, -0.004), (0.330, 0.715, 0.075), (0.445, 0.545, 0.080), (0.560, 0.350, 0.080), (0.650, 0.110, 0.080), (0.690, -0.170, 0.080), (0.700, -0.460, 0.085), (0.680, -0.760, 0.090)]
+    let line: Vec<math.Vec3> = []
+    for i in 0..8u64 {
+        let (x, y, gap) = way[i]
+        let wide = 0.066 * (1.0 - 0.55 * smooth(0.0, 6.0, i.to_f32()))
+        let across = 2.0 * q[0] - 1.0
+        // Round, not flat: high in the middle, thin at both sides.
+        let gap2 = gap + (if i == 0 { 0.0 } else { (0.036 * q[1] + 0.010) * std.f32.sqrt(1.0 - across * across * 0.98) - 0.012 })
+        let at = if i == 0 { vec(x + across * 0.012, y + across * 0.085 + 0.02, 0.95) } else { vec(x + across * wide * 0.5, y + across * wide * 0.40, 0.95) }
+        for _ in 0..90 { let o = outward(mem, at); if o.w <= gap2 || at.z < -0.45 { break }; at = vec(at.x, at.y, at.z - std.f32.max(o.w - gap2, 0.004) * 0.7) }
+        line.push(if i == 0 { at } else { clear_of(mem, a, at, gap * 0.6) })
+    }
+    // Through the points in one smooth sweep.
+    let out: Vec<math.Vec3> = []
+    let n = line.len()
+    for i in 0..n - 1 {
+        let p0 = line[if i == 0 { 0 } else { i - 1 }]
+        let p1 = line[i]
+        let p2 = line[i + 1]
+        let p3 = line[if i + 2 < n { i + 2 } else { n - 1 }]
+        for k in 0..6u32 {
+            let t = k.to_f32() / 6.0
+            let c = p1.scale(2.0).add(p2.sub(p0).scale(t)).add(p0.scale(2.0).sub(p1.scale(5.0)).add(p2.scale(4.0)).sub(p3).scale(t * t)).add(p1.scale(3.0).sub(p0).sub(p2.scale(3.0)).add(p3).scale(t * t * t))
+            out.push(c.scale(0.5))
+        }
+    }
+    out.push(line[n - 1])
+    out
+}
+
+/// A point a share `s` of the way along a line.
+fn along_line(line: Vec<math.Vec3>, s: f32) -> math.Vec3 {
+    let x = clamp01(s) * (line.len() - 1).to_f32()
+    let j = if x.to_u64() + 1 < line.len() { x.to_u64() } else { line.len() - 2 }
+    line[j].lerp(line[j + 1], x - j.to_f32())
+}
+
+/// Grows everything on the resting face and hands it over.
+fn sit_groom(bin: [f32], b: Book, topo: [u32], fixed: [f32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+    // The room round the head is measured for her here, and put back afterwards as the hunters left it.
+    let room_: Vec<f32> = []
+    for i in FIELD..ROOTS { room_.push(mem[i]) }
+    measure(net(topo, FINE).nv, mut mem)
+    // Placed by the act of this moment, so that hair and face agree.
+    let straight = Act { who: SITTER }
+    let faces = b.counts[0] * 4
+    let locks = sit_sow(topo, fixed, mem, faces, SIT_LOCKS, 11u32, { c, lips, lids, ears => if c.y < -0.85 || c.z > 0.42 || ears > 0.3 { 0.0 } else { smooth(-0.02, 0.09, c.y - hairline(c, 0) + 0.02 * std.f32.sin(c.x * 23.0)) } })
+    let laid: Vec<Vec<math.Vec3>> = []
+    let kinds: Vec<u64> = []
+    for i in 0..locks.len() {
+        let e = (i * 7).to_u32() + 501u32
+        let k = sit_kind(locks[i].p)
+        kinds.push(k)
+        laid.push(sit_lay(mem, straight, locks[i].clone(), k, [rand(e), rand(e + 1u32), rand(e + 2u32), rand(e + 3u32)]))
+    }
+    let hairs = sit_sow(topo, fixed, mem, faces, SIT_LONG_MOST - SIT_DYED, 90001u32, { c, lips, lids, ears => if c.y < -0.85 || c.z > 0.42 || ears > 0.3 { 0.0 } else { smooth(-0.06, 0.07, c.y - hairline(c, 0) + 0.02 * std.f32.sin(c.x * 23.0) + 0.012 * std.f32.sin(c.x * 61.0)) } })
+    let many: u64 = 0
+    for h in 0..hairs.len() {
+        let r = hairs[h].clone()
+        let e = (h * 9).to_u32() + 700001u32
+        let mine = sit_kind(r.p)
+        let best: f32 = 99.0
+        let who: u64 = 0
+        for c in 0..locks.len() {
+            let d = locks[c].p.sub(r.p)
+            let k = d.dot(d)
+            if kinds[c] != mine || (locks[c].p.x < sit_part(locks[c].p.z)) != (r.p.x + (rand(e) - 0.5) * 0.060 < sit_part(r.p.z)) { k += 1.0 }
+            if k < best { best = k; who = c }
+        }
+        let line = laid[who]
+        let off = r.p.sub(locks[who].p)
+        let r1 = rand(e + 1u32)
+        let r2 = rand(e + 2u32)
+        let r3 = rand(e + 3u32)
+        let lock_r = rand((who * 13).to_u32() + 77u32)
+        let stray: f32 = if r3 > 0.982 { 0.55 + 0.9 * r1 } else { 0.045 }
+        let cut = (0.90 + 0.10 * r2) * (if mine == 1 { 0.94 + 0.06 * r1 } else { 1.0 }) * (if r3 > 0.93 { 0.70 + 0.28 * r1 } else { 1.0 })
+        let th = r2 * TAU
+        let ph = r1 * 40.0
+        let wave = vec(std.f32.cos(th), 0.35 * std.f32.sin(th * 1.7), std.f32.sin(th))
+        for i in 0..SIT_NODES {
+            // Points lie closer together near the root, where the hair bends most.
+            let s = std.f32.pow(i.to_f32() / (SIT_NODES - 1).to_f32(), 1.25)
+            let p = along_line(line, s * cut)
+            let tight = mix(1.0, if mine == 1 { 0.12 + 0.30 * lock_r } else { 0.30 + 0.35 * lock_r }, smooth(0.05, 0.85, s))
+            p = p.add(off.scale(tight)).add(wave.scale(0.017 * std.f32.sqrt(r1) * smooth(0.0, 0.3, s) * (1.0 - 0.45 * s)))
+            // The whole lock sways a little on its way down; single hairs more.
+            p = p.add(vec(std.f32.sin(s * 5.0 + lock_r * 30.0), 0.0, std.f32.cos(s * 4.0 + lock_r * 50.0)).scale(0.016 * smooth(0.1, 0.8, s)))
+            p = p.add(vec(std.f32.sin(s * 7.0 + ph) + 0.4 * std.f32.sin(s * 17.0 + ph * 1.7), 0.5 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(stray * smooth(0.05, 1.0, s) * 0.10))
+            if i > 0 && (p.y > 0.25 || mine == 1) { p = clear_of(mem, straight, p, 0.012 + 0.012 * r1) }
+            let o = SIT_LONG_AT + (many * SIT_NODES + i) * 4
+            set3at(mut own, o, if i == 0 { r.p.sub(r.n.scale(0.004)) } else { p })
+            own[o + 3] = if i == 0 { r1 } else { if i == 1 { 0.0029 + 0.0014 * r2 } else { if i == 2 { 0.0 } else { 0.75 } } }
+        }
+        many += 1
+    }
+    // The dyed lock: its roots stand close together where the parting meets the forehead.
+    for h in 0..SIT_DYED {
+        let e = (h * 7).to_u32() + 3300001u32
+        let q: [f32; 4] = [rand(e), rand(e + 1u32), rand(e + 2u32), rand(e + 3u32)]
+        let line = sit_streak(mem, straight, q)
+        let cut = 0.70 + 0.30 * std.f32.sqrt(q[2])
+        let ph = q[3] * 40.0
+        for i in 0..SIT_NODES {
+            let s = i.to_f32() / (SIT_NODES - 1).to_f32()
+            let f = (if q[2] > 0.985 { 0.35 } else { 0.03 }) * smooth(0.1, 1.0, s) * 0.10
+            // Three thinner locks lie loosely round each other in it.
+            let part = std.f32.floor(q[1] * 2.99) * 2.094 + s * 3.4
+            let twist = vec(std.f32.cos(part), std.f32.cos(part) * 0.8, 0.7 * std.f32.sin(part)).scale(0.024 * smooth(0.05, 0.4, s))
+            let p = along_line(line, s * cut).add(twist).add(vec(std.f32.sin(s * 7.0 + ph), 0.4 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(f))
+            let o = SIT_LONG_AT + (many * SIT_NODES + i) * 4
+            set3at(mut own, o, p)
+            own[o + 3] = if i == 0 { q[3] } else { if i == 1 { 0.0030 + 0.0014 * q[2] } else { if i == 2 { 1.0 } else { 0.70 } } }
+        }
+        many += 1
+    }
+    own[SIT_NOTE_LONG] = many.to_f32()
+
+    // Brows, lashes, down.
+    let fine: u64 = 0
+    let brows = sit_sow(topo, fixed, mem, faces, 1500, 5001u32, { c, lips, lids, ears => sit_brow(c) })
+    for i in 0..brows.len() {
+        let r = brows[i].clone()
+        let e = (i * 5).to_u32() + 31u32
+        let side: f32 = if r.p.x < 0.0 { -1.0 } else { 1.0 }
+        let u = clamp01(along_brow(r.p.x.abs()))
+        let lean = mix(1.25, -0.24, smooth(0.0, 0.50, u)) - (r.p.y - sit_arch(u)) * 16.0
+        let way = vec(side * mix(0.45, 1.0, smooth(0.0, 0.3, u)), lean + (rand(e) - 0.5) * 0.42, -0.3 * u)
+        way = way.sub(r.n.scale(way.dot(r.n))).normalize_or_zero()
+        let len = 0.082 * (0.55 + 0.65 * rand(e + 1u32)) * (1.0 - 0.30 * u) * smooth(-0.15, 0.25, u)
+        sit_short(mut own, fine, r.p.sub(r.n.scale(0.003)), way.add(r.n.scale(0.16 + 0.14 * rand(e + 2u32))).normalize_or_zero(), r.n.scale(-0.22).add(vec(side * 0.18, -0.10, 0.0)), len, 0.0030, rand(e + 3u32))
+        fine += 1
+    }
+    fine = sit_lashes(bin, b, mem, mut own, fine)
+    own[SIT_NOTE_FINE] = fine.to_f32()
+    let down = sit_sow(topo, fixed, mem, faces, 9000, 8001u32, { c, lips, lids, ears => if c.y < -1.5 || c.z < -0.75 || lips > 0.35 || c.x.abs() < 0.50 || c.y - hairline(c, 0) > 0.0 { 0.0 } else { 0.35 + 0.9 * smooth(0.3, 0.62, c.x.abs()) } })
+    for i in 0..down.len() {
+        let r = down[i].clone()
+        let e = (i * 5).to_u32() + 990031u32
+        let way = vec((if r.p.x < 0.0 { -0.6 } else { 0.6 }) + (rand(e) - 0.5) * 0.5, -0.8, -0.35)
+        way = way.sub(r.n.scale(way.dot(r.n))).normalize_or_zero()
+        sit_short(mut own, fine, r.p, way.add(r.n.scale(0.45)).normalize_or_zero(), r.n.scale(-0.3), 0.016 + 0.018 * rand(e + 1u32), 0.0010 * smooth(0.55, 0.25, r.n.z), rand(e + 2u32))
+        fine += 1
+    }
+    own[SIT_NOTE_FINE + 1] = fine.to_f32() - own[SIT_NOTE_FINE]
+    Skin.table(SIT_T_HAIR, (SIT_LONG_ROW * SIT_NODES).to_u32(), (SIT_LONG_MOST / SIT_LONG_ROW).to_u32(), own[SIT_LONG_AT..SIT_LONG_AT + SIT_LONG_MOST * SIT_NODES * 4])
+    Skin.table(SIT_T_FINE, (SIT_FINE_ROW * SIT_FINE_NODES).to_u32(), (SIT_FINE_MOST / SIT_FINE_ROW).to_u32(), own[SIT_FINE_AT..SIT_FINE_AT + SIT_FINE_MOST * SIT_FINE_NODES * 4])
+
+    // The clip sits on the hair above her left temple, and lies as the hair lies.
+    let at = vec(0.80, 0.40, -0.02)
+    for _ in 0..12 { at = clear_of(mem, straight, at.sub(vec(0.03, 0.01, 0.0)), 0.150) }
+    let o = outward(mem, at)
+    let z = vec(o.x, o.y, o.z).add(vec(0.0, 0.0, 0.55)).normalize_or_zero()
+    let x = vec(std.f32.cos(0.35), std.f32.sin(0.35), 0.0)
+    x = x.sub(z.scale(x.dot(z))).normalize_or_zero()
+    let y = z.cross(x)
+    let size: f32 = 0.155
+    set3at(mut own, SIT_NOTE_CLIP, x.scale(size))
+    set3at(mut own, SIT_NOTE_CLIP + 3, y.scale(size))
+    set3at(mut own, SIT_NOTE_CLIP + 6, z.scale(size))
+    set3at(mut own, SIT_NOTE_CLIP + 9, at.add(z.scale(0.01)))
+    for i in 0..room_.len() { mem[FIELD + i] = room_[i] }
+}
+
+/// The line her brows follow: nearly level, rising a little to two thirds of the way out. `browline` in sit_look.blood has the same.
+fn sit_arch(u: f32) -> f32 { 0.202 + 0.046 * std.f32.sin(clamp01(u * 1.05) * 2.5) - 0.012 * u * u }
+
+/// How thickly brows grow: thin ones, dark, a little fuller towards the nose.
+fn sit_brow(p: math.Vec3) -> f32 {
+    let u = along_brow(p.x.abs())
+    if u < 0.0 || u > 1.0 || p.z < -0.15 { return 0.0 }
+    let half = 0.034 * smooth(-0.08, 0.16, u) * (1.0 - 0.76 * smooth(0.42, 1.0, u))
+    smooth(half, half * 0.25, (p.y - sit_arch(u)).abs()) * mix(1.0, 0.75, smooth(0.15, 0.0, u))
+}
+
+/// One short hair: from its root, setting off along `way` and bending by `bend` over its length.
+fn sit_short(mut own: [f32], i: u64, root: math.Vec3, way: math.Vec3, bend: math.Vec3, len: f32, wide: f32, r: f32) {
+    if i >= SIT_FINE_MOST { return }
+    for k in 0..SIT_FINE_NODES {
+        let s = k.to_f32() / (SIT_FINE_NODES - 1).to_f32()
+        let o = SIT_FINE_AT + (i * SIT_FINE_NODES + k) * 4
+        set3at(mut own, o, root.add(way.scale(len * s)).add(bend.scale(len * s * s)))
+        own[o + 3] = if k == 0 { r } else { if k == 1 { wide } else { if k == 2 { 0.0 } else { 0.92 } } }
+    }
+}
+
+/// Lashes along the edges of the lids, in little groups that lean together. Returns how many short hairs there are now.
+fn sit_lashes(bin: [f32], b: Book, mem: [f32], mut own: [f32], from: u64) -> u64 {
+    let at = from
+    let ring = b.lids
+    for side in 0..2u64 {
+        let ball = globe(bin, b, SITTER, side)
+        let count = bin[ring].to_u64()
+        for i in 0..count {
+            let v0 = bin[ring + 1 + i].to_u64()
+            let v1 = bin[ring + 1 + (i + 1) % count].to_u64()
+            let r0 = get3(bin, b.rest + v0 * 3)
+            let r1 = get3(bin, b.rest + v1 * 3)
+            let p0 = get3(mem, COARSE + v0 * 3)
+            let p1 = get3(mem, COARSE + v1 * 3)
+            let mid = r0.lerp(r1, 0.5)
+            let fan = ((if side == 0 { mid.x } else { 0.0 - mid.x }) - 0.325) / 0.135
+            if fan < -0.93 { continue }
+            let upper = mid.y > -0.012 - 0.022 * fan
+            let seed = ((side * 64 + i) * 997).to_u32()
+            let n_ = (r0.distance(r1) * (if upper { 400.0 } else { 190.0 }) + rand(seed)).to_u64()
+            for j in 0..n_ {
+                let s = seed + (j * 11).to_u32()
+                let t = (j.to_f32() + rand(s)) / n_.to_f32()
+                let away = p0.lerp(p1, t).sub(ball.c)
+                let up: f32 = if upper { 1.0 } else { -1.0 }
+                let root = ball.c.add(away.normalize_or_zero().scale(away.length() - 0.002)).add(vec(0.0, if upper { -0.017 + 0.009 * rand(s + 1u32) } else { -0.002 - 0.006 * rand(s + 1u32) }, 0.0))
+                let wide = fan * (if side == 0 { 1.0 } else { -1.0 })
+                // Neighbours lean on each other.
+                let g = std.f32.sin((i.to_f32() + t) * 9.0 + side.to_f32() * 2.0) * 0.16
+                let across = vec(wide * 0.62 + g + (rand(s + 2u32) - 0.5) * 0.34, up * (if upper { 0.04 } else { 0.42 }), 0.72)
+                let way = away.normalize_or_zero().scale(0.50).add(across).normalize_or_zero()
+                let bend = vec(wide * 0.16, up * (if upper { 0.74 } else { 0.22 }), 0.0)
+                let len = (if upper { 0.068 } else { 0.032 }) * (0.45 + 0.60 * rand(s + 3u32)) * (0.60 + 0.40 * smooth(-1.0, 0.5, fan))
+                sit_short(mut own, at, root, way, bend, len, if upper { 0.0030 } else { 0.0018 }, rand(s + 4u32))
+                at += 1
+            }
+        }
+        ring += 1 + count
+    }
+    at
+}
