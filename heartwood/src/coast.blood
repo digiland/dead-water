@@ -47,11 +47,14 @@ fn coast_scene(q: Files, shot: u32, t: f32, mut m: SavTake) -> Vec<SavPerson> {
             m.aim = vec(x - 0.1, y - 0.25, z + 3.5)
             m.fov = 50.0
         },
+        // The trail from above, a new place each second; then trees by themselves, from near and from further off.
+        2070 => { let n = std.f32.floor(t); let z = 30.0 + 7.3 * n; let x = coast_trail(z); m.eye = vec(x + 0.35, coast_high(x, z) + 1.15, z - 0.9); m.aim = vec(x, coast_high(x, z + 0.4), z + 0.35); m.fov = 50.0 },
+        2071 => { let n = std.f32.floor(t); m.eye = vec(330.0 - 95.0 * n, 60.0 + 12.0 * n, 330.0 + 60.0 * n); m.aim = vec(120.0 - 70.0 * n, 62.0, 420.0 + 60.0 * n); m.fov = 26.0 },
         _ => {},
     }
     m.near = vec(m.eye.x, coast_high(m.eye.x, m.eye.z + 3.0) + 0.5, m.eye.z + 3.0)
     let cast: Vec<SavPerson> = []
-    if shot == 2060 || shot >= 2065 {
+    if shot == 2060 || (shot >= 2065 && shot < 2070) {
         let a = coast_ride(t, 27.6, 11.12)
         let b = coast_ride(t, 20.0, 11.0)
         cycle_put(mut m, Cycle { ride: a, paint: 1.0, crank: 0.05, seed: 0.2 })
@@ -98,7 +101,7 @@ fn coast_scene(q: Files, shot: u32, t: f32, mut m: SavTake) -> Vec<SavPerson> {
 
 pub fn coast_film(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
     // A camera on a helmet has a quick shutter: at 40 km/h flowers near the wheel are short streaks and not rows of copies.
-    let x = Expose { t: x.t - x.sub.to_f32() * gap(x) * (if x.shot == 2060 { 0.55 } else { 0.35 }), ..x }
+    let x = Expose { t: x.t - x.sub.to_f32() * gap(x) * (if x.shot == 2060 { 0.68 } else { 0.35 }), ..x }
     sav_prepare(x, mut own)
     let coast = coast_ready(mut own)
     cycle_ready(bin, topo, DRIVER, mut own)
