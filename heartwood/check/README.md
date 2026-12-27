@@ -43,3 +43,13 @@ It lists shot, second and place, the worst first, and lays five frames of each o
 `node check/eyes.js --test` puts faults into a piece of our own film and wants every one found, and nothing without them. `./make.sh check` does that too.
 
 `bench.js` lays everything that changed side by side in `out/bench.jpg`, the approved picture above the new one.
+
+## Two builds of the program
+
+    node check/same.js OLD.wasm NEW.wasm            # every shot of every film, twice
+    node check/same.js OLD.wasm NEW.wasm 1/1 601    # one shot
+    node check/same.js OLD.wasm NEW.wasm 1/3        # the first of three parts, to run side by side
+
+For a new version of Blood, or after tidying code that should change nothing. Both builds get the same frames, and everything they hand to the graphics card is compared, number by number; nothing is drawn. Cloth and loose hair fall otherwise after the smallest rounding, so a third run shows how far chance alone moves them, and only what goes clearly beyond that is told.
+
+From 0.0.23 to 0.0.25 (298 shots, 596 frames) every shader and every call stayed the same. What it told, and why it is harmless: four corners of the desert scarf (4247) on an edge that faces no clear way; a third bone with no weight in the deer (2500, 2550) and the leopard (4401); some folds of the ninja's cape and suits in the wind (1711, 1712, 1600), up to 3 cm; a bend of 0.2 thousandths in 2060; 0.8 mm in 407.

@@ -1,6 +1,6 @@
 # Parts of bloodshot
 
-From https://github.com/anomalyco/bloodshot, commit 05275e29, MIT licence (`LICENSE` here). Written for the same Blood, 0.0.23, so both live in one workspace and our engine calls them like its own code.
+From https://github.com/anomalyco/bloodshot, commit 05275e29, MIT licence (`LICENSE` here). Written for Blood 0.0.23, and built unchanged with our 0.0.25, so both live in one workspace and our engine calls them like its own code.
 
 | file | what it is | changed |
 | --- | --- | --- |

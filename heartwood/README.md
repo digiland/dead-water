@@ -51,8 +51,8 @@ JavaScript only passes WebGL calls through (`web/shell.js`) and saves frames (`f
 
 ## Build
 
-You need Blood 0.0.23, clang and lld 20, Node with Playwright, and ffmpeg. `runcast.sh`, `movecast.sh` and `build.sh` look for
-Blood in `~/.blood/toolchains/v0.0.23` first and then on your `PATH`.
+You need Blood 0.0.25, clang and lld 20, Node with Playwright, and ffmpeg. `runcast.sh`, `movecast.sh` and `build.sh` look for
+Blood in `~/.blood/toolchains/v0.0.25` first and then on your `PATH`.
 
 ```
 git clone https://github.com/USC-ICT/ict-facekit data/ict-facekit   # only needed for cast
