@@ -16,7 +16,7 @@ const SIT_LONG_AT: u64 = 200000
 const SIT_FINE_AT: u64 = 6400000
 
 /// Where the hair parts: over her left eye, running back to the crown.
-fn sit_part(z: f32) -> f32 { 0.235 - 0.10 * smooth(0.0, -1.0, z) + 0.012 * std.f32.sin(z * 17.0) }
+fn sit_part(z: f32) -> f32 { 0.235 - 0.10 * smooth(0.0, -1.0, z) + 0.012 * std.f32.sin(z * 17.0) + 0.009 * std.f32.sin(z * 43.0 + 1.0) }
 
 /// What kind of lock grows here: 0 plain, 1 the bangs.
 fn sit_kind(p: math.Vec3) -> u64 {
@@ -192,7 +192,7 @@ fn sit_groom(bin: [f32], b: Book, topo: [u32], fixed: [f32], mut mem: [f32], mut
         for c in 0..locks.len() {
             let d = locks[c].p.sub(r.p)
             let k = d.dot(d)
-            if kinds[c] != mine || (locks[c].p.x < sit_part(locks[c].p.z)) != (r.p.x + (rand(e) - 0.5) * 0.060 < sit_part(r.p.z)) { k += 1.0 }
+            if kinds[c] != mine || (locks[c].p.x < sit_part(locks[c].p.z)) != (r.p.x + (rand(e) - 0.5) * (if rand(e + 4u32) > 0.86 { 0.22 } else { 0.075 }) < sit_part(r.p.z)) { k += 1.0 }
             if k < best { best = k; who = c }
         }
         let line = laid[who]
@@ -225,16 +225,18 @@ fn sit_groom(bin: [f32], b: Book, topo: [u32], fixed: [f32], mut mem: [f32], mut
     // The dyed lock: its roots stand close together where the parting meets the forehead.
     for h in 0..SIT_DYED {
         let e = (h * 7).to_u32() + 3300001u32
-        let q: [f32; 4] = [rand(e), rand(e + 1u32), rand(e + 2u32), rand(e + 3u32)]
+        let part = std.f32.floor(rand(e + 4u32) * 5.99)
+        let own_ = part.to_u32() * 17u32 + 4401u32
+        let q: [f32; 4] = [(part + 0.5 + (rand(e) - 0.5) * (0.55 + 0.35 * rand(own_))) / 6.0, rand(e + 1u32), rand(e + 2u32), rand(e + 3u32)]
         let line = sit_streak(mem, straight, q)
-        let cut = 0.70 + 0.30 * std.f32.sqrt(q[2])
+        let cut = (0.62 + 0.34 * rand(own_ + 1u32)) * (0.82 + 0.18 * std.f32.sqrt(q[2]))
         let ph = q[3] * 40.0
         for i in 0..SIT_NODES {
             let s = i.to_f32() / (SIT_NODES - 1).to_f32()
-            let f = (if q[2] > 0.985 { 0.35 } else { 0.03 }) * smooth(0.1, 1.0, s) * 0.10
-            // Three thinner locks lie loosely round each other in it.
-            let part = std.f32.floor(q[1] * 2.99) * 2.094 + s * 3.4
-            let twist = vec(std.f32.cos(part), std.f32.cos(part) * 0.8, 0.7 * std.f32.sin(part)).scale(0.024 * smooth(0.05, 0.4, s))
+            let f = (if q[2] > 0.965 { 0.45 } else { 0.04 }) * smooth(0.1, 1.0, s) * 0.10
+            // Six thinner locks lie loosely beside and over each other in it.
+            let turn = part * 1.7 + s * (2.0 + 3.0 * rand(own_ + 2u32))
+            let twist = vec(std.f32.cos(turn), std.f32.cos(turn) * 0.7, 0.6 * std.f32.sin(turn)).scale((0.012 + 0.022 * rand(own_ + 3u32)) * smooth(0.08, 0.5, s))
             let p = along_line(line, s * cut).add(twist).add(vec(std.f32.sin(s * 7.0 + ph), 0.4 * std.f32.sin(s * 9.0 + ph * 2.3), std.f32.cos(s * 6.0 + ph * 3.1)).scale(f))
             let o = SIT_LONG_AT + (many * SIT_NODES + i) * 4
             set3at(mut own, o, p)
@@ -340,11 +342,14 @@ fn sit_lashes(bin: [f32], b: Book, mem: [f32], mut own: [f32], from: u64) -> u64
                 let root = ball.c.add(away.normalize_or_zero().scale(away.length() - 0.002)).add(vec(0.0, if upper { -0.017 + 0.009 * rand(s + 1u32) } else { -0.002 - 0.006 * rand(s + 1u32) }, 0.0))
                 let wide = fan * (if side == 0 { 1.0 } else { -1.0 })
                 // Neighbours lean on each other.
-                let g = std.f32.sin((i.to_f32() + t) * 9.0 + side.to_f32() * 2.0) * 0.16
-                let across = vec(wide * 0.62 + g + (rand(s + 2u32) - 0.5) * 0.34, up * (if upper { 0.04 } else { 0.42 }), 0.72)
+                let bunch = p0.lerp(p1, t).x * 44.0 + 40.0
+                let in_ = bunch - std.f32.floor(bunch) - 0.5
+                let who = rand(std.f32.floor(bunch).to_u32() * 7u32 + (if upper { 11u32 } else { 611u32 }))
+                let g = (who - 0.5) * 0.36 - in_ * 0.46
+                let across = vec(wide * 0.62 + g + (rand(s + 2u32) - 0.5) * 0.24, up * (if upper { 0.04 } else { 0.42 }), 0.72)
                 let way = away.normalize_or_zero().scale(0.50).add(across).normalize_or_zero()
                 let bend = vec(wide * 0.16, up * (if upper { 0.74 } else { 0.22 }), 0.0)
-                let len = (if upper { 0.068 } else { 0.032 }) * (0.45 + 0.60 * rand(s + 3u32)) * (0.60 + 0.40 * smooth(-1.0, 0.5, fan))
+                let len = (if upper { 0.070 } else { 0.034 }) * (0.40 + 0.45 * rand(s + 3u32) + 0.30 * who) * (1.0 - 0.5 * in_.abs()) * (0.60 + 0.40 * smooth(-1.0, 0.5, fan))
                 sit_short(mut own, at, root, way, bend, len, if upper { 0.0030 } else { 0.0018 }, rand(s + 4u32))
                 at += 1
             }

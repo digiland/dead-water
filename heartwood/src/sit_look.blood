@@ -49,9 +49,9 @@ float creases(vec3 p){
 }
 float pores(vec3 p){
   float ax=abs(p.x),zone=.40+.85*smoothstep(.1,.7,tg.w+tg2.x*.6)+.25*smoothstep(.3,.6,p.y); float m=1.-smoothstep(.2,.5,tg.x);
-  float h=-(pit(p,.0205,1.35)*.0052*zone+pit(p.yzx+.3,.0120,1.)*.0022)*m;
+  float h=-(pit(p,.0205,1.35)*.0050*zone+pit(p.yzx+.3,.0120,1.)*.0020)*m;
   // The fine net of lines between the pores, which breaks up every highlight.
-  h+=(relief(p*3.1+.2)-.5)*.0078*m*(.6+.4*zone)+(noise(p*9.7+.6).g-.5)*.0009+(relief(p*1.1)-.5)*.0026; return h;
+  h+=(relief(p*3.1+.2)-.5)*.0100*m*(.6+.4*zone)+(noise(p*9.7+.6).g-.5)*.0009+(relief(p*1.1)-.5)*.0026; return h;
 }
 // What the skin takes out of the light: blood takes green, freckles take blue.
 vec3 skinColor(vec3 p,out float rough,out float oil){
@@ -68,10 +68,10 @@ vec3 skinColor(vec3 p,out float rough,out float oil){
   // Her own two moles.
   float mole=smoothstep(.0135,.007,length((p.xy-vec2(-.335,-.565))))*step(0.,p.z)+.8*smoothstep(.010,.005,length(p.xy-vec2(.505,-.415)))*step(-.3,p.z);
   float mel=.05+.07*(n1.r-.5)+.05*(n3.b-.5)+fr*.80+mole*1.5+.06*socket;
-  vec3 c=vec3(.735,.530,.415)*exp(-blood*vec3(.13,.70,.66)-max(mel,0.)*vec3(.50,1.05,1.65)); c*=1.+(n4.r-.5)*.07;
+  vec3 c=vec3(.735,.530,.415)*exp(-blood*vec3(.13,.70,.66)-max(mel,0.)*vec3(.50,1.05,1.65)); c*=1.+(n4.r-.5)*.12+(n3.g-.5)*.07; { float pz=.4+.8*smoothstep(.60,.10,ax)*step(-.2,p.z); c*=1.-pit(p,.0205,1.35)*pz*vec3(.12,.19,.21); }
   // Lips: the colour comes in from the edge over a few millimetres, stronger inside.
   float bl=smoothstep(.36,.66,tg.x+.10*(n3.g-.5)); vec3 lip=vec3(.430,.130,.135)*(.86+.28*n3.r)*(1.-.18*smoothstep(.75,1.,tg.x)); c=mix(c,lip,bl*.90);
-  c=mix(c,vec3(.052,.040,.036),browline(p)*.24); float sc=smoothstep(-.02,.10,hairedge(p)+.03*(n2.r-.5)); c=mix(c,vec3(.10,.065,.050),sc*.80*(1.-smoothstep(.3,.5,tg.z)));
+  c=mix(c,vec3(.052,.040,.036),browline(p)*.24); float sc=smoothstep(-.02,.10,hairedge(p)+.03*(n2.r-.5)); c=mix(c,vec3(.040,.026,.021),sc*.90*(1.-smoothstep(.3,.5,tg.z)));
   // Shade gathers in the fold of the upper lid.
   { float ec=ax-.315; c*=mix(vec3(1.),vec3(.80,.66,.62),line(p.y-(.090-1.35*ec*ec+.10*ec),.014)*smoothstep(-.17,-.08,ec)*smoothstep(.215,.10,ec)*step(0.,p.z+.2)*.5); }
   oil=max(smoothstep(.36,.08,ax)*smoothstep(.22,.42,p.y)*smoothstep(.80,.50,p.y),max(smoothstep(.15,.03,ax)*smoothstep(-.47,-.38,p.y)*smoothstep(.25,-.05,p.y),.75*smoothstep(.17,.04,ax)*smoothstep(-1.12,-1.0,p.y)*smoothstep(-.84,-.93,p.y))); oil=max(oil,.45*smoothstep(.20,.05,length((vec2(ax,p.y)-vec2(.44,-.17))*vec2(.8,1.2)))); oil*=step(-.2,p.z);
@@ -118,7 +118,7 @@ void main(){
 pub const FS_SIT_EYE: str = r#"
 in vec3 wp,wn,lp; in mat3 fr; out vec4 o; uniform vec4 uIris; uniform vec3 uHeadUp; uniform float uNose,uScale; uniform sampler2D uSoak; uniform vec2 uSize;
 // How near the edge of a lid is, looking up or down from here, in tenths of a metre; .06 when it is further than that.
-float lid_(float way,float dist){ float px=uScale/dist; for(int i=1;i<=12;i++){ float d=float(i)*.005; float a=textureLod(uSoak,(gl_FragCoord.xy+vec2(0.,way*d*px))/uSize,0.).a; if(a>0.&&a<dist+.004) return d; } return .06; }
+float lid_(float way,float dist){ float px=uScale/dist; for(int i=1;i<=12;i++){ float d=(float(i)-fract(hash(gl_FragCoord.yx+3.)+uJit))*.005; float a=textureLod(uSoak,(gl_FragCoord.xy+vec2(0.,way*d*px))/uSize,0.).a; if(a>0.&&a<dist+.004) return d; } return .06; }
 float vein(vec3 q,float s){ vec4 a=noise(q*s),b=noise(q*s*2.3+.4); float r=abs(a.r+.35*b.g-.675); return smoothstep(.035,.0,r)*smoothstep(.42,.62,b.r); }
 void main(){
   vec3 N=normalize(wn),V=normalize(uEye-wp),L; vec3 lc=lampAt(wp,L); mat3 inv=transpose(fr); vec3 vl=inv*V,ll=inv*L,up=inv*uHeadUp; float limb=uIris.x,r=length(lp.xy); vec3 q=normalize(lp);
@@ -129,9 +129,9 @@ void main(){
   vec3 sc=vec3(.47,.405,.365); float side=smoothstep(.45,.95,abs(q.x)); sc=mix(sc,vec3(.50,.29,.24),side*.62); sc=mix(sc,vec3(.41,.40,.405),smoothstep(limb+.16,limb,r)*.4); float ve=vein(q+.1,.62)*.8+vein(q.yzx+.5,1.1)*.45; sc*=mix(vec3(1.),vec3(.88,.46,.42),ve*(.24+.76*side)*(.7+uIris.z)); sc*=1.-.55*smoothstep(.02,.50,lidy)-.10*smoothstep(-.25,-.6,lidy); float car=smoothstep(.66,.90,q.x*uNose+.06*(noise(q*3.).r-.5)); sc=mix(sc,vec3(.56,.235,.19),car*.85); vec3 c=sc*E/PI;
   float edge=smoothstep(limb+.040,limb-.030,r); if(edge>0.){
     // Down through the clear front of the eye to the iris behind it.
-    vec3 n=normalize(vec3(lp.xy,.62)); vec3 rd=refract(-vl,n,1./1.336); float plane=.850; float t=(plane-lp.z)/min(rd.z,-.05); vec2 ip=(lp+rd*max(t,0.)).xy; float ri=length(ip)/limb,th=atan(ip.y,ip.x); vec2 cs=vec2(cos(th),sin(th)); float pu=uIris.y*(1.+.03*(noise(vec3(cs*.4,.3)).r-.5)); float u=clamp((ri-pu)/(1.-pu),0.,1.);
+    vec3 n=normalize(vec3(lp.xy,.62)); vec3 rd=refract(-vl,n,1./1.336); float plane=.850; float t=(plane-lp.z)/min(rd.z,-.05); vec2 ip=(lp+rd*max(t,0.)).xy; float ri=length(ip)/limb,th=atan(ip.y,ip.x); th+=(noise(vec3(ip/limb*.55,.37)).g-.5)*.55+uNose*.9; vec2 cs=vec2(cos(th),sin(th)); float pu=uIris.y*(1.+.03*(noise(vec3(cs*.4,.3)).r-.5)); float u=clamp((ri-pu)/(1.-pu),0.,1.);
     float f1=noise(vec3(cs*1.9,u*.10)).r,f2=noise(vec3(cs*4.7+.2,u*.16)).g,f3=noise(vec3(cs*11.+.6,u*.12)).r; float fib=smoothstep(.22,.78,f1*.42+f2*.34+f3*.24); float coll=smoothstep(.09,.0,abs(u-.24-.07*(f1-.5)));
-    vec3 deep=vec3(.024,.038,.052),mid=vec3(.080,.112,.138),pale=vec3(.190,.220,.232),warm=vec3(.140,.112,.066); vec3 ic=mix(deep,mid,smoothstep(.15,.6,fib)); ic=mix(ic,pale,smoothstep(.52,.95,fib)*.75); ic=mix(ic,warm,smoothstep(.30,.04,u+.12*(f2-.5))*.55); ic+=coll*vec3(.035,.037,.034); float cry=smoothstep(.40,.22,noise(vec3(cs*2.6+.7,u*.55)).b)*smoothstep(.15,.3,u)*smoothstep(.85,.6,u); ic*=1.-.45*cry; ic*=.80+.35*noise(vec3(cs*.7,.8)).r;
+    vec3 deep=vec3(.024,.038,.052),mid=vec3(.080,.112,.138),pale=vec3(.190,.220,.232),warm=vec3(.140,.112,.066); vec3 ic=mix(deep,mid,smoothstep(.15,.6,fib)); ic=mix(ic,pale,smoothstep(.52,.95,fib)*.75); ic=mix(ic,warm,smoothstep(.30,.04,u+.12*(f2-.5))*.55); ic+=coll*vec3(.035,.037,.034); float cry=smoothstep(.40,.22,noise(vec3(cs*2.6+.7,u*.55)).b)*smoothstep(.15,.3,u)*smoothstep(.85,.6,u); ic*=1.-.45*cry; ic*=.55+.90*noise(vec3(cs*.55,.8+u*.2)).r;
     // The dark ring at its rim, soft on both sides.
     ic*=mix(1.,.16,smoothstep(.70,.97,ri+.03*(f1-.5))); ic=mix(vec3(.0025),ic,smoothstep(-.02,.05,ri-pu)); vec3 Ei=lc*k*.92+a*1.1; Ei*=1.-.30*smoothstep(.15,.42,lidy); c=mix(c,mix(vec3(dot(ic,vec3(.3,.6,.1))),ic,.80)*Ei/PI*1.35,edge); }
   // Lids press on the eye and shade it; along the lower one stands a thin line of tears.

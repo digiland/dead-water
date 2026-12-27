@@ -278,6 +278,7 @@ fn sit_ready(bin: [f32], b: Book, topo: [u32], mut mem: [f32], mut own: [f32]) n
         let dy = p.y + 1.78
         let ax = 1.72 + dx * std.f32.cos(w) + dy * std.f32.sin(w)
         let ay = dy * std.f32.cos(w) - dx * std.f32.sin(w) - 1.78 - 0.05 * smooth(0.70, 1.60, p.x.abs())
+            - 0.19 * smooth(-0.68, -1.10, p.z) * smooth(0.95, 1.35, p.x.abs()) * smooth(-1.9, -1.5, p.y)
         set3at(mut at, v * 3, vec(s * (if ax > 0.50 { 0.50 + (ax - 0.50) * 0.84 } else { ax }), ay, p.z))
     }
     let bust = finer_shell(finer_shell(Shell { at, quads }))
@@ -341,8 +342,9 @@ fn sit_ready(bin: [f32], b: Book, topo: [u32], mut mem: [f32], mut own: [f32]) n
     let seen: Vec<u32> = []
     for f in 0..bust.quads.len() / 4 {
         let top: f32 = -9.0
-        for k in 0..4u64 { top = std.f32.max(top, bust.at[bust.quads[f * 4 + k].to_u64() * 3 + 1]) }
-        if top < -1.45 { for k in 0..4u64 { seen.push(bust.quads[f * 4 + k]) } }
+        let out: f32 = 9.0
+        for k in 0..4u64 { let at = bust.quads[f * 4 + k].to_u64() * 3; top = std.f32.max(top, bust.at[at + 1]); out = std.f32.min(out, bust.at[at].abs()) }
+        if top < -1.45 || out > 0.86 { for k in 0..4u64 { seen.push(bust.quads[f * 4 + k]) } }
     }
     show_shell(SIT_B_BUST, Shell { at: bust.at.clone(), quads: seen }, [])
     lay_shell(SIT_B_BUST, sunk, face, 0.0)
@@ -430,7 +432,7 @@ fn sit_hairs(own: [f32], vp: math.Mat4, eye: math.Vec3, px: f32, jit: f32, skip:
     let steps: u32 = if skip > 2 { 14 } else { 26 }
     tex("uFur", 3, SIT_T_HAIR)
     set("uCount", [SIT_NODES.to_f32(), steps.to_f32(), skip.to_f32(), 0.0])
-    if lit { set("uHair", [0.0026, 0.0020, 0.0019, 0.25]); set("uDye", [0.80, 0.050, 0.006, 0.30]); set1("uSoft", 0.0); set("uFurB", [0.0, 0.0, 1.0, 0.0]) }
+    if lit { set("uHair", [0.0026, 0.0020, 0.0019, 0.27]); set("uDye", [0.80, 0.050, 0.006, 0.30]); set1("uSoft", 0.0); set("uFurB", [0.0, 0.0, 1.0, 0.0]) }
     Skin.strands(own[SIT_NOTE_LONG].to_u32() / skip, (steps + 1) * 2)
     if skip > 2 { return }
     tex("uFur", 3, SIT_T_FINE)
