@@ -1,0 +1,157 @@
+namespace propcast
+
+// The shapes things begin as. Each stands on its own middle; y is up, z is to the front, metres and degrees.
+
+const TURN: f64 = 6.283185307179586
+
+/// A solid from rings of equally many points, one above the other; both ends are closed.
+fn stacked(rings: Vec<Vec<D3>>) -> Solid {
+    let s = Solid { f: [] }
+    let m = rings[0].len()
+    let last = rings.len() - 1
+    let a: Vec<D3> = []
+    let i = m
+    while i > 0 { i -= 1; a.push(rings[0][i]) }
+    s.face(a)
+    for r in 0..last { for i in 0..m { let j = (i + 1) % m; s.quad(rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]) } }
+    s.face(rings[last].clone())
+    s
+}
+/// An outline with its corners made round, anti-clockwise seen from its front.
+pub fn outline_soft(p: Vec<(f64, f64)>, r: f64, k: u64) -> Vec<(f64, f64)> {
+    if r <= 0.0 { return p.clone() }
+    let out: Vec<(f64, f64)> = []
+    let m = p.len()
+    for i in 0..m {
+        let a = p[(i + m - 1) % m]
+        let b = p[i]
+        let c = p[(i + 1) % m]
+        let u = d3(a.0 - b.0, a.1 - b.1, 0.0)
+        let v = d3(c.0 - b.0, c.1 - b.1, 0.0)
+        let bend = std.f64.acos(std.f64.max(-1.0, std.f64.min(1.0, u.unit().dot(v.unit()))))
+        if bend > 2.88 { out.push(b); continue }
+        let t = std.f64.min(r / std.f64.tan(bend / 2.0), 0.48 * std.f64.min(u.long(), v.long()))
+        let o = d3(b.0, b.1, 0.0)
+        let p0 = o.add(u.unit().mul(t))
+        let p1 = o.add(v.unit().mul(t))
+        let w = std.f64.sin(bend / 2.0)
+        for j in 0..k + 1 { let x = j.to_f64() / k.to_f64(); let k0 = (1.0 - x) * (1.0 - x); let k1 = 2.0 * x * (1.0 - x) * w; let k2 = x * x; let q = p0.mul(k0).add(o.mul(k1)).add(p1.mul(k2)).mul(1.0 / (k0 + k1 + k2)); out.push((q.x, q.y)) }
+    }
+    out
+}
+fn outline_area(p: Vec<(f64, f64)>) -> f64 { let s: f64 = 0.0; for i in 0..p.len() { let j = (i + 1) % p.len(); s += p[i].0 * p[j].1 - p[j].0 * p[i].1 }; s * 0.5 }
+/// An outline (x, y) given depth along z.
+pub fn slab(p0: Vec<(f64, f64)>, deep: f64) -> Solid {
+    let p = p0.clone()
+    if outline_area(p) < 0.0 { let q: Vec<(f64, f64)> = []; let i = p.len(); while i > 0 { i -= 1; q.push(p[i]) }; p = q }
+    let v: Vec<D3> = []
+    for z in [0.0 - deep * 0.5, deep * 0.5] { for q in p { v.push(d3(q.0, q.1, z)) } }
+    let m = p.len()
+    let front: Vec<u64> = []
+    let back: Vec<u64> = []
+    for i in 0..m { front.push(m + i); back.push(m - 1 - i) }
+    let t = Tidy { v, f: [Face { n: d3(0.0, 0.0, 1.0), loops: [front] }, Face { n: d3(0.0, 0.0, -1.0), loops: [back] }] }
+    let s = solid_of(t)
+    for i in 0..m { let j = (i + 1) % m; s.quad(t.v[i], t.v[j], t.v[m + j], t.v[m + i]) }
+    s
+}
+pub fn block(w: f64, h: f64, d: f64) -> Solid { slab([(w * -0.5, h * -0.5), (w * 0.5, h * -0.5), (w * 0.5, h * 0.5), (w * -0.5, h * 0.5)], d) }
+/// Radius and height, spun round the upright. Where the radius is nought it closes in a point; otherwise the ends are flat.
+pub fn spun(p: Vec<(f64, f64)>, n: u64) -> Solid {
+    let s = Solid { f: [] }
+    let rings: Vec<Vec<D3>> = []
+    for q in p { let r: Vec<D3> = []; for i in 0..n { let a = TURN * i.to_f64() / n.to_f64(); r.push(d3(q.0 * std.f64.sin(a), q.1, q.0 * std.f64.cos(a))) }; rings.push(r) }
+    let last = p.len() - 1
+    if p[0].0 > 0.0 { let a: Vec<D3> = []; let i = n; while i > 0 { i -= 1; a.push(rings[0][i]) }; s.face(a) }
+    for k in 0..last { for i in 0..n {
+        let j = (i + 1) % n
+        if p[k].0 <= 0.0 && p[k + 1].0 <= 0.0 { continue }
+        if p[k].0 <= 0.0 { s.face([rings[k][i], rings[k + 1][j], rings[k + 1][i]]) } else if p[k + 1].0 <= 0.0 { s.face([rings[k][i], rings[k][j], rings[k + 1][i]]) } else { s.quad(rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]) }
+    } }
+    if p[last].0 > 0.0 { s.face(rings[last].clone()) }
+    s
+}
+/// A ring such as a tyre: an outline (distance from the axle, along the axle) led round the upright.
+pub fn hooped(p0: Vec<(f64, f64)>, n: u64) -> Solid {
+    let s = Solid { f: [] }
+    let p = p0.clone()
+    if outline_area(p) < 0.0 { let q: Vec<(f64, f64)> = []; let i = p.len(); while i > 0 { i -= 1; q.push(p[i]) }; p = q }
+    let m = p.len()
+    let rings: Vec<Vec<D3>> = []
+    for i in 0..n { let a = TURN * i.to_f64() / n.to_f64(); let r: Vec<D3> = []; for q in p { r.push(d3(q.0 * std.f64.sin(a), q.1, q.0 * std.f64.cos(a))) }; rings.push(r) }
+    for i in 0..n { let j = (i + 1) % n; for k in 0..m { let l = (k + 1) % m; s.quad(rings[i][k], rings[j][k], rings[j][l], rings[i][l]) } }
+    s
+}
+/// A pipe along a path; its ends are flat.
+pub fn piped(path: Vec<D3>, r: Vec<f64>, n: u64) -> Solid {
+    let rings: Vec<Vec<D3>> = []
+    let m = path.len()
+    let side = d3(0.0, 0.0, 0.0)
+    for i in 0..m {
+        let t = (if i == 0 { path[1].sub(path[0]) } else if i + 1 == m { path[i].sub(path[i - 1]) } else { path[i + 1].sub(path[i]).unit().add(path[i].sub(path[i - 1]).unit()) }).unit()
+        if i == 0 { side = (if t.y.abs() < 0.9 { d3(0.0, 1.0, 0.0) } else { d3(1.0, 0.0, 0.0) }).cross(t).unit() }
+        side = side.sub(t.mul(side.dot(t))).unit()
+        let up = t.cross(side)
+        let ring: Vec<D3> = []
+        let q = r[std.num.min(i, r.len() - 1)]
+        // At a bend the ring is wider across it, so that the pipe keeps its size.
+        for j in 0..n { let a = TURN * j.to_f64() / n.to_f64(); ring.push(path[i].add(side.mul(q * std.f64.cos(a))).add(up.mul(q * std.f64.sin(a)))) }
+        rings.push(ring)
+    }
+    stacked(rings)
+}
+/// Points led on softly between the given ones.
+pub fn led(p: Vec<D3>, k: u64) -> Vec<D3> {
+    let out: Vec<D3> = []
+    let m = p.len()
+    if m < 3 { return p.clone() }
+    for i in 0..m - 1 {
+        let a = if i == 0 { p[0].mul(2.0).sub(p[1]) } else { p[i - 1] }
+        let d = if i + 2 < m { p[i + 2] } else { p[m - 1].mul(2.0).sub(p[m - 2]) }
+        for j in 0..k {
+            let t = j.to_f64() / k.to_f64()
+            let b = p[i]
+            let c = p[i + 1]
+            out.push(b.mul(2.0).add(c.sub(a).mul(t)).add(a.mul(2.0).sub(b.mul(5.0)).add(c.mul(4.0)).sub(d).mul(t * t)).add(b.mul(3.0).sub(a).sub(c.mul(3.0)).add(d).mul(t * t * t)).mul(0.5))
+        }
+    }
+    out.push(p[m - 1])
+    out
+}
+/// Rounded oblongs one above the other: half width, half depth, corner, height, and how far each is moved to the front.
+pub fn risen(r: Vec<[f64; 5]>, k: u64) -> Solid {
+    let rings: Vec<Vec<D3>> = []
+    for q in r {
+        let ring: Vec<D3> = []
+        for c in 0..4u64 { for j in 0..k + 1 {
+            let a = TURN * 0.25 * (c.to_f64() + j.to_f64() / k.to_f64())
+            let sx = if c == 0 || c == 1 { 1.0 } else { -1.0 }
+            let sz = if c == 0 || c == 3 { 1.0 } else { -1.0 }
+            ring.push(d3(sx * (q[0] - q[2]) + q[2] * std.f64.sin(a), q[3], q[4] + sz * (q[1] - q[2]) + q[2] * std.f64.cos(a)))
+        } }
+        rings.push(ring)
+    }
+    stacked(rings)
+}
+pub fn Solid.moved(s: Solid, f: (D3) -> D3, over: bool) -> Solid {
+    let out = Solid { f: [] }
+    for p in s.f {
+        let q: Vec<D3> = []
+        if over { let i = p.p.len(); while i > 0 { i -= 1; q.push(f(p.p[i])) } } else { for c in p.p { q.push(f(c)) } }
+        // A face bent by the change goes in three-cornered pieces.
+        let n = ring_out(q).unit()
+        let bent = false
+        for c in q { if n.dot(c.sub(q[0])).abs() > 0.000000000001 { bent = true } }
+        if bent { for i in 1..q.len() - 1 { out.face([q[0], q[i], q[i + 1]]) } } else { out.face(q) }
+    }
+    out
+}
+fn turned(p: D3, a: D3) -> D3 {
+    let k = TURN / 360.0
+    let (sx, cx) = (std.f64.sin(a.x * k), std.f64.cos(a.x * k))
+    let q = d3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx)
+    let (sy, cy) = (std.f64.sin(a.y * k), std.f64.cos(a.y * k))
+    q = d3(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy)
+    let (sz, cz) = (std.f64.sin(a.z * k), std.f64.cos(a.z * k))
+    d3(q.x * cz - q.y * sz, q.x * sz + q.y * cz, q.z)
+}

@@ -16,3 +16,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 Made from MOVMUS-UJI, "Hand kinematics and forearm muscular activation of both hands in everyday tasks", by Alba Roda-Sales, Néstor J. Jarque-Bou,
 Vicente Bayarri-Porcar and Verónica Gracia-Ibáñez (Universitat Jaume I), https://doi.org/10.5281/zenodo.14227751, licensed CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). Changed: one typical take was chosen for each of thirty tasks, joined, smoothed, and thinned to 30 readings a second.
+
+## The toddler (`web/doll.bin`, `web/doll-colour.jpg`, `web/doll-normal.jpg`)
+
+Made from "Baby Toddler" by Grab3D, https://grab3d.com/models/characters/baby-character/, given to everybody under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); no credit is asked for.
+Changed (`dollcast/`): fewer faces; lids and lips cut open; eyeballs, teeth and the inside of a mouth added; joints for thumbs, fingers and eyes; the hips tied to the bones anew; movements of the face.

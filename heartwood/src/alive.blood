@@ -271,7 +271,7 @@ const ALIVE_ON: u64 = 2
 fn alive_make(mut own: [f32]) needs { Gl } {
     if own[ALIVE_ON] > 0.5 { return }
     own[ALIVE_ON] = 1.0
-    program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
+    program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT\nvec4 n3(vec3 p,float s);\n$MADE_GLSL$SAV_FS_THING")
     cord_make()
     sav_make_fruit()
     sav_make_market()
@@ -283,6 +283,7 @@ fn alive_things(m: SavTake, v: CityView, x: Expose) needs { Gl, Skin } {
     Gl.use_program(SAV_P_THING)
     alive_shine(m, v, x)
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    made_draw(m)
     wild_things(m, v, x)
 }
 /// Threads and nets, into the picture that already has everything else in it.
@@ -303,5 +304,6 @@ fn alive_shine(m: SavTake, v: CityView, x: Expose) needs { Gl } {
 /// And into whatever the light is kept from.
 fn alive_shade(m: SavTake, light: math.Mat4) needs { Gl, Skin } {
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    made_draw(m)
     wild_shade(m, light)
 }

@@ -1,0 +1,7 @@
+# A small stool: a round seat with a dip, three legs that stand apart, a ring that holds them.
+_seat = spin 0,.262 .14,.262 .150,.270 .150,.284 .140,.290 .06,.284 0,.283 soft=.004 n=64
+_leg = pipe .128,0,0 .082,.272,0 r=.0125,.0165 n=20
+_hoop = ring .1115 .0068 n=60 m=12 | at 0 .098 0
+seat = _seat | round .0015 | made wood c98f55
+legs = _leg | ringed 3 | made wood a9713f
+hoop = _hoop | made metal b8bcc0

@@ -69,6 +69,9 @@ struct SavTake {
     /// Thin threads (eng_cord.blood), sixteen numbers each.
     cords: Vec<f32> = []
     things: Vec<Vec<f32>> = []
+    /// Things of the prop maker (eng_made.blood): their meshes, and sixteen numbers for each.
+    made: Vec<u32> = []
+    made_at: Vec<f32> = []
     /// Fires, and lava instead of earth (eng_fire.blood).
     fires: Vec<Fire> = []
     lava: Lava = Lava {}
@@ -329,7 +332,7 @@ const SAV_R_BARE: u32 = 3065
 fn sav_ready() needs { Gl } {
     program(SAV_P_CLOUD, VS_FULL, "$SAV_BASE$SAV_LIGHT$SAV_RAY$SAV_FS_CLOUD")
     program(SAV_P_SKY, VS_FULL, "$SAV_BASE$SAV_LIGHT$SAV_RAY$SAV_FS_SKY")
-    program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT$SAV_FS_THING")
+    program(SAV_P_THING, SAV_VS_THING, "$SAV_BASE$SAV_LIGHT\nvec4 n3(vec3 p,float s);\n$MADE_GLSL$SAV_FS_THING")
     program(SAV_P_DEPTH, SAV_VS_THING, SAV_FS_DEPTH)
     cord_make()
     fire_make()
@@ -465,6 +468,7 @@ fn sav_cast(m: SavTake, crowd: Crowd, folk: bool, light: math.Mat4, target: u32,
             }
             if list.len() > 0 { Gl.draw(SAV_M + k.to_u32(), list) }
         }
+        if !leafy { made_draw(m) }
     }
     if folk { folk_shadow(crowd, light) }
     for b in m.beasts { beast_shade(b, light) }
@@ -590,6 +594,7 @@ fn sav_show(m_: SavTake, cast: Vec<SavPerson>, x: Expose, q: Files, bin: [f32], 
     Gl.use_program(SAV_P_THING)
     sav_shine(m, c, s, x)
     for k in 0..MG_KINDS { if !sav_leafy(k) && m.things[k].len() > 0 { Gl.draw(SAV_M + k.to_u32(), m.things[k]) } }
+    made_draw(m)
     if m.swarms.len() > 0 { Gl.use_program(SWARM_P); sav_shine(m, c, s, x); swarm_draw(m, c.eye, false) }
     if m.beasts.len() > 0 {
         for p in BEAST_LIT { Gl.use_program(p + BEAST_OTHER); sav_shine(m, c, s, x); set("uClip", [0.0, 0.0, 0.0, 1.0]) }

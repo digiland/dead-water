@@ -1,0 +1,9 @@
+# A floor lamp: a heavy foot, a thin stem, a shade of paper.
+foot = can .15 .022 n=72 | at 0 .011 0 | round .006 | made metal 3a3d40
+_stem = pipe 0,.015,0 0,.7,0 0,1.36,0 r=.010 n=20
+stem = _stem | made metal 3a3d40
+_shade = spin .0,1.300 .185,1.300 .150,1.585 0,1.585 n=72
+_gap = spin .0,1.290 .1815,1.290 .1465,1.590 0,1.590 n=72
+_spoke = box .37 .006 .006 | at 0 1.330 0
+spoke = _spoke | made metal 3a3d40
+shade = _shade | cut _gap | made paper efe6d2

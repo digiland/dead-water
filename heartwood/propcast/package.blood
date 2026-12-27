@@ -1,0 +1,6 @@
+/// `propcast`: makes the things of our films from the text files in `props/` for `web/props.bin`, and says what is wrong with them.
+Package {
+    name: "propcast"
+    src: "src"
+    entry: "propcast.main"
+}

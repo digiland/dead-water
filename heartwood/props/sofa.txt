@@ -1,0 +1,10 @@
+# A low sofa of grey-green cloth: a frame, two seats, two backs, arms, wooden feet. Its front is +z.
+_soft = box .74 .15 .60 | round .035 k=5
+frame = box 1.72 .17 .78 | round .03 k=4 | at 0 .185 -.02 | made cloth 6f7f74
+seat = _soft | at .372 .335 .045 | mirror x | made cloth 7b8c80
+_back = box .74 .40 .17 | round .045 k=5 | turn -11 0 0
+back = _back | at .372 .590 -.300 | mirror x | made cloth 7b8c80
+arm = box .17 .46 .80 | round .045 k=5 | at .925 .330 -.02 | mirror x | made cloth 6f7f74
+_foot = can .020 .11 top=.026 n=24
+feet = _foot | at .80 .055 .28 | mirror x | made wood b98a55
+hind = _foot | at .80 .055 -.32 | mirror x | made wood b98a55

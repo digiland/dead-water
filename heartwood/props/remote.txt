@@ -1,0 +1,19 @@
+# What the toy car is driven with: two round sticks a small thumb can push, each hand on its own end. Its face is +z, up is +y.
+_body = rise .100,.026,.012,-.036 .112,.030,.014,-.020 .112,.030,.014,.022 .096,.027,.012,.034 k=6
+_dish = can .0132 .02 n=36 | turn 90 0 0
+_well = _dish | at .0270 .004 .0230 | mirror x
+body = _body | cut _well | round .0008 | made plastic f3e9d2
+_belt = box .2 .009 .2 | at 0 -.022 0
+band = _body | size 1.012 1 1.03 | meet _belt | made plastic d42a1e
+_stick = spin 0,-.004 .0050,-.004 .0046,.0060 .0095,.0075 .0100,.0110 .0080,.0135 0,.0125 soft=.0010 n=32 | turn 90 0 0
+# Whoever holds it has its left on -x, because it looks at them. A stick goes the way it is pushed: `spin=x` up and down, `spin=y` to the sides.
+stick_l = _stick | at -.0270 .004 .0150 | made rubber 2b3a4a
+stick_r = _stick | at .0270 .004 .0150 | made rubber 2b3a4a
+moves stick_l -.0270,.004,.0120 spin=x press=1
+moves stick_r .0270,.004,.0120 spin=y press=2
+lamp = ball .0035 n=16 | at 0 .016 .0145 | made glow 7dff6a
+_mast = pipe 0,.030,-.002 0,.060,-.004 0,.088,-.006 r=.0042,.0034,.0028 n=16
+mast = _mast | made plastic d42a1e
+tip = ball .0050 n=20 | at 0 .089 -.0061 | made plastic ffc21a
+grip left -.052,-.006,-.004 fingers=.55,-.05,-1 thumb=.35,1,.35 on=body
+grip right .052,-.006,-.004 fingers=-.55,-.05,-1 thumb=-.35,1,.35 on=body

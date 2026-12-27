@@ -82,7 +82,7 @@ pub struct Body {
 /// `rest` is how `b` is turned against `a` when that counts as none; muscles pull it to `aim` with `pull` newton metres a radian and `calm` against quick turning.
 pub struct Joint { a: u64, b: u64, pa: math.Vec3, pb: math.Vec3, axes: math.Vec4, lo: math.Vec3, hi: math.Vec3, aim: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pull: f32 = 0.0, calm: f32 = 0.0, tear: f32 = 0.0, whole: bool = true, rest: math.Vec4 = math.Vec4.new(0.0, 0.0, 0.0, 1.0) }
 struct Press { a: u64, b: u64, ra: math.Vec3, rb: math.Vec3, n: math.Vec3, was: f32, press: f32, soft: f32 = 0.0, pa: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), pb: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
-pub struct Weights { bodies: Vec<Body>, parts: Vec<Lump>, joints: Vec<Joint>, touches: Vec<Press>, pairs: Vec<[u64; 2]>, down: f32 = 9.81, loose: f32 = 0.35, hits: Vec<Knock>, dents: Vec<Dent>, carts: Vec<Cart>, nets: Vec<Netting> }
+pub struct Weights { bodies: Vec<Body>, parts: Vec<Lump>, joints: Vec<Joint>, touches: Vec<Press>, pairs: Vec<[u64; 2]>, down: f32 = 9.81, rounds: u32 = 2, square: bool = false, loose: f32 = 0.35, hits: Vec<Knock>, dents: Vec<Dent>, carts: Vec<Cart>, nets: Vec<Netting> }
 /// Something struck something hard enough to matter: for sounds, dents and dust.
 pub struct Knock { t: f32, a: u64, b: u64, at: math.Vec3, n: math.Vec3, speed: f32 }
 
@@ -171,6 +171,7 @@ fn bodies_meet(mut w: Weights, i: u64, j: u64) {
         if ka.distance(kb) > w.parts[k].wide + w.parts[l].wide + 0.002 { continue }
         let qa = rot_mul(a.q, w.parts[k].turn)
         let qb = rot_mul(b.q, w.parts[l].turn)
+        if w.square && w.parts[k].thing.kind == 1 && w.parts[l].thing.kind == 1 { boxes_meet(mut w, i, j, k, l, ka, kb, qa, qb); continue }
         let found = parts_meet(mut w, i, j, k, l, ka, kb, qa, qb)
         found += parts_meet(mut w, j, i, l, k, kb, ka, qb, qa)
         // Round things, and edges crossing, are found by feeling for the deepest place.
@@ -179,6 +180,95 @@ fn bodies_meet(mut w: Weights, i: u64, j: u64) {
         if ra && rb { balls_feel(mut w, i, j, k, l, ka, kb, qa, qb) } else if ra { ball_feel(mut w, i, j, k, l, ka, kb, qa, qb) } else if rb { ball_feel(mut w, j, i, l, k, kb, ka, qb, qa) } else if found == 0 { parts_feel(mut w, i, j, k, l, ka, kb, qa, qb) }
     } }
 }
+/// Two blocks, exactly: of the fifteen ways in which they might be apart the one in which they are least in each other; then where the one lies on the other's face, up to eight points, or the one
+/// point where two edges cross. Corners alone would not do: two equal blocks side by side have none of theirs in the other. Asked for by `square`.
+fn boxes_meet(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) {
+    let ma = rot_mat(qa)
+    let mb = rot_mat(qb)
+    let a = [ma.x_axis, ma.y_axis, ma.z_axis]
+    let b = [mb.x_axis, mb.y_axis, mb.z_axis]
+    let sa = w.parts[k].thing.size
+    let sb = w.parts[l].thing.size
+    let ha = [sa.x, sa.y, sa.z]
+    let hb = [sb.x, sb.y, sb.z]
+    let d = kb.sub(ka)
+    let least: f32 = 99999.0
+    let n = vec(0.0, 1.0, 0.0)
+    let how: u64 = 0
+    for m in 0..15u64 {
+        let u = if m < 3 { a[m] } else if m < 6 { b[m - 3] } else { a[(m - 6) / 3].cross(b[(m - 6) % 3]) }
+        let s = u.length()
+        if s < 0.001 { continue }
+        u = u.scale(1.0 / s)
+        let far = d.dot(u)
+        let ra: f32 = 0.0
+        let rb: f32 = 0.0
+        for c in 0..3u64 { ra += ha[c] * a[c].dot(u).abs(); rb += hb[c] * b[c].dot(u).abs() }
+        let deep = ra + rb - far.abs()
+        if deep <= 0.0 { return }
+        // Face on face counts for more than edge on edge, and the first for more than the second, so that it does not change its mind from step to step.
+        let cost = if m >= 6 { deep * 1.06 + 0.002 * wide_of(ha) } else if m >= 3 { deep * 1.01 } else { deep }
+        if cost < least { least = cost; how = m; n = if far < 0.0 { u.neg() } else { u } }
+    }
+    // `n` looks from the first to the second.
+    if how >= 6 {
+        let e = (how - 6) / 3
+        let f = (how - 6) % 3
+        let p = ka
+        let q = kb
+        for c in 0..3u64 { if c != e { p = p.add(a[c].scale(if a[c].dot(n) > 0.0 { ha[c] } else { 0.0 - ha[c] })) } }
+        for c in 0..3u64 { if c != f { q = q.sub(b[c].scale(if b[c].dot(n) > 0.0 { hb[c] } else { 0.0 - hb[c] })) } }
+        // Where the two edges come nearest.
+        let r = q.sub(p)
+        let g = a[e].dot(b[f])
+        let z = std.f32.max(1.0 - g * g, 0.0001)
+        let s = std.f32.clamp((r.dot(a[e]) - g * r.dot(b[f])) / z, 0.0 - ha[e], ha[e])
+        let t = std.f32.clamp((g * r.dot(a[e]) - r.dot(b[f])) / z, 0.0 - hb[f], hb[f])
+        let on = p.add(a[e].scale(s))
+        let deep = on.sub(q.add(b[f].scale(t))).dot(n)
+        if deep > 0.0 { touch_add(mut w, i, j, on, n.neg(), deep) }
+        return
+    }
+    let mine = how < 3
+    let face = if mine { how } else { how - 3 }
+    let out = if mine { n } else { n.neg() }
+    let ax = if mine { a } else { b }
+    let bx = if mine { b } else { a }
+    let hx = if mine { ha } else { hb }
+    let hy = if mine { hb } else { ha }
+    let from = if mine { ka } else { kb }
+    let to = if mine { kb } else { ka }
+    // The other's face that looks this way most.
+    let turn: u64 = 0
+    for c in 1..3u64 { if bx[c].dot(out).abs() > bx[turn].dot(out).abs() { turn = c } }
+    let c0 = to.add(bx[turn].scale(if bx[turn].dot(out) > 0.0 { 0.0 - hy[turn] } else { hy[turn] }))
+    let u = bx[(turn + 1) % 3].scale(hy[(turn + 1) % 3])
+    let v = bx[(turn + 2) % 3].scale(hy[(turn + 2) % 3])
+    let ring: Vec<math.Vec3> = [c0.add(u).add(v), c0.sub(u).add(v), c0.sub(u).sub(v), c0.add(u).sub(v)]
+    // Cut off by the four sides of the face it lies on.
+    for c in 0..3u64 {
+        if c == face { continue }
+        for g in [1.0f32, -1.0] {
+            let next: Vec<math.Vec3> = []
+            for x in 0..ring.len() {
+                let p = ring[x]
+                let q = ring[(x + 1) % ring.len()]
+                let fp = p.sub(from).dot(ax[c]) * g - hx[c]
+                let fq = q.sub(from).dot(ax[c]) * g - hx[c]
+                if fp <= 0.0 { next.push(p) }
+                if fp * fq < 0.0 { next.push(p.lerp(q, fp / (fp - fq))) }
+            }
+            ring = next
+            if ring.len() == 0 { return }
+        }
+    }
+    for p in ring {
+        let deep = hx[face] - p.sub(from).dot(out)
+        if deep <= 0.0 { continue }
+        if mine { touch_add(mut w, j, i, p, out, deep) } else { touch_add(mut w, i, j, p, out, deep) }
+    }
+}
+fn wide_of(h: [f32; 3]) -> f32 { std.f32.min(h[0], std.f32.min(h[1], h[2])) }
 /// Corners of part `k` of body `i` that are in part `l` of body `j`.
 fn parts_meet(mut w: Weights, i: u64, j: u64, k: u64, l: u64, ka: math.Vec3, kb: math.Vec3, qa: math.Vec4, qb: math.Vec4) -> u32 {
     let n: u32 = 0
@@ -286,7 +376,7 @@ fn weights_step(mut w: Weights, h: f32, t: f32) {
     for k in 0..w.nets.len() { net_moves(mut w, k, h); caught.push(net_near(w, k)) }
     w.touches = []
     for k in 0..w.pairs.len() { let p = w.pairs[k]; if w.bodies[p[0]].x.distance(w.bodies[p[1]].x) < w.bodies[p[0]].wide + w.bodies[p[1]].wide { bodies_meet(mut w, p[0], p[1]) } }
-    for round in 0..2u32 {
+    for round in 0..w.rounds {
         for k in 0..w.joints.len() { joint_hold(mut w, k, h, round == 0) }
         for k in 0..w.nets.len() { net_holds(mut w, k, caught[k]); net_cells(mut w, k, caught[k]) }
         for k in 0..w.touches.len() { touch_hold(mut w, k, h) }
@@ -470,4 +560,20 @@ pub fn fall_at(falls: [f32], which: u64, body: u64, t: f32) -> math.Mat4 {
     let g: f32 = if q.x * r.x + q.y * r.y + q.z * r.z + q.w * r.w < 0.0 { -1.0 } else { 1.0 }
     let m = rot_even(math.Vec4.new(mix(q.x, r.x * g, k), mix(q.y, r.y * g, k), mix(q.z, r.z * g, k), mix(q.w, r.w * g, k)))
     math.Mat4.from_mat3_translation(rot_mat(m), p)
+}
+
+test "blocks side by side and on top of each other stay beside and on top of each other" {
+    let w = weights()
+    w.square = true
+    w.rounds = 10
+    let _ = weigh_still(mut w, thing_box(vec(5.0, 1.0, 5.0)), sav_at(0.0, -1.0, 0.0))
+    let s = vec(0.1, 0.1, 0.1)
+    // Two on the ground, one pushed 4 mm into the other; a third on both.
+    let a = weigh(mut w, [lump(thing_box(s), vec(0.0, 0.0, 0.0), rot_none())], 1.0, s, vec(-0.098, 0.1, 0.0), rot_none())
+    let b = weigh(mut w, [lump(thing_box(s), vec(0.0, 0.0, 0.0), rot_none())], 1.0, s, vec(0.098, 0.1, 0.0), rot_none())
+    let c = weigh(mut w, [lump(thing_box(s), vec(0.0, 0.0, 0.0), rot_none())], 1.0, s, vec(0.0, 0.302, 0.0), rot_none())
+    for i in 0..120u32 { weights_go(mut w, 1.0 / 60.0, 8, i.to_f32() / 60.0) }
+    assert(w.bodies[b].x.x - w.bodies[a].x.x > 0.196)
+    assert((w.bodies[c].x.y - 0.3).abs() < 0.006)
+    assert((w.bodies[a].x.y - 0.1).abs() < 0.004)
 }

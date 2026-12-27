@@ -1,13 +1,13 @@
 // node cast/film.js : reads the films written in films/*.txt and packs them into web/films.bin, where src/reel.blood finds them. Run it after changing a film; the program itself need not be built again.
 // How a film is written is told at the head of films/README.md. Every row becomes sixteen numbers: kind, whose, when, and thirteen of its own.
 const fs = require('fs'), path = require('path'), dir = __dirname + '/../films/', MAGIC = 777001;
-const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, beast: 32, pace: 33, mood: 34, fire: 35, swarm: 36, swing: 37, lava: 38, sparks: 27, steam: 28, pour: 29, types: 30, breaks: 31 };
+const K = { cam: 1, who: 2, at: 3, go: 4, look: 5, feel: 6, says: 7, does: 8, hand: 9, hold: 10, thing: 11, place: 12, ball: 13, car: 14, drive: 15, lamp: 16, part: 17, crowd: 18, key: 19, fall: 20, text: 21, air: 22, post: 23, rolls: 24, leans: 25, spill: 26, beast: 32, pace: 33, mood: 34, fire: 35, swarm: 36, swing: 37, lava: 38, toy: 39, weighs: 40, doll: 41, sparks: 27, steam: 28, pour: 29, types: 30, breaks: 31 };
 const words = {
-  face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13, player: 14, playerher: 15 },
+  face: { driver: 2, captain: 3, rookie: 4, doctor: 5, father: 6, son: 7, customer: 8, seller: 9, rival: 10, master: 11, officer: 12, explorer: 13, player: 14, playerher: 15, baby: 16 },
   hat: { bare: 0, wrap: 1, helmet: 2, cap: 3, peaked: 4, combed: 6, loose: 7 },
   arms: { free: 0, push: 1, carry: 2, give: 3, point: 4, talk: 5, table: 6, hips: 7, fists: 8, wave: 9, spread: 10, grab: 11, shove: 12, clasp: 14 },
   does: { stand: 0, walk: 1, run: 2, sit: 3, drive: 4, lift: 5, jump: 6, crouch: 8, guard: 9, kneel: 10, bow: 13, leap: 15, gone: 99 },
-  set: { street: 0, pitch: 1, door: 2, room: 3, cafe: 4, van: 5, blank: 6, lava: 7 },
+  set: { street: 0, pitch: 1, door: 2, room: 3, cafe: 4, van: 5, blank: 6, lava: 7, home: 8 },
   hour: { gold: 0, dusk: 1, evening: 2, rain: 3, dark: 4, wet: 5, dawn: 6 },
   body: { head: 40, chest: 41, knees: 42, floor: 43, back: 44, shoulder: 45, shins: 46, edge: 47, hips: 48, brim: 49 },
   prop: { rail: 0, pole: 1, mug: 2, 'mug-ear': 3, bottle: 4, fruit: 5, ball: 6, crate: 7, typing: 8, ear: 9, phone: 10, bag: 11, note: 12, wheel: 13, dish: 14, horn: 15, pick: 16, roll: 17, knob: 18, 'knob-small': 19, box: 20 },
@@ -20,6 +20,9 @@ const N = Object.assign({}, ...Object.values(words)); // any of these words is i
 const twice = new Set(Object.keys(N).filter(k => new Set(Object.values(words).filter(o => k in o).map(o => o[k])).size > 1));
 // Where things are, in their holder's own space, while they are held the usual way: x y z, yaw pitch roll.
 const poses = { typing: [0, 1.20, .30, 0, .55, 0], ear: [-.094, 1.500, .066, -1.346, -.212, .349], reading: [-.10, 1.22, .29, 0, .55, 0], sip: [-.007, 1.486, .177, 3.3, -.28, -.58], cradle: [0, 1.12, .34, 0, 0, 0], carried: [0, .98, .33, 0, 0, 0] };
+// Things made by the prop maker, by the name of their file in props/: the same sum as `name_number` in propcast/src/propcast.blood.
+const made = n => { if (!fs.existsSync(`${__dirname}/../props/${n}.txt`)) return; let h = 7; for (const c of Buffer.from(n)) h = (h * 131 + c) % 4194301; return h + 1000; };
+const ink = s => s === undefined ? 0 : parseInt(s, 16);
 const T = 16, films = [];
 function num(x, names, line) { if (x in names) return names[x]; if (twice.has(x)) throw new Error(`${line}: "${x}" means more than one thing here`); if (x in N) return N[x]; const v = Number(x); if (!Number.isFinite(v)) throw new Error(`${line}: what is "${x}"?`); return v; }
 function read(file) {
@@ -52,9 +55,9 @@ function read(file) {
         const both = (t, wide) => { for (const g of [1, -1]) row('hand', who * 2 + (g < 0 ? 1 : 0), t, g * wide * k, (1.31 + .02 * rnd(n + 40)) * k, (.40 - .10 * wide) * k, 1, .14, .1, -g * .42, .64, .64, g * .10, .70, -.70); };
         while (t < end) { both(t, .115 + .05 * rnd(n)); both(t + pace * .42, .024); both(t + pace * .52, .024); t += pace * (.92 + .2 * rnd(n + 20)); n++; } return; }
       case 'types': return row('types', A(0), A(2), A(1), A(3, 999), v('speed', 1), v('text'));   // types WHO TYPEWRITER from to text= speed=: ten fingers, from the words (TYPE_WORDS in reel.blood)
-      case 'hold': return row('hold', A(0), A(3), A(1), words.prop[a[2]] ?? A(2), A(4, 999), v('hands', 3), v('flat'), v('ease', .7));   // hold WHO THING PROP from to
+      case 'hold': return row('hold', A(0), A(3), A(1), words.prop[a[2]] ?? made(a[2]) ?? A(2), A(4, 999), v('hands', 3), v('flat'), v('ease', .7));   // hold WHO THING PROP from to
       case 'rests': return row('hold', A(0), A(2), v('on', A(0)), words.body[a[1]], A(3, 999), v('hands', 3), 0, v('ease', .7));   // rests WHO PLACE from to on=OTHER : a hand on a body
-      case 'thing': { if (!(a[0] in names)) names[a[0]] = ++id; return row('thing', names[a[0]], 0, words.mesh[a[1]] ?? A(1), v('size', 1), v('a'), v('b'), v('c'), v('in', 0), v('sx', 1), v('sy', 1), v('sz', 1)); }
+      case 'thing': { if (!(a[0] in names)) names[a[0]] = ++id; return row('thing', names[a[0]], 0, words.mesh[a[1]] ?? made(a[1].replace(/^made:/, '')) ?? A(1), v('size', 1), opt.ink ? ink(opt.ink) : v('a'), v('b'), v('c'), v('in', 0), v('sx', 1), v('sy', 1), v('sz', 1)); }
       case 'place': if (poses[a[2]]) { const q = poses[a[2]], k = v('tall', 1); return row('place', A(0), A(1), q[0] * k, q[1] * k, q[2] * k, q[3], q[4], q[5], v('own')); }  // place PHONE t ear own=WHO: where such a thing is held; tall= for a child
         return row('place', A(0), A(1), A(2), A(3), A(4), v('yaw'), v('pitch'), v('roll'), v('own'), v('spin'), 0, 0, 0, 0, v('line'));  // own=WHO: in that person's own space
       case 'ball': return row('ball', v('id', 0), A(0), A(1), A(2), A(3), words.how[a[4]] ?? A(4), v('spin', 1), v('own'), v('flat'), v('late'));
@@ -80,6 +83,9 @@ function read(file) {
       case 'swarm': return row('swarm', 0, A(0), A(1), A(2), v('yaw'), v('wide', 1), v('deep', 5), v('many', 200), v('long', .25), v('fast', .5), v('seed'));   // swarm t x z: the front is there at t
       case 'swing': return row('swing', A(0), A(1), A(2), A(3), A(4), v('long', 6), v('yaw'), v('from', -.75));   // swing WHO t x,y,z: lets go at t, on a rope tied at x,y,z
       case 'lava': return row('lava', 0, 0, A(0), v('wide', 3.2), v('fast', .5), v('open', .5), v('bank', .55), v('swing', 1.2), v('shelf', 3));   // lava x: a river of it along z, in the set lava
+      case 'toy': return row('toy', A(0), A(1), v('gas'), v('steer'), v('by'));   // toy CAR t gas= steer= by=REMOTE: how far its sticks are pushed, -1 to 1, + ahead and to its left; where it goes follows from that
+      case 'weighs': { const n = v('in'), k = now.rows.filter(r => r[0] === K.weighs && r[2] === n).length; return row('weighs', A(0), n, A(1), 2 + k, v('round')); }   // weighs THING kilograms in=HEAP round=1: the toy can run into it; after a change node cast/falls.js
+      case 'doll': return row('doll', A(0), 0, A(1), A(2), A(3), v('yaw'));   // doll WHO x y z yaw= : the ready-made toddler, sitting; it knows look, feel and hold
       case 'steam': return row('steam', 0, A(0), A(1), A(2), A(3), v('much', 1));
       case 'text': return row('text', 0, A(0), A(1));
       case 'air': return row('air', 0, A(0), v('dark'), v('haze'), v('flash'));

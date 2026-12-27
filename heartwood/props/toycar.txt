@@ -1,0 +1,59 @@
+# A toddler's toy car, driven from afar. The front is +z, it stands on y = 0.
+R = .029                 # its wheels
+base = .064              # axles before and behind the middle
+half = .046              # from the middle to a wheel's inner side
+
+# The hull, drawn from the side and given its width; arches cut for the wheels; bent in towards the top.
+_side = slab -.112,.018 .108,.018 .116,.032 .114,.054 .086,.070 .044,.073 .020,.067 -.030,.067 -.046,.073 -.096,.073 -.116,.060 deep=.108 soft=.014 | turn 0 -90 0
+_arch = can R+.0045 .2 n=40 | turn 0 0 90
+_hull = _side | taper .90 .97 from=.030 to=.073 | cut _arch at=0,.029,base | cut _arch at=0,.029,-base
+hull = _hull | round .0030 | made gloss d42a1e
+
+# The cabin: dark glass, posts and roof round it.
+_cab = rise .090,.106,.020,.060,-.012 .088,.104,.020,.070,-.012 .074,.078,.020,.104,-.016 .068,.070,.019,.1075,-.016
+glass = _cab | made glass 1a2a33
+_shell = _cab | size 1.045 1.012 1.040 | at 0 -.0006 .0008
+_front = slab -.030,.0745 .030,.0745 .0245,.0980 -.0245,.0980 deep=.2 soft=.006
+_sides = slab -.044,.0745 .0225,.0745 .0110,.0980 -.0390,.0980 deep=.2 soft=.006 | turn 0 -90 0
+_hollow = _cab | size .985 .97 .985 | at 0 -.002 -.0003
+frame = _shell | cut _front | cut _sides | cut _hollow | made gloss f3e9d2
+
+# Bumpers, lights, the hole for the charger.
+_bar = pipe -.050,0,-.010 -.044,0,.001 0,0,.006 .044,0,.001 .050,0,-.010 r=.0062 n=16
+bumper = _bar | at 0 .030 .1135 | made rubber 2b3a4a
+rear = _bar | turn 0 180 0 | at 0 .031 -.1135 | made rubber 2b3a4a
+_eye = spin 0,-.004 .0115,-.004 .0115,.0025 .0085,.0050 0,.0060 soft=.0015 | turn 90 0 0
+rims = _eye | size 1.22 1.22 .75 | at .032 .0528 .1120 | mirror x | made chrome d8dce0
+lamps = _eye | at .032 .0528 .1136 | mirror x | made glow fff2c8
+tails = box .016 .008 .006 | round .002 | at .036 .052 -.1150 | mirror x | made glow c81e14
+_mast = pipe .034,.068,-.086 .034,.100,-.090 .034,.150,-.099 r=.0013 n=8
+mast = _mast | made plastic 22262a
+knob = ball .0042 n=16 | at .034 .151 -.0992 | made plastic ffc21a
+_strip = box .024 .2 .3
+stripe = _side | taper .90 .97 from=.030 to=.073 | size 1.006 1.004 1.004 | meet _strip | made gloss f3e9d2
+
+# The wheels, each for itself, because they turn.
+_tyre = hoop R-.012,-.0125 R-.002,-.0125 R,-.009 R,.009 R-.002,.0125 R-.012,.0125 soft=.002 n=48
+_groove = hoop R-.0022,-.0014 R+.01,-.0014 R+.01,.0014 R-.0022,.0014 n=48
+_nick = box .004 .012 .006 | round .0008 k=2 | at 0 .0085 R+.0008 | ringed 14
+_nick2 = _nick | turn 0 12.857 0 | size 1 -1 1
+_tread = _tyre | cut _groove _nick _nick2
+_hub = spin 0,-.0110 .0172,-.0110 .0172,.0095 .0145,.0110 .0120,.0075 .0060,.0075 .0050,.0112 0,.0118 soft=.0008 n=40
+_holes = can .0032 .03 n=16 | at 0 0 .0105 | ringed 5
+_disc = _hub | cut _holes
+tyre_fl = _tread | turn 0 0 -90 | at half+.0125 .029 base | made rubber 26282b
+hub_fl = _disc | turn 0 0 -90 | at half+.0125 .029 base | made gloss ffc21a
+moves tyre_fl half+.0125,.029,base spin=x roll=R steer=1
+moves hub_fl half+.0125,.029,base spin=x roll=R steer=1
+tyre_fr = _tread | turn 0 0 90 | at -half-.0125 .029 base | made rubber 26282b
+hub_fr = _disc | turn 0 0 90 | at -half-.0125 .029 base | made gloss ffc21a
+moves tyre_fr -half-.0125,.029,base spin=x roll=R steer=1
+moves hub_fr -half-.0125,.029,base spin=x roll=R steer=1
+tyre_rl = _tread | turn 0 0 -90 | at half+.0125 .029 -base | made rubber 26282b
+hub_rl = _disc | turn 0 0 -90 | at half+.0125 .029 -base | made gloss ffc21a
+moves tyre_rl half+.0125,.029,-base spin=x roll=R
+moves hub_rl half+.0125,.029,-base spin=x roll=R
+tyre_rr = _tread | turn 0 0 90 | at -half-.0125 .029 -base | made rubber 26282b
+hub_rr = _disc | turn 0 0 90 | at -half-.0125 .029 -base | made gloss ffc21a
+moves tyre_rr -half-.0125,.029,-base spin=x roll=R
+moves hub_rr -half-.0125,.029,-base spin=x roll=R

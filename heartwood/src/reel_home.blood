@@ -1,0 +1,124 @@
+namespace wood
+
+// A room for films: the set `home`. By day, with one big window; boards, a rug, and whatever the film puts there out of props/. It is lit and drawn by eng_solid.blood, which reads the window as
+// what it is, a wide light, so that shadows are sharp where things touch and soft further off.
+//
+// Its own space: the rug lies about nought; the back wall is at z = -1.95, the window in the wall at x = 2.65, the lens has room up to z = 3.6.
+
+pub const HOME_SET: u32 = 8
+const HOME_ROOM: u32 = 3440
+const HOME_CLOTH: u32 = 3441
+/// Whether the room has been made, and for which size of picture; places in `own` that nobody else uses.
+const HOME_ON: u64 = 2702120
+const HOME_SIZE: u64 = 2702121
+const HOME_X: f32 = 2.65
+const HOME_BACK: f32 = -1.95
+const HOME_FRONT: f32 = 3.9
+const HOME_HIGH: f32 = 2.55
+/// The window: from, to along z, and up.
+const HOME_PANE: [f32; 4] = [0.05, 2.45, 0.55, 2.30]
+const HOME_RUG: [f32; 4] = [-0.15, 0.55, 1.45, 1.05]
+const HOME_PILE: f32 = 0.012
+
+fn home_floor(x: f32, z: f32) -> f32 {
+    let far = std.f32.max((x - HOME_RUG[0]).abs() - HOME_RUG[2], (z - HOME_RUG[1]).abs() - HOME_RUG[3])
+    HOME_PILE * (1.0 - smooth(-0.012, 0.012, far))
+}
+fn home_ink(r: u32, g: u32, b: u32) -> f32 { (r * 65536 + g * 256 + b).to_f32() }
+/// A block from corner to corner.
+fn home_box(mut k: SavKit, a: math.Vec3, b: math.Vec3, soft: f32, mat: f32, tag: f32) { sav_box(mut k, math.Mat4.from_translation(a.add(b).scale(0.5)), b.sub(a).scale(0.5), soft, mat, tag) }
+
+fn home_make() needs { Gl } {
+    let k = sav_kit()
+    let wall = home_ink(0xe6, 0xe0, 0xd2)
+    let sage = home_ink(0xb9, 0xc4, 0xb2)
+    let white = home_ink(0xf1, 0xee, 0xe6)
+    let x = HOME_X
+    home_box(mut k, vec(0.0 - x, -0.02, HOME_BACK), vec(x, 0.0, HOME_FRONT), 0.0, 13.0, 0.0)
+    home_box(mut k, vec(0.0 - x, HOME_HIGH, HOME_BACK), vec(x, HOME_HIGH + 0.05, HOME_FRONT), 0.0, 89.0, white)
+    home_box(mut k, vec(0.0 - x, 0.0, HOME_BACK - 0.10), vec(x, HOME_HIGH, HOME_BACK), 0.0, 89.0, sage)
+    home_box(mut k, vec(0.0 - x - 0.10, 0.0, HOME_BACK), vec(0.0 - x, HOME_HIGH, HOME_FRONT), 0.0, 89.0, wall)
+    home_box(mut k, vec(0.0 - x, 0.0, HOME_FRONT), vec(x, HOME_HIGH, HOME_FRONT + 0.10), 0.0, 89.0, wall)
+    // The wall with the window, laid round it; its frame, two bars across, a sill.
+    let w = HOME_PANE
+    home_box(mut k, vec(x, 0.0, HOME_BACK), vec(x + 0.12, HOME_HIGH, w[0]), 0.0, 89.0, wall)
+    home_box(mut k, vec(x, 0.0, w[1]), vec(x + 0.12, HOME_HIGH, HOME_FRONT), 0.0, 89.0, wall)
+    home_box(mut k, vec(x, 0.0, w[0]), vec(x + 0.12, w[2], w[1]), 0.0, 89.0, wall)
+    home_box(mut k, vec(x, w[3], w[0]), vec(x + 0.12, HOME_HIGH, w[1]), 0.0, 89.0, wall)
+    for z in [w[0], w[1] - 0.05] { home_box(mut k, vec(x + 0.03, w[2], z), vec(x + 0.09, w[3], z + 0.05), 0.004, 81.0, white) }
+    for y in [w[2], w[3] - 0.05] { home_box(mut k, vec(x + 0.03, y, w[0]), vec(x + 0.09, y + 0.05, w[1]), 0.004, 81.0, white) }
+    let mid = (w[0] + w[1]) * 0.5
+    home_box(mut k, vec(x + 0.04, w[2], mid - 0.024), vec(x + 0.08, w[3], mid + 0.024), 0.004, 81.0, white)
+    home_box(mut k, vec(x - 0.10, w[2] - 0.035, w[0] - 0.06), vec(x + 0.05, w[2], w[1] + 0.06), 0.006, 81.0, white)
+    // Boards along the foot of the walls.
+    home_box(mut k, vec(0.0 - x, 0.0, HOME_BACK), vec(x, 0.095, HOME_BACK + 0.016), 0.004, 81.0, white)
+    home_box(mut k, vec(0.0 - x, 0.0, HOME_BACK), vec(0.016 - x, 0.095, HOME_FRONT), 0.004, 81.0, white)
+    home_box(mut k, vec(x - 0.016, 0.0, HOME_BACK), vec(x, 0.095, HOME_FRONT), 0.004, 81.0, white)
+    // Three pictures over the sofa: a sun, a hill, a boat.
+    for i in 0..3u32 {
+        let c = vec(-1.25 + 0.62 * i.to_f32(), 1.52, HOME_BACK + 0.012)
+        home_box(mut k, c.sub(vec(0.21, 0.27, 0.0)), c.add(vec(0.21, 0.27, 0.014)), 0.004, 84.0, home_ink(0xc9, 0x9a, 0x62))
+        home_box(mut k, c.sub(vec(0.19, 0.25, -0.0142)), c.add(vec(0.19, 0.25, 0.0150)), 0.0, 89.0, home_ink(0xf4, 0xef, 0xe2))
+        let f = c.add(vec(0.0, 0.0, 0.0152))
+        let face = math.Mat4.from_translation(f).mul(math.Mat4.from_rotation_x(1.5707963))
+        if i == 0 { sav_disc(mut k, face.mul(sav_at(0.0, 0.0008, -0.03)), 0.085, 48, 89.0, home_ink(0xe9, 0x9a, 0x2d)) }
+        if i == 1 { sav_disc(mut k, face.mul(sav_at(-0.04, 0.0008, 0.04)), 0.10, 48, 89.0, home_ink(0x6f, 0x8f, 0x6a)); sav_disc(mut k, face.mul(sav_at(0.06, 0.0012, 0.07)), 0.075, 48, 89.0, home_ink(0x3f, 0x66, 0x5b)) }
+        if i == 2 { sav_disc(mut k, face.mul(sav_at(0.0, 0.0008, 0.03)), 0.09, 48, 89.0, home_ink(0x5b, 0x8f, 0xb0)); home_box(mut k, f.add(vec(-0.055, -0.015, 0.0)), f.add(vec(0.055, 0.010, 0.0016)), 0.0, 89.0, home_ink(0xb2, 0x3a, 0x2a)); home_box(mut k, f.add(vec(-0.004, 0.010, 0.0)), f.add(vec(0.004, 0.115, 0.0016)), 0.0, 89.0, home_ink(0x4a, 0x3a, 0x2c)) }
+    }
+    Gl.mesh(HOME_ROOM, k.v, k.t)
+
+    // Cloth: the rug with its border, and a curtain on either side of the window.
+    let c = sav_kit()
+    let r = HOME_RUG
+    home_box(mut c, vec(r[0] - r[2], 0.0002, r[1] - r[3]), vec(r[0] + r[2], HOME_PILE - 0.0006, r[1] + r[3]), 0.005, 91.0, home_ink(0xd8, 0xcd, 0xb6))
+    home_box(mut c, vec(r[0] - r[2] + 0.10, 0.001, r[1] - r[3] + 0.10), vec(r[0] + r[2] - 0.10, HOME_PILE - 0.0002, r[1] + r[3] - 0.10), 0.0, 91.0, home_ink(0x4f, 0x7d, 0x86))
+    home_box(mut c, vec(r[0] - r[2] + 0.135, 0.002, r[1] - r[3] + 0.135), vec(r[0] + r[2] - 0.135, HOME_PILE, r[1] + r[3] - 0.135), 0.0, 91.0, home_ink(0xe6, 0xdc, 0xc6))
+    // Big soft dots, as on a nursery's rug.
+    let dots = [home_ink(0xe0, 0x8a, 0x5c), home_ink(0x8f, 0xb0, 0xa0), home_ink(0xe9, 0xc0, 0x6a), home_ink(0x9a, 0xbc, 0xcf)]
+    for i in 0..40u32 {
+        let row = i / 8
+        let p = vec(r[0] - 1.12 + 0.32 * (i % 8).to_f32() + (if row % 2 == 0 { 0.0 } else { 0.16 }), HOME_PILE + 0.0004, r[1] - 0.72 + 0.36 * row.to_f32())
+        if p.x > r[0] + r[2] - 0.24 { continue }
+        sav_disc(mut c, math.Mat4.from_translation(p), 0.052, 36, 91.0, dots[(i * 7 % 4).to_u64()])
+    }
+    for side in 0..2u32 {
+        let first = c.v.len() / 8
+        let tri = c.t.len()
+        let from: f32 = if side == 0 { w[0] - 0.42 } else { w[1] - 0.06 }
+        let cols: u32 = 90
+        let rows: u32 = 14
+        for i in 0..rows + 1 { for j in 0..cols + 1 {
+            let u = j.to_f32() / cols.to_f32()
+            let v = i.to_f32() / rows.to_f32()
+            let fold = std.f32.sin(u * 44.0 + side.to_f32() + 0.9 * std.f32.sin(v * 2.0 + u * 5.0)) * (0.022 + 0.016 * v)
+            let _ = sav_dot(mut c, vec(x - 0.115 + fold, HOME_HIGH - 0.10 - 2.38 * v, from + 0.48 * u + 0.012 * std.f32.sin(v * 3.0 + u * 9.0)), vec(-1.0, 0.0, 0.0), 85.0, home_ink(0xd9, 0xd3, 0xc3))
+        } }
+        let n = cols + 1
+        for i in 0..rows { for j in 0..cols { let o = first.to_u32() + i * n + j; sav_quad(mut c, o, o + 1, o + n + 1, o + n) } }
+        kit_smooth(mut c, first, tri)
+    }
+    sav_bar(mut c, vec(x - 0.115, HOME_HIGH - 0.085, w[0] - 0.55), vec(x - 0.115, HOME_HIGH - 0.085, w[1] + 0.55), 0.011, 14, 83.0, home_ink(0x3a, 0x3d, 0x40))
+    Gl.mesh(HOME_CLOTH, c.v, c.t)
+}
+
+pub fn home_draw(x: Expose, q: Files, r: Reel, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin, Words } {
+    if own[HOME_ON] < 0.5 { own[HOME_ON] = 1.0; eng_ready(); home_make(); made_make(q.leaps); doll_make(q.leaps) }
+    let size = (x.w * 10000 + x.h).to_f32()
+    if own[HOME_SIZE] != size { own[HOME_SIZE] = size; eng_sizes(x.w, x.h) }
+    let k = reel_scene(q, r, x.t, gap(x))
+    let with = sav_blank()
+    let s = EngScene { folk: reel_people(q, r, k, mut with, k.time), eye: k.eye, aim: k.aim, fov: k.fov, tilt: k.tilt, lens: k.lens, focus: k.focus, nook: 0.16 }
+    // The sun stands high outside the window; the sky comes in with it; the rest is what walls and floor throw back.
+    s.light = FolkLight { key: vec(0.80, 0.44, 0.36), key_col: vec(5.6, 4.9, 3.9), rim: vec(-0.50, 0.50, -0.70), rim_col: vec(0.30, 0.31, 0.33), sky: vec(0.62, 0.61, 0.58), haze: vec(0.60, 0.57, 0.52), ground: vec(0.50, 0.41, 0.30), fill: 1.0 }
+    s.soft = 0.050
+    s.mid = vec(0.10, 0.45, 0.55)
+    s.wide = 2.6
+    s.back = vec(1.5, 1.75, 2.1)
+    let w = HOME_PANE
+    s.pane(vec(HOME_X - 0.02, (w[2] + w[3]) * 0.5, (w[0] + w[1]) * 0.5), vec(0.0, 0.0, (w[1] - w[0]) * 0.5), vec(0.0, (w[3] - w[2]) * 0.5, 0.0), vec(1.9, 2.1, 2.4), 0.7)
+    s.add(HOME_ROOM, sav_id())
+    s.add(HOME_CLOTH, sav_id())
+    for i in 0..with.made.len() { let o = i * 16; let a = with.made_at[o..o + 16]; s.add(with.made[i], math.Mat4.from_cols(math.Vec4.new(a[0], a[1], a[2], a[3]), math.Vec4.new(a[4], a[5], a[6], 0.0), math.Vec4.new(a[8], a[9], a[10], 0.0), math.Vec4.new(a[12], a[13], a[14], 1.0))) }
+    for d in reel_rows(q.leaps, r, RK_DOLL, -1) { let at = sav_turn(vec(d[3], d[4], d[5]), d[6]); s.dolls.push(doll_skin(q.leaps, at, doll_sits(q, r, d[1].to_u32(), at, k.time, k.eye))) }
+    eng_show(s, x, q, bin, topo, mut mem)
+}

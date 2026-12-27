@@ -1,0 +1,239 @@
+namespace wood
+
+// ENGINE: things made by the prop maker (props/*.txt, propcast/). They lie in web/props.bin, which the page puts between the recordings and the films in `leaps`. Each has its meshes,
+// one for all of it that stands still and one for each part that moves, and knows where a hand takes hold of it.
+//
+//   made_of(lp, number)            one of them, by the number of its name (the same sum as in cast/film.js)
+//   made_pieces(d, at, how)        its meshes and where they are, with its wheels turned and its sticks pushed
+//   made_prop(d)                   how it is held, for prop_held
+
+const MADE_MAGIC: f32 = 777003.0
+const MADE_MESH: u32 = 20000
+/// So many moving parts one thing may have, less one.
+const MADE_ROOM: u32 = 40
+const MADE_GRIP: u64 = 17
+/// The colour of whatever leaves its colour to the film.
+const MADE_OWN: f32 = 16777214.0
+
+pub struct Made { on: bool = false, at: u64 = 0, nth: u32 = 0, parts: u64 = 0, grips: u64 = 0, lo: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0), hi: math.Vec3 = math.Vec3.new(0.0, 0.0, 0.0) }
+/// What a thing's moving parts are doing: how far it has rolled, how far its front wheels are turned, how far its sticks are pushed (-1 to 1), and how its body leans on its wheels.
+pub struct MadeHow { gone: f32 = 0.0, steer: f32 = 0.0, press: [f32; 2] = [0.0, 0.0], lean: math.Mat4 = math.Mat4.from_scale(math.Vec3.new(1.0, 1.0, 1.0)) }
+pub struct MadePiece { mesh: u32, at: math.Mat4 }
+
+/// Where the made things begin, or 0. They end where the films do begin.
+fn made_base(lp: [f32]) -> u64 {
+    let b = reel_base(lp)
+    let end = if b == 0 { lp.len() } else { b }
+    if end < 8 || lp[end - 1] != MADE_MAGIC { return 0 }
+    end - 2 - lp[end - 2].to_u64()
+}
+fn made_many(lp: [f32]) -> u32 { let b = made_base(lp); if b == 0 { 0 } else { lp[b].to_u32() } }
+fn made_nth(lp: [f32], i: u32) -> Made {
+    let b = made_base(lp)
+    let at = b + lp[b + 2 + i.to_u64() * 2].to_u64()
+    Made { on: true, at, nth: i, parts: lp[at].to_u64(), grips: lp[at + 1].to_u64(), lo: vec(lp[at + 2], lp[at + 3], lp[at + 4]), hi: vec(lp[at + 5], lp[at + 6], lp[at + 7]) }
+}
+pub fn made_of(lp: [f32], number: u32) -> Made {
+    let b = made_base(lp)
+    if b == 0 { return Made {} }
+    for i in 0..lp[b].to_u32() { if lp[b + 1 + i.to_u64() * 2] == number.to_f32() { return made_nth(lp, i) } }
+    Made {}
+}
+/// Where each of its meshes lies.
+fn made_starts(lp: [f32], d: Made) -> Vec<u64> {
+    let v: Vec<u64> = []
+    let o = d.at + 8
+    for _ in 0..d.parts { v.push(o); o += 11 + lp[o + 9].to_u64() * 8 + lp[o + 10].to_u64() }
+    v.push(o)
+    v
+}
+pub fn made_make(lp: [f32]) needs { Gl } {
+    for i in 0..made_many(lp) {
+        let d = made_nth(lp, i)
+        let starts = made_starts(lp, d)
+        for g in 0..d.parts {
+            let o = starts[g]
+            let n = o + 11 + lp[o + 9].to_u64() * 8
+            let t: Vec<u32> = []
+            for k in 0..lp[o + 10].to_u64() { t.push(lp[n + k].to_u32()) }
+            if t.len() > 0 { Gl.mesh(MADE_MESH + i * MADE_ROOM + g.to_u32(), lp[o + 11..n], t) }
+        }
+    }
+}
+/// How far a stick goes when it is pushed all the way.
+const MADE_STICK: f32 = 0.42
+fn made_turned(lp: [f32], o: u64, how: MadeHow) -> math.Mat4 {
+    let axis = vec(lp[o + 3], lp[o + 4], lp[o + 5])
+    let m = math.Mat4.from_translation(vec(lp[o], lp[o + 1], lp[o + 2]))
+    if lp[o + 7] > 0.5 { m = m.mul(math.Mat4.from_rotation_y(how.steer)) }
+    if lp[o + 6] > 0.0 { m = m.mul(math.Mat4.from_axis_angle(axis, std.f32.fract(how.gone / lp[o + 6] / TAU) * TAU)) }
+    let which: u64 = if lp[o + 8] > 1.5 { 1 } else { 0 }
+    if lp[o + 8] > 0.5 { m = m.mul(math.Mat4.from_axis_angle(axis, 0.0 - MADE_STICK * how.press[which])) }
+    m
+}
+pub fn made_pieces(lp: [f32], d: Made, at: math.Mat4, how: MadeHow) -> Vec<MadePiece> {
+    let v: Vec<MadePiece> = []
+    let starts = made_starts(lp, d)
+    for g in 0..d.parts {
+        if lp[starts[g] + 10] < 1.0 { continue }
+        // What rolls stays on the ground while the rest leans on it.
+        let m = if g == 0 { at.mul(how.lean) } else if lp[starts[g] + 6] > 0.0 { at.mul(made_turned(lp, starts[g], how)) } else { at.mul(how.lean).mul(made_turned(lp, starts[g], how)) }
+        v.push(MadePiece { mesh: MADE_MESH + d.nth * MADE_ROOM + g.to_u32(), at: m })
+    }
+    v
+}
+/// Where the point `p` of moving part number `press` (1 or 2) is, in the thing's own space.
+fn made_pushed(lp: [f32], d: Made, press: u32, p: math.Vec3, how: MadeHow) -> math.Vec3 {
+    let starts = made_starts(lp, d)
+    for g in 1..d.parts { let o = starts[g]; if (lp[o + 8] - press.to_f32()).abs() < 0.4 { return made_turned(lp, o, how).transform_point3(p.sub(vec(lp[o], lp[o + 1], lp[o + 2]))) } }
+    p
+}
+/// The outermost point of a stick, away from the face it stands on: where a thumb lies.
+fn made_top(lp: [f32], d: Made, press: u32) -> math.Vec3 {
+    let starts = made_starts(lp, d)
+    for g in 1..d.parts { let o = starts[g]; if (lp[o + 8] - press.to_f32()).abs() < 0.4 {
+        let z: f32 = -9.0
+        for i in 0..lp[o + 9].to_u64() { z = std.f32.max(z, lp[o + 11 + i * 8 + 2]) }
+        return vec(lp[o], lp[o + 1], lp[o + 2] + z)
+    } }
+    vec(0.0, 0.0, 0.0)
+}
+/// How it is held, as its own file says; half its bounds are what is solid of it if that says nothing.
+pub fn made_prop(lp: [f32], d: Made) -> Prop {
+    let p = Prop {}
+    let starts = made_starts(lp, d)
+    for i in 0..d.grips {
+        let g = starts[d.parts] + i * MADE_GRIP
+        let side: u64 = if lp[g] > 0.5 { 1 } else { 0 }
+        let kind = lp[g + 10].to_u32()
+        let mid = vec(lp[g + 11], lp[g + 12], lp[g + 13])
+        let half = vec(lp[g + 14], lp[g + 15], lp[g + 16])
+        let thing = if kind == 0 { thing_can(half.x, half.y) } else if kind == 2 { thing_ball(half) } else { thing_box(half) }
+        if kind == 1 { thing.soft = std.f32.min(half.x, std.f32.min(half.y, half.z)) * 0.35 }
+        let along = vec(lp[g + 4], lp[g + 5], lp[g + 6])
+        let up = vec(lp[g + 7], lp[g + 8], lp[g + 9])
+        let palm = along.cross(up).normalize_or_zero()
+        if side == 1 { palm = palm.neg() }
+        let out: f32 = if side == 0 { 1.0 } else { -1.0 }
+        p.hold[side] = Hold { kind: HOLD_ROUND, thing: thing.clone(), at: math.Mat4.from_translation(mid), along, palm, to: vec(lp[g + 1], lp[g + 2], lp[g + 3]).sub(mid), skew: 0.35, roll: 0.3, elbow: vec(out * 0.60, -0.78, -0.10) }
+        if p.solids.len() == 0 { p.solids.push(solid(thing, math.Mat4.from_translation(mid))) }
+    }
+    p
+}
+
+/// Lays one of them down among a film's things. `ink` is its own colour, for those that have none.
+pub fn made_put(lp: [f32], mut m: SavTake, d: Made, at: math.Mat4, how: MadeHow, ink: f32) {
+    for p in made_pieces(lp, d, at, how) { m.made.push(p.mesh); let q = floats(p.at); q[3] = ink; for x in q { m.made_at.push(x) } }
+}
+fn made_draw(m: SavTake) needs { Gl } { for i in 0..m.made.len() { Gl.draw(m.made[i], m.made_at[i * 16..i * 16 + 16]) } }
+
+// ---- Toys driven from afar ----
+
+/// What a toy car is doing at a moment: where it stands, how its wheels and body are, how fast it goes, and the two sticks that make it go.
+pub struct Toy { at: math.Mat4, how: MadeHow, speed: f32, gas: f32, steer: f32 }
+/// How fast it goes with the stick all the way up, in metres a second; how hard its tyres hold; from axle to axle.
+const TOY_FAST: f32 = 1.25
+const TOY_GRIP: f32 = 4.2
+const TOY_LONG: f32 = 0.128
+/// It is driven, not led: only the sticks are written down (`toy CAR t gas= steer=`), and where it goes follows from them. `from` is where it stood at first; `floor` how high the ground is.
+fn toy_run(rows: Vec<[f32; 16]>, from: math.Mat4, r: Reel, t: f32) -> Toy {
+    let h: f32 = 1.0 / 240.0
+    let p = from.w_axis.truncate()
+    let z = from.z_axis
+    let yaw = std.f32.atan2(z.x, z.z)
+    let v: f32 = 0.0
+    let turn: f32 = 0.0
+    let gone: f32 = 0.0
+    // How its body nods and rolls on its springs, and how fast that changes.
+    let nod: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let gas: f32 = 0.0
+    let steer: f32 = 0.0
+    let n = (std.f32.max(t, 0.0) / h).to_u32()
+    let last = std.f32.max(t, 0.0) - n.to_f32() * h
+    for i in 0..n + 1 {
+        let e = if i == n { last } else { h }
+        let k = reel_between(rows, i.to_f32() * h, true)
+        gas = std.f32.clamp(k[3], -1.0, 1.0)
+        steer = std.f32.clamp(k[4], -1.0, 1.0)
+        let push = std.f32.clamp((gas * TOY_FAST - v) * (if gas == 0.0 { 5.0 } else { 9.0 }), 0.0 - TOY_GRIP, TOY_GRIP)
+        v += push * e
+        turn += (steer * 0.46 - turn) * std.f32.min(16.0 * e, 1.0)
+        // Too fast for its tyres it goes wide.
+        let round = v * std.f32.tan(turn) / TOY_LONG
+        let most = TOY_GRIP / std.f32.max(v.abs(), 0.05)
+        round = std.f32.clamp(round, 0.0 - most, most)
+        yaw += round * e
+        p = p.add(vec(std.f32.sin(yaw), 0.0, std.f32.cos(yaw)).scale(v * e))
+        gone += v * e
+        nod[1] += (0.0 - 900.0 * nod[0] - 22.0 * nod[1] - 16.0 * push) * e
+        nod[0] += nod[1] * e
+        nod[3] += (0.0 - 900.0 * nod[2] - 22.0 * nod[3] - 14.0 * v * round) * e
+        nod[2] += nod[3] * e
+    }
+    p.y = reel_floor(r, p.x, p.z)
+    let lean = sav_at(0.0, 0.030, 0.0).mul(math.Mat4.from_rotation_x(nod[0])).mul(math.Mat4.from_rotation_z(0.0 - nod[2])).mul(sav_at(0.0, -0.030, 0.0))
+    Toy { at: sav_turn(p, yaw), how: MadeHow { gone, steer: turn, press: [gas, steer], lean }, speed: v, gas, steer }
+}
+
+/// `f`, already holding a thing with two sticks that is at `at`: each thumb on its own, going where that goes.
+pub fn thumbs_push(q: Files, f: Folk, at: math.Mat4, k: f32, d_: Made, how: MadeHow) -> Folk {
+    let span = folk_span(q.folk, body_of(f))
+    let d = q.folk[span[0]..span[1]]
+    let out = f.clone()
+    // The thumb knows a telephone, whose glass looks the other way.
+    let turned = mat_even(at.mul(math.Mat4.from_rotation_y(3.14159265)))
+    let back = turned.try_inverse() ?? turned
+    for side in 0..2u64 {
+        let press = side.to_u32() + 1
+        let on = f.pose[side].on
+        if on < 0.5 { continue }
+        let p = made_pushed(q.leaps, d_, press, made_top(q.leaps, d_, press), how)
+        let h = hand_in(back, hand_of(f.pose[side], f.hold[side]))
+        let a = thumb_at(d, side, h, vec(0.0 - p.x, p.y, 0.0 - p.z).scale(1.0 / k), 0.0)
+        let g = hand_of(f.pose[side], f.hold[side])
+        let u = smooth(0.5, 1.0, on)
+        for j in 0..4u64 { g.ang[0][j] = mix(g.ang[0][j], [a[0], a[2], a[3], a[4]][j], u) }
+        g.twist = mix(g.twist, a[1], u)
+        out.pose[side] = hand_pose(g, f.pose[side].elbow)
+        out.pose[side].on = on
+    }
+    out
+}
+
+/// What they are made of, for both ways of lighting: `k` from 80 on, `ink` a colour as on a paint tin, `n3(p, s)` whatever noise the program has.
+pub const MADE_GLSL: str = r#"
+struct Made { vec3 c; float ro,f0,me,coat,fuzz,h; vec3 em; };
+vec3 inkOf(float v){ v=floor(v+.5); vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.))/255.; return pow(c,vec3(2.2)); }
+Made madeOf(int k,vec3 c,vec3 q,vec3 nq,float px){
+  Made m=Made(c,.4,.045,0.,0.,0.,0.,vec3(0.)); vec4 a=n3(q,6.),b=n3(q,41.); float fine=1.-smoothstep(.0003,.0022,px);
+  if(k==80){ m.ro=.17+.05*a.r; m.coat=.6; m.c*=.97+.06*a.g; }
+  else if(k==81){ m.ro=.36+.06*b.r; m.c*=.95+.10*a.r; }
+  else if(k==82){ m.ro=.72+.10*b.r; m.f0=.035; m.c*=.86+.28*b.g; }
+  else if(k==83){ m.me=1.; m.ro=.34+.10*a.r; }
+  else if(k==84){ vec3 g=q*vec3(1.,.16,1.); float r=n3(g,30.).r*.6+n3(g,110.).g*.4; m.c*=.78+.40*r; m.ro=.46+.12*r; m.h=.00010*r*fine; }
+  else if(k==85){ vec2 w=abs(nq.y)>.6?q.xz:abs(nq.x)>.6?q.zy:q.xy; float t=.5+.5*sin(w.x*1700.)*sin(w.y*1700.); m.c*=(.86+.28*a.r)*mix(1.,.74+.5*t,fine)*(.94+.12*b.r); m.ro=.95; m.f0=.03; m.fuzz=.6; m.h=.00022*t*fine+.0016*a.r; }
+  else if(k==86){ m.em=c*2.2; m.c*=.3; m.ro=.2; }
+  else if(k==87){ m.ro=.045; m.f0=.05; m.coat=1.; }
+  else if(k==88){ float t=n3(q,260.).r; m.c*=.80+.40*mix(.5,t,fine); m.ro=1.; m.f0=.02; m.fuzz=.9; m.h=.00030*t*fine; }
+  else if(k==89){ m.c*=.96+.08*b.r; m.ro=.92; }
+  else if(k==90){ m.me=1.; m.ro=.07+.05*a.r; }
+  else if(k==91){ float t=n3(q,75.).r*.6+n3(q,190.).g*.4; m.c*=(.70+.55*mix(.5,t,1.-smoothstep(.002,.010,px)))*(.90+.20*a.r); m.ro=1.; m.f0=.02; m.fuzz=1.; m.h=.0030*t*(1.-smoothstep(.001,.006,px)); }
+  return m;
+}
+"#
+
+test "a toy car goes where its sticks send it, no faster than it can" {
+    let on: [f32; 16] = [0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let still = on
+    still[3] = 0.0
+    let left = on
+    left[4] = 1.0
+    let r = Reel {}
+    let a = toy_run([on], sav_id(), r, 2.0)
+    assert(a.speed > TOY_FAST * 0.95 && a.speed <= TOY_FAST)
+    assert(a.at.w_axis.z > 2.0 && a.at.w_axis.z < TOY_FAST * 2.0 && a.at.w_axis.x.abs() < 0.001)
+    // Its wheels have rolled as far as it has gone.
+    assert((a.how.gone - a.at.w_axis.z).abs() < 0.001)
+    assert(toy_run([still], sav_id(), r, 2.0).at.w_axis.z.abs() < 0.0001)
+    assert(toy_run([left], sav_id(), r, 0.6).at.w_axis.x > 0.05)
+}

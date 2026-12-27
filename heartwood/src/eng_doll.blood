@@ -1,0 +1,386 @@
+namespace wood
+
+// Figures that come ready made (web/doll.bin, made fit to act by dollcast/): one skin with its own picture for colour, 34 bones, real eyeballs behind lids that close, lips that part over milk teeth.
+// So far there is one, a toddler (CC0, see dollcast/dollcast.py). It acts by the same words in a film as everybody else: `doll kid x y z yaw=`, then `look`, `feel`, `hold`. It sits on the ground.
+
+const DOLL_MAGIC: f32 = 777004.0
+const DOLL_HEAD: u64 = 12
+const DOLL_WIDE: u64 = 15
+const DOLL_BODY: u32 = 3330
+pub const DOLL_P: u32 = 3331
+pub const DOLL_P_CAST: u32 = 3332
+/// Its two pictures; the page brings them (web/shell.js).
+pub const DOLL_T_COLOUR: u32 = 3324
+pub const DOLL_T_NORMAL: u32 = 3325
+/// Radius of an eyeball, and what lies on it.
+const DOLL_BALL: f32 = 0.0171
+const DB_HIPS: u64 = 0
+const DB_LEG: u64 = 1
+const DB_SP2: u64 = 9
+const DB_SP1: u64 = 10
+const DB_SPI: u64 = 11
+const DB_SHOULDER: u64 = 12
+const DB_NECK: u64 = 16
+const DB_HEAD: u64 = 17
+const DB_RSHOULDER: u64 = 20
+const DB_EYE: u64 = 24
+const DB_FINGERS: u64 = 26
+
+/// Where its numbers begin: before those of the made things. 0: there are none.
+fn doll_base(lp: [f32]) -> u64 {
+    let b = made_base(lp)
+    if b < 8 || lp[b - 1] != DOLL_MAGIC { return 0 }
+    b - 2 - lp[b - 2].to_u64()
+}
+fn doll_bone(lp: [f32], b: u64, i: u64) -> math.Vec3 { let o = b + DOLL_HEAD + i * 3; vec(lp[o], lp[o + 1], lp[o + 2]) }
+
+/// What it is doing at a moment: where each bone has gone, and the six movements of its face: open, smile, brows, round, lids, squint.
+pub struct DollPose { bones: Vec<math.Mat4> = [], face: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
+
+fn doll_frame(u: math.Vec3, v: math.Vec3) -> math.Mat4 {
+    let a = u.normalize_or_zero()
+    let c = a.cross(v).normalize_or_zero()
+    let b = c.cross(a)
+    math.Mat4.from_cols(math.Vec4.new(a.x, a.y, a.z, 0.0), math.Vec4.new(b.x, b.y, b.z, 0.0), math.Vec4.new(c.x, c.y, c.z, 0.0), math.Vec4.new(0.0, 0.0, 0.0, 1.0))
+}
+/// The turn that brings one pair of ways (along, beside) to another.
+fn doll_turn(u0: math.Vec3, v0: math.Vec3, u: math.Vec3, v: math.Vec3) -> math.Mat4 { let a = doll_frame(u0, v0); doll_frame(u, v).mul(a.try_inverse() ?? a) }
+/// A bone turned by `r` about its joint `from`, which has gone `to`.
+fn doll_at(r: math.Mat4, from: math.Vec3, to: math.Vec3) -> math.Mat4 { math.Mat4.from_translation(to).mul(r).mul(math.Mat4.from_translation(from.neg())) }
+fn doll_round(axis: math.Vec3, a: f32) -> math.Mat4 { math.Mat4.from_axis_angle(axis.normalize_or_zero(), a) }
+
+/// What somebody looks at: the things their `look` rows name, going from one to the next in `quick` seconds.
+fn doll_sees(q: Files, r: Reel, id: u32, t: f32, quick: f32, eye: math.Vec3, ahead: math.Vec3) -> math.Vec3 {
+    let v = reel_rows(q.leaps, r, RK_LOOK, id.to_i64())
+    if v.len() == 0 { return ahead }
+    let i = reel_now(v, t)
+    let now = doll_target(q, r, v[i], t, eye)
+    if i == 0 { return now }
+    let was = doll_target(q, r, v[i - 1], t, eye)
+    was.lerp(now, sav_ease((t - v[i][2]) / quick))
+}
+fn doll_target(q: Files, r: Reel, k: [f32; 16], t: f32, eye: math.Vec3) -> math.Vec3 {
+    if k[3] == -2.0 { return eye }
+    if k[3] <= 0.0 { return vec(k[4], k[5], k[6]) }
+    reel_place(q, r, k[3].to_u32(), t).w_axis.truncate()
+}
+/// Shut for a moment, now and then, and whenever the eyes go somewhere else.
+fn doll_blink(q: Files, r: Reel, id: u32, t: f32) -> f32 {
+    let on: f32 = 0.0
+    for k in reel_rows(q.leaps, r, RK_LOOK, id.to_i64()) { on = std.f32.max(on, doll_shut(t - k[2] - 0.02)) }
+    for i in 0..6u32 { on = std.f32.max(on, doll_shut(t - 2.05 - 3.1 * i.to_f32())) }
+    on
+}
+fn doll_shut(s: f32) -> f32 { smooth(0.0, 0.07, s) * (1.0 - smooth(0.09, 0.21, s)) }
+
+/// Somebody small who sits on the ground with a thing in both hands.
+pub fn doll_sits(q: Files, r: Reel, id: u32, place: math.Mat4, t: f32, eye: math.Vec3) -> DollPose {
+    let lp = q.leaps
+    let b = doll_base(lp)
+    let home = place.try_inverse() ?? place
+    let out = DollPose {}
+    let at: Vec<math.Vec3> = []
+    for i in 0..34u64 { at.push(doll_bone(lp, b, i)); out.bones.push(sav_id()) }
+    let feel = reel_rows(lp, r, RK_FEEL, id.to_i64())
+    let f: [f32; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    if feel.len() > 0 { f = reel_between(feel, t, false) }
+    let smile = f[3]
+    let laugh = f[4]
+    let brows = f[5]
+    let open = f[15]
+    // Laughter comes in gusts of five or six, with a breath between; the first of them at 7.02 s, 8.11 s, 9.19 s, as one hears it (trailers/toycar.py).
+    let gust = std.f32.fract(t * 0.92 + 0.542)
+    let beat = laugh * smooth(0.0, 0.10, gust) * (1.0 - smooth(0.72, 0.90, gust))
+    let ha = 0.5 + 0.5 * std.f32.sin(t * TAU * 4.7)
+    let breath = std.f32.sin(t * TAU * 0.42)
+    let jolt = open * brows * (1.0 - smile)
+
+    // The seat stays; the back is round, sways a little, straightens when something startles, shakes with laughter.
+    let sway = 0.020 * std.f32.sin(t * 1.3) + 0.012 * std.f32.sin(t * 2.9 + 1.0)
+    let low = vec(0.0, 0.086 + 0.004 * beat * ha, 0.0)
+    let bow = 0.13 - 0.16 * jolt - 0.10 * laugh + 0.05 * beat * ha
+    let turn = math.Mat4.from_rotation_x(-0.10)
+    out.bones[DB_HIPS] = doll_at(turn, at[DB_HIPS], low)
+    let up = turn
+    let last = DB_HIPS
+    for i in [DB_SP2, DB_SP1, DB_SPI] {
+        up = up.mul(math.Mat4.from_rotation_x(bow + 0.010 * breath)).mul(math.Mat4.from_rotation_z(sway * 0.5))
+        out.bones[i] = doll_at(up, at[i], out.bones[last].transform_point3(at[i]))
+        last = i
+    }
+    let chest = out.bones[DB_SPI].clone()
+
+    // Head and eyes go to what it looks at; the eyes are there first.
+    let neck = chest.transform_point3(at[DB_NECK])
+    let from = neck.add(vec(0.0, 0.10, 0.06))
+    let see = home.transform_point3(doll_sees(q, r, id, t, 0.42, eye, place.transform_point3(vec(0.0, 0.3, 2.0))))
+    let glance = home.transform_point3(doll_sees(q, r, id, t, 0.10, eye, place.transform_point3(vec(0.0, 0.3, 2.0))))
+    let g = see.sub(from)
+    let yaw = std.f32.clamp(std.f32.atan2(g.x, g.z) * 0.84, -1.05, 1.05)
+    let nod = std.f32.clamp(0.0 - std.f32.atan2(g.y, vec(g.x, 0.0, g.z).length()) * 0.72, -0.45, 0.62) - 0.10 * laugh + 0.07 * beat * ha - 0.06 * jolt
+    let tip = 0.05 * std.f32.sin(t * 0.9 + 0.6) + 0.08 * smile * std.f32.sin(t * 1.7)
+    let half = math.Mat4.from_rotation_y(yaw * 0.45).mul(math.Mat4.from_rotation_x(nod * 0.45 + 0.05))
+    let full = math.Mat4.from_rotation_y(yaw).mul(math.Mat4.from_rotation_x(nod)).mul(math.Mat4.from_rotation_z(tip))
+    out.bones[DB_NECK] = doll_at(half, at[DB_NECK], neck)
+    out.bones[DB_HEAD] = doll_at(full, at[DB_HEAD], out.bones[DB_NECK].transform_point3(at[DB_HEAD]))
+    for i in [18u64, 19] { out.bones[i] = out.bones[DB_HEAD].clone() }
+    let skull = full.try_inverse() ?? full
+    // Two eyes that turn in as far as they should for something near look crossed on a face like this; they go half the way.
+    let nose = out.bones[DB_HEAD].transform_point3(at[DB_EYE].lerp(at[DB_EYE + 1], 0.5))
+    for i in 0..2u64 {
+        let e = out.bones[DB_HEAD].transform_point3(at[DB_EYE + i])
+        let w = skull.transform_vector3(glance.sub(e.lerp(nose, 0.6)))
+        let a = std.f32.clamp(std.f32.atan2(w.x, w.z), -0.50, 0.50)
+        let c = std.f32.clamp(std.f32.atan2(w.y, vec(w.x, 0.0, w.z).length()), -0.42, 0.34)
+        out.bones[DB_EYE + i] = doll_at(full.mul(math.Mat4.from_rotation_y(a)).mul(math.Mat4.from_rotation_x(0.0 - c)), at[DB_EYE + i], e)
+    }
+
+    // Legs: apart, along the ground, knees and toes turned out; the feet wag when it is glad.
+    for s in 0..2u64 {
+        let o: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let j = DB_LEG + s * 4
+        let glad = smile * 0.10 * std.f32.sin(t * 7.0 + s.to_f32() * 2.1) + laugh * 0.16 * std.f32.sin(t * 11.0 + s.to_f32() * 2.6)
+        let hip = out.bones[DB_HIPS].transform_point3(at[j])
+        let thigh = vec(o * 0.52, 0.02, 0.86)
+        let shank = vec(o * (0.30 + 0.04 * s.to_f32()), -0.24 + 0.03 * glad, 0.92)
+        let front = vec(o * 0.30, 0.95, 0.0)
+        let r1 = doll_turn(at[j + 1].sub(at[j]), vec(0.0, 0.0, 1.0), thigh, front)
+        out.bones[j] = doll_at(r1, at[j], hip)
+        let knee = out.bones[j].transform_point3(at[j + 1])
+        let r2 = doll_turn(at[j + 2].sub(at[j + 1]), vec(0.0, 0.0, 1.0), shank, front)
+        out.bones[j + 1] = doll_at(r2, at[j + 1], knee)
+        let foot = out.bones[j + 1].transform_point3(at[j + 2])
+        let r3 = r2.mul(math.Mat4.from_rotation_x(0.30 + glad)).mul(math.Mat4.from_rotation_z(o * 0.10))
+        out.bones[j + 2] = doll_at(r3, at[j + 2], foot)
+        out.bones[j + 3] = doll_at(r3.mul(math.Mat4.from_rotation_x(0.0 - 0.6 * glad.abs())), at[j + 3], out.bones[j + 2].transform_point3(at[j + 3]))
+    }
+
+    // Arms: to the places where the thing is held; else hands on the knees.
+    let grip: [math.Mat4; 2] = [sav_id(), sav_id()]
+    let holds = false
+    let d = Made {}
+    let how = MadeHow {}
+    let box = sav_id()
+    for h in reel_rows(lp, r, RK_HOLD, id.to_i64()) {
+        if h[4] < 1000.0 || t < h[2] || t > h[5] { continue }
+        d = made_of(lp, h[4].to_u32())
+        for th in reel_rows(lp, r, RK_THING, h[3].to_i64()) { box = home.mul(reel_thing(q, r, th, t)); how = reel_how(q, r, h[3], t); holds = d.on }
+    }
+    for s in 0..2u64 {
+        let o: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let j = if s == 0 { DB_SHOULDER } else { DB_RSHOULDER }
+        out.bones[j] = doll_at(up.mul(math.Mat4.from_rotation_z(o * (0.05 * beat * ha + 0.10 * jolt))), at[j], chest.transform_point3(at[j]))
+        let a = out.bones[j].transform_point3(at[j + 1])
+        // The hand at rest: which way its fingers go, which way its thumb's side looks, and the middle of the palm.
+        let f0 = vec(o * 0.13, -0.97, 0.12)
+        let r0 = vec(o * 0.10, 0.12, 0.98)
+        let palm = vec(o * 0.2375, 0.362, 0.016)
+        let to = vec(o * 0.10, 0.13, 0.20)
+        let along = vec(o * -0.2, -0.3, 0.9)
+        let thumb = vec(o * -0.5, 0.8, 0.2)
+        if holds {
+            let starts = made_starts(lp, d)
+            let w = starts[d.parts] + s * MADE_GRIP
+            for i in 0..d.grips { let c = starts[d.parts] + i * MADE_GRIP; if (lp[c] > 0.5) == (s == 1) { w = c } }
+            to = box.transform_point3(vec(lp[w + 1], lp[w + 2], lp[w + 3]))
+            along = box.transform_vector3(vec(lp[w + 4], lp[w + 5], lp[w + 6]))
+            thumb = box.transform_vector3(vec(lp[w + 7], lp[w + 8], lp[w + 9]))
+        }
+        let rh = doll_turn(f0, r0, along, thumb)
+        let wrist = to.sub(rh.transform_vector3(palm.sub(at[j + 3])))
+        let l1 = at[j + 2].distance(at[j + 1])
+        let l2 = at[j + 3].distance(at[j + 2])
+        let g2 = wrist.sub(a)
+        let far = std.f32.clamp(g2.length(), 0.03, (l1 + l2) * 0.995)
+        let n = g2.normalize_or_zero()
+        let x = (far * far + l1 * l1 - l2 * l2) / (2.0 * far)
+        let pole = vec(o * 0.75, -0.75, -0.25)
+        let side = pole.sub(n.scale(pole.dot(n))).normalize_or_zero()
+        let elbow = a.add(n.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(l1 * l1 - x * x, 0.0))))
+        wrist = a.add(n.scale(far))
+        let u0 = at[j + 2].sub(at[j + 1])
+        let w0 = at[j + 3].sub(at[j + 2])
+        // At rest the elbow points back and out, too.
+        let p0 = vec(o * 0.30, 0.10, -0.95)
+        out.bones[j + 1] = doll_at(doll_turn(u0, p0, elbow.sub(a), side), at[j + 1], a)
+        let fore = doll_turn(w0, p0, wrist.sub(elbow), side)
+        // The wrist's turning is shared out along the forearm.
+        let ax = wrist.sub(elbow).normalize_or_zero()
+        let e1 = fore.transform_vector3(r0)
+        let e2 = rh.transform_vector3(r0)
+        e1 = e1.sub(ax.scale(e1.dot(ax))).normalize_or_zero()
+        e2 = e2.sub(ax.scale(e2.dot(ax))).normalize_or_zero()
+        let twist = std.f32.atan2(e1.cross(e2).dot(ax), e1.dot(e2))
+        out.bones[j + 2] = doll_at(doll_round(ax, twist * 0.6).mul(fore), at[j + 2], elbow)
+        out.bones[j + 3] = doll_at(rh, at[j + 3], wrist)
+        // Fingers close round it from behind, all four alike; the thumb lies on its face and goes with the stick.
+        let k = DB_FINGERS + s * 4
+        let inn = f0.cross(r0)
+        if s == 1 { inn = inn.neg() }
+        let bend = f0.cross(inn)
+        let c1: f32 = if holds { 1.00 } else { 0.25 }
+        let c2: f32 = if holds { 0.75 } else { 0.30 }
+        let hand = out.bones[j + 3].clone()
+        out.bones[k] = doll_at(rh.mul(doll_round(bend, c1)), at[k], hand.transform_point3(at[k]))
+        out.bones[k + 1] = doll_at(rh.mul(doll_round(bend, c1 + c2)), at[k + 1], out.bones[k].transform_point3(at[k + 1]))
+        // The thumb lies on its stick and goes where that goes; its nail looks away from the face the stick stands on.
+        let root = hand.transform_point3(at[k + 2])
+        let tip = vec(o * 0.2445, 0.3265, 0.0475)
+        let b1 = at[k + 3].distance(at[k + 2])
+        let b2 = tip.distance(at[k + 3])
+        let nail = vec(o * -0.35, 0.0, 0.94)
+        let spot = root.add(rh.transform_vector3(tip.sub(at[k + 2])))
+        let off = rh.transform_vector3(nail)
+        if holds && d.on {
+            let press: u32 = if s == 0 { 1 } else { 2 }
+            off = box.transform_vector3(vec(0.0, 0.25, 0.97))
+            spot = box.transform_point3(made_pushed(lp, d, press, made_top(lp, d, press), how)).add(off.scale(0.0045))
+        }
+        let g3 = spot.sub(root)
+        let l3 = std.f32.clamp(g3.length(), 0.01, (b1 + b2) * 0.985)
+        let n3 = g3.normalize_or_zero()
+        let x3 = (l3 * l3 + b1 * b1 - b2 * b2) / (2.0 * l3)
+        let s3 = off.sub(n3.scale(off.dot(n3))).normalize_or_zero()
+        let joint = root.add(n3.scale(x3)).add(s3.scale(std.f32.sqrt(std.f32.max(b1 * b1 - x3 * x3, 0.0))))
+        out.bones[k + 2] = doll_at(doll_turn(at[k + 3].sub(at[k + 2]), nail, joint.sub(root), off), at[k + 2], root)
+        out.bones[k + 3] = doll_at(doll_turn(tip.sub(at[k + 3]), nail, root.add(n3.scale(l3)).sub(joint), off), at[k + 3], joint)
+    }
+
+    let blink = doll_blink(q, r, id, t) * (1.0 - 0.7 * jolt)
+    // The upper lid goes down with the eye.
+    let down = std.f32.clamp(0.0 - std.f32.atan2(skull.transform_vector3(glance.sub(from)).y, 0.4), 0.0, 0.6)
+    out.face = [
+        std.f32.clamp(open * 0.62 + laugh * (0.42 + 0.34 * beat * (1.0 - 0.5 * ha)), 0.0, 1.0),
+        std.f32.clamp(smile * 0.85 + laugh * 0.35, 0.0, 1.25),
+        brows * (0.85 - 0.35 * laugh),
+        std.f32.clamp(jolt * 1.1, 0.0, 1.0),
+        std.f32.clamp(std.f32.max(blink, down * 0.42) - 0.08 * jolt, -0.1, 1.0),
+        std.f32.clamp(smile * 0.45 + laugh * 0.55 + blink * 0.2, 0.0, 1.0),
+    ]
+    out
+}
+
+/// Its skin at that moment, in the world: place and facing of every point.
+pub fn doll_skin(lp: [f32], place: math.Mat4, p: DollPose) -> Vec<f32> {
+    let b = doll_base(lp)
+    let bones = lp[b].to_u64()
+    let n = lp[b + 1].to_u64()
+    let tris = lp[b + 2].to_u64()
+    let fine = lp[b + 3].to_u64()
+    let soft = lp[b + 4].to_u64()
+    let vs = b + DOLL_HEAD + bones * 3
+    let ts = vs + n * DOLL_WIDE
+    let fs = ts + tris * 3
+    let ss = fs + fine
+    let at: Vec<f32> = Vec.filled(n * 3, 0.0)
+    let nr: Vec<f32> = Vec.filled(n * 3, 0.0)
+    for i in 0..n { let o = vs + i * DOLL_WIDE; for k in 0..3u64 { at[i * 3 + k] = lp[o + k]; nr[i * 3 + k] = lp[o + 3 + k] } }
+    let o = ss + soft
+    for m in 0..6u64 {
+        let many = lp[b + 6 + m].to_u64()
+        let w = p.face[m]
+        if w != 0.0 { for i in 0..many { let e = o + i * 4; let v = lp[e].to_u64() * 3; for k in 0..3u64 { at[v + k] += lp[e + 1 + k] * w } } }
+        o += many * 4
+    }
+    // Lids lie on the eyeball and never in it.
+    let ball = [doll_bone(lp, b, DB_EYE + 1), doll_bone(lp, b, DB_EYE)]
+    for i in 0..fine {
+        let v = lp[fs + i].to_u64()
+        let on = lp[vs + v * DOLL_WIDE + 13]
+        if on > 0.5 {
+            let c = ball[if on > 1.5 { 1 } else { 0 }]
+            let d = vec(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]).sub(c)
+            let l = d.length()
+            if l < DOLL_BALL + 0.00025 && d.z > 0.0 { let e = c.add(d.scale((DOLL_BALL + 0.00025) / l)); at[v * 3] = e.x; at[v * 3 + 1] = e.y; at[v * 3 + 2] = e.z }
+        }
+        for k in 0..3u64 { nr[v * 3 + k] = 0.0 }
+    }
+    // Where the face has moved it is lit as it now lies.
+    for i in 0..soft {
+        let f = ts + lp[ss + i].to_u64() * 3
+        let v = [lp[f].to_u64(), lp[f + 1].to_u64(), lp[f + 2].to_u64()]
+        let a = vec(at[v[0] * 3], at[v[0] * 3 + 1], at[v[0] * 3 + 2])
+        let g = vec(at[v[1] * 3], at[v[1] * 3 + 1], at[v[1] * 3 + 2]).sub(a).cross(vec(at[v[2] * 3], at[v[2] * 3 + 1], at[v[2] * 3 + 2]).sub(a))
+        for c in v { let s = lp[vs + c * DOLL_WIDE + 14].to_u64() * 3; nr[s] += g.x; nr[s + 1] += g.y; nr[s + 2] += g.z }
+    }
+    for i in 0..fine { let v = lp[fs + i].to_u64(); let s = lp[vs + v * DOLL_WIDE + 14].to_u64(); if s != v { for k in 0..3u64 { nr[v * 3 + k] = nr[s * 3 + k] } } }
+    let mats: Vec<f32> = []
+    for m in p.bones { for x in floats(m) { mats.push(x) } }
+    let out: Vec<f32> = Vec.filled(n * 6, 0.0)
+    for i in 0..n {
+        let e = vs + i * DOLL_WIDE + 9
+        let x = at[i * 3]
+        let y = at[i * 3 + 1]
+        let z = at[i * 3 + 2]
+        let nx = nr[i * 3]
+        let ny = nr[i * 3 + 1]
+        let nz = nr[i * 3 + 2]
+        let r: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        for k in 0..4u64 {
+            let c = lp[e + k]
+            let j = c.to_u64()
+            let w = c - j.to_f32()
+            if w < 0.001 { continue }
+            let m = j * 16
+            for a in 0..3u64 {
+                r[a] += w * (mats[m + a] * x + mats[m + 4 + a] * y + mats[m + 8 + a] * z + mats[m + 12 + a])
+                r[3 + a] += w * (mats[m + a] * nx + mats[m + 4 + a] * ny + mats[m + 8 + a] * nz)
+            }
+        }
+        // The four shares were written a little short of one.
+        for a in 0..3u64 { out[i * 6 + a] = r[a] / 0.998; out[i * 6 + 3 + a] = r[3 + a] }
+    }
+    for i in 0..n {
+        let a = place.transform_point3(vec(out[i * 6], out[i * 6 + 1], out[i * 6 + 2]))
+        let c = place.transform_vector3(vec(out[i * 6 + 3], out[i * 6 + 4], out[i * 6 + 5])).normalize_or_zero()
+        let g: [f32; 6] = [a.x, a.y, a.z, c.x, c.y, c.z]
+        for k in 0..6u64 { out[i * 6 + k] = g[k] }
+    }
+    out
+}
+
+/// Its triangles and what never changes about its points, once.
+pub fn doll_make(lp: [f32]) needs { Gl, Skin } {
+    let b = doll_base(lp)
+    if b == 0 { return }
+    let n = lp[b + 1].to_u64()
+    let vs = b + DOLL_HEAD + lp[b].to_u64() * 3
+    let ts = vs + n * DOLL_WIDE
+    let v: Vec<f32> = Vec.filled(n * 11, 0.0)
+    for i in 0..n { for k in 0..3u64 { v[i * 11 + k] = lp[vs + i * DOLL_WIDE + 6 + k] } }
+    let t: Vec<u32> = []
+    for i in 0..lp[b + 2].to_u64() * 3 { t.push(lp[ts + i].to_u32()) }
+    Skin.body(DOLL_BODY, v, t)
+}
+pub fn doll_draw(flow: [f32]) needs { Skin } { Skin.flow(DOLL_BODY, flow); Skin.show(DOLL_BODY) }
+
+pub const DOLL_VS: str = r#"
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aTag; uniform mat4 uProj;
+out vec3 vP,vN,vQ,vM; flat out float vT,vK; flat out vec4 vKey; flat out vec3 vOwn; flat out float vInk; out vec3 vTag;
+void main(){ vP=aPos; vN=aNrm; vQ=aPos; vM=aNrm; vT=0.; vK=0.; vKey=vec4(0.); vOwn=vec3(0.); vInk=0.; vTag=aTag; gl_Position=uProj*vec4(aPos,1.); }
+"#
+/// What it is made of: 0 skin, hair and wool from its picture, 1 an eye, 2 the inside of a mouth.
+pub const DOLL_FS: str = r#"
+in vec3 vTag; uniform sampler2D uDollC,uDollN;
+S dollOf(vec3 g,inout vec3 N){
+  S m=S(vec3(.5),.6,.04,0.,vec3(0.),0.,0.,0.); vec3 c=texture(uDollC,g.xy).rgb,t=texture(uDollN,g.xy).xyz*2.-1.;
+  vec3 a=dFdx(vP),b=dFdy(vP); vec2 u=dFdx(g.xy),v=dFdy(g.xy); vec3 a1=cross(b,N),b1=cross(N,a),T=a1*u.x+b1*v.x,B=a1*u.y+b1*v.y; float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20)); float r=length(g.xy),e=fwidth(r)+.012;
+  if(g.z<.5){ N=normalize(T*k*t.x-B*k*t.y+N*max(t.z,.2)); float warm=smoothstep(1.25,1.6,c.r/max(c.b,.02))*smoothstep(.30,.50,c.r); m.c=c; m.ro=mix(.74,.50,warm); m.f0=mix(.035,.030,warm); m.fuzz=.30*(1.-warm); m.thin=.45*warm; }
+  else if(g.z<1.5){ vec2 q=g.xy; float an=atan(q.y,q.x); float ray=.5+.5*sin(an*37.+sin(an*11.)*2.)*sin(an*23.+1.);
+    vec3 w=mix(vec3(.70,.67,.65),vec3(.62,.40,.36),smoothstep(.45,.95,length(g.xy))*.6); vec3 i=mix(vec3(.115,.060,.022),vec3(.265,.150,.055),ray*.55+.45*smoothstep(.20,.36,r)); i*=mix(1.,.30,smoothstep(.41,.50,r)); i*=.75+.6*smoothstep(.1,-.4,q.y);
+    m.c=mix(i,w,smoothstep(.505-e,.505+e,r)); m.c*=smoothstep(.185-e,.185+e,r)*.985+.015; m.c*=1.-.62*smoothstep(.10,.46,g.y); m.ro=.07; m.f0=.032;
+    // The window, on the wet of the eye.
+    vec3 V=normalize(uEye-vP),H=normalize(V+normalize(uKey*.55+V*.45+vec3(0.,.30,0.))); float w1=dot(N,H); m.em=(uKeyCol*.10+.35)*smoothstep(.9935,.9960,w1)*step(.2,dot(N,V)); }
+  else { float s=clamp(g.x,0.,1.); m.c=g.x>2.5?vec3(.52,.17,.15):g.x>1.5?vec3(.80,.76,.66):mix(vec3(.050,.010,.009),vec3(.62,.19,.16),s); m.ro=g.x>1.5?.30:.50; m.f0=.04*max(s,.05); m.em=g.x>1.5?m.c*.05:m.c*.22*smoothstep(.3,.8,s); }
+  return m;
+}
+"#
+
+test "a bone turned from one way to another points there and keeps its joint" {
+    let u = vec(0.3, -0.9, 0.2)
+    let to = vec(0.1, 0.4, 0.9)
+    let m = doll_at(doll_turn(u, vec(0.0, 0.0, 1.0), to, vec(0.0, 1.0, 0.0)), vec(1.0, 2.0, 3.0), vec(4.0, 5.0, 6.0))
+    assert(m.transform_point3(vec(1.0, 2.0, 3.0)).distance(vec(4.0, 5.0, 6.0)) < 0.0001)
+    let v = m.transform_vector3(u.normalize_or_zero())
+    assert(v.distance(to.normalize_or_zero()) < 0.0001)
+}

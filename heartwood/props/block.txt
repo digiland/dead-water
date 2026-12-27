@@ -1,0 +1,2 @@
+# A wooden building block with a letterless face: a cube of four centimetres, painted (`own`: each one the colour its film gives it), its edges worn round.
+block = box .044 .044 .044 | round .0035 | made wood own

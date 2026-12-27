@@ -41,6 +41,11 @@ const RK_STEAM: u32 = 28
 const RK_POUR: u32 = 29
 const RK_TYPES: u32 = 30
 const RK_BREAKS: u32 = 31
+/// A toy car's sticks at a moment, and things that have weight: what the toy runs into (eng_made.blood, falls.blood).
+const RK_TOY: u32 = 39
+const RK_WEIGHS: u32 = 40
+/// Somebody ready made (eng_doll.blood).
+const RK_DOLL: u32 = 41
 /// The things only films have come after the savannah's.
 const RM_FIRST: u64 = 71
 
@@ -232,6 +237,8 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
     if who.len() == 0 {
         for c in reel_rows(q.leaps, r, RK_CAR, id.to_i64()) { let (_, m) = city_frames(reel_car(q, r, c, t)); return m }
         for c in reel_rows(q.leaps, r, RK_BEAST, id.to_i64()) { return reel_beast_at(q.leaps, r, c, t) }
+        for c in reel_rows(q.leaps, r, RK_DOLL, id.to_i64()) { return sav_turn(vec(c[3], c[4], c[5]), c[6]) }
+        for c in reel_rows(q.leaps, r, RK_THING, id.to_i64()) { return reel_thing(q, r, c, t) }
         return sav_at(0.0, 0.0, 0.0)
     }
     let w = who[0]
@@ -259,7 +266,7 @@ fn reel_place(q: Files, r: Reel, id: u32, t: f32) -> math.Mat4 {
     if w[15] > 0.5 { return reel_place(q, r, (w[15] - 1.0).to_u32(), t).mul(sav_turn(vec(w[3], w[11], w[4]), w[5])) }
     sav_turn(vec(w[3], reel_floor(r, w[3], w[4]) + w[11], w[4]), w[5])
 }
-fn reel_floor(r: Reel, x: f32, z: f32) -> f32 { if r.lava.on { lava_high(r.lava, x, z) } else if r.set == 6 || r.set == 7 { 0.0 } else if x > -47.5 && x < -16.5 && z > 26.5 && z < 77.5 { 0.15 } else if x > -8.62 && x < 8.62 { alive_floor(x) } else { 0.14 } }
+fn reel_floor(r: Reel, x: f32, z: f32) -> f32 { if r.set == HOME_SET { home_floor(x, z) } else if r.lava.on { lava_high(r.lava, x, z) } else if r.set == 6 || r.set == 7 { 0.0 } else if x > -47.5 && x < -16.5 && z > 26.5 && z < 77.5 { 0.15 } else if x > -8.62 && x < 8.62 { alive_floor(x) } else { 0.14 } }
 /// Something to look at: the ball, the lens, a person's face, or a point.
 fn reel_seen(q: Files, r: Reel, k: [f32; 16], eye: math.Vec3, t: f32) -> math.Vec3 {
     if k[3] < -1.5 { return eye }
@@ -495,6 +502,9 @@ fn reel_laid(q: Files, r: Reel, k: [f32; 16], t: f32) -> math.Mat4 {
 fn reel_thing(q: Files, r: Reel, th: [f32; 16], t: f32) -> math.Mat4 {
     let v = reel_rows(q.leaps, r, RK_PLACE, th[1].to_i64())
     if v.len() == 0 { return sav_at(0.0, -20.0, 0.0) }
+    let sticks = reel_rows(q.leaps, r, RK_TOY, th[1].to_i64())
+    if sticks.len() > 0 { return toy_run(sticks, reel_laid(q, r, v[0], 0.0), r, t).at }
+    for w in reel_rows(q.leaps, r, RK_WEIGHS, th[1].to_i64()) { return fall_at(q.falls, FALL_TOY + w[2].to_u64(), w[4].to_u64(), t) }
     let i = reel_now(v, t)
     if i + 1 >= v.len() || t <= v[i][2] { return reel_laid(q, r, v[i], t) }
     if v[i][9] == v[i + 1][9] { let k = reel_between(v, t, false); k[9] = v[i][9]; return reel_laid(q, r, k, t) }
@@ -503,8 +513,24 @@ fn reel_thing(q: Files, r: Reel, th: [f32; 16], t: f32) -> math.Mat4 {
 }
 /// Where a row lies: x, z and the way it looks, on whatever is the ground there.
 fn reel_home(r: Reel, k: [f32; 16], up: f32) -> math.Mat4 { sav_turn(vec(k[3], reel_floor(r, k[3], k[4]) + up, k[4]), k[5]) }
-fn reel_put(q: Files, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
+/// What the moving parts of a made thing do: a toy's own sticks drive it, and the remote in somebody's hands shows the same sticks.
+fn reel_how(q: Files, r: Reel, id: f32, t: f32) -> MadeHow {
+    for w in reel_rows(q.leaps, r, RK_TOY, -1) {
+        if w[1] != id && w[5] != id { continue }
+        let sticks = reel_rows(q.leaps, r, RK_TOY, w[1].to_i64())
+        if w[1] != id { let k = reel_between(sticks, t, true); return MadeHow { press: [k[3], k[4]] } }
+        let v = reel_rows(q.leaps, r, RK_PLACE, w[1].to_i64())
+        if v.len() > 0 { return toy_run(sticks, reel_laid(q, r, v[0], 0.0), r, t).how }
+    }
+    MadeHow {}
+}
+fn reel_put(q: Files, r: Reel, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
     let k = (th[3] + 0.5).to_u64()
+    if k >= 1000 {
+        let d = made_of(q.leaps, k.to_u32())
+        if d.on { made_put(q.leaps, mut m, d, sav_size(at, th[4] * th[9], th[4] * th[10], th[4] * th[11]), reel_how(q, r, th[1], t), th[5]) }
+        return
+    }
     if k == 124 { sav_put(mut m, RM_FIRST + 20, at, 0.0, 0.0, 0.4); return }
     if k == 120 { reel_stall(mut m, at, th[5].to_u32(), th[6]); return }
     if k == 121 { goal_shown(q, mut m, at, std.f32.max(t - th[5], 0.0)); return }
@@ -515,7 +541,7 @@ fn reel_put(q: Files, mut m: SavTake, at: math.Mat4, th: [f32; 16], t: f32) {
     sav_put(mut m, if k >= 100 { RM_FIRST + k - 100 } else { k }, big, th[5], th[6], th[7])
 }
 fn reel_things(q: Files, r: Reel, mut m: SavTake, t: f32) {
-    for th in reel_rows(q.leaps, r, RK_THING, -1) { reel_put(q, mut m, reel_thing(q, r, th, t), th, t) }
+    for th in reel_rows(q.leaps, r, RK_THING, -1) { reel_put(q, r, mut m, reel_thing(q, r, th, t), th, t) }
     for k in reel_rows(q.leaps, r, RK_SPILL, -1) {
         // `from`: until then it is somewhere else, in somebody's arms.
         if t < k[6] { continue }
@@ -597,7 +623,7 @@ fn reel_held_(q: Files, r: Reel, id: u32, f: Folk, t: f32, both: bool) -> Folk {
         let two = (h[6] + 0.5).to_u32()
         let on: [f32; 2] = [if two % 2 == 1 { took * go[0] } else { 0.0 }, if two >= 2 { took * go[1] } else { 0.0 }]
         let c: [f32; 2] = [if stays[0] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }, if stays[1] { shut } else { shut * (1.0 - ease5((t - h[5]) / 0.20)) }]
-        if h[4] >= 40.0 {
+        if h[4] >= 40.0 && h[4] < 1000.0 {
             // A hand on somebody, or on oneself.
             let whom = out.clone()
             if h[3].to_u32() != id {
@@ -606,7 +632,8 @@ fn reel_held_(q: Files, r: Reel, id: u32, f: Folk, t: f32, both: bool) -> Folk {
             out = prop_held(q, out, body_held(q, out, whom, h[4].to_u32(), t), sav_id(), k, on, c, [], t)
             continue
         }
-        let p = if h[7] > 0.5 { prop_raised(h[4].to_u32(), if h[4] == 7.0 { smooth(h[8] + 0.35, h[8] + 0.95, t - h[2]) * (1.0 - smooth(h[5] - 0.75, h[5] - 0.25, t)) } else { 0.0 }) } else { prop(h[4].to_u32()) }
+        let own = if h[4] >= 1000.0 { made_of(q.leaps, h[4].to_u32()) } else { Made {} }
+        let p = if own.on { made_prop(q.leaps, own) } else if h[7] > 0.5 { prop_raised(h[4].to_u32(), if h[4] == 7.0 { smooth(h[8] + 0.35, h[8] + 0.95, t - h[2]) * (1.0 - smooth(h[5] - 0.75, h[5] - 0.25, t)) } else { 0.0 }) } else { prop(h[4].to_u32()) }
         // What one takes in the right hand can be taken in the left as well.
         if two == 1 && p.hold[0].kind == 0 { p.hold[0] = hold_other(p.hold[1]) }
         // Taking over from an earlier hold of the same thing: from one grip straight into the other, never by way of letting go.
@@ -619,6 +646,7 @@ fn reel_held_(q: Files, r: Reel, id: u32, f: Folk, t: f32, both: bool) -> Folk {
         } }
         let old = out.clone()
         out = prop_held(q, out, p, home.mul(at), k, on, c, [], t)
+        if own.on { let how = reel_how(q, r, h[3], t); for w in reel_rows(q.leaps, r, RK_TOY, -1) { if w[5] == h[3] { out = thumbs_push(q, out, home.mul(at), k, own, how); break } } }
         for side in 0..2u64 {
             if !over[side] { continue }
             let x = hand_of(old.pose[side], old.hold[side])
@@ -891,6 +919,7 @@ fn reel_scene(q: Files, r: Reel, t0: f32, open: f32) -> CityScene {
     match r.set {
         6 => {},
         7 => { s.bare = true },
+        HOME_SET => {},
         1 | 2 => { pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 330.0, 2, true) },
         _ => { if r.hour == 4 { alley_set(mut s) }; pitch_set(mut s, r, t); cafe_set(mut s); city_avenue(mut s, -110.0, 620.0, 2, true) },
     }
@@ -1450,11 +1479,12 @@ fn name_on(mut k: SavKit) {
         sav_tube(mut k, path, thick, 8, SM_PAINT, SC_CREAM, SC_CREAM)
     }
 }
-fn reel_make() needs { Gl } {
+fn reel_make(lp: [f32]) needs { Gl } {
     sav_make_cart()
     sav_make_life()
     umbrella_make()
     break_make(RM_FIRST + 26)
+    made_make(lp)
     // 0 a tin funnel, its mouth towards +y, the hand's place at nought.
     let k = sav_kit()
     sav_lathe(mut k, sav_id(), [(0.016, -0.13), (0.018, -0.13), (0.021, -0.02), (0.030, 0.05), (0.085, 0.24), (0.094, 0.262), (0.098, 0.262), (0.098, 0.258), (0.088, 0.236), (0.026, 0.05), (0.016, -0.13)], 36, SM_TIN, 0.5)

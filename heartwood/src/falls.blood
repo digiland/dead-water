@@ -10,7 +10,10 @@ pub const FALL_KEEPER: u64 = 4
 pub const FALL_SKID: u64 = 5
 pub const FALL_POUR: u64 = 6
 /// These and the breakings after them (eng_break.blood).
-pub const FALLS: u64 = 7 + BREAKS
+pub const FALLS: u64 = 7 + BREAKS + TOYS
+/// And after them what a film's toy cars run into (`weighs`), so many different heaps in all.
+pub const FALL_TOY: u64 = 7 + BREAKS
+pub const TOYS: u64 = 2
 const FALL_RATE: f32 = 60.0
 
 /// Where a body of a crate has its middle above the crate's own foot, and how many mangoes go with it.
@@ -239,9 +242,111 @@ fn pour() -> Weights {
     w
 }
 
+// ---- A toy car and what it runs into ----
+
+/// Heap `slot`, as the first shot of any film that has it lays it out: the ground, the toy, which goes where its sticks send it, and everything that `weighs` something.
+fn toy_fall(q: Files, slot: u64, mut out: [f32]) {
+    out[0] = 1.0
+    out[1] = 2.0
+    out[2] = FALL_RATE
+    out[3] = 0.0
+    for i in 0..14u64 { out[4 + i] = if i % 7 == 6 { 1.0 } else { 0.0 } }
+    for n in 0..reel_many(q.leaps) {
+        let r = reel_nth(q.leaps, n.to_u64())
+        let heap: Vec<[f32; 16]> = []
+        for w in reel_rows(q.leaps, r, RK_WEIGHS, -1) { if w[2].to_u64() == slot { heap.push(w) } }
+        let sticks = reel_rows(q.leaps, r, RK_TOY, -1)
+        if heap.len() == 0 || sticks.len() == 0 { continue }
+        // Worked out five times as large, with five times the pull of the earth: it falls just the same, and small gaps count for less.
+        let big: f32 = 5.0
+        let w = weights()
+        w.down = 9.81 * big
+        w.loose = 0.35 * big
+        // Blocks in a row pass a knock on from one to the next.
+        w.rounds = 10
+        w.square = true
+        let car = sticks[0][1]
+        let mine: Vec<[f32; 16]> = []
+        for s in sticks { if s[1] == car { mine.push(s) } }
+        let from = reel_laid(q, r, reel_rows(q.leaps, r, RK_PLACE, car.to_i64())[0], 0.0)
+        let made = made_of(q.leaps, (reel_rows(q.leaps, r, RK_THING, car.to_i64())[0][3] + 0.5).to_u32())
+        let half = made.hi.sub(made.lo).scale(0.5)
+        let mid = vec(0.0, 0.046, 0.0)
+        let ground = weigh_still(mut w, thing_box(vec(20.0, 1.0, 20.0)), sav_at(0.0, reel_floor(r, from.w_axis.x, from.w_axis.z) * big - 1.0, 0.0))
+        w.bodies[ground].rub = 0.55
+        let first = toy_run(mine, from, r, 0.0).at
+        // Low in front, higher where its cabin is.
+        let toy = weigh(mut w, [lump(thing_box(vec(half.x * 0.80, 0.021, half.z * 0.95).scale(big)), vec(0.0, -0.004 * big, 0.0), rot_none()), lump(thing_box(vec(half.x * 0.62, 0.022, 0.048).scale(big)), vec(0.0, 0.040 * big, -0.014 * big), rot_none())], 0.0, vec(1.0, 1.0, 1.0), first.transform_point3(mid).scale(big), rot_of(sav_turned(first)))
+        w.bodies[toy].rub = 0.35
+        // In the order in which the film speaks of them, which is how it finds them again.
+        for i in 0..heap.len() { for h in heap {
+            if h[4].to_u64() != 2 + i { continue }
+            let th = reel_rows(q.leaps, r, RK_THING, h[1].to_i64())
+            let pl = reel_rows(q.leaps, r, RK_PLACE, h[1].to_i64())
+            if th.len() == 0 || pl.len() == 0 { continue }
+            let d = made_of(q.leaps, (th[0][3] + 0.5).to_u32())
+            let s = d.hi.sub(d.lo).scale(0.5 * th[0][4] * big)
+            let at = reel_laid(q, r, pl[0], 0.0)
+            let b = weigh(mut w, [lump(if h[5] > 0.5 { thing_ball(s) } else { thing_box(s) }, vec(0.0, 0.0, 0.0), rot_none())], h[3], s, at.w_axis.truncate().scale(big), rot_of(sav_turned(at)))
+            w.bodies[b].rub = 0.42
+            w.bodies[b].bounce = 0.22
+            w.bodies[b].drag = 0.12
+        } }
+        // As long as the longest shot that shows it.
+        let long = r.long
+        for m in 0..reel_many(q.leaps) { let o = reel_nth(q.leaps, m.to_u64()); if o.long <= long { continue }; for w in reel_rows(q.leaps, o, RK_WEIGHS, -1) { if w[2].to_u64() == slot { long = o.long } } }
+        let many = ((long + 0.2) * FALL_RATE).to_u32()
+        // A heap that stands, stands: nothing in it stirs until the toy is about to touch it, and what has come to rest lies still.
+        let light: Vec<f32> = []
+        let calm: Vec<f32> = []
+        for b in w.bodies { light.push(b.light); calm.push(0.0) }
+        for i in 2..w.bodies.len() { w.bodies[i].light = 0.0 }
+        let stands = true
+        let o: u64 = 4
+        for f in 0..many {
+            for b in w.bodies { for x in [b.x.x / big, b.x.y / big, b.x.z / big, b.q.x, b.q.y, b.q.z, b.q.w] { out[o] = x; o += 1 } }
+            let t = f.to_f32() / FALL_RATE
+            let a = toy_run(mine, from, r, t).at
+            let b = toy_run(mine, from, r, t + 1.0 / FALL_RATE).at
+            let p = a.transform_point3(mid).scale(big)
+            w.bodies[toy].x = p
+            w.bodies[toy].q = rot_of(sav_turned(a))
+            w.bodies[toy].v = b.transform_point3(mid).scale(big).sub(p).scale(FALL_RATE)
+            w.bodies[toy].w = rot_axis(rot_mul(rot_of(sav_turned(b)), rot_back(rot_of(sav_turned(a))))).scale(FALL_RATE)
+            if stands {
+                let back = first
+                back = a.try_inverse() ?? a
+                for i in 2..w.bodies.len() {
+                    let c = back.transform_point3(w.bodies[i].x.scale(1.0 / big))
+                    let near = w.bodies[i].wide / big + w.bodies[toy].v.length() / big / FALL_RATE * 1.5
+                    if c.x.abs() < half.x + near && c.z.abs() < half.z + near && c.y < made.hi.y + near { stands = false }
+                }
+                if !stands { for i in 2..w.bodies.len() { w.bodies[i].light = light[i] } }
+            }
+            weights_go(mut w, 1.0 / FALL_RATE, 16, t)
+            if !stands { for i in 2..w.bodies.len() {
+                let b = w.bodies[i]
+                calm[i] = if b.v.length() < 0.04 * big && b.w.length() < 0.6 { calm[i] + 1.0 / FALL_RATE } else { 0.0 }
+                if calm[i] > 0.3 {
+                    let k = std.f32.max(1.0 - (calm[i] - 0.3) * 4.0, 0.0)
+                    w.bodies[i].v = b.v.scale(k)
+                    w.bodies[i].w = b.w.scale(k)
+                }
+            } }
+        }
+        out[0] = w.bodies.len().to_f32()
+        out[1] = many.to_f32()
+        let k: u64 = 0
+        for h in w.hits { if k > 400 { break }; for x in [h.t, h.b.to_f32() * 1000.0 + h.a.to_f32(), h.at.x / big, h.at.z / big, h.speed / big] { out[o] = x; o += 1 }; k += 1 }
+        out[3] = k.to_f32()
+        return
+    }
+}
+
 /// Runs fall `which` and writes it: how many bodies, moments and moments a second, how many knocks; then every body at every moment; then the knocks, five numbers each.
 @export("wood_fall")
 pub fn fall_run(which: u32, man: [f32], woman: [f32], moves: [f32], suit: [f32], leaps: [f32], folk: [f32], takes: [f32], falls: [f32], mut out: [f32]) {
+    if which.to_u64() >= FALL_TOY { toy_fall(Files { man, woman, moves, suit, leaps, folk, takes, falls }, which.to_u64() - FALL_TOY, mut out); return }
     if which.to_u64() >= BREAK_FIRST { break_run(which.to_u64(), mut out); return }
     let q = Files { man, woman, moves, suit, leaps, folk, takes, falls }
     let men: Vec<Man> = []

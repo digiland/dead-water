@@ -1,0 +1,9 @@
+# Rings on a stick, the largest below.
+base = can .058 .016 n=64 | at 0 .008 0 | round .004 | made wood e2c08e
+_stick = spin 0,.012 .009,.012 .009,.150 .006,.158 0,.160 soft=.003 n=32
+stick = _stick | made wood e2c08e
+_r = ring .0315 .0155 n=64 m=24
+one = ring .0385 .0165 n=64 m=24 | at 0 .0322 0 | made plastic d42a1e
+two = ring .0340 .0155 n=64 m=24 | at 0 .0635 0 | made plastic f08a1c
+three = ring .0300 .0145 n=64 m=24 | at 0 .0930 0 | made plastic ffc21a
+four = ring .0260 .0135 n=64 m=24 | at 0 .1205 0 | made plastic 2f9e58

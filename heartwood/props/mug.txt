@@ -1,0 +1,9 @@
+# A mug, two thirds of what the prop maker is for: hollow, with a round rim, and a handle that is one with it.
+r = .041
+_pot = can r .096 n=56 | at 0 .048 0 | round .006 below=0 k=5
+_body = _pot | shell .0036 open=top | round .0014 above=.09
+_bow = pipe r-.003,.074,0 r+.020,.076,0 r+.029,.052,0 r+.018,.026,0 r-.003,.022,0 r=.0062,.0056,.0062 n=18
+# It ends in the middle of the wall.
+_in = can r-.0018 .2 n=56 | at 0 .1036 0
+_ear = _bow | cut _in
+mug = _body | add _ear | made gloss e9dcc3

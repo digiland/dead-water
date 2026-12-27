@@ -15,7 +15,7 @@ WebAssembly.instantiate = async (w, { env }) => { let mem; const rec = {};
   for (const k of Object.keys(env)) rec[k] = (...v) => { const h = HOLDS[k] || [], got = h.map(([p, n, t]) => { const at = v[p] >>> 0, c = v[n]; return t === 's' ? Buffer.from(mem.buffer, at, c).toString() : new (t === 'f' ? Float32Array : Uint32Array)(mem.buffer.slice(at, at + c * 4)); }), gone = new Set(h.map(x => x[0])); sink?.(k, v.filter((_, i) => !gone.has(i)), got); };
   const r = await real(w, { env: rec }); mem = r.instance.exports.memory; return r; };
 (async () => {
-  const people = maybe('people.bin'), extra = ['frogs.bin', 'sky.bin', 'runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin', 'falls.bin', 'films.bin'].map(maybe), canvas = () => ({ width: 1, height: 1, getContext: card });
+  const people = maybe('people.bin'), extra = ['frogs.bin', 'sky.bin', 'runner.bin', 'huntress.bin', 'moves.bin', 'ninja.bin', 'leaps.bin', 'folk.bin', 'takes.bin', 'falls.bin', 'films.bin', 'props.bin', 'doll.bin'].map(maybe), canvas = () => ({ width: 1, height: 1, getContext: card });
   let keep = [], at = 0, worst = {}, other = 0, first = '', most = 0, floats = 0, near = 0, chance = null;
   const write = (k, v, g) => keep.push([k, v, g]);
   const compare = (k, v, g) => { const o = keep[at++]; const bad = w => { other++; first ||= `${w} at call ${at} (${o?.[0]} / ${k} ${g.find(x => typeof x === 'string')?.slice(0, 20) ?? v[0]})`; }; if (!o || o[0] !== k || o[2].length !== g.length) return bad('another call'); if (o[1].some((x, i) => !(Math.abs(x - v[i]) < 1e-5))) bad('other numbers');

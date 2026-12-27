@@ -1,6 +1,7 @@
 import { pick, length } from './edit.js';
 // The page's side of the film: runs the WebGL calls Blood asks for, and keeps time.
-export async function open(canvas, wasm, people, extra = []) {
+// `pictures`: [number, picture, whether it is a colour], brought from files.
+export async function open(canvas, wasm, people, extra = [], pictures = []) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This film needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This film needs floating-point render targets, which this graphics chip does not offer.');
@@ -114,6 +115,7 @@ export async function open(canvas, wasm, people, extra = []) {
     },
     gl_strands(count, verts) { if (skip.has(now)) return; gl.bindVertexArray(blank); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, verts, count); },
   };
+  for (const [id, m, colour] of pictures) { const T = gl.TEXTURE_2D; make(id); gl.texImage2D(T, 0, colour ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m); gl.generateMipmap(T); filter(T, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); if (aniso) gl.texParameterf(T, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
   ex = (await WebAssembly.instantiate(wasm, { env })).instance.exports; mem = ex.memory; ex.__wasm_call_ctors?.();
   const room = n => { const p = ex.blood_alloc(n * 4, 16) >>> 0; f32(p, n).fill(0); return [p, n]; };
   const bin = room(people.byteLength / 4), topo = room(1200000), work = room(14900000), all = [...bin, ...topo, ...work];
@@ -126,8 +128,8 @@ export async function open(canvas, wasm, people, extra = []) {
   // The ninja has his own six million numbers, his suit and his moves.
   let nin; const ninja = () => nin ??= [extra[2], null, extra[5], extra[6]].flatMap(b => { if (!b) return room(5700000); const data = room(b.byteLength / 4); f32(...data).set(new Float32Array(b)); return data; });
   // Each trailer has numbers of its own to work in, and may draw people from any of the files.
-  // The written films (web/films.bin) lie behind the recordings, in the same row of numbers.
-  const worlds = {}, files = {}, file = k => files[k] ??= (() => { const d = extra[k], more = k === 6 && extra[10], n = d ? d.byteLength / 4 : 4, data = room(n + (more ? more.byteLength / 4 : 0)); if (d) f32(...data).set(new Float32Array(d)); if (more) f32(...data).set(new Float32Array(more), n); return data; })();
+  // The things of the prop maker (web/props.bin) and the written films (web/films.bin) lie behind the recordings, in the same row of numbers.
+  const worlds = {}, files = {}, file = k => files[k] ??= (() => { const d = extra[k], more = k === 6 ? [extra[12], extra[11], extra[10]].filter(Boolean) : [], n = d ? d.byteLength / 4 : 4, data = room(more.reduce((a, b) => a + b.byteLength / 4, n)); let at = n; if (d) f32(...data).set(new Float32Array(d)); for (const b of more) { f32(...data).set(new Float32Array(b), at); at += b.byteLength / 4; } return data; })();
   const world = k => worlds[k] ??= [room(5700000), file(2), file(3), file(4), file(5), file(6), file(7), file(8), file(9)].flat();
   // The hunters' trailer goes back to places the first film has been: which shot, and which moment of it falls at `t`.
   // The frogs move at their real speed, and the boot goes in at the first second.

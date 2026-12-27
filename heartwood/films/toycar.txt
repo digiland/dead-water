@@ -1,0 +1,113 @@
+# A child, a remote, a toy car and a tower of blocks. Ten seconds in a room by day (the set `home`).
+# Only the sticks are written down: where the car goes, what it hits and how that falls follow from them. After changing `sticks` or `tower`: node cast/film.js; node cast/falls.js
+cast kid
+
+do tower
+  # Three below, two on them, then one on one; 44 mm to a block.
+  thing b1 block ink=d8402f
+  thing b2 block ink=f0b429
+  thing b3 block ink=3f88b8
+  thing b4 block ink=4f9e62
+  thing b5 block ink=efe4cc
+  thing b6 block ink=d8402f
+  thing b7 block ink=3f88b8
+  thing b8 block ink=f0b429
+  thing b9 block ink=4f9e62
+  place b1 0 0.727 0.0342 0.482 yaw=0.04
+  place b2 0 0.775 0.0342 0.48 yaw=-0.03
+  place b3 0 0.823 0.0342 0.481 yaw=0.05
+  place b4 0 0.751 0.0783 0.481 yaw=-0.06
+  place b5 0 0.799 0.0783 0.48 yaw=0.05
+  place b6 0 0.774 0.1224 0.481 yaw=0.1
+  place b7 0 0.772 0.1665 0.48 yaw=-0.12
+  place b8 0 0.775 0.2106 0.481 yaw=0.16
+  place b9 0 0.773 0.2547 0.48 yaw=-0.05
+  weighs b1 .050
+  weighs b2 .050
+  weighs b3 .050
+  weighs b4 .050
+  weighs b5 .050
+  weighs b6 .050
+  weighs b7 .050
+  weighs b8 .050
+  weighs b9 .050
+done
+
+do sticks
+  thing car toycar
+  thing rc remote
+  place car 0 -.47 0 .66 yaw=1.35
+  toy car 0 gas=0 steer=0 by=rc
+  toy car 1.10 gas=0 steer=0 by=rc
+  toy car 1.20 gas=.85 steer=0 by=rc
+  toy car 1.32 gas=.85 steer=0 by=rc
+  toy car 1.42 gas=0 steer=0 by=rc
+  toy car 3.05 gas=0 steer=0 by=rc
+  toy car 3.25 gas=.55 steer=-.45 by=rc
+  toy car 3.60 gas=.60 steer=-.40 by=rc
+  toy car 3.95 gas=.60 steer=.75 by=rc
+  toy car 4.60 gas=.75 steer=.80 by=rc
+  toy car 4.90 gas=.90 steer=.10 by=rc
+  toy car 5.02 gas=.90 steer=0 by=rc
+  toy car 5.12 gas=0 steer=0 by=rc
+  toy car 6.60 gas=0 steer=0 by=rc
+done
+
+do room
+  thing sofa sofa
+  place sofa 0 -.45 0 -1.46 yaw=0
+  thing light lamp
+  place light 0 -1.64 0 -1.60
+  thing pile rings
+  place pile 0 -.98 .012 .02 yaw=.4
+  thing l1 block ink=f0b429
+  place l1 0 -.86 .034 .52 yaw=.5
+  thing l2 block ink=4f9e62
+  place l2 0 -.79 .034 .43 yaw=1.1
+done
+
+do kid
+  doll kid -.42 .012 .02 yaw=.25
+  place rc 0 0 .190 .215 yaw=3.1416 pitch=.80 own=kid
+  hold kid rc remote -2 99
+  look kid 0 rc
+  look kid 1.32 car
+  look kid 2.55 rc
+  look kid 3.20 car
+  look kid 5.95 b1
+  look kid 6.75 lens
+  feel kid 0 brows=.1
+  feel kid 1.15 brows=.1
+  feel kid 1.42 brows=.9 open=.35 relief=.2
+  feel kid 2.1 smile=.8 brows=.4
+  feel kid 2.9 smile=.4 will=.3
+  feel kid 5.2 smile=.5 will=.3
+  feel kid 5.55 brows=1 open=.6
+  feel kid 6.5 brows=1 open=.5
+  feel kid 6.95 smile=1 laugh=1 brows=.5
+  feel kid 9.0 smile=1 laugh=.9 brows=.4
+done
+
+shot 1200 3.2 home gold exposure=1
+  use room
+  use tower
+  use sticks
+  use kid
+  cam 0 .16 .33 1.72 -.27 .205 .22 30 lens=.010 focus=1.72
+  cam 3.2 .12 .31 1.60 -.27 .195 .22 30 lens=.010 focus=1.60
+shot 1201 3.4 home gold exposure=1 from=3.2
+  use room
+  use tower
+  use sticks
+  use kid
+  cam 3.2 .30 .105 1.72 .10 .150 .66 36 lens=.006
+  cam 4.3 .85 .095 1.42 .34 .120 .66 36 lens=.006
+  cam 5.3 1.20 .11 1.02 .52 .115 .34 35 lens=.006
+  cam 6.6 1.22 .12 .98 .55 .105 .32 35 lens=.006
+shot 1202 3.4 home gold exposure=1 from=6.6
+  use room
+  use tower
+  use sticks
+  use kid
+  cam 6.6 .02 .42 1.05 -.385 .385 .08 25 lens=.008
+  cam 10 -.03 .42 .97 -.395 .380 .08 25 lens=.008

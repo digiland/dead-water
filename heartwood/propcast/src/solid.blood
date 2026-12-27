@@ -1,0 +1,835 @@
+namespace propcast
+
+// Solid things with flat faces: joined, cut and hollowed exactly, their edges rounded, and looked over for holes.
+// Metres, in double precision; a face's points go round against the clock, seen from outside.
+
+const EPS: f64 = 0.000000001
+/// Points nearer than this are one point.
+const WELD: f64 = 0.00000001
+
+@derive(Copy)
+pub struct D3 { x: f64, y: f64, z: f64 }
+pub fn d3(x: f64, y: f64, z: f64) -> D3 { D3 { x, y, z } }
+pub fn D3.add(a: D3, b: D3) -> D3 { d3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn D3.sub(a: D3, b: D3) -> D3 { d3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn D3.mul(a: D3, k: f64) -> D3 { d3(a.x * k, a.y * k, a.z * k) }
+pub fn D3.dot(a: D3, b: D3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn D3.cross(a: D3, b: D3) -> D3 { d3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+pub fn D3.long(a: D3) -> f64 { std.f64.sqrt(a.dot(a)) }
+pub fn D3.unit(a: D3) -> D3 { let l = a.long(); if l < 0.000000000001 { d3(0.0, 0.0, 0.0) } else { a.mul(1.0 / l) } }
+pub fn D3.mix(a: D3, b: D3, t: f64) -> D3 { a.add(b.sub(a).mul(t)) }
+
+/// A flat face without dents, and the plane it lies in.
+pub struct Poly { p: Vec<D3>, n: D3, w: f64 }
+pub struct Solid { f: Vec<Poly> }
+
+/// The way a ring of points faces, twice its area long.
+fn ring_out(p: Vec<D3>) -> D3 {
+    let n = d3(0.0, 0.0, 0.0)
+    for i in 1..p.len() - 1 { n = n.add(p[i].sub(p[0]).cross(p[i + 1].sub(p[0]))) }
+    n
+}
+pub fn Solid.face(mut s: Solid, move p: Vec<D3>) {
+    if p.len() < 3 { return }
+    let n = ring_out(p)
+    if n.long() < 0.00000000000001 { return }
+    let u = n.unit()
+    let w: f64 = 0.0
+    for q in p { w += u.dot(q) }
+    let many = p.len().to_f64()
+    s.f.push(Poly { p, n: u, w: w / many })
+}
+/// Four points that may not lie in one plane.
+pub fn Solid.quad(mut s: Solid, a: D3, b: D3, c: D3, d: D3) {
+    let n = b.sub(a).cross(c.sub(a)).unit()
+    if n.dot(d.sub(a)).abs() < 0.000000000001 && n.long() > 0.5 { s.face([a, b, c, d]); return }
+    if a.sub(c).long() < b.sub(d).long() { s.face([a, b, c]); s.face([a, c, d]) } else { s.face([a, b, d]); s.face([b, c, d]) }
+}
+fn turned_over(p: Poly) -> Poly {
+    let q: Vec<D3> = []
+    let i = p.p.len()
+    while i > 0 { i -= 1; q.push(p.p[i]) }
+    Poly { p: q, n: p.n.mul(-1.0), w: 0.0 - p.w }
+}
+
+// ---- Cutting ----
+
+/// Space parted by the faces of a solid: what is behind every one of them is inside.
+struct Knot { n: D3, w: f64, front: i64, back: i64 }
+
+/// Parts a face by a plane into what is before and what is behind it. `side` says where a face in the plane itself goes.
+fn part_by(p: Poly, n: D3, w: f64, side: bool, mut front: Vec<Poly>, mut back: Vec<Poly>) {
+    let some_front = false
+    let some_back = false
+    let e: Vec<f64> = []
+    for q in p.p { let d = n.dot(q) - w; e.push(d); if d > EPS { some_front = true } else if d < 0.0 - EPS { some_back = true } }
+    if !some_front && !some_back { if side { front.push(p.clone()) } else { back.push(p.clone()) }; return }
+    if !some_back { front.push(p.clone()); return }
+    if !some_front { back.push(p.clone()); return }
+    let f: Vec<D3> = []
+    let b: Vec<D3> = []
+    let m = p.p.len()
+    for i in 0..m {
+        let j = (i + 1) % m
+        if e[i] > 0.0 - EPS { f.push(p.p[i]) }
+        if e[i] < EPS { b.push(p.p[i]) }
+        if (e[i] > EPS && e[j] < 0.0 - EPS) || (e[i] < 0.0 - EPS && e[j] > EPS) {
+            // Always worked out from the same end, so that both neighbours find the same point.
+            let c = if e[i] > 0.0 { p.p[i].mix(p.p[j], e[i] / (e[i] - e[j])) } else { p.p[j].mix(p.p[i], e[j] / (e[j] - e[i])) }
+            f.push(c)
+            b.push(c)
+        }
+    }
+    if f.len() >= 3 { front.push(Poly { p: f, n: p.n, w: p.w }) }
+    if b.len() >= 3 { back.push(Poly { p: b, n: p.n, w: p.w }) }
+}
+fn knots(f: Vec<Poly>) -> Vec<Knot> {
+    let out: Vec<Knot> = []
+    // What is still to be done: faces, the knot they hang from, and on which side.
+    let todo: Vec<(Vec<Poly>, i64, bool)> = [(f.clone(), -1i64, false)]
+    while todo.len() > 0 {
+        let next = std.mem.take(mut todo)
+        for job in next {
+            let all = job.0.clone()
+            if all.len() == 0 { continue }
+            // Of a few, the plane that cuts fewest others and parts them most evenly.
+            let best: u64 = 0
+            let least: f64 = 1000000000.0
+            let step = all.len() / 6 + 1
+            let i: u64 = 0
+            while i < all.len() {
+                let cut: f64 = 0.0
+                let fr: f64 = 0.0
+                let ba: f64 = 0.0
+                for q in all {
+                    let lo: f64 = 1000.0
+                    let hi: f64 = -1000.0
+                    for c in q.p { let d = all[i].n.dot(c) - all[i].w; if d < lo { lo = d }; if d > hi { hi = d } }
+                    if lo < 0.0 - EPS && hi > EPS { cut += 1.0 } else if hi > EPS { fr += 1.0 } else { ba += 1.0 }
+                }
+                let cost = cut * 4.0 + (fr - ba).abs()
+                if cost < least { least = cost; best = i }
+                i += step
+            }
+            let n = all[best].n
+            let w = all[best].w
+            let me = out.len().to_i64()
+            out.push(Knot { n, w, front: -1, back: -1 })
+            if job.1 >= 0 { if job.2 { out[job.1.to_u64()].front = me } else { out[job.1.to_u64()].back = me } }
+            let front: Vec<Poly> = []
+            let back: Vec<Poly> = []
+            for q in all {
+                let on = true
+                for c in q.p { if (n.dot(c) - w).abs() > EPS { on = false } }
+                if on { continue }
+                part_by(q, n, w, true, mut front, mut back)
+            }
+            todo.push((front, me, true))
+            todo.push((back, me, false))
+        }
+    }
+    out
+}
+/// The pieces of faces that are inside (or outside) of a solid. A piece lying in its skin counts as moved a hair `out` along its own facing, or against it.
+fn pieces(f: Vec<Poly>, k: Vec<Knot>, inside: bool, out: bool) -> Vec<Poly> {
+    let keep: Vec<Poly> = []
+    for p in f {
+        let got: Vec<Poly> = []
+        let lost = false
+        let todo: Vec<(Poly, i64)> = [(p.clone(), 0i64)]
+        while todo.len() > 0 {
+            let next = std.mem.take(mut todo)
+            for job in next {
+                let g = k[job.1.to_u64()].clone()
+                let front: Vec<Poly> = []
+                let back: Vec<Poly> = []
+                part_by(job.0, g.n, g.w, (job.0.n.dot(g.n) > 0.0) == out, mut front, mut back)
+                for q in front { if g.front >= 0 { todo.push((q.clone(), g.front)) } else if inside { lost = true } else { got.push(q.clone()) } }
+                for q in back { if g.back >= 0 { todo.push((q.clone(), g.back)) } else if inside { got.push(q.clone()) } else { lost = true } }
+            }
+        }
+        // Nothing of it is gone: then it need not be in pieces.
+        if lost { for q in got { keep.push(q.clone()) } } else { keep.push(p.clone()) }
+    }
+    keep
+}
+pub const ADD: u32 = 0
+pub const CUT: u32 = 1
+pub const MEET: u32 = 2
+/// Two solids made one, exactly.
+pub fn made_one(a: Solid, b: Solid, how: u32) -> Solid {
+    if a.f.len() == 0 || b.f.len() == 0 { return if how == MEET { Solid { f: [] } } else if how == ADD && a.f.len() == 0 { b.clone() } else { a.clone() } }
+    let ka = knots(a.f)
+    let kb = knots(b.f)
+    let r = Solid { f: pieces(a.f, kb, how == MEET, how == ADD) }
+    let q = pieces(pieces(b.f, ka, how != ADD, true), ka, how != ADD, false)
+    for p in q { r.f.push(if how == CUT { turned_over(p) } else { p.clone() }) }
+    let t = tidy(r)
+    solid_of(t)
+}
+
+// ---- Clean faces: one for each plane, with holes in it where there are holes ----
+
+pub struct Face { n: D3, loops: Vec<Vec<u64>> }
+pub struct Tidy { v: Vec<D3>, f: Vec<Face> }
+
+fn cell(p: D3, dx: i64, dy: i64, dz: i64) -> u64 {
+    let k = 1.0 / (WELD * 4.0)
+    let x = std.f64.floor(p.x * k).to_i64() + dx
+    let y = std.f64.floor(p.y * k).to_i64() + dy
+    let z = std.f64.floor(p.z * k).to_i64() + dz
+    let big: i64 = 100000000000
+    (x + big).to_u64().wrapping_mul(11400714819323198485).wrapping_add((y + big).to_u64()).wrapping_mul(11400714819323198485).wrapping_add((z + big).to_u64())
+}
+struct Weld { v: Vec<D3>, at: Map<u64, Vec<u64>> }
+fn Weld.id(mut w: Weld, p: D3) -> u64 {
+    for dx in [-1i64, 0, 1] { for dy in [-1i64, 0, 1] { for dz in [-1i64, 0, 1] {
+        if w.at.lookup(cell(p, dx, dy, dz)) is .Some(l) { for i in l { if w.v[i].sub(p).long() < WELD { return i } } }
+    } } }
+    let i = w.v.len()
+    w.v.push(p)
+    let c = cell(p, 0, 0, 0)
+    let l: Vec<u64> = w.at.lookup(c) ?? []
+    l.push(i)
+    w.at.insert(c, l)
+    i
+}
+fn way(a: u64, b: u64) -> u64 { a * 4294967296 + b }
+
+/// Points put together, and every point that lies on somebody else's edge taken into that edge.
+fn woven(s: Solid) -> (Vec<D3>, Vec<Vec<u64>>, Vec<D3>) {
+    let w = Weld { v: [], at: Map.new<u64, Vec<u64>>() }
+    let f: Vec<Vec<u64>> = []
+    let n: Vec<D3> = []
+    for p in s.f {
+        let q: Vec<u64> = []
+        for c in p.p { let i = w.id(c); if q.len() == 0 || q[q.len() - 1] != i { q.push(i) } }
+        while q.len() > 1 && q[0] == q[q.len() - 1] { let _ = q.pop() ?? 0 }
+        if q.len() < 3 { continue }
+        f.push(q)
+        n.push(p.n)
+    }
+    for _ in 0..3u32 {
+        let e: Map<u64, u64> = Map.new<u64, u64>()
+        for i in 0..f.len() { for j in 0..f[i].len() { e.insert(way(f[i][j], f[i][(j + 1) % f[i].len()]), i) } }
+        let loose: Vec<u64> = []
+        let seen: Set<u64> = Set.new<u64>()
+        for i in 0..f.len() { for j in 0..f[i].len() { let a = f[i][j]; let b = f[i][(j + 1) % f[i].len()]; if !e.contains(way(b, a)) { if seen.insert(a) { loose.push(a) }; if seen.insert(b) { loose.push(b) } } } }
+        let any = false
+        for i in 0..f.len() {
+            let q: Vec<u64> = []
+            for j in 0..f[i].len() {
+                let a = f[i][j]
+                let b = f[i][(j + 1) % f[i].len()]
+                q.push(a)
+                if e.contains(way(b, a)) { continue }
+                let d = w.v[b].sub(w.v[a])
+                let l = d.long()
+                let u = d.mul(1.0 / l)
+                let on: Vec<(f64, u64)> = []
+                for c in loose {
+                    if c == a || c == b { continue }
+                    let g = w.v[c].sub(w.v[a])
+                    let t = g.dot(u)
+                    if t > WELD && t < l - WELD && g.sub(u.mul(t)).long() < WELD * 1.5 { on.push((t, c)) }
+                }
+                while on.len() > 0 {
+                    let k: u64 = 0
+                    for m in 1..on.len() { if on[m].0 < on[k].0 { k = m } }
+                    q.push(on[k].1)
+                    on[k] = on[on.len() - 1]
+                    let _ = on.pop() ?? (0.0, 0)
+                    any = true
+                }
+            }
+            f[i] = q
+        }
+        if !any { break }
+    }
+    (w.v, f, n)
+}
+fn root(mut up: Vec<u64>, i: u64) -> u64 { let k = i; while up[k] != k { up[k] = up[up[k]]; k = up[k] }; k }
+
+/// Faces that lie in one plane and hang together become one, and points that no corner needs go.
+pub fn tidy(s: Solid) -> Tidy {
+    let (v, f, n) = woven(s)
+    let e: Map<u64, u64> = Map.new<u64, u64>()
+    for i in 0..f.len() { for j in 0..f[i].len() { e.insert(way(f[i][j], f[i][(j + 1) % f[i].len()]), i) } }
+    let up: Vec<u64> = []
+    for i in 0..f.len() { up.push(i) }
+    for i in 0..f.len() { for j in 0..f[i].len() {
+        let a = f[i][j]
+        let b = f[i][(j + 1) % f[i].len()]
+        if e.lookup(way(b, a)) is .Some(o) { if n[i].dot(n[o]) > 0.99999999 {
+            let flat = true
+            for c in f[o] { if n[i].dot(v[c].sub(v[a])).abs() > WELD * 2.0 { flat = false } }
+            if flat { let x = root(mut up, i); let y = root(mut up, o); up[x] = y }
+        } }
+    } }
+    let groups: Map<u64, Vec<u64>> = Map.new<u64, Vec<u64>>()
+    let order: Vec<u64> = []
+    for i in 0..f.len() { let r = root(mut up, i); let l: Vec<u64> = groups.lookup(r) ?? []; if l.len() == 0 { order.push(r) }; l.push(i); groups.insert(r, l) }
+    let out: Vec<Face> = []
+    for g in order {
+        let all: Vec<u64> = groups.lookup(g) ?? []
+        let nn = n[g]
+        if all.len() == 1 { out.push(Face { n: nn, loops: [f[g].clone()] }); continue }
+        // The edges that nobody else of the same group has.
+        let from: Map<u64, Vec<u64>> = Map.new<u64, Vec<u64>>()
+        let heads: Vec<u64> = []
+        for i in all { for j in 0..f[i].len() {
+            let a = f[i][j]
+            let b = f[i][(j + 1) % f[i].len()]
+            let inner = false
+            if e.lookup(way(b, a)) is .Some(o) { inner = root(mut up, o) == g }
+            if !inner { let l: Vec<u64> = from.lookup(a) ?? []; l.push(b); from.insert(a, l); heads.push(a) }
+        } }
+        let loops: Vec<Vec<u64>> = []
+        for h in heads {
+            let first: Vec<u64> = from.lookup(h) ?? []
+            if first.len() == 0 { continue }
+            let ring: Vec<u64> = [h]
+            let at = first.pop() ?? h
+            from.insert(h, first)
+            let was = h
+            while at != h && ring.len() < 100000 {
+                ring.push(at)
+                let l: Vec<u64> = from.lookup(at) ?? []
+                if l.len() == 0 { break }
+                let k: u64 = 0
+                if l.len() > 1 {
+                    // Where two rings touch, the sharpest turn to the left stays in its own.
+                    let d = v[at].sub(v[was]).unit()
+                    let most: f64 = -10.0
+                    for m in 0..l.len() { let q = v[l[m]].sub(v[at]).unit(); let a = std.f64.atan2(nn.dot(d.cross(q)), d.dot(q)); if a > most { most = a; k = m } }
+                }
+                let to = l[k]
+                l[k] = l[l.len() - 1]
+                let _ = l.pop() ?? 0
+                from.insert(at, l)
+                was = at
+                at = to
+            }
+            if ring.len() >= 3 { loops.push(ring) }
+        }
+        // Rings that go the other way are holes in the ring round them.
+        let outer: Vec<Face> = []
+        let holes: Vec<Vec<u64>> = []
+        for r in loops { let q: Vec<D3> = []; for i in r { q.push(v[i]) }; if ring_out(q).dot(nn) > 0.0 { outer.push(Face { n: nn, loops: [r.clone()] }) } else { holes.push(r.clone()) } }
+        for h in holes {
+            // A gap as thin as a hair within one plane is no hole.
+            let q: Vec<D3> = []
+            let long: f64 = 0.0
+            for i in 0..h.len() { q.push(v[h[i]]); long += v[h[i]].sub(v[h[(i + 1) % h.len()]]).long() }
+            if ring_out(q).long() < long * 0.0000001 { continue }
+            let k: u64 = 0
+            if outer.len() > 1 { for i in 0..outer.len() { if ring_has(v, outer[i].loops[0], nn, v[h[0]]) { k = i } } }
+            if outer.len() > 0 { outer[k].loops.push(h.clone()) }
+        }
+        for o in outer { out.push(o.clone()) }
+    }
+    // Points in the middle of a straight edge, for all who have them.
+    let bent: Vec<bool> = Vec.filled(v.len(), false)
+    for o in out { for r in o.loops { let m = r.len(); for i in 0..m {
+        let a = v[r[(i + m - 1) % m]]
+        let b = v[r[i]]
+        let c = v[r[(i + 1) % m]]
+        let d = b.sub(a).unit()
+        let q = c.sub(b).unit()
+        if d.cross(q).long() > 0.00002 || d.dot(q) < 0.0 { bent[r[i]] = true }
+    } } }
+    let done: Vec<Face> = []
+    for o in out {
+        let loops: Vec<Vec<u64>> = []
+        for r in o.loops { let q: Vec<u64> = []; for i in r { if bent[i] { q.push(i) } }; if q.len() >= 3 { loops.push(q) } }
+        if loops.len() > 0 { done.push(Face { n: o.n, loops }) }
+    }
+    Tidy { v, f: done }
+}
+fn flat(p: D3, u: D3, w: D3) -> (f64, f64) { (p.dot(u), p.dot(w)) }
+fn axes(n: D3) -> (D3, D3) { let a = if n.y.abs() < 0.8 { d3(0.0, 1.0, 0.0) } else { d3(1.0, 0.0, 0.0) }; let u = a.cross(n).unit(); (u, n.cross(u)) }
+fn ring_has(v: Vec<D3>, r: Vec<u64>, n: D3, p: D3) -> bool {
+    let (u, w) = axes(n)
+    let q = flat(p, u, w)
+    let is_in = false
+    for i in 0..r.len() {
+        let a = flat(v[r[i]], u, w)
+        let b = flat(v[r[(i + 1) % r.len()]], u, w)
+        if (a.1 > q.1) != (b.1 > q.1) && q.0 < a.0 + (b.0 - a.0) * (q.1 - a.1) / (b.1 - a.1) { is_in = !is_in }
+    }
+    is_in
+}
+fn area2(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 { (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0) }
+fn long2(a: (f64, f64), b: (f64, f64)) -> f64 { (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) }
+
+/// A face with holes in three-cornered pieces, using its own points only. Whether it worked out is the second answer.
+fn threes(v: Vec<D3>, f: Face) -> (Vec<[u64; 3]>, bool) {
+    let out: Vec<[u64; 3]> = []
+    if f.loops.len() == 1 && f.loops[0].len() == 3 { return ([[f.loops[0][0], f.loops[0][1], f.loops[0][2]]], true) }
+    let (u, w) = axes(f.n)
+    let ring = f.loops[0].clone()
+    let p: Vec<(f64, f64)> = []
+    for i in ring { p.push(flat(v[i], u, w)) }
+    // Each hole, from the one furthest out, is joined to the ring by a cut there and back.
+    let left: Vec<u64> = []
+    for i in 1..f.loops.len() { left.push(i) }
+    while left.len() > 0 {
+        let k: u64 = 0
+        let far: f64 = -1000000.0
+        for i in 0..left.len() { for c in f.loops[left[i]] { let q = flat(v[c], u, w).0; if q > far { far = q; k = i } } }
+        let h = f.loops[left[k]].clone()
+        left[k] = left[left.len() - 1]
+        let _ = left.pop() ?? 0
+        let s: u64 = 0
+        for i in 0..h.len() { if flat(v[h[i]], u, w).0 > flat(v[h[s]], u, w).0 { s = i } }
+        let a = flat(v[h[s]], u, w)
+        // The nearest point of the ring that can be reached without crossing anything.
+        let best: i64 = -1
+        let near: f64 = 1000000.0
+        for i in 0..ring.len() {
+            let l = long2(a, p[i])
+            if l >= near { continue }
+            let m = ring.len()
+            let before = p[(i + m - 1) % m]
+            let after = p[(i + 1) % m]
+            // It must leave the ring towards the inside.
+            let ok = if area2(before, p[i], after) > 0.0 { area2(before, p[i], a) > 0.0 && area2(p[i], after, a) > 0.0 } else { area2(before, p[i], a) > 0.0 || area2(p[i], after, a) > 0.0 }
+            if !ok { continue }
+            for j in 0..m { let c = p[j]; let d = p[(j + 1) % m]; if ring[j] == ring[i] || ring[(j + 1) % m] == ring[i] { continue }; if (area2(a, p[i], c) > 0.0) != (area2(a, p[i], d) > 0.0) && (area2(c, d, a) > 0.0) != (area2(c, d, p[i]) > 0.0) { ok = false; break } }
+            if ok { near = l; best = i.to_i64() }
+        }
+        if best < 0 { return (out, false) }
+        let b = best.to_u64()
+        let r2: Vec<u64> = []
+        let p2: Vec<(f64, f64)> = []
+        for i in 0..b + 1 { r2.push(ring[i]); p2.push(p[i]) }
+        for i in 0..h.len() + 1 { let c = h[(s + i) % h.len()]; r2.push(c); p2.push(flat(v[c], u, w)) }
+        for i in b..ring.len() { r2.push(ring[i]); p2.push(p[i]) }
+        ring = r2
+        p = p2
+    }
+    // Ears are cut off, the best shaped first.
+    let tried: Vec<bool> = Vec.filled(ring.len(), false)
+    while ring.len() > 3 {
+        let m = ring.len()
+        let best: i64 = -1
+        let most: f64 = 0.0
+        for i in 0..m {
+            if tried[i] { continue }
+            let a = p[(i + m - 1) % m]
+            let b = p[i]
+            let c = p[(i + 1) % m]
+            let s = area2(a, b, c)
+            let l = long2(a, b) + long2(b, c) + long2(c, a)
+            if s <= l * 0.0000000001 { continue }
+            let good = s / l
+            if good > most { most = good; best = i.to_i64() }
+        }
+        if best < 0 { return (out, false) }
+        let i = best.to_u64()
+        let ia = (i + m - 1) % m
+        let ic = (i + 1) % m
+        let free = true
+        for j in 0..m {
+            if ring[j] == ring[ia] || ring[j] == ring[i] || ring[j] == ring[ic] { continue }
+            let q = p[j]
+            if q.0 == p[ia].0 && q.1 == p[ia].1 { continue }
+            if area2(p[ia], p[i], q) >= 0.0 && area2(p[i], p[ic], q) >= 0.0 && area2(p[ic], p[ia], q) >= -0.0000000000001 { free = false; break }
+        }
+        if !free { tried[i] = true; continue }
+        out.push([ring[ia], ring[i], ring[ic]])
+        let r2: Vec<u64> = []
+        let p2: Vec<(f64, f64)> = []
+        for j in 0..m { if j != i { r2.push(ring[j]); p2.push(p[j]) } }
+        ring = r2
+        p = p2
+        tried = Vec.filled(ring.len(), false)
+    }
+    out.push([ring[0], ring[1], ring[2]])
+    (out, true)
+}
+/// Back to faces without dents.
+pub fn solid_of(t: Tidy) -> Solid {
+    let s = Solid { f: [] }
+    for f in t.f {
+        if f.loops.len() == 1 && no_dents(t.v, f) { let q: Vec<D3> = []; for i in f.loops[0] { q.push(t.v[i]) }; s.f.push(Poly { w: plane_of(t.v, f), p: q, n: f.n }); continue }
+        let (tri, _) = threes(t.v, f)
+        let w = plane_of(t.v, f)
+        for a in tri { s.f.push(Poly { p: [t.v[a[0]], t.v[a[1]], t.v[a[2]]], n: f.n, w }) }
+    }
+    s
+}
+fn plane_of(v: Vec<D3>, f: Face) -> f64 { let w: f64 = 0.0; for i in f.loops[0] { w += f.n.dot(v[i]) }; w / f.loops[0].len().to_f64() }
+fn no_dents(v: Vec<D3>, f: Face) -> bool {
+    let r = f.loops[0]
+    let m = r.len()
+    for i in 0..m { if v[r[(i + 1) % m]].sub(v[r[i]]).cross(v[r[(i + 2) % m]].sub(v[r[(i + 1) % m]])).dot(f.n) < 0.0 { return false } }
+    true
+}
+
+// ---- Rounded edges ----
+
+/// Half an edge: from `a` to `b`, with its face on the left.
+struct Half { a: u64, b: u64, face: u64, next: u64, prev: u64, other: i64 }
+fn halves(t: Tidy) -> Vec<Half> {
+    let h: Vec<Half> = []
+    let e: Map<u64, u64> = Map.new<u64, u64>()
+    for fi in 0..t.f.len() { for r in t.f[fi].loops {
+        let from = h.len()
+        let m = r.len()
+        for i in 0..m { e.insert(way(r[i], r[(i + 1) % m]), h.len()); h.push(Half { a: r[i], b: r[(i + 1) % m], face: fi, next: from + (i + 1) % m, prev: from + (i + m - 1) % m, other: -1 }) }
+    } }
+    for i in 0..h.len() { if e.lookup(way(h[i].b, h[i].a)) is .Some(o) { h[i].other = o.to_i64() } }
+    // Where more than two faces share an edge, none of them is the other half.
+    for i in 0..h.len() { let o = h[i].other; if o >= 0 && h[o.to_u64()].other != i.to_i64() { h[i].other = -1 } }
+    h
+}
+/// Three unknowns from sums of squares.
+fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> D3 {
+    let r0 = d3(m[0][0], m[0][1], m[0][2])
+    let r1 = d3(m[1][0], m[1][1], m[1][2])
+    let r2 = d3(m[2][0], m[2][1], m[2][2])
+    let c = r1.cross(r2)
+    let d = r0.dot(c)
+    if d.abs() < 0.0000000000000001 { return d3(0.0, 0.0, 0.0) }
+    c.mul(b[0]).add(r2.cross(r0).mul(b[1])).add(r0.cross(r1).mul(b[2])).mul(1.0 / d)
+}
+struct Pull { m: [[f64; 3]; 3], b: [f64; 3] }
+fn pull() -> Pull { let e: f64 = 0.00000000001; Pull { m: [[e, 0.0, 0.0], [0.0, e, 0.0], [0.0, 0.0, e]], b: [0.0, 0.0, 0.0] } }
+/// Wants the answer to go `w` along `d`, as strongly as `k`.
+fn Pull.want(mut p: Pull, d: D3, w: f64, k: f64) {
+    let q: [f64; 3] = [d.x, d.y, d.z]
+    for i in 0..3u64 { for j in 0..3u64 { p.m[i][j] += q[i] * q[j] * k }; p.b[i] += q[i] * w * k }
+}
+/// Which edges: all sharper than `sharp` (its cosine) with both ends between two heights, and outward or inward ones only if so wished.
+pub struct Which { sharp: f64 = 0.866, low: f64 = -1000.0, high: f64 = 1000.0, out: bool = true, into: bool = true, x: [f64; 2] = [-1000.0, 1000.0], z: [f64; 2] = [-1000.0, 1000.0] }
+
+/// Rounds edges: `r` is how far the rounding reaches into the faces on both sides, `k` in how many steps. The second answer: where there was no room.
+pub fn rounded(s: Solid, r: f64, k: u64, which: Which) -> (Solid, Vec<D3>) {
+    let t = tidy(s)
+    let h = halves(t)
+    let cut: Vec<bool> = Vec.filled(h.len(), false)
+    for i in 0..h.len() {
+        if h[i].other < 0 { continue }
+        let o = h[h[i].other.to_u64()].face
+        let n0 = t.f[h[i].face].n
+        let n1 = t.f[o].n
+        if n0.dot(n1) > which.sharp { continue }
+        let a = t.v[h[i].a]
+        let b = t.v[h[i].b]
+        let e: f64 = 0.00001
+        if a.y < which.low - e || b.y < which.low - e || a.y > which.high + e || b.y > which.high + e { continue }
+        if a.x < which.x[0] - e || b.x < which.x[0] - e || a.x > which.x[1] + e || b.x > which.x[1] + e { continue }
+        if a.z < which.z[0] - e || b.z < which.z[0] - e || a.z > which.z[1] + e || b.z > which.z[1] + e { continue }
+        let bulge = n0.cross(n1).dot(b.sub(a)) > 0.0
+        cut[i] = if bulge { which.out } else { which.into }
+    }
+    // Corners (one for each half edge that begins there) that hang together because no rounded edge parts them move as one.
+    let up: Vec<u64> = []
+    for i in 0..h.len() { up.push(i) }
+    for i in 0..h.len() { if !cut[i] && h[i].other >= 0 { let x = root(mut up, i); let y = root(mut up, h[h[i].other.to_u64()].next); up[x] = y } }
+    let pulls: Vec<Pull> = []
+    let face_out: Vec<D3> = Vec.filled(h.len(), d3(0.0, 0.0, 0.0))
+    for _ in 0..h.len() { pulls.push(pull()) }
+    let moved: Vec<bool> = Vec.filled(h.len(), false)
+    for i in 0..h.len() {
+        let c = root(mut up, i)
+        let n = t.f[h[i].face].n
+        let d = t.v[h[i].b].sub(t.v[h[i].a]).unit()
+        let p = h[i].prev
+        let g = t.v[h[p].b].sub(t.v[h[p].a]).unit()
+        let wide = std.f64.acos(std.f64.max(-1.0, std.f64.min(1.0, 0.0 - d.dot(g))))
+        face_out[c] = face_out[c].add(n.mul(std.f64.max(wide, 0.01)))
+        pulls[c].want(n, 0.0, 30.0)
+        if cut[i] { pulls[c].want(n.cross(d), r, 1.0); moved[c] = true }
+        if cut[p] { pulls[c].want(n.cross(g), r, 1.0); moved[c] = true }
+    }
+    let at: Vec<D3> = []
+    for i in 0..h.len() {
+        let c = root(mut up, i)
+        let v = t.v[h[i].a]
+        if moved[c] { let g = solve3(pulls[c].m, pulls[c].b); let l = g.long(); if l > r * 4.0 { g = g.mul(r * 4.0 / l) }; v = v.add(g) }
+        at.push(v)
+    }
+    // On a curve made of short edges the rounding may reach past the next corner or two: those then fall together in one point.
+    let tight: Vec<D3> = []
+    let one: Vec<u64> = []
+    for i in 0..h.len() { one.push(root(mut up, i)) }
+    let start = at.clone()
+    for turn in 0..7u32 {
+        let any = false
+        for i in 0..h.len() {
+            let j = h[i].next
+            let x = root(mut one, one[i])
+            let y = root(mut one, one[j])
+            if x == y { continue }
+            let was = t.v[h[i].b].sub(t.v[h[i].a])
+            if was.long() < 0.0000001 || was.dot(at[j].sub(at[i])) >= 0.0 { continue }
+            if turn == 6 { tight.push(t.v[h[i].a]); continue }
+            one[x] = y
+            any = true
+        }
+        if !any { break }
+        let sum: Vec<D3> = Vec.filled(h.len(), d3(0.0, 0.0, 0.0))
+        let many: Vec<f64> = Vec.filled(h.len(), 0.0)
+        for i in 0..h.len() { let x = root(mut one, one[i]); sum[x] = sum[x].add(start[i]); many[x] += 1.0 }
+        for i in 0..h.len() { let x = root(mut one, one[i]); at[i] = sum[x].mul(1.0 / many[x]); if one[x] != root(mut up, i) { moved[root(mut up, i)] = true } }
+    }
+    let out = Solid { f: [] }
+    // The faces, drawn in.
+    let i: u64 = 0
+    while i < h.len() {
+        let fi = h[i].face
+        let v: Vec<D3> = []
+        let loops: Vec<Vec<u64>> = []
+        let still = true
+        let gone = false
+        while i < h.len() && h[i].face == fi {
+            let ring: Vec<u64> = []
+            let first = i
+            while true { if v.len() == 0 || ring.len() == 0 || v[v.len() - 1].sub(at[i]).long() > WELD { ring.push(v.len()); v.push(at[i]) }; if moved[root(mut up, i)] { still = false }; i += 1; if h[i - 1].next == first { break } }
+            if ring.len() > 1 && v[ring[0]].sub(v[ring[ring.len() - 1]]).long() < WELD { let _ = ring.pop() ?? 0 }
+            if ring.len() >= 3 { loops.push(ring) } else if loops.len() == 0 { gone = true }
+        }
+        if gone { continue }
+        let f = Face { n: t.f[fi].n, loops }
+        let (tri, ok) = threes(v, f)
+        if !ok { tight.push(v[0]) }
+        for a in tri { if still { out.f.push(Poly { p: [v[a[0]], v[a[1]], v[a[2]]], n: f.n, w: plane_of(v, f) }) } else { out.face([v[a[0]], v[a[1]], v[a[2]]]) } }
+    }
+    // How many rounded edges meet at each point.
+    let many: Vec<u64> = Vec.filled(t.v.len(), 0)
+    for i in 0..h.len() { if cut[i] { many[h[i].a] += 1 } }
+    // From the one face to the other, at the beginning of half edge `i`.
+    let arcs: Vec<Vec<D3>> = []
+    let turns: Vec<Vec<D3>> = []
+    for i in 0..h.len() {
+        let arc: Vec<D3> = []
+        let ns: Vec<D3> = []
+        if cut[i] {
+            let o = h[h[i].other.to_u64()].next
+            let a = at[i]
+            let b = at[o]
+            let p = t.v[h[i].a]
+            let na = face_out[root(mut up, i)].unit()
+            let nb = face_out[root(mut up, o)].unit()
+            let e = t.v[h[i].b].sub(p).unit()
+            let c = if many[h[i].a] == 2 { p } else { p.add(e.mul(a.mix(b, 0.5).sub(p).dot(e))) }
+            let w = std.f64.sqrt(std.f64.max(0.0, 0.5 + 0.5 * na.dot(nb)))
+            for j in 0..k + 1 {
+                let u = j.to_f64() / k.to_f64()
+                let k0 = (1.0 - u) * (1.0 - u)
+                let k1 = 2.0 * u * (1.0 - u) * w
+                let k2 = u * u
+                arc.push(a.mul(k0).add(c.mul(k1)).add(b.mul(k2)).mul(1.0 / (k0 + k1 + k2)))
+                ns.push(na.mix(nb, u).unit())
+            }
+        }
+        arcs.push(arc)
+        turns.push(ns)
+    }
+    for i in 0..h.len() {
+        if !cut[i] { continue }
+        let o = h[i].other.to_u64()
+        if o < i { continue }
+        // The other end of the edge is the beginning of its other half, seen from there the other way round.
+        for j in 0..k { out.quad(arcs[o][k - j], arcs[i][j], arcs[i][j + 1], arcs[o][k - j - 1]) }
+    }
+    // Where three and more meet, a cap.
+    let used: Vec<bool> = Vec.filled(h.len(), false)
+    for i in 0..h.len() {
+        if !cut[i] || used[i] || many[h[i].a] < 3 { continue }
+        let ring: Vec<D3> = []
+        let ns: Vec<D3> = []
+        let e = i
+        for _ in 0..64u32 {
+            used[e] = true
+            for j in 0..k { ring.push(arcs[e][k - j]); ns.push(turns[e][k - j]) }
+            // On to the rounded edge whose far side is this one's near side.
+            let to = e
+            let c = root(mut up, e)
+            for j in 0..h.len() { if cut[j] && h[j].a == h[i].a && !used[j] { if root(mut up, h[h[j].other.to_u64()].next) == c { to = j; break } } }
+            if to == e { break }
+            e = to
+        }
+        cap(mut out, ring, ns, k)
+    }
+    (out, tight)
+}
+/// A round cap over a ring whose facings are known: the ball that fits them best, with what is left over fading to the middle.
+fn cap(mut out: Solid, ring: Vec<D3>, ns: Vec<D3>, k: u64) {
+    let m = ring.len()
+    if m < 3 { return }
+    let mid = d3(0.0, 0.0, 0.0)
+    let nn = d3(0.0, 0.0, 0.0)
+    for i in 0..m { mid = mid.add(ring[i]); nn = nn.add(ns[i]) }
+    mid = mid.mul(1.0 / m.to_f64())
+    let na = nn.mul(1.0 / m.to_f64())
+    let up: f64 = 0.0
+    let down: f64 = 0.0
+    for i in 0..m { up += ring[i].sub(mid).dot(ns[i].sub(na)); down += ns[i].sub(na).dot(ns[i].sub(na)) }
+    let r = if down > 0.000001 { up / down } else { 0.0 }
+    let c = mid.sub(na.mul(r))
+    let top = nn.unit()
+    let last = ring.clone()
+    let rings = k / 2 + 1
+    for g in 1..rings {
+        let u = 1.0 - g.to_f64() / rings.to_f64()
+        let now: Vec<D3> = []
+        for i in 0..m { let q = top.mix(ns[i], u).unit(); now.push(c.add(q.mul(r)).add(ring[i].sub(c).sub(ns[i].mul(r)).mul(u))) }
+        for i in 0..m { let j = (i + 1) % m; out.quad(last[i], last[j], now[j], now[i]) }
+        last = now
+    }
+    let peak = c.add(top.mul(r))
+    for i in 0..m { out.face([last[i], last[(i + 1) % m], peak]) }
+}
+
+/// Everything `t` further in (or out, below nought); faces that look up can be moved by a measure of their own, so that what is cut out with it stays open there.
+pub fn drawn_in(s: Solid, t: f64, top: f64, bottom: f64) -> Solid {
+    let d = tidy(s)
+    let p: Vec<Pull> = []
+    for _ in 0..d.v.len() { p.push(pull()) }
+    let hi: f64 = -1000.0
+    let lo: f64 = 1000.0
+    for f in d.f { for i in f.loops[0] { hi = std.f64.max(hi, d.v[i].y); lo = std.f64.min(lo, d.v[i].y) } }
+    for f in d.f {
+        let y = d.v[f.loops[0][0]].y
+        let go = if f.n.y > 0.999 && y > hi - 0.00001 { top } else if f.n.y < -0.999 && y < lo + 0.00001 { bottom } else { 0.0 - t }
+        for r in f.loops { for i in r { p[i].want(f.n, go, 1.0) } }
+    }
+    let v: Vec<D3> = []
+    for i in 0..d.v.len() { v.push(d.v[i].add(solve3(p[i].m, p[i].b))) }
+    let out = Solid { f: [] }
+    for f in d.f { let (tri, _) = threes(d.v, f); for a in tri { out.face([v[a[0]], v[a[1]], v[a[2]]]) } }
+    out
+}
+
+// ---- What came of it ----
+
+pub struct Skin { v: Vec<D3>, n: Vec<D3>, t: Vec<u32> }
+/// What a look at a part tells: whether it is closed, how many pieces, how many holes go through, its size.
+pub struct Look { closed: bool, open: u64, where_: D3, pieces: u64, through: i64, much: f64, lo: D3, hi: D3, flat: u64, faces: u64 }
+
+/// The part in triangles with facings: flat ones stay flat, curved ones run on over edges blunter than some 38 degrees.
+pub fn skinned(s: Solid) -> (Skin, Look) {
+    let t = tidy(s)
+    let tri: Vec<[u64; 3]> = []
+    let bad: u64 = 0
+    for f in t.f { let (a, ok) = threes(t.v, f); if !ok { bad += 1 }; for q in a { tri.push(q) } }
+    let e: Map<u64, u64> = Map.new<u64, u64>()
+    // Closed is when every edge is gone along as often one way as the other.
+    for a in tri { for j in 0..3u64 { let w = way(a[j], a[(j + 1) % 3]); let k: u64 = e.lookup(w) ?? 0; e.insert(w, k + 1) } }
+    let open = bad
+    let where_ = d3(0.0, 0.0, 0.0)
+    let up: Vec<u64> = []
+    for i in 0..t.v.len() { up.push(i) }
+    let much: f64 = 0.0
+    let lo = d3(1000.0, 1000.0, 1000.0)
+    let hi = d3(-1000.0, -1000.0, -1000.0)
+    for a in tri {
+        for j in 0..3u64 {
+            if (e.lookup(way(a[(j + 1) % 3], a[j])) ?? 0) != (e.lookup(way(a[j], a[(j + 1) % 3])) ?? 0) { open += 1; where_ = t.v[a[j]] }
+            let x = root(mut up, a[j]); let y = root(mut up, a[(j + 1) % 3]); up[x] = y
+            let p = t.v[a[j]]
+            lo = d3(std.f64.min(lo.x, p.x), std.f64.min(lo.y, p.y), std.f64.min(lo.z, p.z))
+            hi = d3(std.f64.max(hi.x, p.x), std.f64.max(hi.y, p.y), std.f64.max(hi.z, p.z))
+        }
+        much += t.v[a[0]].dot(t.v[a[1]].cross(t.v[a[2]])) / 6.0
+    }
+    let used: Set<u64> = Set.new<u64>()
+    let roots: Set<u64> = Set.new<u64>()
+    for a in tri { for i in a { let _ = used.insert(i); let _ = roots.insert(root(mut up, i)) } }
+    // Points less edges plus faces is two for every ball, two less for every hole through it.
+    let sum = used.len().to_i64() - (tri.len() * 3 / 2).to_i64() + tri.len().to_i64()
+    let look = Look { closed: open == 0, open, where_, pieces: roots.len(), through: (roots.len().to_i64() * 2 - sum) / 2, much, lo, hi, flat: t.f.len(), faces: tri.len() }
+    // Facings: every corner has the average, by size, of those faces round its point that look nearly its way.
+    let fn_: Vec<D3> = []
+    let big: Vec<D3> = []
+    let round_: Vec<Vec<u64>> = []
+    for _ in 0..t.v.len() { round_.push([]) }
+    for i in 0..tri.len() { let a = tri[i]; let c = t.v[a[1]].sub(t.v[a[0]]).cross(t.v[a[2]].sub(t.v[a[0]])); big.push(c); fn_.push(c.unit()); for j in a { round_[j].push(i) } }
+    let k = Skin { v: [], n: [], t: [] }
+    let have: Map<u64, Vec<u64>> = Map.new<u64, Vec<u64>>()
+    for i in 0..tri.len() { for j in 0..3u64 {
+        let p = tri[i][j]
+        let n = d3(0.0, 0.0, 0.0)
+        for o in round_[p] {
+            if fn_[o].dot(fn_[i]) < 0.788 { continue }
+            // By the angle there as well as the size: how a face happens to be cut in pieces must not matter.
+            let c = tri[o]
+            let m: u64 = if c[0] == p { 0 } else if c[1] == p { 1 } else { 2 }
+            let d = t.v[c[(m + 1) % 3]].sub(t.v[p]).unit()
+            let g = t.v[c[(m + 2) % 3]].sub(t.v[p]).unit()
+            n = n.add(fn_[o].mul(std.f64.acos(std.f64.max(-1.0, std.f64.min(1.0, d.dot(g)))) * std.f64.sqrt(big[o].long())))
+        }
+        n = n.unit()
+        let l: Vec<u64> = have.lookup(p) ?? []
+        let id: i64 = -1
+        for q in l { if k.n[q].dot(n) > 0.99999 { id = q.to_i64(); break } }
+        if id < 0 { id = k.v.len().to_i64(); k.v.push(t.v[p]); k.n.push(n); l.push(id.to_u64()); have.insert(p, l) }
+        k.t.push(id.to_u32())
+    } }
+    (k, look)
+}
+/// How near two parts come to each other, in metres; nought where they meet or one is within the other.
+pub fn between(a: Skin, b: Skin, near: f64) -> f64 {
+    let best = near
+    let lo = d3(1000.0, 1000.0, 1000.0)
+    let hi = d3(-1000.0, -1000.0, -1000.0)
+    for p in b.v { lo = d3(std.f64.min(lo.x, p.x), std.f64.min(lo.y, p.y), std.f64.min(lo.z, p.z)); hi = d3(std.f64.max(hi.x, p.x), std.f64.max(hi.y, p.y), std.f64.max(hi.z, p.z)) }
+    for p in a.v {
+        if p.x < lo.x - best || p.y < lo.y - best || p.z < lo.z - best || p.x > hi.x + best || p.y > hi.y + best || p.z > hi.z + best { continue }
+        let turn: f64 = 0.0
+        let i: u64 = 0
+        while i < b.t.len() {
+            let x = b.v[b.t[i].to_u64()].sub(p)
+            let y = b.v[b.t[i + 1].to_u64()].sub(p)
+            let z = b.v[b.t[i + 2].to_u64()].sub(p)
+            i += 3
+            // The share of the sky this face takes up: all of them together are a whole turn from inside, none from outside.
+            let lx = x.long()
+            let ly = y.long()
+            let lz = z.long()
+            turn += 2.0 * std.f64.atan2(x.dot(y.cross(z)), lx * ly * lz + x.dot(y) * lz + y.dot(z) * lx + z.dot(x) * ly)
+            best = std.f64.min(best, to_face(x, y, z))
+        }
+        if turn.abs() > 6.0 { return 0.0 }
+    }
+    // Long thin parts may go through one another with no corner anywhere near.
+    if best > 0.00005 && pierced(a, b, lo, hi) { return 0.0 }
+    best
+}
+/// Whether any edge of `a` goes through a face of `b`, whose bounds are `lo` and `hi`.
+fn pierced(a: Skin, b: Skin, lo: D3, hi: D3) -> bool {
+    for i in 0..a.t.len() {
+        let j = if i % 3 == 2 { i - 2 } else { i + 1 }
+        if a.t[i] > a.t[j] { continue }
+        let p = a.v[a.t[i].to_u64()]
+        let q = a.v[a.t[j].to_u64()]
+        if std.f64.max(p.x, q.x) < lo.x || std.f64.max(p.y, q.y) < lo.y || std.f64.max(p.z, q.z) < lo.z || std.f64.min(p.x, q.x) > hi.x || std.f64.min(p.y, q.y) > hi.y || std.f64.min(p.z, q.z) > hi.z { continue }
+        let d = q.sub(p)
+        for k in 0..b.t.len() / 3 {
+            let x = b.v[b.t[k * 3].to_u64()].sub(p)
+            let y = b.v[b.t[k * 3 + 1].to_u64()].sub(p)
+            let z = b.v[b.t[k * 3 + 2].to_u64()].sub(p)
+            let n = y.sub(x).cross(z.sub(x))
+            let from = n.dot(x)
+            let go = n.dot(d)
+            if from * go <= 0.0 || from.abs() >= go.abs() { continue }
+            let u = d.dot(x.cross(y))
+            let v = d.dot(y.cross(z))
+            let w = d.dot(z.cross(x))
+            if (u >= 0.0 && v >= 0.0 && w >= 0.0) || (u <= 0.0 && v <= 0.0 && w <= 0.0) { return true }
+        }
+    }
+    false
+}
+/// How far the origin is from a triangle.
+fn to_face(a: D3, b: D3, c: D3) -> f64 {
+    let n = b.sub(a).cross(c.sub(a)).unit()
+    let d = n.dot(a)
+    let q = n.mul(d)
+    if b.sub(a).cross(q.sub(a)).dot(n) >= 0.0 && c.sub(b).cross(q.sub(b)).dot(n) >= 0.0 && a.sub(c).cross(q.sub(c)).dot(n) >= 0.0 { return d.abs() }
+    std.f64.min(to_edge(a, b), std.f64.min(to_edge(b, c), to_edge(c, a)))
+}
+fn to_edge(a: D3, b: D3) -> f64 { let e = b.sub(a); let l = e.dot(e); let t = if l > 0.0 { std.f64.max(0.0, std.f64.min(1.0, 0.0 - a.dot(e) / l)) } else { 0.0 }; a.add(e.mul(t)).long() }

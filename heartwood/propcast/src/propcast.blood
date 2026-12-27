@@ -1,0 +1,412 @@
+namespace propcast
+
+// props/NAME.txt -> web/props.bin. How a thing is written is told in props/README.md.
+//
+// The file: how many things, then for each: its number (made from its name), where it begins, how many moving parts it has.
+// A thing: for each part (the first is all that does not move) where it turns, about which axis, its roll, whether it steers, whether it is pressed; then points and corners.
+// Then what hands take hold of.
+
+pub const MAGIC: f64 = 777003.0
+
+/// What everything is made of, by name.
+const STUFF: [(str, f64); 12] = [("gloss", 80.0), ("plastic", 81.0), ("rubber", 82.0), ("metal", 83.0), ("wood", 84.0), ("cloth", 85.0), ("glow", 86.0), ("glass", 87.0), ("felt", 88.0), ("paper", 89.0), ("chrome", 90.0), ("rug", 91.0)]
+
+struct Part { name: str, s: Solid, mat: f64, ink: f64, moves: Vec<f64> }
+struct Pen { nums: Map<str, f64>, lines: Map<str, Vec<(f64, f64)>>, made: Map<str, u64>, all: Vec<Part>, shown: Vec<str>, grips: Vec<Vec<f64>>, held: Vec<(str, str)>, moves: Map<str, Vec<f64>>, wrong: Vec<str> }
+
+/// Sums: + - * / ( ), names, sin cos (of degrees), pi.
+struct Sum { s: str, i: u64, bad: bool }
+fn Sum.look(z: Sum) -> u8 { if z.i < z.s.len() { z.s.byte(z.i) } else { 0 } }
+fn Sum.all(mut z: Sum, nums: Map<str, f64>) -> f64 {
+    let a = z.times(nums)
+    while true { let c = z.look(); if c == 43 { z.i += 1; a += z.times(nums) } else if c == 45 { z.i += 1; a -= z.times(nums) } else { break } }
+    a
+}
+fn Sum.times(mut z: Sum, nums: Map<str, f64>) -> f64 {
+    let a = z.one(nums)
+    while true { let c = z.look(); if c == 42 { z.i += 1; a *= z.one(nums) } else if c == 47 { z.i += 1; a /= z.one(nums) } else { break } }
+    a
+}
+fn Sum.one(mut z: Sum, nums: Map<str, f64>) -> f64 {
+    let c = z.look()
+    if c == 45 { z.i += 1; return 0.0 - z.one(nums) }
+    if c == 40 { z.i += 1; let a = z.all(nums); if z.look() == 41 { z.i += 1 } else { z.bad = true }; return a }
+    let from = z.i
+    if (c >= 48 && c <= 57) || c == 46 {
+        while true { let k = z.look(); if (k >= 48 && k <= 57) || k == 46 { z.i += 1 } else { break } }
+        return std.num.parse_f64(z.s[from..z.i].clone()) ?? 0.0
+    }
+    while true { let k = z.look(); if (k >= 97 && k <= 122) || (k >= 65 && k <= 90) || (k >= 48 && k <= 57) || k == 95 { z.i += 1 } else { break } }
+    if z.i == from { z.bad = true; z.i = z.s.len(); return 0.0 }
+    let name = z.s[from..z.i].clone()
+    if name == "pi" { return TURN / 2.0 }
+    if name == "sin" { return std.f64.sin(z.one(nums) * TURN / 360.0) }
+    if name == "cos" { return std.f64.cos(z.one(nums) * TURN / 360.0) }
+    if nums.lookup(name) is .Some(v) { return v }
+    z.bad = true
+    0.0
+}
+fn Pen.num(mut p: Pen, s: str, at: str) -> f64 {
+    let z = Sum { s: s.clone(), i: 0, bad: false }
+    let v = z.all(p.nums)
+    if z.bad || z.i < s.len() { p.wrong.push("$at: what is \"$s\"?") }
+    v
+}
+fn Pen.three(mut p: Pen, s: str, at: str) -> D3 {
+    let c = s.split(",")
+    if c.len() != 3 { p.wrong.push("$at: \"$s\" should be x,y,z"); return d3(0.0, 0.0, 0.0) }
+    d3(p.num(c[0], at), p.num(c[1], at), p.num(c[2], at))
+}
+/// The words of one step: those by place, and those by name.
+struct Said { head: str, a: Vec<str>, k: Map<str, str> }
+fn said(s: str) -> Said {
+    let w = std.text.split_whitespace(s)
+    let q = Said { head: if w.len() > 0 { w[0].clone() } else { "" }, a: [], k: Map.new<str, str>() }
+    for i in 1..w.len() {
+        let e = w[i].split("=")
+        if e.len() == 2 { q.k.insert(e[0].clone(), e[1].clone()) } else { q.a.push(w[i].clone()) }
+    }
+    q
+}
+fn Pen.by(mut p: Pen, q: Said, i: u64, name: str, other: f64, at: str) -> f64 {
+    if q.k.lookup(name) is .Some(v) { return p.num(v, at) }
+    if i < q.a.len() { p.num(q.a[i], at) } else { other }
+}
+fn Pen.steps(mut p: Pen, q: Said, name: str, other: u64, at: str) -> u64 { let v = p.by(q, 99, name, other.to_f64(), at); std.f64.max(1.0, v + 0.5).to_u64() }
+fn Pen.pairs(mut p: Pen, q: Said, from: u64, at: str) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    for i in from..q.a.len() {
+        if p.lines.lookup(q.a[i]) is .Some(l) { for c in l { out.push(c) }; continue }
+        let c = q.a[i].split(",")
+        if c.len() != 2 { p.wrong.push("$at: \"${q.a[i]}\" should be two numbers with a comma"); continue }
+        out.push((p.num(c[0], at), p.num(c[1], at)))
+    }
+    out
+}
+fn Pen.shape(mut p: Pen, q: Said, at: str) -> Option<Solid> {
+    if p.made.lookup(q.head) is .Some(i) { return .Some(p.all[i].s.clone()) }
+    let n = p.steps(q, "n", 32, at)
+    let s = match q.head {
+        "box" => { let w = p.by(q, 0, "w", 0.1, at); let h = p.by(q, 1, "h", w, at); block(w, h, p.by(q, 2, "d", w, at)) },
+        "can" => { let r = p.by(q, 0, "r", 0.05, at); let h = p.by(q, 1, "h", 0.1, at); let r2 = p.by(q, 2, "top", r, at); spun([(r, h * -0.5), (r2, h * 0.5)], n) },
+        "ball" => {
+            let r = p.by(q, 0, "r", 0.05, at)
+            let ry = p.by(q, 1, "ry", r, at)
+            let rz = p.by(q, 2, "rz", r, at)
+            let m = n / 2
+            let l: Vec<(f64, f64)> = []
+            for i in 0..m + 1 { let a = TURN * 0.5 * i.to_f64() / m.to_f64(); l.push((if i == 0 || i == m { 0.0 } else { std.f64.sin(a) }, 0.0 - std.f64.cos(a))) }
+            spun(l, n).moved({ c => d3(c.x * r, c.y * ry, c.z * rz) }, false)
+        },
+        "ring" => { let r = p.by(q, 0, "r", 0.05, at); let t = p.by(q, 1, "thick", 0.01, at); let m = p.steps(q, "m", 12, at); let l: Vec<(f64, f64)> = []; for i in 0..m { let a = TURN * i.to_f64() / m.to_f64(); l.push((r + t * std.f64.cos(a), t * std.f64.sin(a))) }; hooped(l, n) },
+        "spin" => spun(outline_open(p.pairs(q, 0, at), p.by(q, 99, "soft", 0.0, at)), n),
+        "hoop" => { let l = p.pairs(q, 0, at); let r = p.by(q, 99, "soft", 0.0, at); hooped(outline_soft(l, r, 4), n) },
+        "slab" => { let l = p.pairs(q, 0, at); let r = p.by(q, 99, "soft", 0.0, at); let k = p.steps(q, "k", 5, at); slab(outline_soft(l, r, k), p.by(q, 99, "deep", 0.02, at)) },
+        "pipe" => {
+            let v: Vec<D3> = []
+            for w in q.a { v.push(p.three(w, at)) }
+            let r: Vec<f64> = []
+            for w in (q.k.lookup("r") ?? "0.01").split(",") { r.push(p.num(w, at)) }
+            if v.len() < 2 { p.wrong.push("$at: a pipe needs two points and more"); return .None }
+            let k = p.steps(q, "k", 6, at)
+            let line = if q.k.contains("sharp") { v.clone() } else { led(v, k) }
+            let wide: Vec<f64> = []
+            for i in 0..line.len() { let u = i.to_f64() / (line.len() - 1).to_f64() * (r.len() - 1).to_f64(); let j = std.num.min(u.to_u64(), r.len() - 1); let e = std.num.min(j + 1, r.len() - 1); wide.push(r[j] + (r[e] - r[j]) * (u - j.to_f64())) }
+            piped(line, wide, p.steps(q, "n", 14, at))
+        },
+        "rise" => {
+            let r: Vec<[f64; 5]> = []
+            for w in q.a { let c = w.split(","); if c.len() < 4 { p.wrong.push("$at: \"$w\" should be width,depth,corner,height"); continue }; r.push([p.num(c[0], at) * 0.5, p.num(c[1], at) * 0.5, p.num(c[2], at), p.num(c[3], at), if c.len() > 4 { p.num(c[4], at) } else { 0.0 }]) }
+            if r.len() < 2 { p.wrong.push("$at: needs two rings and more"); return .None }
+            risen(r, p.steps(q, "k", 5, at))
+        },
+        _ => { p.wrong.push("$at: \"${q.head}\" is no shape"); return .None },
+    }
+    .Some(s)
+}
+/// Softens the corners of a line that is not closed.
+fn outline_open(p: Vec<(f64, f64)>, r: f64) -> Vec<(f64, f64)> {
+    if r <= 0.0 || p.len() < 3 { return p.clone() }
+    let all = outline_soft(p, r, 5)
+    // The first and last corner stay as they are.
+    let out: Vec<(f64, f64)> = [p[0]]
+    for i in 6..all.len() - 6 { out.push(all[i]) }
+    out.push(p[p.len() - 1])
+    out
+}
+fn Pen.done(mut p: Pen, s: Solid, q: Said, at: str, mut mat: f64, mut ink: f64) -> Solid {
+    let spot = if q.k.lookup("at") is .Some(v) { v } else { "0,0,0" }
+    match q.head {
+        "at" | "move" => { let m = d3(p.by(q, 0, "x", 0.0, at), p.by(q, 1, "y", 0.0, at), p.by(q, 2, "z", 0.0, at)); s.moved({ c => c.add(m) }, false) },
+        "turn" => { let a = d3(p.by(q, 0, "x", 0.0, at), p.by(q, 1, "y", 0.0, at), p.by(q, 2, "z", 0.0, at)); s.moved({ c => turned(c, a) }, false) },
+        "size" => { let x = p.by(q, 0, "x", 1.0, at); let y = p.by(q, 1, "y", x, at); let z = p.by(q, 2, "z", x, at); s.moved({ c => d3(c.x * x, c.y * y, c.z * z) }, x * y * z < 0.0) },
+        "stand" => { let lo: f64 = 1000.0; for f in s.f { for c in f.p { lo = std.f64.min(lo, c.y) } }; let y = p.by(q, 0, "y", 0.0, at) - lo; s.moved({ c => c.add(d3(0.0, y, 0.0)) }, false) },
+        "taper" => {
+            // Narrower towards the top: at height `from` as it is, at height `to` this much in x and in z.
+            let x = p.by(q, 0, "x", 1.0, at)
+            let z = p.by(q, 1, "z", x, at)
+            let a = p.by(q, 99, "from", 0.0, at)
+            let b = p.by(q, 99, "to", 1.0, at)
+            s.moved({ c => let u = (c.y - a) / (b - a); d3(c.x * (1.0 + (x - 1.0) * u), c.y, c.z * (1.0 + (z - 1.0) * u)) }, false)
+        },
+        "add" | "cut" | "meet" => {
+            if q.a.len() == 0 { p.wrong.push("$at: ${q.head} what?"); return s.clone() }
+            let how: u32 = match q.head { "add" => ADD, "cut" => CUT, _ => MEET }
+            let r = s.clone()
+            for w in q.a {
+                if p.made.lookup(w) is .Some(i) { let m = p.three(spot, at); let o = p.all[i].s.moved({ c => c.add(m) }, false); r = made_one(r, o, how) } else { p.wrong.push("$at: there is no \"$w\"") }
+            }
+            r
+        },
+        "with" => {
+            // Beside it or in it, without making them one.
+            let r = s.clone()
+            for w in q.a { if p.made.lookup(w) is .Some(i) { let m = p.three(spot, at); for f in p.all[i].s.moved({ c => c.add(m) }, false).f { r.f.push(f.clone()) } } else { p.wrong.push("$at: there is no \"$w\"") } }
+            r
+        },
+        "round" => {
+            let r = p.by(q, 0, "r", 0.002, at)
+            let k = p.steps(q, "k", 4, at)
+            let w = Which { sharp: std.f64.cos(p.by(q, 99, "over", 30.0, at) * TURN / 360.0), low: p.by(q, 99, "above", -1000.0, at), high: p.by(q, 99, "below", 1000.0, at) }
+            w.x = [p.by(q, 99, "right", -1000.0, at), p.by(q, 99, "left", 1000.0, at)]
+            w.z = [p.by(q, 99, "before", -1000.0, at), p.by(q, 99, "behind", 1000.0, at)]
+            if q.k.lookup("only") is .Some(v) { if v == "out" { w.into = false } else { w.out = false } }
+            let (o, tight) = rounded(s, r, k, w)
+            if tight.len() > 0 { let c = tight[0]; p.wrong.push("$at: no room for a rounding of ${mm(r)} mm at ${tight.len()} places, the first at ${mm(c.x)} ${mm(c.y)} ${mm(c.z)}") }
+            o
+        },
+        "shell" => {
+            let t = p.by(q, 0, "t", 0.003, at)
+            let open = q.k.lookup("open") ?? ""
+            let hole = drawn_in(s, t, if open == "top" || open == "both" { t } else { 0.0 - t }, if open == "bottom" || open == "both" { t } else { 0.0 - t })
+            made_one(s, hole, CUT)
+        },
+        "mirror" => {
+            let which = if q.a.len() > 0 { q.a[0].clone() } else { "x" }
+            let o = s.moved({ c => if which == "x" { d3(0.0 - c.x, c.y, c.z) } else if which == "y" { d3(c.x, 0.0 - c.y, c.z) } else { d3(c.x, c.y, 0.0 - c.z) } }, true)
+            if q.k.contains("join") { made_one(s, o, ADD) } else { let r = s.clone(); for f in o.f { r.f.push(f.clone()) }; r }
+        },
+        "round_about" | "ringed" => { let n = p.by(q, 0, "n", 4.0, at).to_u64(); let r = Solid { f: [] }; for i in 0..n { let a = d3(0.0, 360.0 * i.to_f64() / n.to_f64(), 0.0); for f in s.moved({ c => turned(c, a) }, false).f { r.f.push(f.clone()) } }; r },
+        "row" => { let n = p.by(q, 0, "n", 2.0, at).to_u64(); let d = d3(p.by(q, 1, "x", 0.0, at), p.by(q, 2, "y", 0.0, at), p.by(q, 3, "z", 0.0, at)); let r = Solid { f: [] }; for i in 0..n { let m = d.mul(i.to_f64()); for f in s.moved({ c => c.add(m) }, false).f { r.f.push(f.clone()) } }; r },
+        "made" => {
+            if q.a.len() < 2 { p.wrong.push("$at: made of what, and in which colour?"); return s.clone() }
+            let found = false
+            for w in STUFF { if w.0 == q.a[0] { mat = w.1; found = true } }
+            if !found { p.wrong.push("$at: \"${q.a[0]}\" is no stuff") }
+            ink = ink_of(q.a[1])
+            if ink < 0.0 { p.wrong.push("$at: \"${q.a[1]}\" is no colour; write it as rrggbb") }
+            s.clone()
+        },
+        _ => { p.wrong.push("$at: nothing is called \"${q.head}\""); s.clone() },
+    }
+}
+/// Six hexadecimal digits, as on a paint tin. `own` is left to whoever uses the thing.
+fn ink_of(s: str) -> f64 {
+    if s == "own" { return 16777214.0 }
+    if s.len() != 6 { return -1.0 }
+    let v: f64 = 0.0
+    for i in 0..6u64 { let c = s.byte(i); let d: i64 = if c >= 48 && c <= 57 { c.to_i64() - 48 } else if c >= 97 && c <= 102 { c.to_i64() - 87 } else { -1 }; if d < 0 { return -1.0 }; v = v * 16.0 + d.to_f64() }
+    v
+}
+/// The number of a name. The same sum is done in cast/film.js.
+pub fn name_number(s: str) -> f64 { let h: u64 = 7; for i in 0..s.len() { h = (h * 131 + s.byte(i).to_u64()) % 4194301 }; (h + 1000).to_f64() }
+
+fn written(text: str, file: str) -> Pen {
+    let p = Pen { nums: Map.new<str, f64>(), lines: Map.new<str, Vec<(f64, f64)>>(), made: Map.new<str, u64>(), all: [], shown: [], grips: [], held: [], moves: Map.new<str, Vec<f64>>(), wrong: [] }
+    // A line that begins with | goes on with the one before it.
+    let lines: Vec<(str, u64)> = []
+    let nr: u64 = 0
+    for l in text.lines() {
+        nr += 1
+        let s = l.split("#")[0].trim()
+        if s.len() == 0 { continue }
+        if s.starts_with("|") && lines.len() > 0 { let k = lines.len() - 1; lines[k] = ("${lines[k].0} $s", lines[k].1) } else { lines.push((s, nr)) }
+    }
+    for (l, n) in lines {
+        let at = "$file:$n"
+        let first = said(l)
+        if first.head == "moves" {
+            // moves PART x,y,z spin=x|y|z roll=radius steer=1 press=1
+            if first.a.len() < 2 { p.wrong.push("$at: moves what, about where?"); continue }
+            let c = p.three(first.a[1], at)
+            let axis = match first.k.lookup("spin") ?? "x" { "x" => d3(1.0, 0.0, 0.0), "y" => d3(0.0, 1.0, 0.0), _ => d3(0.0, 0.0, 1.0) }
+            p.moves.insert(first.a[0].clone(), [c.x, c.y, c.z, axis.x, axis.y, axis.z, p.by(first, 99, "roll", 0.0, at), p.by(first, 99, "steer", 0.0, at), p.by(first, 99, "press", 0.0, at)])
+            continue
+        }
+        if first.head == "grip" {
+            // grip left|right x,y,z fingers=x,y,z thumb=x,y,z on=PART as=box|can|ball : `on` is the part the hand lies on, and `as` what that is like.
+            let side = if first.a.len() > 0 && first.a[0] == "right" { 1.0 } else { 0.0 }
+            if first.a.len() < 2 { p.wrong.push("$at: grip which hand, where?"); continue }
+            let c = p.three(first.a[1], at)
+            let f = p.three(first.k.lookup("fingers") ?? "0,0,1", at).unit()
+            let t = p.three(first.k.lookup("thumb") ?? "0,1,0", at).unit()
+            p.grips.push([side, c.x, c.y, c.z, f.x, f.y, f.z, t.x, t.y, t.z, match first.k.lookup("as") ?? "box" { "can" => 0.0, "ball" => 2.0, _ => 1.0 }])
+            p.held.push((first.k.lookup("on") ?? "", at))
+            continue
+        }
+        let e = l.split("=")
+        if e.len() < 2 { p.wrong.push("$at: \"$l\" says nothing"); continue }
+        let name = e[0].trim()
+        let rest = l[e[0].len() + 1..].trim()
+        let steps = rest.split("|")
+        let q = said(steps[0].trim())
+        if q.head == "line" { let l = p.pairs(q, 0, at); let r = p.by(q, 99, "soft", 0.0, at); p.lines.insert(name, outline_soft(l, r, p.steps(q, "k", 5, at))); continue }
+        let c = q.head.byte(0)
+        if steps.len() == 1 && q.a.len() == 0 && !p.made.contains(q.head) && (q.k.len() == 0) && (c < 97 || c > 122 || p.nums.contains(q.head) || !shape_word(q.head)) { let v = p.num(q.head, at); p.nums.insert(name, v); continue }
+        if p.shape(q, at) is .Some(s0) {
+            let s = s0.clone()
+            let mat: f64 = 81.0
+            let ink: f64 = 13421772.0
+            if p.made.lookup(q.head) is .Some(i) { mat = p.all[i].mat; ink = p.all[i].ink }
+            for i in 1..steps.len() { let w = said(steps[i].trim()); s = p.done(s, w, at, mut mat, mut ink) }
+            p.made.insert(name.clone(), p.all.len())
+            p.all.push(Part { name: name.clone(), s, mat, ink, moves: [] })
+        }
+    }
+    p
+}
+fn shape_word(s: str) -> bool { for w in ["box", "can", "ball", "ring", "spin", "hoop", "slab", "pipe", "rise"] { if w == s { return true } }; false }
+
+fn put(mut out: Vec<u8>, x: f64) { let b = std.f32.to_bits(x.to_f32()); for s in [0u32, 8u32, 16u32, 24u32] { out.push(((b >> s) & 255u32).to_u8()) } }
+fn mm(x: f64) -> str { let v = (x.abs() * 10000.0 + 0.5).to_u64(); "${if x < -0.00005 { "-" } else { "" }}${v / 10}.${v % 10}" }
+
+/// One thing: its numbers for the engine, and what there is to say about it. `ok` is whether it may be used.
+pub struct Made { out: Vec<f64>, says: Vec<str>, ok: bool }
+pub fn make(text: str, file: str) -> Made {
+    let p = written(text, file)
+    let says: Vec<str> = []
+    let ok = p.wrong.len() == 0
+    for w in p.wrong { says.push("  WRONG $w") }
+    let skins: Vec<Skin> = []
+    let which: Vec<u64> = []
+    let lo = d3(1000.0, 1000.0, 1000.0)
+    let hi = d3(-1000.0, -1000.0, -1000.0)
+    for i in 0..p.all.len() {
+        if p.all[i].name.starts_with("_") { continue }
+        let (k, l) = skinned(p.all[i].s)
+        let size = l.hi.sub(l.lo)
+        let extra = "${if l.closed { "closed" } else { "OPEN at ${l.open} edges, one at ${mm(l.where_.x)} ${mm(l.where_.y)} ${mm(l.where_.z)}" }}${if l.pieces > 1 { ", ${l.pieces} pieces" } else { "" }}${if l.through > 0 { ", ${l.through} holes through" } else { "" }}"
+        says.push("  ${p.all[i].name}: ${mm(size.x)} x ${mm(size.y)} x ${mm(size.z)} mm, ${(l.much * 1000000000.0 + 0.5).to_i64()} mm3, ${l.faces} faces, $extra")
+        if !l.closed || l.much <= 0.0 { ok = false }
+        lo = d3(std.f64.min(lo.x, l.lo.x), std.f64.min(lo.y, l.lo.y), std.f64.min(lo.z, l.lo.z))
+        hi = d3(std.f64.max(hi.x, l.hi.x), std.f64.max(hi.y, l.hi.y), std.f64.max(hi.z, l.hi.z))
+        skins.push(k)
+        which.push(i)
+    }
+    for m in p.moves.keys_view() { let there = false; for i in which { if p.all[i].name == m { there = true } }; if !there { says.push("  WRONG $file: \"$m\" moves but is not there"); ok = false } }
+    // Every part must touch the others somewhere; what almost touches is most likely a slip.
+    if skins.len() > 1 {
+        let up: Vec<u64> = []
+        for i in 0..skins.len() { up.push(i) }
+        for i in 0..skins.len() { for j in i + 1..skins.len() {
+            let near = std.f64.min(between(skins[i], skins[j], 0.0016), between(skins[j], skins[i], 0.0016))
+            if near < 0.00005 { let a = root(mut up, i); let b = root(mut up, j); up[a] = b } else if near < 0.0015 && !p.moves.contains(p.all[which[i]].name) && !p.moves.contains(p.all[which[j]].name) { says.push("  LOOK ${p.all[which[i]].name} and ${p.all[which[j]].name} almost touch: ${mm(near)} mm apart") }
+        } }
+        let r = root(mut up, 0)
+        for i in 1..skins.len() { if root(mut up, i) != r && !p.moves.contains(p.all[which[i]].name) { says.push("  LOOK ${p.all[which[i]].name} hangs in the air: it touches nothing that ${p.all[which[0]].name} hangs on"); } }
+    }
+    let size = hi.sub(lo)
+    says.push("  all: ${mm(size.x)} x ${mm(size.y)} x ${mm(size.z)} mm, from ${mm(lo.y)} to ${mm(hi.y)} up; ${p.grips.len()} grips")
+    // Parts that do not move go together as one.
+    let groups: Vec<(Vec<f64>, Vec<u64>)> = [([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], [])]
+    for j in 0..which.len() {
+        if p.moves.lookup(p.all[which[j]].name) is .Some(m) { groups.push((m, [j])) } else { let g = groups[0].1.clone(); g.push(j); groups[0] = (groups[0].0.clone(), g) }
+    }
+    let out: Vec<f64> = [groups.len().to_f64(), p.grips.len().to_f64(), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+    for g in groups {
+        for x in g.0 { out.push(x) }
+        let points: u64 = 0
+        let corners: u64 = 0
+        for j in g.1 { points += skins[j].v.len(); corners += skins[j].t.len() }
+        out.push(points.to_f64())
+        out.push(corners.to_f64())
+        for j in g.1 { let a = p.all[which[j]]; for i in 0..skins[j].v.len() {
+            let v = skins[j].v[i].sub(d3(g.0[0], g.0[1], g.0[2]))
+            let n = skins[j].n[i]
+            for x in [v.x, v.y, v.z, n.x, n.y, n.z, a.mat, a.ink] { out.push(x) }
+        } }
+        let from: u64 = 0
+        for j in g.1 { for t in skins[j].t { out.push((t.to_u64() + from).to_f64()) }; from += skins[j].v.len() }
+    }
+    for i in 0..p.grips.len() {
+        // What the hand is on: its middle, and half of how far it goes each way.
+        let a = lo
+        let b = hi
+        let (on, at) = p.held[i].clone()
+        if on.len() > 0 {
+            let there = false
+            for j in 0..which.len() { if p.all[which[j]].name == on { a = skins[j].v[0]; b = a; for v in skins[j].v { a = d3(std.f64.min(a.x, v.x), std.f64.min(a.y, v.y), std.f64.min(a.z, v.z)); b = d3(std.f64.max(b.x, v.x), std.f64.max(b.y, v.y), std.f64.max(b.z, v.z)) }; there = true } }
+            if !there { says.push("  WRONG $at: a hand on \"$on\", which is not there"); ok = false }
+        }
+        for x in p.grips[i] { out.push(x) }
+        for x in [(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, (b.x - a.x) * 0.5, (b.y - a.y) * 0.5, (b.z - a.z) * 0.5] { out.push(x) }
+    }
+    Made { out, says, ok }
+}
+
+/// Reads all of props/, or only looks at the ones named.
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let names: Vec<str> = []
+    let only = std.os.args()
+    for e in std.sys.Fs.list("props")? { if e.name.ends_with(".txt") { names.push(e.name[0..e.name.len() - 4].clone()) } }
+    names.sort()
+    let all: Vec<Vec<f64>> = []
+    let nums: Vec<f64> = []
+    let bad: u64 = 0
+    for n in names {
+        if only.len() > 0 && !only.contains(n) { continue }
+        let m = make(std.sys.Fs.read_text("props/$n.txt")?, "props/$n.txt")
+        std.sys.Stdio.eprintln(n)
+        for s in m.says { std.sys.Stdio.eprintln(s) }
+        if !m.ok { bad += 1 }
+        for x in nums { if x == name_number(n) { std.sys.Stdio.eprintln("  WRONG $n: another thing has the same number, call it something else"); bad += 1 } }
+        nums.push(name_number(n))
+        all.push(m.out)
+    }
+    if bad > 0 { std.sys.Stdio.eprintln("$bad not fit to use; web/props.bin stays as it was"); fail std.Malformed { at: bad } }
+    if only.len() > 0 { return }
+    let out: Vec<u8> = []
+    let at = 1 + nums.len() * 2
+    put(mut out, nums.len().to_f64())
+    for i in 0..nums.len() { put(mut out, nums[i]); put(mut out, at.to_f64()); at += all[i].len() }
+    for a in all { for x in a { put(mut out, x) } }
+    // Found from the end, like the films.
+    put(mut out, at.to_f64())
+    put(mut out, MAGIC)
+    std.sys.Fs.write("web/props.bin", out)?
+    std.sys.Stdio.eprintln("${names.len()} things, ${out.len()} bytes")
+}
+
+test "exact cuts" {
+    let a = block(2.0, 2.0, 2.0)
+    let b = block(1.0, 1.0, 4.0)
+    let (_, x) = skinned(made_one(a, b, CUT))
+    assert x.closed && x.through == 1 && (x.much - 6.0).abs() < 0.000001
+    let (_, y) = skinned(made_one(a, b, ADD))
+    assert y.closed && y.through == 0 && (y.much - 10.0).abs() < 0.000001
+    let (_, z) = skinned(made_one(a, b, MEET))
+    assert z.closed && (z.much - 2.0).abs() < 0.000001
+    // Faces that lie in one plane.
+    let c = block(1.0, 1.0, 1.0).moved({ p => p.add(d3(1.5, 0.5, 0.5)) }, false)
+    let (_, w) = skinned(made_one(a, c, ADD))
+    assert w.closed && w.pieces == 1 && (w.much - 9.0).abs() < 0.000001
+    let d = block(1.0, 1.0, 1.0).moved({ p => p.add(d3(0.5, 0.5, 0.5)) }, false)
+    let (_, v) = skinned(made_one(a, d, CUT))
+    assert v.closed && (v.much - 7.0).abs() < 0.000001
+}
+test "round edges" {
+    let (r, tight) = rounded(block(2.0, 2.0, 2.0), 0.3, 8, Which {})
+    let (_, l) = skinned(r)
+    let i: f64 = 1.4
+    let q: f64 = 0.3
+    let much = i * i * i + 6.0 * i * i * q + 3.0 * 3.14159265 * i * q * q + 4.0 / 3.0 * 3.14159265 * q * q * q
+    assert tight.len() == 0 && l.closed && l.through == 0
+    assert (l.much / much - 1.0).abs() < 0.004
+    let (h, _) = rounded(made_one(block(2.0, 2.0, 2.0), spun([(0.5, -2.0), (0.5, 2.0)], 32), CUT), 0.1, 4, Which {})
+    let (_, m) = skinned(h)
+    assert m.closed && m.through == 1
+}
+test "a mug" {
+    let m = make("r = .04\nbody = can r .1 | shell .004 open=top | round .0012\n_h = pipe r-.002,.03,0 r+.025,.028,0 r+.025,-.02,0 r-.002,-.028,0 r=.005\n_in = can r-.004 .2 | at 0 .06 0\n_grip = _h | cut _in\nmug = body | add _grip | made gloss ffeedd\n", "mug")
+    assert m.ok
+}

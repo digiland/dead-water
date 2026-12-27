@@ -1621,7 +1621,8 @@ fn city_shadow(s: CityScene, v: CityView, crowd: Crowd, with: SavTake) needs { G
 fn city_shutter(shot: u32) -> f32 { match shot { 307 => 0.45, 306 | 309 | 312 | 316 => 0.75, _ => 1.0 } }
 
 /// Draws one exposure of a city shot into `R_SCENE`.
-pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin } {
+pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], mut own: [f32]) needs { Gl, Skin, Words } {
+    if x.shot >= 1000 { let r = reel_of(q.leaps, x.shot); if r.set == HOME_SET { home_draw(x, q, r, bin, topo, mut mem, mut own); return } }
     if own[0] == 0.0 { own[0] = 1.0; city_ready() }
     let size = (x.w * 8192 + x.h).to_f32()
     if own[1] != size { own[1] = size; city_size(x.w, x.h) }
@@ -1651,7 +1652,7 @@ pub fn city_draw(x: Expose, q: Files, bin: [f32], topo: [u32], mut mem: [f32], m
     }
     if film {
         alive_make(mut own)
-        if own[REEL_ON] < 0.5 { own[REEL_ON] = 1.0; reel_make() }
+        if own[REEL_ON] < 0.5 { own[REEL_ON] = 1.0; reel_make(q.leaps) }
         reel_lamp(mut s, x)
         with = alive_light(s, s.time)
         reel_wild(q, r_, s.time, mut with, mut own)
